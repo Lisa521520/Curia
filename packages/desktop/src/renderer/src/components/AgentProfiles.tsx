@@ -1,10 +1,11 @@
 import { useId, useState } from 'react'
 import { create } from 'zustand'
-import type { AgentProfileFields, AgentProfile } from '@antumi/protocol'
+import type { AgentProfileFields, AgentProfile, ModelProvider } from '@antumi/protocol'
 import { agentProfileTemplateSeed, type AgentProfileTemplate } from '../agent-profile-templates'
 import { perform, selectSquad, useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
 import { discussionModelId } from '../discussion-model-identity'
+import { providerFor } from '../model-provider-choice'
 import { agentLabel } from '../labels'
 import { t } from '../i18n'
 import { AgentAvatar } from './AgentAvatar'
@@ -49,9 +50,17 @@ export function AgentsView() {
   </section>
 }
 
+// The engine a profile starts on: its own model, else the picked provider's default — the same model
+// the launch uses, so every card reads agent · model rather than some showing a bare agent name.
+export function profileEngine(item: AgentProfile, providers: readonly ModelProvider[]): string {
+  const model = item.model ?? providerFor(providers, item.modelProvider, item.agent)?.defaultModel
+  return [agentLabel(item.agent), discussionModelId(item.agent, model)].filter(Boolean).join(' · ')
+}
+
 function ProfilesView() {
   const installed = useInstalledAgents()
   const profiles = useCore((state) => state.agentProfiles)
+  const providers = useCore((state) => state.modelProviders)
   const squads = useCore((state) => state.squads)
   const pinned = usePreferences((state) => state.pinnedAgentIds)
   const [tab, setTab] = useState<'active' | 'archived'>('active')
@@ -88,7 +97,7 @@ function ProfilesView() {
             <span className="squad-card-top"><span className="squad-card-icon"><AgentAvatar id={item.id} /></span><span className="squad-card-name">{item.name}</span></span>
             {item.description && <span className="squad-card-description">{item.description}</span>}
             <span className="squad-card-members"><span className="squad-card-member">{t(item.capability === 'readOnly' ? 'Squads.readOnlyAnalysis' : 'Squads.developmentTesting')}</span></span>
-            <span className="squad-card-foot"><span className="agent-profile-engine" title={[agentLabel(item.agent), discussionModelId(item.agent, item.model)].filter(Boolean).join(' · ')}>{[agentLabel(item.agent), discussionModelId(item.agent, item.model)].filter(Boolean).join(' · ')}</span></span>
+            <span className="squad-card-foot"><span className="agent-profile-engine" title={profileEngine(item, providers)}>{profileEngine(item, providers)}</span></span>
           </button>
           <footer className="agent-profile-card-actions">
             {item.archivedAt === null && <>

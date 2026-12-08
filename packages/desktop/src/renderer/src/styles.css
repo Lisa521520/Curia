@@ -10306,18 +10306,25 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 /* The task board: a column per status, scrolling sideways when the window is narrow. Cards are the
    one raised thing on it, a hairline each; colour goes only to the step a card offers and to an
    agent waiting for the user. */
-.task-board { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); container-type: inline-size; }
+.task-board { flex: 1; min-width: 0; max-width: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--surface); container-type: inline-size; }
 .task-board-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
 .task-board-header h2 { margin: 0; font-size: calc(var(--ui-font-size, 16px) + 2px); font-weight: 600; }
-.task-board-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; flex: 0 1 auto; flex-wrap: nowrap; }
-.task-board-search-wrap { display: flex; align-items: center; gap: 8px; width: clamp(110px, 22cqw, 220px); flex: 0 1 auto; min-width: 100px; height: 32px; padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); color: var(--text-muted); }
+.task-board-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; row-gap: 8px; margin-left: auto; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; }
+.task-board-search-wrap { display: flex; align-items: center; gap: 8px; width: clamp(110px, 22cqw, 220px); flex: 0 1 auto; min-width: 60px; height: 32px; padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); color: var(--text-muted); }
 .task-board-search-wrap:focus-within { border-color: var(--accent); }
+/* Narrow board: keep the search compact and put filter/new-task before it so they stay visible
+   even if the row is tighter than the window. */
+@container (max-width: 900px) {
+  .task-board-search-wrap { flex: 0 1 160px; width: 160px; order: 3; }
+  .task-board-tools .menu:has(> .task-board-filter-menu) { order: 1; }
+  .task-board-new { order: 2; }
+}
 .task-board-search-wrap svg { width: 15px; height: 15px; flex-shrink: 0; }
 .task-board-search { min-width: 0; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--ui-control-size, 14px); color: var(--text); }
 .task-board-filter { width: 32px; height: 32px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); flex-shrink: 0; }
 .task-board-filter[data-active='true'] { color: var(--accent); background: var(--accent-bg); }
-.task-board-tools .menu:has(> .task-board-filter-menu) { width: 224px; min-width: 0; max-width: calc(100vw - 16px); }
-.task-board-filter-menu { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 4px; box-sizing: border-box; }
+.task-board-tools .menu:has(> .task-board-filter-menu) { width: 32px; flex: 0 0 auto; min-width: 0; }
+.task-board-filter-menu { display: flex; flex-direction: column; gap: 8px; width: 224px; max-width: calc(100vw - 16px); padding: 4px; box-sizing: border-box; }
 .task-board-chip { display: flex; align-items: center; justify-content: flex-start; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-control-size, 14px); cursor: pointer; }
 .task-board-chip:hover { background: var(--fill); color: var(--text); }
 .task-board-chip[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
