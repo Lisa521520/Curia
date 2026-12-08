@@ -290,6 +290,14 @@
   --warning-text: color-mix(in oklab, var(--warning) 62%, var(--text));
 }
 
+/* Their focus ring matches the app's controls rather than the browser's default. Visually hidden
+   ones (the switch, the theme cards) show their ring on the track or card instead. */
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* The ant mascot. Its shell is the palette's hue taken toward black, so every palette has its own
    ant; the parcel is kraft paper in all of them. Set on every palette element so a retinted
    swatch retints the ant too. */
@@ -10176,13 +10184,12 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .pr-merge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .pr-push-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .pr-push-note { flex: 1; min-width: 0; font-size: 12px; }
-.pr-merge-method { width: auto; }
 .pr-merge-reason { font-size: 12px; }
 /* Opening a pull request: branch → base, then the title and description drafted for editing. */
 .pr-dialog { width: min(640px, calc(100vw - 32px)); }
 .pr-dialog > .modal-body { max-height: calc(100vh - 40px); overflow-y: auto; }
 .pr-section { display: flex; flex-direction: column; gap: 8px; }
-.pr-section + .pr-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pr-section + .pr-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
 .pr-section h3 { margin: 0; font-size: var(--ui-control-size); }
 .pr-route { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--ui-control-size); }
 .pr-base { width: 220px; min-width: 0; max-width: 100%; }
@@ -10194,7 +10201,6 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .git-push-dialog { width: min(540px, calc(100vw - 32px)); }
 .git-push-route { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--ui-control-size); }
 .git-push-route > .mono { overflow-wrap: anywhere; }
-.git-push-route .git-push-remote { width: auto; min-width: 88px; }
 .git-push-route .git-push-target { flex: 1; min-width: 160px; }
 .git-push-route .git-push-target[data-other] { border-color: var(--warning); color: var(--warning); }
 .git-push-tag { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; font-size: var(--ui-secondary-size); white-space: nowrap; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -11379,7 +11385,6 @@ button.squad-member-main { cursor: pointer; }
 .markdown-content[data-md-theme]:not([data-md-theme='default']) .chat-code { margin-block: 1.2em; }
 .markdown-content:is([data-md-theme='sunset'], [data-md-theme='ocean'], [data-md-theme='neon']) .chat-code { background: var(--md-code-bg); }
 .markdown-content[data-md-theme]:not([data-md-theme='default']) .chat-code pre { margin: 0; padding: 0 12px 12px; border: 0; border-radius: 0; background: transparent; }
-.markdown-theme-select.input { flex-shrink: 0; width: auto; min-height: 24px; max-width: 100px; margin-right: 4px; padding: 0 4px; font-size: var(--chat-font-small, 12px); }
 .markdown-theme-picker { container: markdown-picker / inline-size; min-width: 0; margin: 0; padding: 20px 0 0; border: 0; }
 .markdown-theme-picker legend { padding: 0; font-weight: 500; }
 .markdown-theme-picker > p { margin: 0 0 16px; font-size: 12px; line-height: 1.7; }

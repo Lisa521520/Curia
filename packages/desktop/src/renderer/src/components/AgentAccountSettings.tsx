@@ -12,6 +12,7 @@ import { FIRST_LOOK_MS, SEARCH_MS, START as POLL_START, WATCH_MS, afterLook, typ
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, MoreIcon, PersonIcon } from './icons'
 import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 
 function UsageSummary({ account }: { account: AgentAccount }) {
   const usage = useCore((s) => accountUsage(s.accountUsage, account.agent, account.id))
@@ -47,9 +48,8 @@ function KeyForm({ agent, withLabel, edition: initial, submit, onCancel }: {
   return (
     <form className="chat-command-actions account-add account-key-form" onSubmit={(event) => void save(event)}>
       {withLabel && <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />}
-      <select className="input" aria-label={t('AgentAccounts.edition')} value={edition} onChange={(event) => setEdition(event.target.value)}>
-        {editions.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
-      </select>
+      <ChatPicker label={t('AgentAccounts.edition')} value={edition} placeholder="" placement="below"
+        options={editions.map((each) => ({ value: each.id, label: each.label }))} onChange={setEdition} />
       <input className="input mono" type="password" autoComplete="new-password" spellCheck={false} aria-label={t('AgentAccounts.apiKey')} placeholder={t('AgentAccounts.apiKey')} autoFocus={!withLabel} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
       <button type="button" className="button ghost" onClick={onCancel}>{t('Common.cancel')}</button>
       <button type="submit" className="button primary" disabled={busy || !apiKey.trim()}>{withLabel ? t('AgentAccounts.addKey') : t('FileEditor.save')}</button>
@@ -219,9 +219,8 @@ function TerminalAccount({ agent }: { agent: AgentKind }) {
     <form className="chat-command-actions account-add account-add-form" onSubmit={(event) => void add(event)}>
       <div className="account-add-fields">
       {sites.length > 1 && (
-        <select className="input" aria-label={t('AgentAccounts.site')} value={site} onChange={(event) => setSite(event.target.value)}>
-          {sites.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
-        </select>
+        <ChatPicker label={t('AgentAccounts.site')} value={site} placeholder="" placement="below"
+          options={sites.map((each) => ({ value: each.id, label: each.label }))} onChange={setSite} />
       )}
       <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />
       <button type="button" className="button ghost" onClick={() => setLabel(null)}>{t('Common.cancel')}</button>

@@ -13,6 +13,7 @@ import { formatTokens, pickedIds } from '../provider-model-limits'
 import { blankRow, modelsOfRows, rowOf, rowProblems, withListedRows, withPastedRows, type ModelRow, type RowProblem } from '../provider-model-rows'
 import { formatProviderHeaders, parseProviderHeaders } from '../provider-headers'
 import { Segmented } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 import { PRESET_VENDOR } from '../provider-vendors'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { ArrowLeftIcon, ChevronDownIcon, CloseIcon, CloudIcon, PlusIcon } from './icons'
@@ -397,15 +398,13 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
       <div className="provider-model-pickers">
         <label className="chat-command-field">
           <span>{t('ModelProviderSettings.defaultModel')}</span>
-          <select className="input mono" value={draft.defaultModel} onChange={(event) => set({ defaultModel: event.target.value })}>
-            {ids.map((id) => <option key={id} value={id}>{id}</option>)}
-          </select>
+          <ChatPicker hideHeading label={t('ModelProviderSettings.defaultModel')} value={draft.defaultModel} placeholder="" size="field" placement="below"
+            options={ids.map((id) => ({ value: id, label: id }))} onChange={(defaultModel) => set({ defaultModel })} />
         </label>
         <label className="chat-command-field">
           <span>{t('ModelProviderSettings.smallModel')}</span>
-          <select className="input mono" value={draft.smallModel} onChange={(event) => set({ smallModel: event.target.value })}>
-            {ids.map((id) => <option key={id} value={id}>{id}</option>)}
-          </select>
+          <ChatPicker hideHeading label={t('ModelProviderSettings.smallModel')} value={draft.smallModel} placeholder="" size="field" placement="below"
+            options={ids.map((id) => ({ value: id, label: id }))} onChange={(smallModel) => set({ smallModel })} />
           {(!canExtras || draft.smallJobs === 'provider') && <span className="chat-command-hint">{t('ModelProviderSettings.smallModelHint')}</span>}
         </label>
       </div>
@@ -460,9 +459,9 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
         <>
           <label className="chat-command-field">
             <span>{t('ModelProviderSettings.smallJobs')}</span>
-            <select className="input" value={draft.smallJobs} onChange={(event) => { const value = SMALL_JOBS.find((each) => each === event.target.value); if (value) set({ smallJobs: value }) }}>
-              {SMALL_JOBS.map((value) => <option key={value} value={value}>{t(SMALL_JOB_LABELS[value])}</option>)}
-            </select>
+            <ChatPicker hideHeading label={t('ModelProviderSettings.smallJobs')} value={draft.smallJobs} placeholder="" size="field" placement="below"
+              options={SMALL_JOBS.map((value) => ({ value, label: t(SMALL_JOB_LABELS[value]) }))}
+              onChange={(value) => { const next = SMALL_JOBS.find((each) => each === value); if (next) set({ smallJobs: next }) }} />
             <span className="chat-command-hint">{t('ModelProviderSettings.smallJobsHint')}</span>
           </label>
           <label className="chat-command-field">

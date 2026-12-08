@@ -5,6 +5,7 @@ import { useCore } from '../core-store'
 import { setPreference, usePreferences } from '../preferences'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { projectName } from './ProjectPicker'
+import { ChatPicker } from './ChatPicker'
 
 const SHOWN = 5
 
@@ -60,9 +61,8 @@ export function GitPushDialog({ target, status, busy, push, close }: {
       <div className="git-push-route">
         <span className="mono">{branch}</span>
         <span className="muted" aria-hidden="true">→</span>
-        <select className="input git-push-remote" aria-label={t('GitPush.remote')} value={remote} onChange={(event) => setRemote(event.target.value)}>
-          {status.remotes.map((entry) => <option key={entry}>{entry}</option>)}
-        </select>
+        <ChatPicker label={t('GitPush.remote')} value={remote} placeholder="" placement="below"
+          options={status.remotes.map((entry) => ({ value: entry, label: entry }))} onChange={setRemote} />
         <span aria-hidden="true">:</span>
         <input className="input mono git-push-target" aria-label={t('GitPush.target')} list={listId} value={name} data-other={other || undefined} spellCheck={false} onChange={(event) => setName(event.target.value)} />
         <datalist id={listId}>{remoteBranches.map((entry) => <option key={entry} value={entry} />)}</datalist>

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
 import { t, useLocale } from '../i18n'
-import { setPreference, UI_FONTS, usePreferences, type AppearanceColors } from '../preferences'
+import { setPreference, usePreferences, type AppearanceColors } from '../preferences'
 import { PALETTES, PALETTE_LABEL, type Palette } from '../palettes'
 import {
   appearanceStyle, exportVisualAppearance, importVisualAppearance,
@@ -9,7 +9,8 @@ import {
 import { useAppearanceMode } from '../appearance'
 import { CopyButton } from './CopyButton'
 import { ChevronRightIcon, DownloadIcon, FolderIcon } from './icons'
-import { SettingsRow, Stepper } from './SettingsControls'
+import { Segmented, SettingsRow, Stepper } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 import './lite-appearance-settings.css'
 
 const messages = {
@@ -125,15 +126,12 @@ export function LiteAppearanceSettings() {
   }
   const colorControl = (key: ColorKey, labelId: string) =>
     <div className="lite-appearance-color-actions">
-      {key === 'accent' && <select
-        className="lite-appearance-select"
-        aria-label={text(key)}
+      {key === 'accent' && <Segmented
+        labelId={labelId}
         value={colors[activeMode][key] ? 'custom' : 'default'}
-        onChange={(event) => setAppearanceColor(activeMode, key, event.target.value === 'default' ? '' : activeColors[key])}
-      >
-        <option value="default">{text('default')}</option>
-        <option value="custom">{text('custom')}</option>
-      </select>}
+        options={[{ value: 'default', label: text('default') }, { value: 'custom', label: text('custom') }]}
+        onChange={(value) => setAppearanceColor(activeMode, key, value === 'default' ? '' : activeColors[key])}
+      />}
       {key !== 'accent' && colors[activeMode][key] && <button type="button" className="lite-appearance-reset" onClick={() => setAppearanceColor(activeMode, key, '')}>{text('restoreColor')}</button>}
       <ColorField labelId={labelId} color={activeColors[key]} onChange={(color) => setAppearanceColor(activeMode, key, color)} />
     </div>
@@ -156,20 +154,17 @@ export function LiteAppearanceSettings() {
           <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(event) => void importTheme(event)} aria-label={text('import')} />
           <button type="button" className="lite-theme-action" title={text('export')} aria-label={text('export')} onClick={exportTheme}><DownloadIcon /></button>
           <CopyButton label={text('copy')} text={exportVisualAppearance(activeMode)} />
-          <span className="lite-palette-wrap"><span aria-hidden="true" className="lite-palette-mark">Aa</span><select className="lite-appearance-select lite-palette-select" aria-labelledby={labelId} value={palette}
-            onChange={(event) => { const next = PALETTES.find((id) => id === event.target.value); if (next) setAppearancePalette(next) }}>
-            {PALETTES.map((id) => <option key={id} value={id}>{PALETTE_LABEL[id].name}</option>)}
-          </select></span>
+          <span className="lite-palette-wrap"><span aria-hidden="true" className="lite-palette-mark">Aa</span><ChatPicker label={t('SettingsPage.theme')} value={palette} placeholder="" placement="below"
+            options={PALETTES.map((id) => ({ value: id, label: PALETTE_LABEL[id].name }))}
+            onChange={(value) => { const next = PALETTES.find((id) => id === value); if (next) setAppearancePalette(next) }} /></span>
         </div>
       } />
       {(['accent', 'surface', 'ink'] as const).map((key) => <SettingsRow key={key} label={text(key)}
         description={text(key === 'accent' ? 'accentDescription' : key === 'surface' ? 'surfaceDescription' : 'inkDescription')} control={(id) => colorControl(key, id)} />)}
       <SettingsRow label={text('font')} description={text('fontDescription')} control={(labelId) =>
-        <select className="lite-appearance-select" aria-labelledby={labelId} value={uiFont} onChange={(event) => { const next = UI_FONTS.find((id) => id === event.target.value); if (next) setPreference('uiFont', next) }}>
-          <option value="serif">{text('fontSerif')}</option>
-          <option value="sans">{text('fontSans')}</option>
-          <option value="mono">{text('fontMono')}</option>
-        </select>
+        <Segmented labelId={labelId} value={uiFont}
+          options={[{ value: 'serif', label: text('fontSerif') }, { value: 'sans', label: text('fontSans') }, { value: 'mono', label: text('fontMono') }]}
+          onChange={(next) => setPreference('uiFont', next)} />
       } />
       {notice && <p className="lite-theme-notice" data-error={!notice.ok} role="status">{text(notice.ok ? 'imported' : 'invalidImport')}</p>}
     </section>
@@ -182,14 +177,9 @@ export function LiteAppearanceSettings() {
       </div>
       <div id={advancedId} hidden={!advanced}>
         <SettingsRow label={text('motion')} control={(labelId) =>
-          <select className="lite-appearance-select" aria-labelledby={labelId} value={uiMotion} onChange={(event) => {
-            const next = event.target.value
-            if (next === 'system' || next === 'on' || next === 'off') setPreference('uiMotion', next)
-          }}>
-            <option value="system">{t('SettingsPage.system')}</option>
-            <option value="on">{text('motionOn')}</option>
-            <option value="off">{text('motionOff')}</option>
-          </select>
+          <Segmented labelId={labelId} value={uiMotion}
+            options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'on', label: text('motionOn') }, { value: 'off', label: text('motionOff') }]}
+            onChange={(next) => setPreference('uiMotion', next)} />
         } />
         <SettingsRow label={text('import')} control={() => <button type="button" className="lite-appearance-select" onClick={() => fileInput.current?.click()}><FolderIcon /> {text('import')}</button>} />
         <SettingsRow label={text('interfaceSize')} control={(labelId) =>

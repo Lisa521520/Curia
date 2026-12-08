@@ -1317,14 +1317,6 @@ export const MESSAGES = {
     "zh": "页面加载中",
     "en": "Loading page"
   },
-  "BrowserPanel.keyboardInputGoesToThePage": {
-    "zh": "键盘输入发给页面",
-    "en": "Keyboard input goes to the page"
-  },
-  "BrowserPanel.watching": {
-    "zh": "观看中",
-    "en": "Watching"
-  },
   "BrowserPanel.phone390844": {
     "zh": "手机 390×844",
     "en": "Phone 390×844"
@@ -1420,10 +1412,6 @@ export const MESSAGES = {
   "BrowserPanel.returnControlToAgent": {
     "zh": "交还给 Agent",
     "en": "Return control to Agent"
-  },
-  "BrowserPanel.escToReturnToAppShiftEscTo": {
-    "zh": "Esc 回到应用 · Shift+Esc 发给页面",
-    "en": "Esc to return to app · Shift+Esc to send to page"
   },
   "BrowserPanel.noTabsOpenYet": {
     "zh": "还没有打开标签页。",
@@ -5520,10 +5508,6 @@ export const MESSAGES = {
     "zh": "正在发现…",
     "en": "Discovering…"
   },
-  "PortsPanel.updatesEvery2Seconds": {
-    "zh": "每 2 秒更新",
-    "en": "Updates every 2 seconds"
-  },
   "PortsPanel.findingListeningPorts": {
     "zh": "正在查找监听端口…",
     "en": "Finding listening ports…"
@@ -5531,10 +5515,6 @@ export const MESSAGES = {
   "PortsPanel.noListeningPortsFoundStartADevelopmentService": {
     "zh": "暂无监听端口。可在终端启动开发服务。",
     "en": "No listening ports found. Start a development service in Antumi's terminal."
-  },
-  "PortsPanel.listeningPortsGroups": {
-    "zh": "{value1} 个监听端口 · {value2} 个分组",
-    "en": "{value1} listening ports · {value2} {value2, plural, one {group} other {groups}}"
   },
   "ProjectConfigDialog.copyFiles": {
     "zh": "复制 {value1} 个文件",

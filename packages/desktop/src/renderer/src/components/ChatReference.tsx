@@ -3,6 +3,7 @@ import { useSyncExternalStore, type MouseEventHandler, type ReactNode } from 're
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { isHeldPaste, mentionLabel } from '../chat-mentions'
 import { shortLink } from '../text-links'
+import { openWebPage } from '../browser-state'
 import { selectConversation, selectSquad, useCore } from '../core-store'
 import { revealFile } from '../desktop-bridge'
 import { showChatFile } from '../file-actions'
@@ -69,10 +70,10 @@ export function ChatReferenceLink({ target, children }: { target: ChatReferenceT
 }
 
 // A web address the user wrote, drawn as a reference is: the text stays the address, which is what
-// the agent reads. It opens as any link in the chat does, outside the app.
+// the agent reads. It opens in the app's own browser, as other chat links do.
 export function LinkMark({ href, onMouseDown, tabIndex }: { href: string; onMouseDown?: MouseEventHandler<HTMLButtonElement>; tabIndex?: number }) {
   return <button type="button" className="chat-reference" data-reference-kind="link" title={href} tabIndex={tabIndex} onMouseDown={onMouseDown}
-    onClick={() => window.open(href, '_blank', 'noreferrer')}>
+    onClick={() => void openWebPage(href)}>
     <span className="chat-reference-icon" aria-hidden="true"><GlobeIcon /></span><span className="chat-reference-name">{shortLink(href)}</span>
   </button>
 }

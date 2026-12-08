@@ -1,5 +1,5 @@
 import { t, tr } from '../i18n'
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
@@ -19,6 +19,7 @@ import { ExternalIcon } from './icons'
 import { codexVisualizations, conversationReferenceId } from '@antumi/protocol'
 import { ConversationReferenceLink } from './ConversationReferenceLink'
 import { usePreferences } from '../preferences'
+import { openWebPage } from '../browser-state'
 import { MarkdownSurface } from './MarkdownSurface'
 import { ChatVisualization, type VisualizationScope } from './ChatVisualization'
 
@@ -115,6 +116,15 @@ function ImageLink({ image, children }: { image: LocalImage; children: ReactNode
   )
 }
 
+// Web links open in the app's own browser panel; modifier-click still hands off to the system one.
+function webLinkClick(href: string) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+    event.preventDefault()
+    void openWebPage(href)
+  }
+}
+
 // Web links open in the browser, text files in the inspector, images in the viewer.
 function ChatLink({ href, title, className, children }: { href?: string; title?: string; className?: string; children: ReactNode }) {
   const roots = useContext(ChatRoots)
@@ -125,7 +135,7 @@ function ChatLink({ href, title, className, children }: { href?: string; title?:
   if (image) return <ImageLink image={image}>{children}</ImageLink>
   if (target?.kind === 'file') return <FileLink reference={target} code={false}>{children}</FileLink>
   const standalone = className?.split(' ').includes('chat-link-standalone')
-  return <a href={href} title={title ?? href} className={className} target="_blank" rel="noreferrer">{standalone ? <><span className="chat-web-link-label">{children}</span><ExternalIcon /></> : children}</a>
+  return <a href={href} title={title ?? href} className={className} target="_blank" rel="noreferrer" onClick={href ? webLinkClick(href) : undefined}>{standalone ? <><span className="chat-web-link-label">{children}</span><ExternalIcon /></> : children}</a>
 }
 
 // An image a reply embeds. One on this machine is shown; one on the web is not fetched, which would
@@ -135,7 +145,7 @@ function ReplyImage({ src, alt }: { src?: string; alt?: string }) {
   const target = src ? linkTarget(src) : null
   const image = localImage(target, roots)
   if (image) return <LocalImageStrip images={[image]} />
-  if (target?.kind === 'web') return <a href={target.href} title={target.href} target="_blank" rel="noreferrer">{tr('ChatMarkdown.image', { value1: alt || target.href })}</a>
+  if (target?.kind === 'web') return <a href={target.href} title={target.href} target="_blank" rel="noreferrer" onClick={webLinkClick(target.href)}>{tr('ChatMarkdown.image', { value1: alt || target.href })}</a>
   return <>{alt}</>
 }
 

@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { MARKDOWN_THEMES, MARKDOWN_THEME_LABEL } from '../markdown-themes'
 import { setPreference, usePreferences } from '../preferences'
 import { CheckIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
 import { resolveMarkdownTheme, markdownThemeStyle } from '../markdown-theme-packs'
 
 export function MarkdownThemePicker({ compact = false }: { compact?: boolean }) {
@@ -10,13 +11,12 @@ export function MarkdownThemePicker({ compact = false }: { compact?: boolean }) 
   const theme = usePreferences((state) => state.markdownTheme)
   const packs = usePreferences((state) => state.markdownThemePacks)
   const selected = resolveMarkdownTheme(theme, packs)
-  if (compact) return <select className="input markdown-theme-select" aria-label={t('MarkdownTheme.title')} value={selected.pack ? theme : selected.base} onChange={(event) => {
-    const next = event.target.value
-    if (MARKDOWN_THEMES.some((each) => each === next) || packs.some((each) => `user:${each.id}` === next)) setPreference('markdownTheme', next)
-  }}>
-    {MARKDOWN_THEMES.map((each) => <option key={each} value={each}>{MARKDOWN_THEME_LABEL[each].name}</option>)}
-    {packs.length > 0 && <optgroup label={t('MarkdownTheme.library')}>{packs.map((each) => <option key={each.id} value={`user:${each.id}`}>{each.name}</option>)}</optgroup>}
-  </select>
+  if (compact) return <ChatPicker label={t('MarkdownTheme.title')} value={selected.pack ? theme : selected.base} placeholder="" placement="below"
+    options={[
+      ...MARKDOWN_THEMES.map((each) => ({ value: each, label: MARKDOWN_THEME_LABEL[each].name })),
+      ...packs.map((each) => ({ value: `user:${each.id}`, label: each.name, description: each.description || each.author || t('MarkdownTheme.custom') }))
+    ]}
+    onChange={(next) => { if (MARKDOWN_THEMES.some((each) => each === next) || packs.some((each) => `user:${each.id}` === next)) setPreference('markdownTheme', next) }} />
 
   return <fieldset className="markdown-theme-picker">
     <legend>{t('MarkdownTheme.title')}</legend>

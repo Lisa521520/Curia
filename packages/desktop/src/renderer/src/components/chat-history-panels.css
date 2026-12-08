@@ -8,5 +8,5 @@
 .chat-job-chevron { display: inline-flex; flex: none; }
 .chat-job-chevron[data-open="true"] { transform: rotate(90deg); }
 .chat-job-detail { padding: 4px 8px 8px; }
-.chat-job-command { overflow-wrap: anywhere; color: var(--text-2); margin-bottom: 8px; }
+.chat-job-command { overflow-wrap: anywhere; color: var(--text-muted); margin-bottom: 8px; }
 .chat-job-output { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--fill-2); padding: 8px; margin: 0; border-radius: var(--radius-sm); font: inherit; font-family: monospace; }

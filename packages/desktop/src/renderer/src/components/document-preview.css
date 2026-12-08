@@ -3,18 +3,18 @@
 .document-preview-toolbar > span { white-space: nowrap; }
 .document-toolbar-spacer { flex: 1; }
 .document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; }
-.document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--fill-1); }
+.document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--fill); }
 .document-pdf-paper { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 5px #0002; }
 .document-pdf-paper canvas { display: block; }
 .document-pdf-text { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .document-pdf-text :is(span,br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
 .document-pdf-text > :not(.markedContent), .document-pdf-text .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .document-pdf-text .markedContent { display: contents; }
-.document-pdf-text ::selection { background-color: #4096ee66; }
+.document-pdf-text ::selection { background-color: color-mix(in srgb, var(--info) 40%, transparent); }
 .document-table-scroll { flex: 1; min-height: 0; overflow: auto; }
 .document-table { border-collapse: separate; border-spacing: 0; table-layout: auto; min-width: 100%; color: var(--text); font-size: var(--chat-font-small, 12px); }
 .document-table :is(th,td) { padding: 4px 8px; white-space: pre; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-weight: 400; }
-.document-table th { background: var(--fill-1); color: var(--text-2); text-align: center; }
+.document-table th { background: var(--fill); color: var(--text-muted); text-align: center; }
 .document-table thead th { position: sticky; top: 0; z-index: 1; }
 .document-table tbody th { position: sticky; left: 0; z-index: 1; }
 .document-table thead th:first-child { left: 0; z-index: 2; }
@@ -23,5 +23,5 @@
 .document-formula input { flex: 1; min-width: 0; border: 0; background: var(--bg); color: var(--text); font: inherit; padding: 4px 8px; }
 .document-cell-address { min-width: 32px; text-align: center; }
 .document-sheet-tabs { display: flex; overflow-x: auto; gap: 4px; border-top: 1px solid var(--border); padding: 4px 8px; }
-.document-sheet-tabs button { font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; color: var(--text-2); background: transparent; border: 0; white-space: nowrap; cursor: pointer; border-radius: var(--radius-xs); }
+.document-sheet-tabs button { font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; color: var(--text-muted); background: transparent; border: 0; white-space: nowrap; cursor: pointer; border-radius: var(--radius-xs); }
 .document-sheet-tabs button[aria-selected="true"] { color: var(--text); background: var(--fill-2); }

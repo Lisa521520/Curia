@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
 import { ALL_TABS, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
-import { canShowNativeBrowser, onBrowserFocused, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
+import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
 import { BookmarksButton, BookmarkStar } from './BrowserBookmarks'
 import { ChatPicker } from './ChatPicker'
 import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, CustomSizeIcon, FitPanelIcon, GlobeIcon, LaptopIcon, MonitorIcon, PhoneIcon, PlusIcon, RefreshIcon, TabletIcon } from './icons'
@@ -61,13 +61,14 @@ export function BrowserTabStrip() {
   )
 }
 
-// What is happening on the tab, in a word, for the line under the page.
-function tabState(tab: BrowserTab, focused: boolean): string {
+// What is happening on the tab, in a word, for the line under the page. Passive watching is not
+// worth a line: the strip only appears when there is a real state or a control to hand back.
+function tabState(tab: BrowserTab): string {
   if (tab.debugging) return t('BrowserActions.debugging')
   if (tab.userDriving) return t('BrowserPanel.youAreInControl')
   if (tab.agentActing) return t('BrowserPanel.agentIsInControl')
   if (tab.loading) return t('BrowserPanel.loadingPage')
-  return focused ? t('BrowserPanel.keyboardInputGoesToThePage') : t('BrowserPanel.watching')
+  return ''
 }
 
 // The sizes a page can be held at from the panel, besides following it. A size the agent chose
@@ -175,11 +176,9 @@ export function BrowserPanel() {
   const tab = tabs.find((each) => each.id === selectedId) ?? null
   const [address, setAddress] = useState('')
   const [editing, setEditing] = useState(false)
-  const [focusedTab, setFocusedTab] = useState<string | null>(null)
   useEffect(() => {
     if (!editing) setAddress(tab?.url ?? '')
   }, [tab?.url, editing])
-  useEffect(() => onBrowserFocused((tabId, focused) => setFocusedTab((was) => (focused ? tabId : was === tabId ? null : was))), [])
   // What is typed, once it differs from the page, is looked up in the history; Esc puts the list away until the next keystroke.
   const [picked, setPicked] = useState(-1)
   const [dismissed, setDismissed] = useState(false)
@@ -223,7 +222,6 @@ export function BrowserPanel() {
       </div>
     )
   }
-  const focused = tab !== null && focusedTab === tab.id
   return (
     <div className="browser-panel">
       {tab ? (
@@ -273,14 +271,14 @@ export function BrowserPanel() {
             </div>
           </form>
           <NativeStage key={tab.id} tab={tab} />
-          <div className="browser-status">
-            <span>{tabState(tab, focused)}</span>
-            {tab.userDriving && (
-              <button type="button" className="link-button" onClick={() => void perform((rpc) => rpc.call('browser.handBack', { tabId: tab.id }))}>{t('BrowserPanel.returnControlToAgent')}</button>
-            )}
-            <span className="chat-dock-spacer" />
-            {focused && <span className="muted">{t('BrowserPanel.escToReturnToAppShiftEscTo')}</span>}
-          </div>
+          {(tabState(tab) || tab.userDriving) && (
+            <div className="browser-status">
+              <span>{tabState(tab)}</span>
+              {tab.userDriving && (
+                <button type="button" className="link-button" onClick={() => void perform((rpc) => rpc.call('browser.handBack', { tabId: tab.id }))}>{t('BrowserPanel.returnControlToAgent')}</button>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className="browser-empty">

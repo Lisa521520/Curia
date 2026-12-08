@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { getLocale } from '../i18n'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { ChatPicker } from '../components/ChatPicker'
 import type { WslFolderListing, WslFolderRequest, WslFolderResponse } from '../../../shared/wsl-folder-browser'
 import './dsh-wsl-folder-browser.css'
 
@@ -140,10 +141,8 @@ export function WslBrowser({ browse, previous, answer }: { browse: Browse; previ
     <div className="dwf-bhead">
       <div className="dwf-titlerow">
         <h2 className="dwf-title">{words.title}</h2>
-        <select className="dwf-select" value={distro} aria-label={words.distro} disabled={picking || !distros?.length}
-          onChange={(event) => change(event.currentTarget.value)}>
-          {(distros ?? []).map((entry) => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
-        </select>
+        <ChatPicker label={words.distro} value={distro} placeholder="" placement="below" disabled={picking || !distros?.length}
+          options={(distros ?? []).map((entry) => ({ value: entry.name, label: entry.name }))} onChange={change} />
         <button type="button" className="dwf-iconbtn" aria-label={words.close} title={words.close} onClick={dismiss}><Glyph kind="close" /></button>
       </div>
       <div className="dwf-crumbbar">

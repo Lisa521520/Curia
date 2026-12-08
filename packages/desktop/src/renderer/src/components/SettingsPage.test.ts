@@ -110,15 +110,15 @@ describe('Lite settings', () => {
     const page = render()
     expect(page).toContain(t('SettingsPage.theme'))
     expect(page).toContain('role="radio" aria-label="' + t(label) + '" aria-checked="true"')
-    expect(page.match(/role="radio"/g)).toHaveLength(3)
+    expect(page.match(/class="lite-mode-button"/g)).toHaveLength(3)
     for (const label of ['SettingsPage.light', 'SettingsPage.dark', 'SettingsPage.system'] as const) {
       expect(page).toContain(t(label))
     }
     expect(page).toContain('阅读字号')
     expect(page).toContain('界面动效')
-    expect(page).toContain('<option value="system" selected="">跟随系统</option>')
-    expect(page).toContain('<option value="on">开启</option>')
-    expect(page).toContain('<option value="off">关闭</option>')
+    expect(page).toContain('role="radio" aria-checked="true">跟随系统</button>')
+    expect(page).toContain('role="radio" aria-checked="false">开启</button>')
+    expect(page).toContain('role="radio" aria-checked="false">关闭</button>')
     expect(page).toContain('<output aria-live="polite">16 px</output>')
   })
 
@@ -139,7 +139,7 @@ describe('Lite settings', () => {
     expect(page).toContain('aria-expanded="false"')
     expect(page).toContain('value="#fedcba"')
     expect(page).not.toContain('value="#123456"')
-    expect(page).toContain('value="sans" selected=""')
+    expect(page).toContain('role="radio" aria-checked="true">系统</button>')
     expect(page).toContain('工作台')
   })
 
