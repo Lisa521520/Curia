@@ -19,7 +19,7 @@
 .agent-profile-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; }
 .agent-profile-resources { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 24px; }
 .agent-profile-resources > .squad-block { min-width: 0; }
-.agent-profile-resource-heading { position: relative; display: flex; align-items: center; gap: 6px; }
+.agent-profile-resource-heading { position: relative; display: flex; align-items: center; gap: 8px; }
 .agent-profile-info { position: static; display: inline-grid; place-items: center; flex-shrink: 0; width: 16px; height: 16px; color: var(--text-3); cursor: help; border-radius: var(--radius-xs); }
 .agent-profile-info svg { width: 14px; height: 14px; }
 .agent-profile-info:hover, .agent-profile-info:focus-visible { color: var(--text-muted); }
@@ -43,7 +43,7 @@
 .agent-card { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / 4%); }
 .agent-card-head { display: flex; align-items: flex-start; gap: 12px; }
 .agent-card-head > div { flex: 1; min-width: 0; }
-.agent-card-head h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.agent-card-head h3 { margin: 0; font-size: var(--ui-control-size); font-weight: 600; line-height: 1.4; }
 .agent-card-head p { margin: 2px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.55; }
 .agent-card-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); }
 .agent-card-icon svg { width: 16px; height: 16px; }

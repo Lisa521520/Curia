@@ -48,16 +48,16 @@
 .title-bar :is(button, a) { -webkit-app-region: no-drag; }
 
 .title-bar-end { flex-shrink: 0; display: flex; align-items: center; gap: 2px; }
-.title-bar-divider { width: 1px; height: 16px; margin: 0 6px; background: var(--border-2); }
-.title-bar .utility-panel-button { font-size: 13px; }
+.title-bar-divider { width: 1px; height: 16px; margin: 0 8px; background: var(--border-2); }
+.title-bar .utility-panel-button { font-size: var(--ui-control-size); }
 
 .title-bar-activity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 28px;
-  margin-right: 6px;
-  padding: 0 10px;
+  margin-right: 8px;
+  padding: 0 8px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--bg);

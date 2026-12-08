@@ -29,7 +29,7 @@
 }
 .squad-editor-members .squad-member-fields {
   padding: 8px 12px;
-  gap: 6px;
+  gap: 8px;
 }
 .squad-editor-members .squad-member-options {
   display: grid;
@@ -115,7 +115,7 @@
     grid-template-columns: var(--squad-member-columns);
     gap: 8px;
     /* The row's border and fieldset padding together are 13px. */
-    padding-inline: 13px;
+    padding-inline: 12px;
     color: var(--text-muted);
   }
   .squad-editor-members .squad-member-options {

@@ -30,7 +30,7 @@
 .browser-network-list tr[data-failed] td:first-child { color: var(--danger); }
 .browser-network-url { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .browser-network-detail { min-height: 0; overflow: auto; }
-.browser-network-detail h3 { margin: 12px 0 6px; font-size: 12px; font-weight: 600; }
+.browser-network-detail h3 { margin: 12px 0 8px; font-size: 12px; font-weight: 600; }
 .browser-network-detail h3:first-child { margin-top: 0; }
 .browser-network-detail pre, .browser-console-output { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--fill); font-family: var(--font-mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .browser-console-output { min-height: 0; overflow: auto; }

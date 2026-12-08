@@ -4,7 +4,7 @@
 }
 .lite-appearance-style > h3 {
   margin: 0;
-  padding-block: 0 14px;
+  padding-block: 0 12px;
   border-bottom: 1px solid var(--border);
   font: inherit;
   font-weight: 500;
@@ -41,7 +41,7 @@
 .lite-palette-mark { position: absolute; inset-inline-start: 5px; width: 23px; height: 23px; display: grid; place-items: center; color: var(--accent); font: 600 14px/1 Georgia, serif; border-radius: 50%; border: 1px solid var(--border); pointer-events: none; }
 .lite-palette-select { min-width: 176px; padding-inline-start: 34px; }
 .lite-appearance-select { appearance: none; background-image: linear-gradient(45deg,transparent 48%,var(--text-muted) 50%,var(--text-muted) 65%,transparent 66%), linear-gradient(135deg,transparent 48%,var(--text-muted) 50%,var(--text-muted) 65%,transparent 66%); background-position: right 17px center,right 13px center; background-size: 5px 5px; background-repeat: no-repeat; padding-inline-end: 34px; }
-button.lite-appearance-select { display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px; background-image: none; }
+button.lite-appearance-select { display: inline-flex; align-items: center; gap: 8px; padding-inline: 12px; background-image: none; }
 button.lite-appearance-select svg { width: 16px; height: 16px; }
 .lite-appearance-font-input { max-width: min(100%, 210px); }
 .lite-theme-action {
@@ -80,7 +80,7 @@ button.lite-appearance-select svg { width: 16px; height: 16px; }
 }
 .lite-appearance-color-control ::-webkit-color-swatch-wrapper { padding: 0; }
 .lite-appearance-color-control ::-webkit-color-swatch { border-radius: 50%; border: 1px solid var(--border-2); }
-.lite-mode-options { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 14px; }
+.lite-mode-options { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
 .lite-mode-button { width: 80px; height: 60px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; position: relative; cursor: pointer; background: var(--fill); }
 .lite-mode-button::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
 .lite-mode-button[aria-checked='true']::after { border: 2px solid color-mix(in srgb, var(--accent) 65%, var(--text)); }
@@ -110,7 +110,7 @@ button.lite-appearance-select svg { width: 16px; height: 16px; }
   padding: 8px 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font: inherit;
   color: var(--text-muted);
   border: 0;

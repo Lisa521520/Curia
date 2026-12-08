@@ -8,7 +8,7 @@
   grid-template-columns: 20px minmax(0, 1fr) auto 14px;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
+  padding: 8px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   list-style: none;
@@ -32,8 +32,8 @@
   .collaboration-calls .delegation-record { padding: 4px 0; }
   .collaboration-record-row {
     grid-template-columns: 20px minmax(0, 1fr) 14px;
-    gap: 3px 6px;
-    padding: 6px 4px;
+    gap: 3px 8px;
+    padding: 8px 4px;
   }
   .collaboration-record-row > :first-child { grid-area: 1 / 1; align-self: start; }
   .collaboration-record-identity { grid-area: 1 / 2; }
@@ -52,10 +52,10 @@
 .squad-work-panel .squad-run { gap: 8px; }
 .squad-work-panel .squad-run-heading > strong { font-weight: 500; font-size: var(--ui-control-size, 14px); }
 .squad-work-panel .squad-members { margin: 0; gap: 2px; }
-.squad-work-panel .squad-member { min-height: 34px; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 3px 8px; padding: 7px 8px; border-radius: var(--radius-sm); }
+.squad-work-panel .squad-member { min-height: 34px; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 8px; border-radius: var(--radius-sm); }
 .squad-work-panel .squad-member > :is(svg, .model-brand-mark) { width: 20px; height: 20px; }
 .squad-work-panel .squad-member-name > strong { font-size: var(--ui-control-size, 14px); font-weight: 400; }
-.squad-work-panel .squad-member-name > .muted { padding: 0 5px; border-radius: 999px; background: var(--fill-2); white-space: nowrap; }
+.squad-work-panel .squad-member-name > .muted { padding: 0 4px; border-radius: 999px; background: var(--fill-2); white-space: nowrap; }
 .squad-work-panel .squad-member-state, .squad-work-panel .squad-member-detail, .squad-work-panel .squad-state, .squad-work-panel .squad-works-heading { font-size: var(--ui-secondary-size, 12px); }
 .squad-work-panel .squad-works ul { border: 0; }
 .squad-work-panel .squad-work + .squad-work { border-top: 0; }

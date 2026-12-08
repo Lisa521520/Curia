@@ -7,7 +7,7 @@
 .task-launch-dialog .task-launch-fields { gap: 8px; }
 .task-launch-dialog .squad-launch-ways { display: flex; flex-direction: row; gap: 8px; flex-wrap: wrap; }
 .task-launch-dialog .squad-launch-ways label {
-  flex: 1 1 auto; align-items: center; padding: 7px 10px; border: 1px solid var(--border);
+  flex: 1 1 auto; align-items: center; padding: 8px 8px; border: 1px solid var(--border);
   border-radius: var(--radius-sm); color: var(--text-muted); font-size: var(--ui-control-size);
 }
 .task-launch-dialog .squad-launch-ways label:has(input:checked) { color: var(--text); background: var(--fill); border-color: var(--border-2); }
