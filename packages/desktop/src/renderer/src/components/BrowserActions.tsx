@@ -47,7 +47,7 @@ export function BrowserCaptureButton({ tab }: { tab: BrowserTab }) {
       </Popover>}
       {done && <span className="visually-hidden" role="status">{t('BrowserActions.added')}</span>}
     </span>
-    {(busy === 'element' || busy === 'region') && <div className="browser-capture-status" role="status"><span>{t(busy === 'element' ? 'BrowserActions.pickElementHint' : 'BrowserActions.pickRegionHint')}</span><button type="button" className="button ghost" onClick={cancel}>{t('ChatCommandSettings.cancel')}</button></div>}
+    {(busy === 'element' || busy === 'region') && <div className="browser-capture-status" role="status"><span>{t(busy === 'element' ? 'BrowserActions.pickElementHint' : 'BrowserActions.pickRegionHint')}</span><button type="button" className="button ghost" onClick={cancel}>{t('Common.cancel')}</button></div>}
   </>
 }
 

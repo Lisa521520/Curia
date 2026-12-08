@@ -213,7 +213,7 @@ export function cardAction(task: Task, dependencies: readonly Task[], turn: Chat
 
 // Deleting stops a live agent, so it asks first. Worktrees stay on disk either way.
 async function deleteTask(task: Task): Promise<void> {
-  if (await askConfirm({ message: t('TaskActions.deleteTaskExistingWorktreesAreKept', { value1: task.title, value2: task.status === 'running' ? t('TaskActions.theRunningAgentWillBeStopped') : '' }), confirm: t('ChatCommandSettings.delete'), danger: true })) {
+  if (await askConfirm({ message: t('TaskActions.deleteTaskExistingWorktreesAreKept', { value1: task.title, value2: task.status === 'running' ? t('TaskActions.theRunningAgentWillBeStopped') : '' }), confirm: t('Common.delete'), danger: true })) {
     await perform((rpc) => rpc.call('tasks.delete', { id: task.id }))
   }
 }
@@ -690,7 +690,7 @@ export function TaskToolbar({ task, view }: { task: Task; view: TaskView }) {
       {task.conversationId && <ViewToggle view={view} />}
       <MoreMenu task={task} />
       <span className="toolbar-separator" aria-hidden="true" />
-      <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={() => selectTask(null)}>
+      <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={() => selectTask(null)}>
         <CloseIcon />
       </button>
     </div>

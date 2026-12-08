@@ -31,7 +31,7 @@ function useDraft(value: string, save: (next: string) => void) {
 }
 
 const SAVE_TEXT: Record<SaveState, string> = localized(() => ({
-  saving: t('McpSettingsSection.saving'),
+  saving: t('Common.saving'),
   saved: t('TaskDetail.saved'),
   failed: t('TaskDetail.saveFailedRetriesAutomaticallyAfterCoreReconnects')
 }))

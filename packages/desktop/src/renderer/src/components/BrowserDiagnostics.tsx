@@ -65,7 +65,7 @@ export function BrowserDiagnostics({ tab, onClose }: { tab: BrowserTab; onClose(
   }
   return <dialog ref={dialog} className="modal browser-diagnostics-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <div className="modal-body">
-      <header className="modal-header"><h2 id={titleId}>{t('BrowserActions.diagnostics')}</h2><button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={onClose}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id={titleId}>{t('BrowserActions.diagnostics')}</h2><button type="button" className="icon-button" aria-label={t('Common.close')} onClick={onClose}><CloseIcon /></button></header>
       <p className="browser-diagnostics-page muted">{tab.title || tab.url}</p>
       <div className="browser-diagnostics-toolbar">
         <div className="browser-diagnostics-tabs" role="group" aria-label={t('BrowserActions.diagnostics')}><button type="button" className="button ghost" aria-pressed={view === 'network'} onClick={() => setView('network')}>{t('BrowserActions.network')} · {data?.network?.length ?? 0}</button><button type="button" className="button ghost" aria-pressed={view === 'console'} onClick={() => setView('console')}>{t('BrowserActions.console')} · {(data?.messages.length ?? 0) + (data?.errors.length ?? 0)}</button></div>

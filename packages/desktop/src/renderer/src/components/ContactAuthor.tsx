@@ -64,10 +64,10 @@ function ContactForm({ error }: { error: string }) {
     <div className="modal-body">
       <header className="modal-header">
         <h2 id={titleId}>{t('ContactAuthor.title')}</h2>
-        <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={closeContactAuthor}><CloseIcon /></button>
+        <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={closeContactAuthor}><CloseIcon /></button>
       </header>
       <p id={descriptionId} className="muted">{t('ContactAuthor.description')}</p>
-      <img className="contact-author-qr" src={wechatContact} alt={t('SupportSettings.wechatQr')} width={240} height={240} />
+      <img className="contact-author-qr" src={wechatContact} alt={t('ContactAuthor.wechatQr')} width={240} height={240} />
       <details className="contact-author-report">
         <summary>{t('ContactAuthor.preview')}</summary>
         <p className="muted">{t('ContactAuthor.reportHint')}</p>

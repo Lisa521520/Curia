@@ -100,7 +100,9 @@ export function urlPath(path: string): string {
   return rooted.split('/').map((part, index) => (index === 1 && /^[a-zA-Z]:$/.test(part) ? part : encodeURIComponent(part))).join('/')
 }
 
-// main's antumi-preview protocol reads the file at the URL's path.
+// main's antumi-preview protocol reads the file at the URL's path, but only within a directory the
+// renderer has shown a file from: name it here so main allows it, and nothing else, to the frame.
 export function previewUrl(path: string): string {
+  if (typeof window !== 'undefined') window.antumi?.previewAllow?.(path)
   return `antumi-preview://file${urlPath(path)}`
 }

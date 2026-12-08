@@ -86,7 +86,7 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
       } as const)[issue], { name: shownName })}</p>}
       {taken && <p className="discussion-draft-error">{tr('DiscussionMemberForm.aMemberNamedAlreadyExistsChooseAnotherName', { value1: shownName.trim() })}</p>}
       <div className="note-form-actions">
-        <button type="button" className="button ghost" disabled={busy} onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={onDone}>{t('Common.cancel')}</button>
         <button type="submit" className="button primary" disabled={busy || taken || Boolean(issue) || !shownName.trim()}>{t('DiscussionMemberForm.join')}</button>
       </div>
     </form>

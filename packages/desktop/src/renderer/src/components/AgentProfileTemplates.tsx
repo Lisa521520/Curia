@@ -24,7 +24,7 @@ export function AgentProfileTemplatesDialog({ onPick, onBlank, onClose }: { onPi
     onCancel={(event) => { event.preventDefault(); dismiss() }}
     onClick={(event) => { if (event.target === event.currentTarget) dismiss() }}>
     <div className="modal-body">
-      <header className="modal-header"><h2 id={titleId}>{t('AgentTemplates.title')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={dismiss}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id={titleId}>{t('AgentTemplates.title')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={dismiss}><CloseIcon /></button></header>
       <p id={descriptionId} className="agent-template-dialog-description muted">{t('AgentTemplates.chooseHint')}<br />{t('AgentProfiles.createWithAgentHint')}<button type="button" className="link-button" onClick={() => choose(() => { onClose(); openConversationDraft() })}>{t('AgentsPageHeader.openNewConversation')}</button></p>
       <section className="agent-profile-templates" aria-label={t('AgentTemplates.title')}>
         <ul className="squad-cards">

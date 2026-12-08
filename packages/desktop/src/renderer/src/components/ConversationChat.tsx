@@ -674,7 +674,7 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
                 onClick={() => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)}>
                 {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
                 {file.change !== 'update' && (
-                  <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('ChatCommandSettings.delete')}</span>
+                  <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('Common.delete')}</span>
                 )}
                 <span className="chat-changes-path mono">
                   {directory && <span className="chat-changes-directory">{directory}</span>}

@@ -87,7 +87,7 @@ export function SquadLaunchDialog({ task, onSingle }: { task: Task; onSingle(): 
     onCancel={(event) => { event.preventDefault(); close() }}
     onClick={(event) => { if (event.target === event.currentTarget) close() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); start() }}>
-      <header className="modal-header"><h2 id="squad-launch-title">{plan ? t('SquadLaunchDialog.assignPlanningToSquad') : t('SquadLaunchDialog.assignToDevelopmentSquad')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={close}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id="squad-launch-title">{plan ? t('SquadLaunchDialog.assignPlanningToSquad') : t('SquadLaunchDialog.assignToDevelopmentSquad')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={close}><CloseIcon /></button></header>
       <div className="task-launch-summary">
         <p className="task-launch-name">{task.title}</p>
         {!plan && <button type="button" className="link-button" disabled={starting} onClick={onSingle}>{t('SquadLaunchDialog.useASingleAgent')}</button>}
@@ -116,7 +116,7 @@ export function SquadLaunchDialog({ task, onSingle }: { task: Task; onSingle(): 
         <p className="modal-error" role="alert">{issueText}<button type="button" className="link-button" onClick={() => { close(); selectSquad(squad.id) }}>{t('SquadLaunchDialog.editSquad')}</button></p>
       ) : blocker ? <p className="modal-error" role="alert">{reasonText(blocker, blocker)}</p>
         : error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
-      <footer className="modal-footer"><button type="button" className="button ghost" onClick={close}>{t('ChatCommandSettings.cancel')}</button><button type="submit" className="button primary" disabled={starting || Boolean(blocker || issueText) || !squad || squad.archivedAt !== null || !modes.length}>{starting ? t('DiscussionDraft.starting') : planning ? t('SquadLaunchDialog.startPlanning') : t('ChatPlan.startSquadDevelopment')}</button></footer>
+      <footer className="modal-footer"><button type="button" className="button ghost" onClick={close}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={starting || Boolean(blocker || issueText) || !squad || squad.archivedAt !== null || !modes.length}>{starting ? t('DiscussionDraft.starting') : planning ? t('SquadLaunchDialog.startPlanning') : t('ChatPlan.startSquadDevelopment')}</button></footer>
     </form>
   </dialog>
 }

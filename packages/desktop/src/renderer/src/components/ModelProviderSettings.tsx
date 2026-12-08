@@ -209,7 +209,7 @@ function ModelListing({ listing, current, onChange, onTake }: { listing: Listing
       )}
       <div className="plugin-actions">
         {total > MODEL_LIMIT && <span className="settings-note warning">{t('ModelProviderSettings.tooManyModels', { value1: MODEL_LIMIT })}</span>}
-        <button type="button" className="button ghost" onClick={() => onChange(null)}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button ghost" onClick={() => onChange(null)}>{t('Common.cancel')}</button>
         {result.models.length > 0 && <button type="button" className="button primary" disabled={total === 0 || total > MODEL_LIMIT} onClick={() => onTake(listing)}>{t('ModelProviderSettings.listedTake', { value1: total })}</button>}
       </div>
     </div>
@@ -340,13 +340,13 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
         </details>
       )}
       <label className="chat-command-field">
-        <span>{t('ChatCommandSettings.name')}</span>
+        <span>{t('Common.name')}</span>
         <input className="input" value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={60} autoFocus={draft.id !== null} />
       </label>
       <label className="chat-command-field">
         <span>API Key</span>
         <input className="input mono" aria-label="API Key" aria-describedby={keyHintId} type="password" autoComplete="new-password" value={draft.apiKey} onChange={(event) => set({ apiKey: event.target.value })}
-          placeholder={draft.hasKey && !moved ? t('McpSettingsSection.alreadySetLeaveEmptyToKeep') : ''} />
+          placeholder={draft.hasKey && !moved ? t('Common.alreadySetLeaveEmptyToKeep') : ''} />
         <span id={keyHintId} className="chat-command-hint">
           {draft.hasKey && moved && !draft.apiKey.trim() && <span className="warning">{t('ModelProviderSettings.keyAgain')} </span>}
           {t('ModelProviderSettings.keyHint')}
@@ -384,7 +384,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
           <div className="provider-model-paste">
             <textarea className="input mono mcp-args" rows={4} value={pasting} onChange={(event) => setPasting(event.target.value)} placeholder={t('ModelProviderSettings.pasteHint')} aria-label={t('ModelProviderSettings.pasteModels')} spellCheck={false} autoFocus />
             <div className="plugin-actions">
-              <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('ChatCommandSettings.cancel')}</button>
+              <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('Common.cancel')}</button>
               <button type="button" className="button primary" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
             </div>
           </div>
@@ -476,8 +476,8 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
       )}
       </details>
       <div className="chat-command-actions">
-        <button type="button" className="button ghost" onClick={() => onDone(null)}>{t('ChatCommandSettings.cancel')}</button>
-        <button type="submit" className="button primary" disabled={!ready || saving}>{saving ? t('McpSettingsSection.saving') : t('McpSettingsSection.saveAndTest')}</button>
+        <button type="button" className="button ghost" onClick={() => onDone(null)}>{t('Common.cancel')}</button>
+        <button type="submit" className="button primary" disabled={!ready || saving}>{saving ? t('Common.saving') : t('Common.saveAndTest')}</button>
       </div>
     </form>
   )
@@ -527,15 +527,15 @@ function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProv
       </div>
       {probe && probe !== 'running' && <ProbeResult probe={probe} />}
       <div className="plugin-actions">
-        <button type="button" className="button" disabled={busy || probe === 'running' || !provider.hasKey} onClick={onProbe}>{t('McpSettingsSection.testConnection')}</button>
+        <button type="button" className="button" disabled={busy || probe === 'running' || !provider.hasKey} onClick={onProbe}>{t('Common.testConnection')}</button>
         <button type="button" className="button" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
         {removing ? (
           <>
             <span className="settings-note">{t('ModelProviderSettings.removeWarning')}</span>
-            <button type="button" className="button" disabled={busy} onClick={() => void remove()}>{t('McpSettingsSection.confirmDeletion')}</button>
-            <button type="button" className="button ghost" onClick={() => setRemoving(false)}>{t('ChatCommandSettings.cancel')}</button>
+            <button type="button" className="button" disabled={busy} onClick={() => void remove()}>{t('Common.confirmDeletion')}</button>
+            <button type="button" className="button ghost" onClick={() => setRemoving(false)}>{t('Common.cancel')}</button>
           </>
-        ) : <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(true)}>{t('ChatCommandSettings.delete')}</button>}
+        ) : <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(true)}>{t('Common.delete')}</button>}
       </div>
     </article>
   )
@@ -551,7 +551,7 @@ export function ModelProviderSettings() {
   const canImport = useCore((s) => s.rpc?.features.includes('cc-switch-import') ?? false)
   const probes = useProviderProbes((state) => state.probes)
 
-  if (!connected) return <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providersDisconnected')}>{t('ChatCommandSettings.connectToAntumiCoreToView')}</SettingsEmptyState>
+  if (!connected) return <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providersDisconnected')}>{t('Common.connectToCoreToView')}</SettingsEmptyState>
   if (importing && canImport) return <CcSwitchImportSettings onDone={() => setImporting(false)} />
   if (draft) return <ProviderForm key={draft.id ?? 'new'} initial={draft} onDone={(saved, retest) => { setDraft(null); if (saved && retest) void probeProvider(saved.id); else if (saved) keepProbe(saved.id, saved.revision - 1, saved.revision) }} />
   return (

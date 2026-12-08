@@ -44,7 +44,7 @@ export function ErrorToast({ message }: { message: string }) {
       onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
       <span className="toast-icon" aria-hidden="true"><WarningIcon /></span>
       <span className="toast-message">{message}</span>
-      <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={dismissError}><CloseIcon /></button>
+      <button type="button" className="icon-button" aria-label={t('Common.close')} onClick={dismissError}><CloseIcon /></button>
     </div>
   )
 }

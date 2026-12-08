@@ -245,7 +245,7 @@ export function UtilityPanelButtons({ side }: { side?: TooltipSide }) {
   )
 }
 
-const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('SettingsPage.whileAgentsWorkOrSchedulesArePending'), off: t('BackdropPicker.close') } as const))
+const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('SettingsPage.whileAgentsWorkOrSchedulesArePending'), off: t('Common.close') } as const))
 
 function AwakeButton() {
   const supported = useAwakeSupported()

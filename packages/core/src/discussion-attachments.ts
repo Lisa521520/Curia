@@ -95,12 +95,37 @@ async function selectedFile(file: string, max: number): Promise<{ bytes: Buffer;
   } catch { return null }
 }
 
-function utf8(bytes: Buffer, truncated: boolean): string | undefined {
-  if (bytes.some((value) => value < 32 && ![9, 10, 12, 13].includes(value) || value === 127)) return undefined
-  try {
-    // With a truncated buffer, a trailing partial code point is withheld instead of corrupted.
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: truncated })
-  } catch { return undefined }
+// 控制字符按解码后的文本判断：UTF-16 的 0x00 与 GBK 的 0x7F 尾字节不是原文里的控制字符。
+function controlText(text: string): boolean {
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0
+    if ((code < 32 && ![9, 10, 12, 13].includes(code)) || code === 127) return true
+  }
+  return false
+}
+
+// UTF-8 优先，GBK/UTF-16 回退：中文 Windows 文本文件不再静默没有内联预览。
+function inlineText(bytes: Buffer, truncated: boolean): string | undefined {
+  const decode = (encoding: string): string | undefined => {
+    try {
+      // With a truncated buffer, a trailing partial code point is withheld instead of corrupted.
+      const text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: truncated })
+      return controlText(text) ? undefined : text
+    } catch { return undefined }
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decode('utf-16le')
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decode('utf-16be')
+  const asUtf8 = decode('utf-8')
+  if (asUtf8 !== undefined) return asUtf8
+  // UTF-16 without BOM: ASCII text puts 0x00 in every other byte; GBK never contains 0x00.
+  let zeros = 0
+  for (let index = 1; index < bytes.length; index += 2) if (bytes[index] === 0) zeros++
+  if (zeros * 4 >= bytes.length) {
+    const asUtf16 = decode('utf-16le')
+    if (asUtf16 !== undefined) return asUtf16
+  }
+  // gb18030 是 GBK 的超集。
+  return decode('gb18030')
 }
 
 async function makeCopy(root: string, source: string, bytes: Buffer): Promise<string | undefined> {
@@ -123,7 +148,8 @@ async function makeCopy(root: string, source: string, bytes: Buffer): Promise<st
 
 // A per-delivery budget keeps ordinary attachments and their textual data bounded. Binary files
 // remain opaque and are only copied when this conversation owns a managed workspace. Project chats
-// never receive a filesystem write. Even if copying fails, a small UTF-8 text can still be discussed.
+// never receive a filesystem write. Even if copying fails, small text (UTF-8, GBK or UTF-16) can
+// still be discussed.
 export async function prepareDiscussionFiles(sessions: string, owner: Owner, files: readonly string[]): Promise<PreparedDiscussionFile[]> {
   if (!files.length) return []
   const root = await managedRoot(sessions, owner, true)
@@ -144,7 +170,7 @@ export async function prepareDiscussionFiles(sessions: string, owner: Owner, fil
       } else if (root) item.copyLimited = true
       if (textLimit) {
         const bytes = value.bytes.subarray(0, textLimit)
-        const text = utf8(bytes, value.size > bytes.length)
+        const text = inlineText(bytes, value.size > bytes.length)
         if (text !== undefined) {
           item.text = text
           item.truncated = value.size > bytes.length

@@ -282,7 +282,7 @@ export function ConversationDraft() {
     <section className="detail terminal-view conversation-view" aria-label={t('ConversationDraft.newConversation')}>
       <header className="detail-header conversation-header chat-draft-header">
         <div className="toolbar">
-          <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={closeConversationDraft}><CloseIcon /></button>
+          <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
         </div>
       </header>
       <div className="terminal-body">

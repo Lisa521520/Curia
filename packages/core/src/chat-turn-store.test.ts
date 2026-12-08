@@ -107,6 +107,37 @@ describe('ChatTurnStore', () => {
     expect(turns.stats()).toEqual([])
   })
 
+  it('forgets a deleted conversation\'s turns and stage markers, leaving no orphan rows', async () => {
+    const id = await chat('one', 'two')
+    await conversations.releaseIdle(Date.now() + 31 * 60_000)
+    await turns.catchUp()
+    await conversations.delete(id)
+    turns.forgetConversation(id)
+    expect(turns.stats()).toEqual([])
+    const raw = new DatabaseSync(database)
+    try {
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM chat_turns').get()).toMatchObject({ n: 0 })
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM chat_turn_stages').get()).toMatchObject({ n: 0 })
+    } finally { raw.close() }
+  })
+
+  it('forgets a deleted task\'s turns and reconciles orphans left from before cleanup', async () => {
+    const conversation = await conversations.startForTask({ id: 'task-1', title: 'Task chat', agent: 'claude' }, { cwd: root, extraDirs: [], planOnly: false, session: 'new' })
+    await conversations.send(conversation.id, 'work')
+    await settle()
+    const free = await chat('free')
+    turns.forgetTask('task-1')
+    const raw = new DatabaseSync(database)
+    try {
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM chat_turns WHERE task_id = ?').get('task-1')).toMatchObject({ n: 0 })
+      // 级联清理之前遗留的孤儿：会话行已不在，回合行还在。
+      raw.prepare('DELETE FROM conversations WHERE id = ?').run(free)
+    } finally { raw.close() }
+    expect(turns.stats()[0]).toMatchObject({ turns: 1 })
+    turns.forgetOrphans()
+    expect(turns.stats()).toEqual([])
+  })
+
   it('catches up once on stages that ended before turns were kept', async () => {
     const id = await chat('one', 'two')
     await conversations.releaseIdle(Date.now() + 31 * 60_000)

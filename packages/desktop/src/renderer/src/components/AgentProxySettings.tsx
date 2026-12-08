@@ -313,7 +313,7 @@ export function AgentProxySettings() {
   if (!connected || !chatSettings) {
     return (
       <SettingsEmptyState icon={<ProxyIcon />} title={connected ? t('AgentProxy.loading') : t('AgentProxy.disconnected')}>
-        {connected ? t('AgentProxy.loadingHint') : t('ChatCommandSettings.connectToAntumiCoreToView')}
+        {connected ? t('AgentProxy.loadingHint') : t('Common.connectToCoreToView')}
       </SettingsEmptyState>
     )
   }

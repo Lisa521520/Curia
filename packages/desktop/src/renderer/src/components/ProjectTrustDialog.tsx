@@ -21,7 +21,7 @@ function TrustForm() {
   const commands = [['setup', t('ProjectTrustDialog.runAfterCreatingAWorktree'), info.config.setup], ['check', t('ProjectTrustDialog.runBeforeSubmittingForReview'), info.config.check]] as const
   return <dialog ref={dialog} className="modal project-trust-dialog" aria-labelledby="project-trust-title" onCancel={(event) => { event.preventDefault(); answer(false) }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); answer(true) }}>
-      <header className="modal-header"><h2 id="project-trust-title">{t('ProjectTrustDialog.runCommandsFromProjectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={() => answer(false)}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id="project-trust-title">{t('ProjectTrustDialog.runCommandsFromProjectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={() => answer(false)}><CloseIcon /></button></header>
       <p className="project-trust-path">{info.path}/.antumi/project.json</p>
       {commands.map(([name, when, command]) => command && (
         <div key={name} className="project-trust-command">
@@ -36,7 +36,7 @@ function TrustForm() {
         </div>
       ) : null}
       <p className="project-trust-note">{t('ProjectTrustDialog.commandsRunInYourLoginShellInsideThe')}</p>
-      <footer className="modal-footer"><button type="button" className="button ghost" onClick={() => answer(false)}>{t('ChatCommandSettings.cancel')}</button>{asking.canSkip && <button type="button" className="button" onClick={() => answer('skip')}>{t('ProjectTrustDialog.skipOnce')}</button>}<button type="submit" className="button primary">{t('ProjectTrustDialog.allowAndContinue')}</button></footer>
+      <footer className="modal-footer"><button type="button" className="button ghost" onClick={() => answer(false)}>{t('Common.cancel')}</button>{asking.canSkip && <button type="button" className="button" onClick={() => answer('skip')}>{t('ProjectTrustDialog.skipOnce')}</button>}<button type="submit" className="button primary">{t('ProjectTrustDialog.allowAndContinue')}</button></footer>
     </form>
   </dialog>
 }

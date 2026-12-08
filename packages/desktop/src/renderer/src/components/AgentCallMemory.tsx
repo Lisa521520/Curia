@@ -55,7 +55,7 @@ function NoteDialog({ call, place, onClose, onSaved }: { call: AgentCall; place:
   }
   return <dialog ref={dialog} className="modal delegation-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <header className="modal-header"><h2 id={titleId}>{t('AgentMemories.noteTitle', { name: call.profile.name })}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id={titleId}>{t('AgentMemories.noteTitle', { name: call.profile.name })}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
       <p className="delegation-hint muted">{t('AgentMemories.noteHint')}</p>
       <label className="delegation-field">{t('AgentMemories.text')}<textarea className="input" autoFocus rows={3} placeholder={t('AgentMemories.placeholder')} value={text} disabled={busy} aria-invalid={problem ? true : undefined}
         onChange={(event) => setText(event.target.value)}
@@ -67,7 +67,7 @@ function NoteDialog({ call, place, onClose, onSaved }: { call: AgentCall; place:
       {problem && <p className="modal-error" role="alert">{problem}</p>}
       <footer className="modal-footer">
         <span className="agent-call-memory-length" data-over={written.length > MAX_MEMORY_CHARS || undefined}>{memoryCount(written.length)} / {memoryCount(MAX_MEMORY_CHARS)}</span>
-        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button>
         <button type="submit" className="button primary" disabled={busy || !written}>{t(busy ? 'ProfileEditor.saving' : 'FileEditor.save')}</button>
       </footer>
     </form>

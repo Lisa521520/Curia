@@ -168,6 +168,16 @@ export class SmallModelStore {
     for (const row of pending) this.finish(String(row.id), 'interrupted')
   }
 
+  // 会话删除后其小模型任务不再计入统计。
+  forgetConversation(conversationId: string): void {
+    this.db.prepare('DELETE FROM small_model_jobs WHERE conversation_id = ?').run(conversationId)
+  }
+
+  // 级联清理之前遗留的孤儿：引用已删会话的行；无会话的快速任务保留。
+  forgetOrphans(): void {
+    this.db.prepare('DELETE FROM small_model_jobs WHERE conversation_id IS NOT NULL AND conversation_id NOT IN (SELECT id FROM conversations)').run()
+  }
+
   private get(id: string): SmallModelJob | null {
     const row = this.db.prepare('SELECT data, price_version FROM small_model_jobs WHERE id = ?').get(id)
     if (!row) return null

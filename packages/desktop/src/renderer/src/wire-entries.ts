@@ -3,7 +3,7 @@ import type { WireDirection, WireEntry } from '@antumi/protocol'
 
 // Which way an entry went, as the list marks it: → to the agent, ← from it.
 export const WIRE_MARK: Record<WireDirection, string> = { spawn: '▶', stdin: '→', stdout: '←', stderr: '!', exit: '■', note: '·' }
-export const WIRE_DIR_LABEL: Record<WireDirection, string> = localized(() => ({ spawn: t('wireEntries.start'), stdin: t('wireEntries.sentToAgent'), stdout: t('wireEntries.agentOutput'), stderr: 'stderr', exit: t('wireEntries.exit'), note: t('ChatCommandSettings.description') }))
+export const WIRE_DIR_LABEL: Record<WireDirection, string> = localized(() => ({ spawn: t('wireEntries.start'), stdin: t('wireEntries.sentToAgent'), stdout: t('wireEntries.agentOutput'), stderr: 'stderr', exit: t('wireEntries.exit'), note: t('Common.description') }))
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { useChatTypeface } from '../chat-typeface'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { CjkFontPicker } from './CjkFontPicker'
 import { Resettable } from './SettingsControls'
 
 vi.hoisted(() => {
@@ -47,22 +46,5 @@ describe('the chat typeface', () => {
   it('sets Chinese in the family picked for it, whatever the font', () => {
     usePreferences.setState({ chatFont: 'serif', chatCjkFontFamily: 'LXGW WenKai' })
     expect(renderToStaticMarkup(createElement(Typeface))).toContain('style="--chat-font-cjk:&quot;LXGW WenKai&quot;"')
-  })
-})
-
-describe('CjkFontPicker', () => {
-  const render = () => renderToStaticMarkup(createElement(CjkFontPicker, { labelId: 'l', preference: 'chatCjkFontFamily', title: '选择聊天的中文字体' }))
-
-  it('starts on the default, with nothing to pick from yet', () => {
-    const html = render()
-    expect(html).toMatch(/aria-checked="true"[^>]*>默认</)
-    expect(html).not.toContain('font-picker-button')
-  })
-
-  it('shows the family picked, in itself', () => {
-    usePreferences.setState({ chatCjkFontFamily: 'LXGW WenKai' })
-    const html = render()
-    expect(html).toMatch(/aria-checked="true"[^>]*>其他</)
-    expect(html).toContain('font-family:&quot;LXGW WenKai&quot;">LXGW WenKai<')
   })
 })

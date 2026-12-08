@@ -70,6 +70,14 @@ export class SquadService {
     for (const policy of this.runPolicies) { const squad = policy.snapshot(taskId); if (squad) return squad }
     return null
   }
+  // A queued delegation has not run yet: its linked members follow the latest profiles again at
+  // start, while the call keeps its dispatch snapshot of sources/base/permissionMode. A run that
+  // already exists keeps the snapshot it started with.
+  private startingSquad(taskId: string, squadId: string | null | undefined): Squad {
+    const snapshot = this.snapshot(taskId)
+    if (snapshot) return this.latest(taskId) ? snapshot : this.resolve(snapshot)
+    return this.resolve(this.store.get(squadId ?? ''))
+  }
   private memberAllowed(member: Squad['members'][number]): void { for (const policy of this.runPolicies) policy.memberAllowed(member) }
   async close(): Promise<void> { this.closed = true; await Promise.allSettled([...this.chains.values()]); this.store.close() }
   list(): Squad[] { return this.store.list().map((squad) => this.listView(squad)) }
@@ -147,7 +155,7 @@ export class SquadService {
       const blocker = checkSquadStart(task, task.dependsOn.map((id) => this.tasks.get(id)), Boolean(plan))
       if (blocker) throw new Rejection(blocker)
       if (this.busy(task.id)) throw new Rejection('squad-busy')
-      const squad = this.snapshot(task.id) ?? this.resolve(this.store.get(squadId ?? task.squadId ?? ''))
+      const squad = this.startingSquad(task.id, squadId ?? task.squadId)
       if (squad.archivedAt !== null) throw new Rejection('squad-archived')
       this.assertReadOnlySupported(squad)
       for (const policy of this.runPolicies) await policy.beforeStart(task.id)
@@ -236,7 +244,7 @@ export class SquadService {
       const task = this.tasks.get(taskId)
       if (task.status !== 'pending') throw new Rejection('not-pending')
       if (task.sourceInvestigationOnly) throw new Rejection('missing-repo', '请在原分析会话确认要改的项目后启动')
-      const squad = this.snapshot(task.id) ?? this.resolve(this.store.get(squadId ?? task.squadId ?? ''))
+      const squad = this.startingSquad(task.id, squadId ?? task.squadId)
       if (squad.archivedAt !== null) throw new Rejection('squad-archived')
       this.assertReadOnlySupported(squad)
       const mode = options.permissionMode ?? 'ask'

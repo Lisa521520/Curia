@@ -22,7 +22,7 @@ import { ContactAuthorDialog } from './components/ContactAuthor'
 import { WindowErrorBoundary } from './components/WindowErrorBoundary'
 import { ServerFolderDialog } from './components/ServerFolderDialog'
 import { SettingsPage } from './components/SettingsPage'
-import { applyTitleBar } from './desktop-bridge'
+import { applyTitleBar, logRendererError } from './desktop-bridge'
 import { startNotifications } from './notifications'
 import { startDisabledAgentsMirror } from './installed-agents'
 import { followPreferences } from './preferences'
@@ -41,6 +41,10 @@ if (windowsCaption) document.documentElement.dataset.windowsCaption = ''
 if (settingsPreview) useCore.setState({ settingsOpen: true, settingsSection: 'model-providers' })
 if (window.antumi?.platform) document.documentElement.dataset.platform = window.antumi.platform
 
+// Critical errors go to main's renderer.log so a crash leaves something to diagnose.
+window.addEventListener('error', (event) => logRendererError(`window error: ${event.message} at ${event.filename}:${event.lineno}`))
+window.addEventListener('unhandledrejection', (event) => logRendererError(`unhandled rejection: ${event.reason instanceof Error ? event.reason.stack ?? event.reason.message : String(event.reason)}`))
+
 startUiLanguage()
 followPreferences()
 startTooltipLayer()
@@ -56,6 +60,7 @@ if (settingsPreview) {
   followRequestPopup()
   startCoreConnection('requests')
   startAppearance()
+  startBackgroundRest()
   startCodeFont()
 } else if (panelKind) {
   startPanelWindowPage()

@@ -20,9 +20,9 @@
 .grouped-checklist-chevron svg { width: 12px; height: 12px; }
 .grouped-checklist-fold[aria-expanded="true"] .grouped-checklist-chevron { transform: rotate(90deg); }
 .grouped-checklist-name { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.grouped-checklist-count { flex-shrink: 0; margin-left: auto; color: var(--text-3); font-size: 12px; }
+.grouped-checklist-count { flex-shrink: 0; margin-left: auto; color: var(--text-3); font-size: var(--ui-secondary-size, 12px); }
 .grouped-checklist-items { margin: 0; padding: 0; list-style: none; }
-.grouped-checklist-items[data-nested] { padding-left: 22px; }
+.grouped-checklist-items[data-nested] { padding-left: 24px; }
 .grouped-checklist-item { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; }
 .grouped-checklist-item > input { flex-shrink: 0; margin: 3px 0 0; }
 .grouped-checklist-text { display: flex; flex-direction: column; min-width: 0; }

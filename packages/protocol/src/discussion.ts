@@ -66,6 +66,7 @@ export const DiscussionMemberFields = z.object({
 export type DiscussionMemberFields = z.input<typeof DiscussionMemberFields>
 
 // queued: waiting for capacity; working: a turn is running; awaiting: waiting on the user.
+// Adding 'queued' broke the wire (PROTOCOL_VERSION 21): clients of version 20 parse it as 'idle'.
 export const DiscussionMemberStatus = z.enum(['idle', 'queued', 'working', 'awaiting'])
 export type DiscussionMemberStatus = z.infer<typeof DiscussionMemberStatus>
 

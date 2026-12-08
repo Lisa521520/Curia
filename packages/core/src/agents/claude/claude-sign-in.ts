@@ -41,8 +41,12 @@ export async function claudeAuthStatus(home?: string): Promise<boolean | null> {
   return (await readClaudeAuthentication(home)).signedIn
 }
 
-export async function readClaudeAuthentication(home?: string): Promise<AgentAuthentication> {
-  if (agentCliAccess.blocked('claude')) return { signedIn: null }
+// missing: the CLI is nowhere on the path, a standing state rather than a transient failure, so
+// the usage poll skips it instead of reporting an error every round.
+export type ClaudeAuthProbe = { status: AgentAuthentication; missing: boolean }
+
+export async function probeClaudeAuthentication(home?: string): Promise<ClaudeAuthProbe> {
+  if (agentCliAccess.blocked('claude')) return { status: { signedIn: null }, missing: false }
   return agentCliAccess.use('claude', async () => {
     // The account's copy of settings.json is otherwise only refreshed when it launches.
     if (home) await copyClaudeSettings(home)
@@ -52,11 +56,16 @@ export async function readClaudeAuthentication(home?: string): Promise<AgentAuth
       await refreshActiveAgentProxy()
       const launch = planLaunch('claude', ['auth', 'status'], cwd, buildActiveAgentChildEnv('claude', env))
       const { stdout } = await execute(launch.file, launch.args, { cwd, env: launch.env, timeout: STATUS_TIMEOUT_MS, maxBuffer: 64 * 1024, windowsHide: true })
-      return parseClaudeAuthentication(0, stdout)
+      return { status: parseClaudeAuthentication(0, stdout), missing: false }
     } catch (error) {
-      return parseClaudeAuthentication(exitCodeOf(error), stdoutOf(error))
+      if (error instanceof Error && error.message === 'command-not-found') return { status: { signedIn: null }, missing: true }
+      return { status: parseClaudeAuthentication(exitCodeOf(error), stdoutOf(error)), missing: false }
     }
   })
+}
+
+export async function readClaudeAuthentication(home?: string): Promise<AgentAuthentication> {
+  return (await probeClaudeAuthentication(home)).status
 }
 
 // A killed process carries a signal and no exit code.

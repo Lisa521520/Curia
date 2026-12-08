@@ -237,7 +237,7 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
           : <button className="button" disabled={!can({ kind: 'pull' }) || !status.branch || !status.upstream || status.changes > 0} onClick={() => void run({ kind: 'pull' })}><UpdateIcon />Pull</button>}
         <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />Push</button>
         {target.kind !== 'project' && rpc?.features.includes('git-projects') && <button className="button ghost" onClick={() => openGit(status.directory)}>{t('GitPage.openInGit')}</button>}
-        <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />Commit</button>
+        <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />{t('GitInspector.commit')}</button>
         {status.readOnly && <span className="git-toolbar-note muted" role="status">{t('GitPage.planningReadOnly')}</span>}
         {status.taskId && target.kind === 'project' && <span className="git-toolbar-note muted">{t('GitPage.taskBound')}</span>}
         {status.blocker && <span className="git-toolbar-note muted" role="status">{status.blocker}</span>}
@@ -439,7 +439,7 @@ function Comparison({ target, gitRef, what, direct, setDirect, refreshKey, retry
   </>
 }
 
-const TITLES: Record<DialogKind, string> = localized(() => ({ create: t('ConversationBranches.newBranch'), tag: t('GitInspector.newTag_1064'), detach: t('GitInspector.checkOutCommit'), rename: t('GitInspector.renameLocalBranch'), delete: t('GitInspector.deleteBranch'), push: 'Push', commit: 'Commit', merge: 'Merge', rebase: 'Rebase', abort: t('GitInspector.abortMerge_1068'), update: t('GitInspector.updateFromRemote') }))
+const TITLES: Record<DialogKind, string> = localized(() => ({ create: t('ConversationBranches.newBranch'), tag: t('GitInspector.newTag_1064'), detach: t('GitInspector.checkOutCommit'), rename: t('GitInspector.renameLocalBranch'), delete: t('GitInspector.deleteBranch'), push: t('GitInspector.push'), commit: t('GitInspector.commit'), merge: t('GitInspector.merge'), rebase: t('GitInspector.rebase'), abort: t('GitInspector.abortMerge_1068'), update: t('GitInspector.updateFromRemote') }))
 
 // What a finished operation leaves to say: how an update went, or that conflicts wait.
 function resultNote(action: GitAction, result: GitResult, rebasing: boolean): string {
@@ -520,7 +520,7 @@ function ActionDialog({ choice, target, status, busy, run, commitWritten, close 
         </div>
         {status.changes > 0 && <p className="muted">{t('GitInspector.updateStashNote')}</p>}
       </>}
-      <div className="branch-commit-buttons">{choice.kind === 'commit' && <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />}<button className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>{choice.kind === 'commit' && !amend && <button className="button" disabled={!enabled} onClick={(event) => submit(event, true)}>Commit &amp; Push</button>}<button className="button primary" disabled={!enabled} onClick={submit}>{busy ? t('GitInspector.processing') : TITLES[choice.kind]}</button></div>
+      <div className="branch-commit-buttons">{choice.kind === 'commit' && <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />}<button className="button" disabled={busy} onClick={close}>{t('Common.cancel')}</button>{choice.kind === 'commit' && !amend && <button className="button" disabled={!enabled} onClick={(event) => submit(event, true)}>{t('GitInspector.commitAndPush')}</button>}<button className="button primary" disabled={!enabled} onClick={submit}>{busy ? t('GitInspector.processing') : TITLES[choice.kind]}</button></div>
     </div>
   </dialog>
 }

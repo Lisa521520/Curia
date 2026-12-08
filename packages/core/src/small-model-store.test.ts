@@ -65,6 +65,21 @@ describe('small-model accounting', () => {
     id: 'turn:request', stageId: 'stage', revision: 1, at: NOW, kind: 'turn', state: 'completed', error: null, durationMs: 1000, usage: { input: 50_000, output: 0 }, metering, ...fields
   })
 
+  it('forgets a deleted conversation\'s jobs and reconciles orphans, keeping quick jobs without one', () => {
+    const helper = begin('helper', 'stage/turn:one')
+    store.finish(helper, 'completed', metering, 50_000, NOW)
+    const quick = store.begin({ kind: 'translation', agent: 'claude', model: 'haiku', conversationId: null, baseline })
+    store.finish(quick, 'completed', metering, 50_000, NOW)
+    store.forgetConversation('conversation')
+    expect(store.endedSince(0).map((each) => each.id)).toEqual([quick])
+    // 级联清理之前遗留的孤儿：会话行已不在，任务行还在。
+    const ghost = store.begin({ kind: 'helper', id: 'ghost/turn:one', agent: 'claude', model: 'haiku', conversationId: 'ghost', baseline })
+    store.finish(ghost, 'completed', metering, 50_000, NOW)
+    expect(store.endedSince(0).map((each) => each.id).sort()).toEqual([ghost, quick].sort())
+    store.forgetOrphans()
+    expect(store.endedSince(0).map((each) => each.id)).toEqual([quick])
+  })
+
   it('deduplicates replay, captures prices and baselines, and survives deleted ownership and reopening', () => {
     const snapshot = structuredClone(baseline)
     store.begin({ kind: 'helper', id: 'stage/turn:request', agent: 'claude', model: 'haiku', conversationId: 'deleted-parent', baseline: snapshot })

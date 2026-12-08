@@ -1,5 +1,6 @@
 import type { AgentCall } from '@antumi/protocol'
 import { isDarkTheme, onThemeChange } from './appearance'
+import { useBackgroundRest } from './background-rest'
 
 // How one line of a fan-out stands, from its call: waiting to start, at work, waiting on the user,
 // or over one way or another.
@@ -76,6 +77,8 @@ export class DelegationParticles {
   private readonly observer: IntersectionObserver | null
   private readonly onVisibility = () => this.wake()
   private readonly offTheme: () => void
+  private readonly offRest: () => void
+  private resting = false
   private dark: boolean | null = null
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly measure: () => FanoutLayout | null) {
@@ -88,6 +91,9 @@ export class DelegationParticles {
     document.addEventListener('visibilitychange', this.onVisibility)
     // Read again at the next frame, once the new theme's styles apply.
     this.offTheme = onThemeChange(() => { this.colors = null; this.dark = null; this.wake() })
+    // An unfocused window on another screen still draws; rest with the CSS loops when it does.
+    this.resting = useBackgroundRest.getState().resting
+    this.offRest = useBackgroundRest.subscribe((state) => { this.resting = state.resting; this.wake() })
   }
 
   dispose(): void {
@@ -96,10 +102,11 @@ export class DelegationParticles {
     this.observer?.disconnect()
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.offTheme()
+    this.offRest()
   }
 
   private get still(): boolean {
-    return matchMedia('(prefers-reduced-motion: reduce)').matches
+    return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.uiMotion === 'off'
   }
 
   // New states for the lines; a member that just finished sends a light back to the caller.
@@ -236,8 +243,9 @@ export class DelegationParticles {
       context.setLineDash([])
     })
     context.globalAlpha = 1
-    // Nothing moves with reduced motion, nor while nobody can see it: the lines stand as they are.
-    if (this.still || !this.visible || document.hidden) { this.dots = []; this.sparks = []; this.rings = []; return }
+    // Nothing moves with reduced motion or motion off, nor while nobody can see it (hidden, resting,
+    // or off screen): the lines stand as they are.
+    if (this.still || this.resting || !this.visible || document.hidden) { this.dots = []; this.sparks = []; this.rings = []; return }
 
     this.emit(now)
     this.dark ??= isDarkTheme()

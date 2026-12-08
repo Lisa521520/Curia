@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('antumi', {
   setLanguage: (locale: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-language', locale),
   setTheme: (theme: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-theme', theme),
   revealFile: (candidates: string[]): Promise<unknown> => ipcRenderer.invoke('antumi:reveal-file', candidates),
+  previewAllow: (path: string): void => ipcRenderer.send('antumi:preview-allow', path),
   openFile: (path: string): Promise<unknown> => ipcRenderer.invoke('antumi:open-file', path),
   previewDocument: (path: string, revision?: string): Promise<unknown> => ipcRenderer.invoke('antumi:preview-document', path, revision),
   // Where a file dropped on the window is on disk; empty for one that is not a file there.
@@ -64,6 +65,7 @@ contextBridge.exposeInMainWorld('antumi', {
   openWithApps: (): Promise<unknown> => ipcRenderer.invoke('antumi:open-with-apps'),
   openWith: (path: string, app: string): Promise<unknown> => ipcRenderer.invoke('antumi:open-with', path, app),
   notify: (notice: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:notify', notice),
+  logError: (message: string): void => ipcRenderer.send('antumi:renderer-error', message),
   setBadge: (count: number): Promise<unknown> => ipcRenderer.invoke('antumi:set-badge', count),
   onNotificationClick: (listener: (target: unknown) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, target: unknown) => listener(target)

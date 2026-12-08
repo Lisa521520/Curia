@@ -112,7 +112,7 @@ export function CommentableDiff({ patch, path, conversationId, diffKey, split = 
               }
             }}
           />
-          <button type="button" className="link-button" onClick={() => setPick(null)}>{t('ChatCommandSettings.cancel')}</button>
+          <button type="button" className="link-button" onClick={() => setPick(null)}>{t('Common.cancel')}</button>
           <button type="button" className="link-button" onClick={submit}>{t('DiffComments.comments')}</button>
         </div>
       )}

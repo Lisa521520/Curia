@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import { statSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import { UsageEvent, UsageScanStatus, forecastUsage, type AgentAccounts, type AgentUsage, type ChatItem, type ConversationStage,
@@ -9,6 +10,12 @@ import { meteredModels, usageEvent } from './usage-events'
 import type { QuickDeps } from './quick-request'
 import type { SmallModelJob } from './small-model-store'
 import { calendarDays } from './dashboard-stats'
+
+// 保留窗口与 history 的读取窗一致（range 至多 90 天，另留 2 天余量），视图可见的近期数据不会被裁掉。
+const RETENTION_MS = (90 + 2) * 86_400_000
+const PRUNE_INTERVAL_MS = 3600_000
+const PRUNE_BATCH = 2000
+const READ_BATCH = 5000
 
 const FileMessage = z.object({ kind: z.literal('file'), file: z.string(), reset: z.boolean(), events: z.array(UsageEvent), checkpoint: ScanCheckpoint.nullable() })
 const DoneMessage = z.object({ kind: z.literal('done'), files: z.number(), errors: z.array(z.string()) })
@@ -31,6 +38,7 @@ export class UsageAnalytics {
   private stopped = false
   private scanStatus: UsageScanStatus = { running: false, updatedAt: null, files: 0, errors: [] }
   private readonly starts = new Map<string, number>()
+  private lastPrune = 0
 
   constructor(file: string, private readonly deps: UsageAnalyticsDeps, private readonly now: () => number = Date.now) {
     this.db = new DatabaseSync(file)
@@ -118,6 +126,24 @@ export class UsageAnalytics {
       }
       this.db.exec('COMMIT')
     } catch (error) { this.db.exec('ROLLBACK'); throw error }
+  }
+
+  // 分批裁剪：每批一个短事务，checkpoint 能在批间推进，不造成长写事务。
+  private prune(): void {
+    const cutoff = this.now() - RETENTION_MS
+    const batch = this.db.prepare('DELETE FROM usage_records WHERE rowid IN (SELECT rowid FROM usage_records WHERE at < ? LIMIT ?)')
+    for (;;) {
+      const { changes } = batch.run(cutoff, PRUNE_BATCH)
+      if (Number(changes) < PRUNE_BATCH) break
+    }
+    const remove = this.db.prepare('DELETE FROM usage_scan_files WHERE file = ?')
+    for (const row of this.db.prepare('SELECT file FROM usage_scan_files').all()) {
+      const file = String(row.file)
+      try { statSync(file) } catch (error) {
+        // 只回收确认消失的文件的 checkpoint；其他错误（如权限）保留条目，免得下次全量重扫。
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') remove.run(file)
+      }
+    }
   }
 
   observe(stage: ConversationStage, items: readonly ChatItem[]): void {
@@ -215,21 +241,33 @@ export class UsageAnalytics {
       try { this.put('cursor:events', await this.deps.cursor()) }
       catch { this.scanStatus.errors.push('cursor: usage unavailable') }
     }
+    if (this.now() - this.lastPrune >= PRUNE_INTERVAL_MS) { this.lastPrune = this.now(); this.prune() }
+    // 扫描结束是空闲窗口：主动 PASSIVE checkpoint，让 WAL 及时回写，不等自动阈值。
+    this.db.exec('PRAGMA wal_checkpoint(PASSIVE)')
   }
 
   events(since: number): UsageEvent[] {
     const canonical = new Map<string, UsageEvent>()
-    for (const row of this.db.prepare('SELECT data FROM usage_records WHERE at >= ? ORDER BY file,id').all(since)) {
-      const event = UsageEvent.parse(JSON.parse(String(row.data)))
-      const key = `${event.agent}/${event.id}`
-      const previous = canonical.get(key)
-      if (!previous) canonical.set(key, event)
-      else {
-        const owner = previous.account === null && event.account !== null ? event : previous
-        const measured = event.input + event.output > previous.input + previous.output ? event : previous
-        const { input, output, cacheRead, cacheWrite, cacheWrite1h, costUsd, costKind, requestInputs } = measured
-        canonical.set(key, { ...owner, model: measured.model ?? owner.model, input, output, cacheRead, cacheWrite, cacheWrite1h, costUsd, costKind, requestInputs })
+    // 分批读取：每批一个短读事务，WAL checkpoint 能在批间推进，不被一次长读挡住。
+    const page = this.db.prepare('SELECT file,id,data FROM usage_records WHERE at >= ? AND (file,id) > (?,?) ORDER BY file,id LIMIT ?')
+    let after: [string, string] = ['', '']
+    for (;;) {
+      const rows = page.all(since, after[0], after[1], READ_BATCH)
+      for (const row of rows) {
+        const event = UsageEvent.parse(JSON.parse(String(row.data)))
+        const key = `${event.agent}/${event.id}`
+        const previous = canonical.get(key)
+        if (!previous) canonical.set(key, event)
+        else {
+          const owner = previous.account === null && event.account !== null ? event : previous
+          const measured = event.input + event.output > previous.input + previous.output ? event : previous
+          const { input, output, cacheRead, cacheWrite, cacheWrite1h, costUsd, costKind, requestInputs } = measured
+          canonical.set(key, { ...owner, model: measured.model ?? owner.model, input, output, cacheRead, cacheWrite, cacheWrite1h, costUsd, costKind, requestInputs })
+        }
       }
+      const last = rows.at(-1)
+      if (rows.length < READ_BATCH || !last) break
+      after = [String(last.file), String(last.id)]
     }
     const events = [...canonical.values()]
     const suppressed = new Set<string>()

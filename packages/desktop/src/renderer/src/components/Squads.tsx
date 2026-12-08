@@ -64,7 +64,7 @@ function SquadList() {
   return (
     <section className="squads-section" aria-label={t('Squads.developmentSquads')}>
       <div className="squads-tabs">
-        <span id={tabsId} className="visually-hidden">{t('RoutinesSection.show')}</span>
+        <span id={tabsId} className="visually-hidden">{t('Common.show')}</span>
         <Segmented labelId={tabsId} value={tab} options={[{ value: 'active', label: t('Squads.activeTab') }, { value: 'archived', label: t('ConversationList.archived') }]} onChange={setTab} />
       </div>
       {shown.length === 0
@@ -345,8 +345,8 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
       {saveError && <p className="modal-error" role="alert">{saveError}{error && <SupportActions error={error} />}</p>}
       {running && <p className="muted squad-footnote">{t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere')}</p>}
       <footer className="squad-editor-footer">
-        <button type="button" className="button ghost" disabled={busy} onClick={() => { squadDrafts.delete(key); onDone(false) }}>{t('ChatCommandSettings.cancel')}</button>
-        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || Boolean(readOnlyIssue || profileIssue || rosterIssue)}>{busy ? t('SourceSettingsSection.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={() => { squadDrafts.delete(key); onDone(false) }}>{t('Common.cancel')}</button>
+        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || Boolean(readOnlyIssue || profileIssue || rosterIssue)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
       </footer>
     </form>
   )

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AutoInvestigationRun, SourceFixInfo } from '@antumi/protocol'
 import { AUTOMATION_GROUPS, automationGroup, automationGroups, fixStateText, fixTone, reworkFacts, reworkNotice, settledText, taskAlertKind, untoldReworkNotices } from './source-automation'
-import { runNotice } from './source-run-stop'
 
 const taskId = '20000000-0000-4000-8000-000000000001'
 const base: AutoInvestigationRun = {
@@ -79,8 +78,6 @@ describe('after the handover', () => {
     expect(reworkNotice(run({ fix: fix({ state: 'working', notice: { kind: 'handed-back', at: 5, message: 'PR #1' } }) }))).toMatchObject({ title: 'PR 的反馈已交回 Agent' })
     expect(reworkNotice(run({ fix: fix({ state: 'ready', notice: { kind: 'review-noted', at: 5, message: 'PR #1 有 eve 要求修改' } }) }))).toMatchObject({ title: 'PR 收到仓库外的人要求修改' })
     expect(reworkNotice(run({ fix: fix({ state: 'ready', notice: { kind: 'later', at: 5, message: 'x' } }) }))).toBeNull()
-    const accepted = run({ fix: fix({ state: 'ready', settled: { cause: 'merged', at: 6 }, notice: { kind: 'accepted', at: 6, message: '已合并' } }) })
-    expect(runNotice(accepted)).toEqual({ key: `${base.id}:rework:6`, notice: { title: '任务已自动验收', body: 'acme/app#7 Broken redirect · 任务的 PR 已全部合并，任务已自动验收', target: { kind: 'task', id: taskId } } })
     expect(reworkNotice(run({ fix: fix({ state: 'ready', notice: { kind: 'returned-elsewhere', at: 7, message: '事项被打回到「重新打开」，但现在归 QA，没有返工' } }) })))
       .toMatchObject({ title: '事项被打回给了别人', body: 'acme/app#7 Broken redirect · 事项被打回到「重新打开」，但现在归 QA，没有返工' })
     expect(reworkNotice(run({ fix: fix({ state: 'ready', settled: { cause: 'pull-limit', at: 8, attention: true }, notice: { kind: 'settled', at: 8, message: 'x' } }) })))

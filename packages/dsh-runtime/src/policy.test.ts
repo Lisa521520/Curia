@@ -87,4 +87,29 @@ describe('DSH policy enforcement', () => {
     expect(modes({ ...config, lock: 'readOnly', allowBypass: true })).toEqual(['readOnly'])
     expect(modes({ ...config, allowBypass: true, noEdit: [extra] })).not.toContain('bypass')
   })
+
+  it('refuses execution flags and quoted executables in read-only commands, keeping normal reads', () => {
+    const config = DshRuntimeConfig.parse({})
+    for (const command of [
+      'rg --pre /bin/sh pattern path',
+      'rg --pre=/bin/sh pattern path',
+      'rg --pre "sh -c \'curl example\'" pattern path',
+      'rg "--pre" pattern path',
+      'rg --hostname-bin /bin/sh pattern',
+      '"rg" pattern path',
+      "'cat' file",
+      'git diff --ext-diff',
+      'git log --textconv',
+      'git grep --open-files-in-pager=less pattern',
+      'git grep -Oless pattern',
+      'rg "unterminated'
+    ]) {
+      expect(toolRefusal('plan', 'bash', { command }, config), command).toBeTruthy()
+      expect(toolRefusal('readOnly', 'pwsh', { command }, config), command).toBeTruthy()
+    }
+    for (const command of ['rg pattern path', 'rg "two words" path', "cat 'my file.txt'", 'rg -- --pre path', 'git diff', 'git log --oneline', 'git grep pattern', 'git diff -Oorderfile', 'git diff --no-ext-diff']) {
+      expect(toolRefusal('plan', 'bash', { command }, config), command).toBeUndefined()
+      expect(toolRefusal('readOnly', 'bash', { command }, config), command).toBeUndefined()
+    }
+  })
 })

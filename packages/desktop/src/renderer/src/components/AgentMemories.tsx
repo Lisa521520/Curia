@@ -56,7 +56,7 @@ function MemoryForm({ profileId, memory, scopes, projectName, held, onDraft, onC
         options={scopes.map((scope) => scope === null ? { value: EVERYWHERE, label: t('AgentMemories.everywhere'), description: t('AgentMemories.everywhereDetail') } : { value: scope, label: projectName(scope), description: scope })}
         onChange={(value) => setProject(value === EVERYWHERE ? null : value)} />}
       <span className="agent-memory-length" data-over={written.length > MAX_MEMORY_CHARS || undefined}>{memoryCount(written.length)} / {memoryCount(MAX_MEMORY_CHARS)}</span>
-      <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
+      <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button>
       <button type="button" className="button" disabled={busy || !written} onClick={() => void save()}>{t(busy ? 'ProfileEditor.saving' : 'FileEditor.save')}</button>
     </div>
   </div>

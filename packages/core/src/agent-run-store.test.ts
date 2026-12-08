@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { summarizeRuns, type AgentRun } from './agent-run-store'
+import { AgentRunStore, summarizeRuns, type AgentRun } from './agent-run-store'
+import { TaskStore } from './task-store'
 
 let next = 0
 const run = (fields: Partial<AgentRun>): AgentRun => ({
@@ -60,5 +64,28 @@ describe('summarizeRuns', () => {
       ['claude', null, 1, null],
       ['codex', null, 1, null]
     ])
+  })
+})
+
+describe('AgentRunStore cleanup', () => {
+  it('forgets a deleted task\'s runs and reconciles orphans left from before cleanup', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'antumi-agent-runs-'))
+    const database = path.join(root, 'antumi.db')
+    const tasks = new TaskStore(database)
+    const runs = new AgentRunStore(database, () => 1000)
+    try {
+      const task = tasks.create('Work', {})
+      runs.transition(task, tasks.update(task.id, { status: 'running', agent: 'claude' }), () => null)
+      expect(runs.forTask(task.id)).toHaveLength(1)
+      runs.forgetTask(task.id)
+      expect(runs.forTask(task.id)).toEqual([])
+      // 级联清理之前遗留的孤儿：任务行已不在，运行行还在。
+      const other = tasks.create('Other', {})
+      runs.transition(other, tasks.update(other.id, { status: 'running', agent: 'claude' }), () => null)
+      tasks.delete(other.id)
+      expect(runs.list()).toHaveLength(1)
+      runs.forgetOrphans()
+      expect(runs.list()).toEqual([])
+    } finally { runs.close(); tasks.close(); rmSync(root, { recursive: true, force: true }) }
   })
 })

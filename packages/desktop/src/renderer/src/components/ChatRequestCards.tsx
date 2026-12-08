@@ -217,10 +217,11 @@ export function ChatApprovalCard({ conversationId, item, tool, singleApproval = 
           <div
             key={option.key}
             role="radio"
-            tabIndex={option.denies ? -1 : 0}
+            tabIndex={option.denies ? -1 : current?.key === option.key ? 0 : -1}
             aria-checked={current?.key === option.key}
             className="chat-approve-option"
             onClick={() => pick(option)}
+            onKeyDown={(event) => { if (event.key === ' ' && !option.denies) { event.preventDefault(); pick(option) } }}
           >
             <span className="chat-approve-number">{index + 1}.</span>
             {option.denies ? (

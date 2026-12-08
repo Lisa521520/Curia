@@ -14,6 +14,6 @@ export function SessionBellSettings() {
   return <SettingsGroup>
     <SettingsRow label={t('SettingsPage.systemNotifications')} control={labelId => <Toggle labelId={labelId} checked={master} onChange={value => setPreference('notifications', value)} />} />
     {choices.map(([key, label]) => <SettingsRow key={key} label={t(label)} control={labelId => <Toggle labelId={labelId} checked={bell[key]} onChange={value => setSessionBell(key, value)} />} />)}
-    <button type="button" className="button" disabled={!canNotify()} onClick={() => notify({ title: t('SessionBell.title'), body: t('SessionBell.testBody'), target: { kind: 'routines' } })}>{t('SessionBell.test')}</button>
+    <button type="button" className="button" disabled={!canNotify()} onClick={() => notify({ title: t('SessionBell.title'), body: t('SessionBell.testBody') })}>{t('SessionBell.test')}</button>
   </SettingsGroup>
 }

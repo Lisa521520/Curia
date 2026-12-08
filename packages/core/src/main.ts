@@ -153,6 +153,9 @@ const conversations = new ConversationService(
     } else if (event.type === 'deleted') {
       server?.broadcast('conversations.deleted', { id: event.id })
       smallModels.interruptConversation(event.id)
+      // 统计行随会话删除级联清理，不留孤儿。
+      smallModels.forgetConversation(event.id)
+      turns.forgetConversation(event.id)
       schedules.conversationDeleted(event.id)
       todos.drop(event.id)
       memoryNotes.forget(event.id)
@@ -256,6 +259,9 @@ const service = new TaskService(
       refreshAwake()
     } else {
       server?.broadcast('tasks.deleted', { id: event.id })
+      // 统计行随任务删除级联清理；保留会话的任务聊天回合也一并清掉。
+      runs.forgetTask(event.id)
+      turns.forgetTask(event.id)
       squadCalls?.tick()
     }
   },
@@ -690,6 +696,10 @@ autoArchive.start()
 worktreeAutoClean.start()
 environment.start()
 refreshAwake()
+// 历史孤儿一次性对账：引用已删会话/任务的统计行清掉，不再计入统计。
+turns.forgetOrphans()
+runs.forgetOrphans()
+smallModels.forgetOrphans()
 // Stages that ended before turns were kept, counted once in the background.
 void turns.catchUp().catch((error: unknown) => console.error('[antumi-core] counting earlier chat turns failed:', error))
 void analytics.catchUp((stage) => conversations.stageChatItems(stage.conversationId, stage.id), smallModels.endedSince(0))

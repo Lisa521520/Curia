@@ -9,6 +9,7 @@ import { quotaNoticesBetween } from './quota-notices'
 import { newlyWaiting } from './request-popup'
 import { useChat } from './chat-state'
 import { sessionBellNotices, sessionBellOwns, useSessionBell } from './session-bell'
+import packageJson from '../../../package.json'
 
 // Tells the user what happened while they were away: a system notification when the window is
 // not in front, and the count of what waits on them on the dock icon; an agent held up on them,
@@ -38,7 +39,7 @@ export function startNotifications(): void {
         const label = t(failure.kind === 'member' ? 'attention.teamMemberFailed' : 'attention.turnFailed')
         const reason = failure.reason === 'model-unavailable' ? t('attention.modelUnavailable')
           : failure.reason === 'credentials-invalid' ? t('attention.credentialsInvalid') : ''
-        notify({ title: 'Antumi', body: reason ? `${label} · ${reason}` : label,
+        notify({ title: packageJson.productName, body: reason ? `${label} · ${reason}` : label,
           target: { kind: 'conversation', id: failure.conversationId } })
       }
     }
@@ -80,6 +81,7 @@ export function startNotifications(): void {
     prev = next
   })
   onNotificationClick((target) => {
+    if (!target) return
     if (target.kind === 'task') selectTask(target.id)
     else if (target.kind === 'pullRequest') { selectTask(target.taskId); setInspectorOpen(true); setTaskInspectorTab('pullRequest') }
     else if (target.kind === 'conversation') openConversationTarget(target.id)

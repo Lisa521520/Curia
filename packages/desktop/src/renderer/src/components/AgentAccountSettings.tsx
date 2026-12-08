@@ -51,7 +51,7 @@ function KeyForm({ agent, withLabel, edition: initial, submit, onCancel }: {
         {editions.map((each) => <option key={each.id} value={each.id}>{each.label}</option>)}
       </select>
       <input className="input mono" type="password" autoComplete="new-password" spellCheck={false} aria-label={t('AgentAccounts.apiKey')} placeholder={t('AgentAccounts.apiKey')} autoFocus={!withLabel} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
-      <button type="button" className="button ghost" onClick={onCancel}>{t('ChatCommandSettings.cancel')}</button>
+      <button type="button" className="button ghost" onClick={onCancel}>{t('Common.cancel')}</button>
       <button type="submit" className="button primary" disabled={busy || !apiKey.trim()}>{withLabel ? t('AgentAccounts.addKey') : t('FileEditor.save')}</button>
     </form>
   )
@@ -102,7 +102,7 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
           {menu && <ContextMenu at={menu} align="end" trigger={trigger.current} label={t('SettingsPage.manageNamedAccount', { name: accountName(account) })} onClose={closeMenu}>
             {account.signedIn && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); signIn() }}>{keyed ? t('AgentAccounts.changeKey') : t('AgentAccounts.signInAgain')}</button>}
             <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRenaming(account.label ?? '') }}>{t('AgentAccounts.rename')}</button>
-            {!own && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRemoving(true) }}>{t('ChatCommandSettings.delete')}</button>}
+            {!own && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRemoving(true) }}>{t('Common.delete')}</button>}
           </ContextMenu>}
         </div>
       </div>
@@ -111,14 +111,14 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
       {renaming !== null && (
         <form className="chat-command-actions" onSubmit={(event) => void rename(event)}>
           <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={renaming} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setRenaming(event.target.value)} />
-          <button type="button" className="button ghost" onClick={() => setRenaming(null)}>{t('ChatCommandSettings.cancel')}</button>
+          <button type="button" className="button ghost" onClick={() => setRenaming(null)}>{t('Common.cancel')}</button>
           <button type="submit" className="button primary" disabled={busy}>{t('FileEditor.save')}</button>
         </form>
       )}
       {removing && <div className="account-remove-confirm">
         <p>{t('AgentAccounts.removeWarning')}</p>
-        <button type="button" className="button" disabled={busy} onClick={() => void act(() => removeAccount(account.agent, account.id))}>{t('McpSettingsSection.confirmDeletion')}</button>
-        <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(false)}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button" disabled={busy} onClick={() => void act(() => removeAccount(account.agent, account.id))}>{t('Common.confirmDeletion')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(false)}>{t('Common.cancel')}</button>
       </div>}
     </article>
   )
@@ -224,7 +224,7 @@ function TerminalAccount({ agent }: { agent: AgentKind }) {
         </select>
       )}
       <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />
-      <button type="button" className="button ghost" onClick={() => setLabel(null)}>{t('ChatCommandSettings.cancel')}</button>
+      <button type="button" className="button ghost" onClick={() => setLabel(null)}>{t('Common.cancel')}</button>
       <button type="submit" className="button primary" disabled={busy}>{t('AgentAccounts.addAndSignIn')}</button>
       </div>
       {sites.length > 0 && <p className="settings-note account-add-note">{t('AgentAccounts.freshBrowserHint', { value1: accountServiceName(agent) })}</p>}
@@ -237,7 +237,7 @@ export function AgentAccountSettings() {
   const connected = useCore((s) => s.connection === 'connected')
   const accounts = useCore((s) => s.accounts)
   const environment = useCore((s) => s.environment)
-  if (!connected || !accounts || !environment) return <SettingsEmptyState icon={<PersonIcon />} title={connected ? t('SettingsPage.accountsLoading') : t('SettingsPage.accountsDisconnected')}>{connected ? t('SettingsPage.accountsLoadingHint') : t('ChatCommandSettings.connectToAntumiCoreToView')}</SettingsEmptyState>
+  if (!connected || !accounts || !environment) return <SettingsEmptyState icon={<PersonIcon />} title={connected ? t('SettingsPage.accountsLoading') : t('SettingsPage.accountsDisconnected')}>{connected ? t('SettingsPage.accountsLoadingHint') : t('Common.connectToCoreToView')}</SettingsEmptyState>
   // Core supplies a default account even without a CLI; its account list also bounds older cores' support.
   const agents = AGENT_KINDS.filter((agent) => accountsSupported(agent)
     && environment.checks.some((check) => check.tool === agent && check.status !== 'missing')

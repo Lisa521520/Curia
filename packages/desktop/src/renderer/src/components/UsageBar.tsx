@@ -90,7 +90,7 @@ function SpendSteps({ usage, credit, spending, onSpend, onChange }: SpendProps &
         <button type="button" className="button primary" onClick={() => onSpend(failed ? spending.requestId : crypto.randomUUID(), spending.creditId)}>
           {failed ? t('ChatContextMenu.retry') : t('UsageBar.confirmUse')}
         </button>
-        <button type="button" className="button" onClick={() => onChange(null)}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button" onClick={() => onChange(null)}>{t('Common.cancel')}</button>
       </div>
     </>
   )
@@ -129,7 +129,7 @@ export function ResetCreditList({ usage, credits, now, spending, onSpend, onChan
                   </div>
                 </div>
                 {!picked && (
-                  <button type="button" className="button" disabled={busy} onClick={() => onChange({ phase: 'confirm', creditId: credit.id })}>{t('KnowledgeBaseSettings.use')}</button>
+                  <button type="button" className="button" disabled={busy} onClick={() => onChange({ phase: 'confirm', creditId: credit.id })}>{t('Common.use')}</button>
                 )}
               </div>
               {picked && steps(credit)}

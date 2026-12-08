@@ -174,7 +174,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
         <span className="toolbar-separator" aria-hidden="true" />
         {pane
           ? <button type="button" className="tool-button" aria-label={t('ConversationView.closeThisPane')} data-tooltip={t('ConversationView.closeThisPane')} onClick={pane.onClose}><CloseIcon /></button>
-          : <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>}
+          : <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={openOverview}><CloseIcon /></button>}
       </div>
     </header>
     <div className="terminal-body">

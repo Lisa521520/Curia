@@ -92,7 +92,7 @@ export function GitPushDialog({ target, status, busy, push, close }: {
       {forceSupported && !isNew && <label className="git-push-remember"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />{t('GitPush.force')}</label>}
       {force && <p className="git-push-other">{t('GitPush.forceExplained', { target: `${remote}/${trimmed}` })}</p>}
       <div className="branch-commit-buttons">
-        <button type="button" className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button" disabled={busy} onClick={close}>{t('Common.cancel')}</button>
         <button type="submit" className={force ? 'button danger' : 'button primary'} disabled={!enabled}>{busy ? t('GitInspector.processing') : force ? 'Force Push' : other ? t('GitPush.pushTo', { name: trimmed }) : 'Push'}</button>
       </div>
     </form>
@@ -116,7 +116,7 @@ export function GitPushRejectedDialog({ target, busy, choose, close }: {
       <p>{t('GitPush.rejectedExplained', { target })}</p>
       <label className="git-push-remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />{t('GitPush.rememberChoice')}</label>
       <div className="branch-commit-buttons">
-        <button className="button" disabled={busy} onClick={close}>{t('ChatCommandSettings.cancel')}</button>
+        <button className="button" disabled={busy} onClick={close}>{t('Common.cancel')}</button>
         <button className="button" disabled={busy} onClick={() => choose('merge', remember)}>{t('GitPush.mergeAndPush')}</button>
         <button className="button primary" disabled={busy} onClick={() => choose('rebase', remember)}>{t('GitPush.rebaseAndPush')}</button>
       </div>

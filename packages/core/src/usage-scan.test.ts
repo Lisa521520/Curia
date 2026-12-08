@@ -37,6 +37,18 @@ describe('native usage scanning', () => {
     const result = await scanUsageFiles({ roots: [{ agent: 'codex', home: own }, { agent: 'codex', home: other }], checkpoints: {}, opencode: [] }, (file) => found.push(file))
     expect(result).toEqual({ files: 1, errors: [] }); expect(found[0]?.events[0]).toMatchObject({ input: 50, output: 5 })
   })
+  it('skips archived codex sessions', async () => {
+    const dir = await root()
+    await mkdir(path.join(dir, 'sessions'), { recursive: true })
+    await mkdir(path.join(dir, 'archived_sessions'), { recursive: true })
+    const rollout = (id: string) => `${JSON.stringify({ type: 'session_meta', payload: { id, model: 'gpt-6.1-sol' } })}\n${JSON.stringify({ type: 'event_msg', timestamp: '2026-10-22T10:00:00Z', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: 50 }, last_token_usage: { input_tokens: 50, output_tokens: 5 } } } })}\n`
+    await writeFile(path.join(dir, 'sessions', 'live.jsonl'), rollout('live'))
+    await writeFile(path.join(dir, 'archived_sessions', 'old.jsonl'), rollout('old'))
+    const found: ScanFile[] = []
+    const result = await scanUsageFiles({ roots: [{ agent: 'codex', home: dir }], checkpoints: {}, opencode: [] }, (file) => found.push(file))
+    expect(result).toEqual({ files: 1, errors: [] })
+    expect(found[0]?.file.endsWith('live.jsonl')).toBe(true)
+  })
   it('keeps equal billable Codex deltas when totals grow and gives fork copies the same event identity', () => {
     const state = emptyParser()
     const line = (total: number) => JSON.stringify({ type: 'event_msg', timestamp: `2026-10-22T10:00:0${total === 20 ? 1 : 2}Z`, payload: {

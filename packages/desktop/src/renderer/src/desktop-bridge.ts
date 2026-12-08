@@ -50,12 +50,14 @@ declare global {
       setLanguage?(locale: string): Promise<unknown>
       // Absent from a main older than the renderer.
       revealFile?(candidates: string[]): Promise<unknown>
+      previewAllow?(path: string): void
       openFile?(path: string): Promise<unknown>
       pathForFile?(file: File): string
       previewDocument?(path: string, revision?: string): Promise<unknown>
       openWithApps?(): Promise<unknown>
       openWith?(path: string, app: string): Promise<unknown>
       notify?(notice: unknown): Promise<unknown>
+      logError?(message: string): void
       setBadge?(count: number): Promise<unknown>
       onNotificationClick?(listener: (target: unknown) => void): () => void
       requestPopup?(wanted: boolean): Promise<unknown>
@@ -272,6 +274,11 @@ export function canNotify(): boolean {
 
 export function notify(notice: Notice): void {
   void window.antumi?.notify?.(notice).catch(() => {})
+}
+
+// A critical error goes to main's renderer.log; absent bridge (a plain browser), it is dropped.
+export function logRendererError(message: string): void {
+  window.antumi?.logError?.(message)
 }
 
 export function setBadge(count: number): void {

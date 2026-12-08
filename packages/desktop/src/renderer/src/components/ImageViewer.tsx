@@ -182,7 +182,7 @@ export function ImageViewer({
           <span className="image-viewer-name-static">{image.name}</span>
         )}
         {note && <span className="muted image-viewer-note">{note}</span>}
-        <button type="button" className="icon-button image-viewer-close" aria-label={t('BackdropPicker.close')} title={t('BackdropPicker.close')} onClick={onClose}>
+        <button type="button" className="icon-button image-viewer-close" aria-label={t('Common.close')} title={t('Common.close')} onClick={onClose}>
           <CloseIcon />
         </button>
       </header>

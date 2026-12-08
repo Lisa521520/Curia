@@ -1,3 +1,13 @@
+# Antumi Lite (Windows slim edition)
+
+Based on flyhero/antumi v0.22.3. Keeps local conversations, agents, team delegation, tasks and settings. The slim edition uses its own `%USERPROFILE%\.antumi-lite` data directory; the Codex and DSH CLI already on this Windows machine continue to provide model access.
+
+With Node.js and the project's pnpm installed on Windows x64, run `pnpm install --frozen-lockfile` and `pnpm dist:win` to build this edition. The original project license is in LICENSE.
+
+---
+
+Below are the upstream release notes.
+
 <div align="center">
 
 # Antumi

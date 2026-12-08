@@ -597,7 +597,7 @@ export function DiscussionView({ id }: { id: string }) {
           <button type="button" className="tool-button" aria-label={t('DiscussionDraft.members')} aria-pressed={membersOpen}
             data-tooltip={t('DiscussionDraft.members')} onClick={() => setMembersOpen((open) => !open)}><InspectorIcon /></button>
           <span className="toolbar-separator" aria-hidden="true" />
-          <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>
+          <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={openOverview}><CloseIcon /></button>
         </div>
       </header>
       <div className="terminal-body">

@@ -122,7 +122,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
       <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void submit() }}>
         <header className="modal-header">
           <h2 id="task-launch-title">{t('TaskLaunchDialog.startTask')}</h2>
-          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
+          <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
         </header>
         <div className="task-launch-summary">
           <p className="task-launch-name">{task.title}</p>
@@ -181,7 +181,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
         {blocker && <p className="modal-error">{reasonText(blocker, blocker)}</p>}
         {error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
         <footer className="modal-footer">
-          <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('ChatCommandSettings.cancel')}</button>
+          <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('Common.cancel')}</button>
           <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null || !routeReady || missingProvider}>{busy ? t('DiscussionDraft.starting') : label}</button>
         </footer>
       </form>

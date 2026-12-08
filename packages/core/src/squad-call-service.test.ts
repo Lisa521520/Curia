@@ -145,6 +145,24 @@ describe('a chat invoking a team', () => {
     expect(tasks.list()).toHaveLength(1)
     expect(taskService.get(call.taskId).repos[0]?.worktreePath).toBeNull()
   })
+  it('starts a queued call with the linked member\'s latest model, keeping the dispatch sources', async () => {
+    const profile = profiles.save({ name: 'Linked host', agent: 'claude', capability: 'readOnly', model: 'sonnet' })
+    const linked = squads.create({ name: 'Linked', leaderId: '55555555-5555-4555-8555-555555555555', members: [
+      { id: '55555555-5555-4555-8555-555555555555', name: 'Linked host', agent: 'claude', capability: 'readOnly', profileId: profile.id },
+      { id: '66666666-6666-4666-8666-666666666666', name: 'Builder', agent: 'claude', capability: 'develop' }
+    ] })
+    chats.setCapacity({ maxConcurrentAgents: 1 }, () => calls.tick())
+    const call = await calls.dispatch(parentId, linked.id, 'Implement feature', 'queued-model')
+    expect(store.get(call.id).state).toBe('queued')
+    profiles.save({ ...profile, model: 'haiku' }, profile.id)
+    chats.setCapacity({ maxConcurrentAgents: 20 }, () => calls.tick())
+    await waitFor(() => store.get(call.id).state === 'running')
+    const run = squads.runs(call.taskId)[0]!
+    expect(run.squad.members.find((member) => member.id === run.squad.leaderId)?.model).toBe('haiku')
+    expect(chats.get(run.leaderConversationId!).chatOptions?.model).toBe('haiku')
+    expect(store.get(call.id).sources).toEqual(call.sources)
+    expect(store.get(call.id).permissionMode).toBe(call.permissionMode)
+  })
   it('downgrades queued permissions when the parent becomes more restrictive', async () => {
     chats.setCapacity({ maxConcurrentAgents: 1 }, () => calls.tick())
     const call = await dispatch()

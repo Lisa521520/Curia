@@ -78,7 +78,7 @@ function ProfilesView() {
       actions={view === 'list' && <button type="button" className="button primary" onClick={create}><PlusIcon />{t('AgentProfiles.create')}</button>} />
     {editing ? <AgentProfileEditor key={editorKey} profile={profile} seed={seed} template={template} initialSection={section} onSaved={(saved) => { const current = useProfileEditor.getState(); if (current.view !== 'editor' || current.editorKey !== editorKey) return; setTab('active'); useProfileEditor.setState({ profile: saved, seed: null, template: null }) }} /> : <section className="agent-profiles-section" aria-label={t('AgentProfiles.roles')}>
       <div className="squads-tabs">
-        <span id={tabsId} className="visually-hidden">{t('RoutinesSection.show')}</span>
+        <span id={tabsId} className="visually-hidden">{t('Common.show')}</span>
         <Segmented labelId={tabsId} value={tab} options={[{ value: 'active', label: t('Squads.activeTab') }, { value: 'archived', label: t('ConversationList.archived') }]} onChange={setTab} />
       </div>
       {tab === 'archived' && shown.length === 0 && <p className="worktrees-empty muted">{t('AgentProfiles.noArchived')}</p>}

@@ -6,8 +6,8 @@ import { onBrowserFocused } from './desktop-bridge'
 // window nobody was watching, and each one kept the compositor awake to draw it. A hidden window
 // stops drawing on its own; an unfocused one on another screen does not, which is the case this is
 // for. Only the loops rest — what enters or leaves still animates, so nothing is left half-drawn
-// for the moment the window comes back. What CSS cannot pause (the pet's trips, which are Web
-// Animations) reads the same state from useBackgroundRest.
+// for the moment the window comes back. What CSS cannot pause (the fan-out's canvas lights) reads
+// the same state from useBackgroundRest.
 export const useBackgroundRest = create<{ resting: boolean }>()(() => ({ resting: false }))
 
 // The built-in browser's page is a view of its own, so the keyboard there leaves this document

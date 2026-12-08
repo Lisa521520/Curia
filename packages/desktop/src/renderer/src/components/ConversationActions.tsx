@@ -189,10 +189,10 @@ export async function deleteConversations(ids: readonly string[]): Promise<numbe
   const message = t('ConversationActions.deleteConversations', { count: ids.length }) + delegates
   let clean = false
   if (worktrees.length > 0) {
-    const answer = await askConfirmWithOption({ message, confirm: t('ChatCommandSettings.delete'), danger: true, option: { label: t('ConversationActions.alsoCleanTheirWorktrees', { count: worktrees.length }), checked: true } })
+    const answer = await askConfirmWithOption({ message, confirm: t('Common.delete'), danger: true, option: { label: t('ConversationActions.alsoCleanTheirWorktrees', { count: worktrees.length }), checked: true } })
     if (!answer) return 0
     clean = answer.option
-  } else if (!await askConfirm({ message, confirm: t('ChatCommandSettings.delete'), danger: true })) {
+  } else if (!await askConfirm({ message, confirm: t('Common.delete'), danger: true })) {
     return 0
   }
   let deleted = 0
@@ -209,15 +209,20 @@ export async function deleteConversation(conversation: Conversation): Promise<bo
   const delegates = await delegatesNote([conversation.id])
   let clean = false
   if (worktrees.length > 0) {
-    const answer = await askConfirmWithOption({ message: t('ConversationActions.deleteThisConversationWithItsWorktree') + delegates, confirm: t('ChatCommandSettings.delete'), danger: true, option: { label: t('ConversationActions.alsoCleanItsWorktree'), checked: true } })
+    const answer = await askConfirmWithOption({ message: t('ConversationActions.deleteThisConversationWithItsWorktree') + delegates, confirm: t('Common.delete'), danger: true, option: { label: t('ConversationActions.alsoCleanItsWorktree'), checked: true } })
     if (!answer) return false
     clean = answer.option
-  } else if (!await askConfirm({ message: t('ConversationActions.deleteThisConversationAndItsChatHistoryProject') + delegates, confirm: t('ChatCommandSettings.delete'), danger: true })) {
+  } else if (!await askConfirm({ message: t('ConversationActions.deleteThisConversationAndItsChatHistoryProject') + delegates, confirm: t('Common.delete'), danger: true })) {
     return false
   }
   const deleted = (await perform((rpc) => rpc.call('conversations.delete', { id: conversation.id }))) !== null
   if (deleted && clean) await cleanAway(worktrees)
   return deleted
+}
+
+// The archive keeps the chat verbatim, so it may carry secrets the display masks: say so before exporting.
+async function exportWithSensitiveHint(id: string): Promise<void> {
+  if (await askConfirm({ message: t('ConversationActions.exportSensitiveHint'), confirm: t('ConversationActions.export') })) await exportConversation(id)
 }
 
 // The row's right-click menu: the header's actions, and the one place a conversation is deleted.
@@ -253,7 +258,7 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
       {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} hint={t('ConversationActions.click', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })} onSelect={pick(() => openBeside(conversation.id))} />}
       {pinnable && !archived && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
       <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />
-      {exportSupported && <MenuItem label={t('ConversationActions.export')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id))} />}
+      {exportSupported && <MenuItem label={t('ConversationActions.export')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id))} />}
       {/* A chat with an agent the user saved leads to that agent; saving it again would only copy it
           without its skills or servers. A direct call's stand-in profile is saved nowhere: it may be. */}
       {profilesSupported && savedProfile && <MenuItem label={t('AgentProfiles.editAgent')} icon={<SquadIcon />} onSelect={pick(() => openAgentProfile(savedProfile))} />}

@@ -21,7 +21,7 @@ export function GitProblemDialog({ problem, where, close }: { problem: GitProble
         : <pre className="git-problem-output">{problem.message}</pre>}
       <p className="muted">{conflicted ? t('GitHandoff.handOffHint') : t('GitHandoff.handOffFailureHint')}</p>
       <div className="branch-commit-buttons">
-        <button className="button" onClick={close}>{t('BackdropPicker.close')}</button>
+        <button className="button" onClick={close}>{t('Common.close')}</button>
         <button className="button primary" onClick={() => { close(); void handGitProblemToAgent(problem, where) }}>{t('GitHandoff.handOff')}</button>
       </div>
     </div>

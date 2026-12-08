@@ -55,7 +55,7 @@ function ResumeDialog({ call, conversation, onClose, onAgain }: { call: AgentCal
   }
   return <dialog ref={dialog} className="modal delegation-dialog agent-call-resume" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void resume() }}>
-      <header className="modal-header"><h2 id={titleId}>{t('AgentCallResume.title', { name: call.profile.name })}</h2><button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
+      <header className="modal-header"><h2 id={titleId}>{t('AgentCallResume.title', { name: call.profile.name })}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
       <p className="delegation-hint muted">{t('AgentCallResume.hint')}</p>
       {!check ? <p className="muted">{t('DashboardPanel.loading')}</p> : check.blocker ? (
         <p className="agent-call-resume-warning"><WarningIcon />{BLOCKED[check.blocker]}</p>
@@ -68,7 +68,7 @@ function ResumeDialog({ call, conversation, onClose, onAgain }: { call: AgentCal
       )}
       <footer className="modal-footer">
         <button type="button" className="link-button delegation-history" disabled={busy} onClick={onAgain}>{t('AgentCallResume.again')}</button>
-        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button>
         <button type="submit" className="button primary" disabled={busy || !check || check.blocker !== null}>{busy ? t('AgentProfiles.starting') : t('AgentCallResume.resume')}</button>
       </footer>
     </form>

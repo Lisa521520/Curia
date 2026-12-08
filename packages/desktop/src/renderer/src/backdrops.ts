@@ -20,8 +20,8 @@ export const BACKDROP_LABEL: Record<Backdrop, string> = localized(() => ({
 }))
 
 export const BACKDROP_ORIGIN: Record<Backdrop, string> = localized(() => ({
-  'sea-glass': t('BackdropPicker.fromSlackSTheme', { name: 'Sea Glass' }),
-  'funky-fresh': t('BackdropPicker.fromSlackSTheme', { name: 'Funky Fresh' }),
+  'sea-glass': t('backdrops.fromSlackTheme', { name: 'Sea Glass' }),
+  'funky-fresh': t('backdrops.fromSlackTheme', { name: 'Funky Fresh' }),
   aurora: t('Backdrop.originAurora'),
   sunset: t('Backdrop.originSunset'),
   nebula: t('Backdrop.originNebula'),

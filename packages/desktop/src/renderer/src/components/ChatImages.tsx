@@ -178,7 +178,7 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
       </span>
       {/* Taking it out sits on the corner, apart from looking at it, as a task's images have it. */}
       {onRemove && (
-        <button type="button" className="chat-image-remove" aria-label={t('ChatImages.removeImage')} data-tooltip={t('ChatCommandSettings.delete')} onClick={onRemove}>
+        <button type="button" className="chat-image-remove" aria-label={t('ChatImages.removeImage')} data-tooltip={t('Common.delete')} onClick={onRemove}>
           <CloseIcon />
         </button>
       )}

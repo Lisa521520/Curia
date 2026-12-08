@@ -28,6 +28,6 @@ it('sends the live failure through the system notification bridge once and honor
   usePreferences.setState({ notifications: false })
   event('c'.repeat(64))
   expect(notify).toHaveBeenCalledExactlyOnceWith({
-    title: 'Antumi', body: expect.stringMatching(/团队成员工作失败 · 模型服务不可用|team member’s work failed · Model service unavailable/), target: { kind: 'conversation', id: conversationId }
+    title: 'Antumi Lite', body: expect.stringMatching(/团队成员工作失败 · 模型服务不可用|team member’s work failed · Model service unavailable/), target: { kind: 'conversation', id: conversationId }
   })
 })

@@ -17,3 +17,13 @@
 :root[data-ui-motion='off'] .chat-delegation[data-fresh] {
   animation: none;
 }
+
+/* Motion off stops every loop, not only the entrances above: spinners, the fan-out orb and rings,
+   breathing rows. The canvas reads the same data-ui-motion. Entrances are gated on 'on' or set to
+   none here, so nothing is left half-drawn. */
+:root[data-ui-motion='off'] *,
+:root[data-ui-motion='off'] *::before,
+:root[data-ui-motion='off'] *::after {
+  animation: none !important;
+  transition: none !important;
+}

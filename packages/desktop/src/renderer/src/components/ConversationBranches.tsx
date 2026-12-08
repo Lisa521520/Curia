@@ -139,8 +139,8 @@ function CommitForm({ target, steps, busy, onCommit }: { target: GitTarget; step
       <p className="branch-action-note">{tr('ConversationBranches.commitAllChangesInThisRepositoryWithoutAn', { value1: steps ? t('ConversationBranches.commitPushAlsoPushesTheCurrentBranch') : t('ConversationBranches.thenPushTheCurrentBranch') })}</p>
       <div className="branch-commit-buttons">
         <CommitMessageButton target={target} disabled={busy} onMessage={setMessage} />
-        {steps && <button type="button" className="button" disabled={!ready} onClick={() => submit(false)}>Commit</button>}
-        <button type="button" className="button primary" disabled={!ready} title={submitKey || undefined} onClick={() => submit(true)}>Commit &amp; Push</button>
+        {steps && <button type="button" className="button" disabled={!ready} onClick={() => submit(false)}>{t('GitInspector.commit')}</button>}
+        <button type="button" className="button primary" disabled={!ready} title={submitKey || undefined} onClick={() => submit(true)}>{t('GitInspector.commitAndPush')}</button>
       </div>
     </div>
   )
@@ -163,7 +163,7 @@ function PushForm({ head, busy, onPush }: { head: ProjectHead; busy: boolean; on
 
 type BranchAction = 'switch' | 'create' | 'commit' | 'push'
 
-const ACTION_TITLE: Record<BranchAction, string> = localized(() => ({ switch: t('ConversationBranches.switchBranch'), create: t('ConversationBranches.newBranch'), commit: 'Commit', push: 'Push' }))
+const ACTION_TITLE: Record<BranchAction, string> = localized(() => ({ switch: t('ConversationBranches.switchBranch'), create: t('ConversationBranches.newBranch'), commit: t('GitInspector.commit'), push: t('GitInspector.push') }))
 
 // One branch action in a dialog of its own, over the popover. It stays inside the popover's DOM, so
 // pressing in it is not a click outside, and keeps Escape to itself, so the popover stays open
@@ -201,7 +201,7 @@ function BranchActionDialog({ action, head, onClose, children }: { action: Branc
             <h2>{ACTION_TITLE[action]}</h2>
             <p className="branch-dialog-where muted">{folderName(head.path)}{head.branch ? t('ConversationBranches.currentlyOn', { value1: head.branch }) : ''}</p>
           </div>
-          <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} onClick={onClose}>×</button>
+          <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={onClose}>×</button>
         </header>
         {children}
       </div>
@@ -290,8 +290,8 @@ function ProjectActions({ conversation, head, option, onChanged }: {
       <div className="branch-actions">
         {button('switch', blocker === null, hint, <>{tr('ConversationBranches.switch', { value1: <BranchIcon /> })}</>)}
         {button('create', blocker === null, hint, <>{tr('ConversationBranches.new', { value1: <PlusIcon /> })}</>)}
-        {commitPush && button('commit', canCommit, commitHint, <><CommitIcon />{steps ? 'Commit' : 'Commit & Push'}</>, canCommit)}
-        {commitPush && steps && button('push', canPush, pushHint, <><PushIcon />Push</>, !canCommit && canPush && (head.ahead ?? 0) > 0)}
+        {commitPush && button('commit', canCommit, commitHint, <><CommitIcon />{steps ? t('GitInspector.commit') : t('GitInspector.commitAndPush')}</>, canCommit)}
+        {commitPush && steps && button('push', canPush, pushHint, <><PushIcon />{t('GitInspector.push')}</>, !canCommit && canPush && (head.ahead ?? 0) > 0)}
         {blocker ? <span className="branch-actions-blocked">{hint}</span> : writing ? <span className="branch-actions-blocked">{t('ConversationBranches.writingCommitMessageThenCommitting')}</span>
           : working && <span className="branch-actions-blocked" role="status">{working}</span>}
       </div>

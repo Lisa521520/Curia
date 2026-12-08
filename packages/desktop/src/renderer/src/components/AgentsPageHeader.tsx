@@ -13,6 +13,6 @@ export function AgentsPageHeader({ title, description, back, actions }: {
     {back && <button type="button" className="tool-button" aria-label={back.label} data-tooltip={back.label} onClick={back.onClick}><ArrowLeftIcon /></button>}
     <div className="worktrees-heading"><h2>{title}</h2>{description && <p className="muted">{description}</p>}</div>
     {actions}
-    <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={openOverview}><CloseIcon /></button>
+    <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={openOverview}><CloseIcon /></button>
   </header>
 }

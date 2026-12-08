@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, extname, isAbsolute, join } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type WebContents } from 'electron'
 import { z } from 'zod'
 import { AgentPreviewRef, connectRpc, coreUrl, resolveUiLocale, UiLocale } from '@antumi/protocol'
@@ -34,6 +34,8 @@ import { WallpaperStore } from './wallpaper-store'
 import { WALLPAPER_DIALOG_EXTENSIONS, WALLPAPER_SCHEME, MAX_WALLPAPER_BYTES } from '../shared/wallpaper'
 import { VISUALIZATION_SCHEME } from '../shared/visualization-policy'
 import { previewHtml } from './preview-html'
+import { allowPreviewDir, previewPathAllowed } from './preview-allowlist'
+import { logRenderer } from './renderer-log'
 import { boundedDocumentRead, DOCUMENT_MAX_BYTES, documentFormat, previewDocument, type PreviewDocumentResult } from './document-preview'
 
 // Give this edition its own Chromium profile, database, daemon pipe and browser host.
@@ -223,6 +225,8 @@ async function servePreview(request: Request): Promise<Response> {
   try {
     // The path as it really is: a link may not lead the frame somewhere else under a page's name.
     const real = await realpath(path)
+    // Only within a directory the renderer has shown a file from; never an arbitrary absolute path.
+    if (!previewPathAllowed(real)) return new Response('not found', { status: 404 })
     const info = await stat(real)
     if (!info.isFile() || info.size > PREVIEW_MAX_BYTES) return new Response('not found', { status: 404 })
     return previewResponse(real, await readFile(real))
@@ -230,6 +234,16 @@ async function servePreview(request: Request): Promise<Response> {
     return new Response('not found', { status: 404 })
   }
 }
+
+// The renderer names a file it is about to show; its directory becomes readable to the preview frame.
+ipcMain.on('antumi:preview-allow', (_event, named: unknown) => {
+  if (typeof named !== 'string' || !named) return
+  const spelled = process.platform === 'win32' && /^\/[a-zA-Z]:\//.test(named) ? named.slice(1) : named
+  const path = backend.fromBackendPath(spelled)
+  if (!path || !isAbsolute(path)) return
+  allowPreviewDir(dirname(path))
+  void realpath(path).then((real) => allowPreviewDir(dirname(real))).catch(() => {})
+})
 
 // Main stays thin: tasks, git and PTYs live in core/daemon, so the window
 // can close or crash without touching running agents. Browser tabs are the one exception, and
@@ -266,7 +280,8 @@ function createWindow(): void {
   mainWindow = win
   mainRendererReady = false
   win.on('close', (event) => { void closeController.handleClose(event).catch((error: unknown) => console.error('[antumi] window close failed', error)) })
-  win.webContents.on('render-process-gone', () => {
+  win.webContents.on('render-process-gone', (_event, details) => {
+    logRenderer(`render-process-gone reason=${details.reason} exitCode=${details.exitCode}`)
     if (mainWindow === win) { mainRendererReady = false; closeController.cancelPrompt() }
   })
   win.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
@@ -647,7 +662,7 @@ ipcMain.handle('antumi:set-language', (event, locale: unknown) => {
   if (!parsed.success || parsed.data === uiLocale) return
   uiLocale = parsed.data
   refreshTrayMenu()
-  Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform)))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
 })
 
 // Chrome's words for a page that asks before it is left, over the window the user is in. Modal and
@@ -864,6 +879,11 @@ ipcMain.handle('antumi:notify', (_event, notice: unknown) => {
   return true
 })
 
+// A critical renderer error or crash, kept on disk beside the backend logs for diagnosis.
+ipcMain.on('antumi:renderer-error', (_event, message: unknown) => {
+  if (typeof message === 'string' && message) logRenderer(message.slice(0, 4000))
+})
+
 // How many things wait on the user, on the dock icon (macOS) or launcher (Linux). Windows shows
 // no count without an overlay icon, which this does not draw.
 ipcMain.handle('antumi:set-badge', (_event, count: unknown) => {
@@ -938,7 +958,7 @@ void app.whenReady().then(async () => {
   // Windows names a notification's sender by this id, the installer's shortcut carries the same.
   if (process.platform === 'win32') app.setAppUserModelId('dev.antumi.lite')
   uiLocale = resolveUiLocale('system', app.getPreferredSystemLanguages())
-  Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform)))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
   closeBehavior = await readCloseBehavior(closeBehaviorFile)
   if (appQuitting) return
   createSystemTray()

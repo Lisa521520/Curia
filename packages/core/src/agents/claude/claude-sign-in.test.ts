@@ -98,6 +98,15 @@ describe('Claude sign-in without a subscription', () => {
     expect(logged()).toEqual([])
   })
 
+  it('skips the usage refresh quietly when the CLI is not installed, keeping transient failures loud', async () => {
+    const home = path.join(root, 'account')
+    mkdirSync(home)
+    // Nothing named claude on the stubbed PATH: a standing state, not a failure to retry.
+    expect(await readClaudeUsage(home)).toEqual({ signedIn: false })
+    expect(await claudeAuthStatus(home)).toBeNull()
+    fakeClaude('process.exit(3)')
+    await expect(readClaudeUsage(home)).rejects.toThrow('could not tell whether Claude Code is signed in')
+  })
   it('counts a key the CLI accepts as signed in, with no quota to read', async () => {
     const home = path.join(root, 'account')
     mkdirSync(home)

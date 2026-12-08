@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { activeColorMode, uiFontStack, visualColorVariables } from './appearance-preferences'
+import { activeColorMode, syncPaletteColorsFromCss, uiFontStack, visualColorVariables } from './appearance-preferences'
 import { canManageWallpaper, getWallpaper, setNativeTheme } from './desktop-bridge'
 import { BACKDROP_CSS_VARIABLES, backdropCssVariables, isFullWindowBackdrop, resolveActiveBackdrop } from './backdrops'
 import { setPreference, usePreferences, type Preferences } from './preferences'
@@ -51,6 +51,7 @@ function applyUiMotion(preference: Preferences['uiMotion']): void {
 }
 
 export function startAppearance(): void {
+  syncPaletteColorsFromCss()
   apply(usePreferences.getState())
   applyUiMotion(usePreferences.getState().uiMotion)
   systemReducedMotion.addEventListener('change', () => applyUiMotion(usePreferences.getState().uiMotion))

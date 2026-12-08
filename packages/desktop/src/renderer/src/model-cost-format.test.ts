@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SmallModelCost } from '@antumi/protocol'
 import { coverage, dollars, headlineDollars, smallModelExplanation, tickDollars } from './model-cost-format'
-import { dayTokens, activity } from './dashboard-model'
 
 const cost: SmallModelCost = {
   costUsd: 0.005, savedUsd: 0.01, modelDifferenceUsd: -0.02, contextSavedUsd: 0.03,
@@ -34,11 +33,5 @@ describe('small-model display', () => {
 
   it('keeps coverage counts available for model costs', () => {
     expect(coverage(totals)).toContain('共 2 次')
-  })
-
-  it('includes one-off work in daily totals and activity without inventing chat turns', () => {
-    const day = { day: '2026-10-14', runs: 0, accepted: 0, turns: 0, runTokens: 0, turnTokens: 0, quickTokens: 100, quickRequests: 1 }
-    expect(dayTokens(day)).toBe(100)
-    expect(activity(day)).toBe(1)
   })
 })

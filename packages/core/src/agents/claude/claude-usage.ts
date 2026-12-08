@@ -9,7 +9,7 @@ import type { AgentAuthentication, ResetCredit, ResetCredits, UsageWindow } from
 import { planLaunch } from '@antumi/protocol/node'
 import { fetchUsageJson, parseJson, type UsageReading, type UsageReport } from '../../usage-source'
 import { claudeDefaultHome, claudeKeychainService } from './claude-account'
-import { claudeAuthStatus, readClaudeAuthentication } from './claude-sign-in'
+import { claudeAuthStatus, probeClaudeAuthentication, readClaudeAuthentication } from './claude-sign-in'
 
 // The same endpoint Claude Code's /usage reads; it only accepts the OAuth token of a Claude subscription.
 // `cedar_ember` is Claude Code's name for the usage-limit resets promotion; asking adds its state.
@@ -289,9 +289,11 @@ export async function readClaudeUsage(home?: string): Promise<UsageReading> {
   const credentials = Credentials.safeParse(parseJson(await readCredentials(home)))
   if (!credentials.success) {
     // Signed in by a key rather than a subscription: no quota to read, which is not signed out.
-    const signedIn = await claudeAuthStatus(home)
-    if (signedIn === null) throw new Error('could not tell whether Claude Code is signed in')
-    return signedIn ? { signedIn: true, windows: [], plan: null } : { signedIn: false }
+    const { status, missing } = await probeClaudeAuthentication(home)
+    // 未安装是常态而非故障：跳过本轮刷新，不报错也不重试；瞬时失败仍抛出供重试。
+    if (missing) return { signedIn: false }
+    if (status.signedIn === null) throw new Error('could not tell whether Claude Code is signed in')
+    return status.signedIn ? { signedIn: true, windows: [], plan: null } : { signedIn: false }
   }
   const { accessToken, subscriptionType } = credentials.data.claudeAiOauth
   // Sent as the installed Claude Code CLI, the client this endpoint serves.

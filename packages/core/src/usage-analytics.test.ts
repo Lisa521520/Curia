@@ -1,11 +1,12 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentAccounts, ConversationStage } from '@antumi/protocol'
 import { TaskStore } from './task-store'
 import { UsageAnalytics } from './usage-analytics'
-import { usageEvent } from './usage-events'
+import { emptyParser, usageEvent } from './usage-events'
 
 const now = Date.parse('2026-10-22T12:00:00Z')
 const accounts: AgentAccounts = { accounts: [{ agent: 'codex', id: 'work', label: null, email: 'work@example.test', plan: null, signedIn: true, createdAt: 0 }], active: { codex: 'work' }, autoSwitch: true }
@@ -66,6 +67,30 @@ describe('usage ledger', () => {
     ledger.quick({ id: 'one', agent: 'codex', account: null, identity: null, startedAt: now, metering, unpriced: false })
     ledger.quick({ id: 'two', agent: 'codex', account: null, identity: null, startedAt: now, metering, unpriced: true })
     expect(ledger.history(filter).totals).toMatchObject({ requests: 2, priced: 1, reportedUsd: 0.2, costUsd: 0.2, input: 20 })
+  })
+  it('trims records past the retention window on scan, keeping everything the views can still show', async () => {
+    const { ledger } = await setup()
+    const day = 86_400_000
+    ledger.put('old', [event('ancient', now - 120 * day)])
+    ledger.put('edge', [event('within', now - 89 * day)])
+    ledger.put('recent', [event('fresh')])
+    await ledger.scan()
+    expect(ledger.events(0).map((each) => each.id).sort()).toEqual(['fresh', 'within'])
+  })
+  it('reclaims checkpoints of files that are gone while keeping live ones', async () => {
+    const { root, ledger } = await setup()
+    const db = new DatabaseSync(path.join(root, 'antumi.db'))
+    const checkpoint = { size: 1, mtime: 1, fileId: '1/1', offset: 1, head: '', boundary: '', state: emptyParser(), skipping: false }
+    db.prepare('INSERT INTO usage_scan_files(file,data) VALUES (?,?)').run(path.join(root, 'gone.jsonl'), JSON.stringify(checkpoint))
+    db.close()
+    await mkdir(path.join(root, 'projects'), { recursive: true })
+    await writeFile(path.join(root, 'projects', 'live.jsonl'), `${JSON.stringify({ type: 'assistant', sessionId: 'outside', timestamp: new Date(now).toISOString(),
+      message: { id: 'msg', model: 'claude-sonnet-5-5', usage: { input_tokens: 7, output_tokens: 3 } } })}\n`)
+    await ledger.scan()
+    const check = new DatabaseSync(path.join(root, 'antumi.db'), { readOnly: true })
+    try {
+      expect(check.prepare('SELECT file FROM usage_scan_files').all().map((row) => String(row.file))).toEqual([path.join(root, 'projects', 'live.jsonl')])
+    } finally { check.close() }
   })
   it('runs the packaged-worker entry contract against an isolated transcript home', async () => {
     const { root, ledger } = await setup()

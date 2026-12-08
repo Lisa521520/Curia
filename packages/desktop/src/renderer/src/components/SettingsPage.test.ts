@@ -140,7 +140,7 @@ describe('Lite settings', () => {
     expect(page).toContain('value="#fedcba"')
     expect(page).not.toContain('value="#123456"')
     expect(page).toContain('value="sans" selected=""')
-    expect(page).toContain('Absolutely')
+    expect(page).toContain('工作台')
   })
 
   it('uses English labels in English mode', () => {

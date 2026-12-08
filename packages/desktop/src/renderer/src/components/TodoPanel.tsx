@@ -55,7 +55,7 @@ function Group({ conversationId, group }: { conversationId: string; group: TodoG
   const done = group.items.filter((item) => item.done).length
   const all = done === group.items.length
   const remove = async () => {
-    if (await askConfirm({ message: t('TodoPanel.deleteToDoGroup', { value1: group.title }), confirm: t('ChatCommandSettings.delete'), danger: true })) void change('todos.remove', { id: conversationId, groupId: group.id })
+    if (await askConfirm({ message: t('TodoPanel.deleteToDoGroup', { value1: group.title }), confirm: t('Common.delete'), danger: true })) void change('todos.remove', { id: conversationId, groupId: group.id })
   }
   return (
     <section className="todo-group" aria-label={group.title} data-done={all || undefined}>
@@ -117,7 +117,7 @@ function Item({ conversationId, groupId, item }: { conversationId: string; group
               </button>
             )}
             <button type="button" aria-label={t('chatTools.edit')} data-tooltip={t('chatTools.edit')} onClick={() => setEditing(true)}><PencilIcon /></button>
-            <button type="button" aria-label={t('ChatCommandSettings.delete')} data-tooltip={t('ChatCommandSettings.delete')} onClick={() => void change('todos.remove', { id: conversationId, groupId, itemId: item.id })}><TrashIcon /></button>
+            <button type="button" aria-label={t('Common.delete')} data-tooltip={t('Common.delete')} onClick={() => void change('todos.remove', { id: conversationId, groupId, itemId: item.id })}><TrashIcon /></button>
           </span>
         )}
       </span>
@@ -154,7 +154,7 @@ function NewGroup({ conversationId, onDone }: { conversationId: string; onDone: 
         }}
       />
       <div className="todo-new-actions">
-        <button type="button" className="button ghost" onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button ghost" onClick={onDone}>{t('Common.cancel')}</button>
         <button type="submit" className="button primary" disabled={!ready}>{t('ProjectPicker.add')}</button>
       </div>
     </form>

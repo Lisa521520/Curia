@@ -106,6 +106,29 @@ export class ChatTurnStore {
       .map((row) => TurnRow.parse(row))
   }
 
+  // 会话/任务删除后其回合不再计入统计；stage 计数标记一并清掉，重放也不会再计。
+  forgetConversation(conversationId: string): void {
+    this.forget('conversation_id = ?', conversationId)
+  }
+
+  forgetTask(taskId: string): void {
+    this.forget('task_id = ?', taskId)
+  }
+
+  // 级联清理之前遗留的孤儿：引用已删会话或已删任务的行。
+  forgetOrphans(): void {
+    this.forget('conversation_id NOT IN (SELECT id FROM conversations) OR (task_id IS NOT NULL AND task_id NOT IN (SELECT id FROM tasks))')
+  }
+
+  private forget(where: string, ...values: string[]): void {
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare(`DELETE FROM chat_turn_stages WHERE stage_id IN (SELECT stage_id FROM chat_turns WHERE ${where})`).run(...values)
+      this.db.prepare(`DELETE FROM chat_turns WHERE ${where}`).run(...values)
+      this.db.exec('COMMIT')
+    } catch (error) { this.db.exec('ROLLBACK'); throw error }
+  }
+
   private count(conversationId: string, item: ChatItem, facts: TurnFacts): void {
     if (item.kind === 'usageLimit') {
       this.db.prepare('UPDATE chat_turns SET usage_limit = 1 WHERE stage_id = ? AND item_id = ?').run(item.stageId, item.id.replace(/^limit:/, 'turn:'))

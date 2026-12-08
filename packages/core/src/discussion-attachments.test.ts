@@ -49,6 +49,25 @@ describe('discussion attachments', () => {
     expect([a?.copy, b?.copy, c?.copy]).toEqual([undefined, undefined, undefined])
     expect(readdirSync(owner.workspacePath)).toEqual([])
   })
+  it('inlines GBK and UTF-16 text with or without a BOM, keeping the original bytes in the copy', async () => {
+    const owner = createOwner()
+    const gbk = path.join(root, 'gbk.txt')
+    writeFileSync(gbk, Buffer.from([0xd6, 0xd0, 0xce, 0xc4]))
+    const le = path.join(root, 'le.txt')
+    writeFileSync(le, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('中文', 'utf16le')]))
+    const bare = path.join(root, 'bare.txt')
+    writeFileSync(bare, Buffer.from('ABC', 'utf16le'))
+    const be = path.join(root, 'be.txt')
+    const beBytes = Buffer.from('中文', 'utf16le'); beBytes.swap16()
+    writeFileSync(be, Buffer.concat([Buffer.from([0xfe, 0xff]), beBytes]))
+    const [a, b, c, d] = await prepareDiscussionFiles(root, owner, [gbk, le, bare, be])
+    expect(a).toMatchObject({ text: '中文' })
+    expect(b).toMatchObject({ text: '中文' })
+    expect(c).toMatchObject({ text: 'ABC' })
+    expect(d).toMatchObject({ text: '中文' })
+    // 复制件保留原文字节，供 agent 自行读取。
+    expect(readFileSync(a!.copy!)).toEqual(readFileSync(gbk))
+  })
   it('does not write to an aliased managed workspace or follow replaced source links', async () => {
     const owner = createOwner()
     if (process.platform === 'win32') return // Windows symbolic link privilege is not guaranteed in CI.

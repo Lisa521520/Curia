@@ -9,7 +9,7 @@ import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { ArchiveIcon, GroupChatIcon, PencilIcon, PinIcon, TrashIcon } from './icons'
 
 export async function removeDiscussion(discussion: Discussion): Promise<void> {
-  if (!await askConfirm({ message: t('SidebarDiscussions.deleteGroupChatMemberConversationsAndPostsAre', { value1: discussion.title }), confirm: t('ChatCommandSettings.delete'), danger: true })) return
+  if (!await askConfirm({ message: t('SidebarDiscussions.deleteGroupChatMemberConversationsAndPostsAre', { value1: discussion.title }), confirm: t('Common.delete'), danger: true })) return
   await deleteDiscussion(discussion.id)
 }
 

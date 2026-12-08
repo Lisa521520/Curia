@@ -22,7 +22,7 @@ export function fallbackText(option: RepoStartOptions, taskOf: (branch: string) 
 
 // What the picker button shows: the branch, and a word on where it comes from.
 export function pickedText(repo: Pick<TaskRepo, 'startRef'>, option: RepoStartOptions, taskOf: (branch: string) => string | undefined): { ref: string; says: string | null } {
-  if (repo.startRef === null) return { ref: fallbackText(option, taskOf).ref, says: t('CjkFontPicker.default') }
+  if (repo.startRef === null) return { ref: fallbackText(option, taskOf).ref, says: t('Common.default') }
   if (repo.startRef === START_HEAD) return { ref: option.current ?? START_HEAD, says: t('taskStarts.projectSCurrentBranch') }
   return { ref: shortRef(repo.startRef), says: repo.startRef.startsWith('refs/remotes/') ? t('taskStarts.fetchBeforeStarting') : null }
 }

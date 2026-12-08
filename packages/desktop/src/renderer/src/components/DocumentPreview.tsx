@@ -33,6 +33,8 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
     void loading.promise.then((document) => { if (live) setDoc(document) }, () => { if (live) setFailed(true) })
     return () => { live = false; void loading.destroy().catch(() => {}) }
   }, [bytes])
+  // A refresh keeps the page; a shorter document brings it back within range.
+  useEffect(() => { if (doc) setPage((p) => Math.max(1, Math.min(p, doc.numPages))) }, [doc])
   useEffect(() => {
     const element = frame.current
     if (!element) return
@@ -115,13 +117,22 @@ function TablePreview({ bytes, format }: { bytes: Uint8Array; format: 'xlsx' | '
     worker.postMessage({ format, bytes: copy.buffer }, [copy.buffer])
     return () => { live = false; clearTimeout(timer); worker.terminate() }
   }, [bytes, format])
+  // A refresh keeps the sheet; fewer sheets bring the index back within range.
+  useEffect(() => { if (sheets) setCurrent((c) => Math.max(0, Math.min(c, sheets.length - 1))) }, [sheets])
   const sheet = sheets?.[current]
   const columns = useMemo(() => sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0, [sheet])
   const windowRows = Math.min(WINDOW_ROWS, Math.max(1, Math.floor(10_000 / Math.max(1, columns))))
   const visible = sheet?.rows.slice(offset, offset + windowRows) ?? []
   if (failed) return <Status label={t('DocumentPreview.failed')} />
   if (!sheets) return <Status label={t('DocumentPreview.loading')} busy />
-  const sheetTabs = sheets.length > 1 && <div className="document-sheet-tabs" role="tablist">{sheets.map((tab, i) => <button key={i} type="button" role="tab" aria-selected={i === current} onClick={() => { setCurrent(i); setOffset(0); select(null) }}>{tab.name}</button>)}</div>
+  const sheetTabs = sheets.length > 1 && <div className="document-sheet-tabs" role="tablist" onKeyDown={(event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+    event.preventDefault()
+    const next = (current + (event.key === 'ArrowRight' ? 1 : -1) + sheets.length) % sheets.length
+    setCurrent(next); setOffset(0); select(null)
+    const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    tabs[next]?.focus()
+  }}>{sheets.map((tab, i) => <button key={i} type="button" role="tab" tabIndex={i === current ? 0 : -1} aria-selected={i === current} onClick={() => { setCurrent(i); setOffset(0); select(null) }}>{tab.name}</button>)}</div>
   if (!sheet || !sheet.rows.length || !columns) return <div className="document-preview">
     <div className="document-table-scroll"><Status label={t('DocumentPreview.empty')} /></div>
     {sheetTabs}
@@ -163,7 +174,6 @@ export function DocumentPreview({ path, refresh }: { path: string; refresh: stri
   type Visible = Ready | Extract<PreviewDocumentResult, { kind: 'error' }>
   const [result, setResult] = useState<Visible | null>(null)
   const shown = useRef<{ path: string; result: Ready } | null>(null)
-  const [generation, setGeneration] = useState(0)
   useEffect(() => {
     let current = true
     const prior = shown.current?.path === path ? shown.current.result : undefined
@@ -180,7 +190,7 @@ export function DocumentPreview({ path, refresh }: { path: string; refresh: stri
           (response.revision && prior.revision ? response.revision === prior.revision :
             prior.bytes.length === response.bytes.length && prior.bytes.every((byte, index) => byte === response.bytes[index])))
         shown.current = { path, result: same ? { ...prior, revision: response.revision ?? prior.revision } : response }
-        if (!same) { setResult(response); setGeneration(n => n + 1) }
+        if (!same) setResult(response)
         return
       }
       showFailure(response?.kind === 'error' ? response : failed)
@@ -189,6 +199,6 @@ export function DocumentPreview({ path, refresh }: { path: string; refresh: stri
   }, [path, refresh])
   if (!result) return <Status label={t('DocumentPreview.loading')} busy />
   if (result.kind === 'error') return <Status label={result.reason === 'too-large' ? t('DocumentPreview.tooLarge') : result.reason === 'conversion-unavailable' ? t('DocumentPreview.conversionUnavailable') : t('DocumentPreview.failed')} />
-  return result.format === 'pdf' ? <PdfPreview key={generation} bytes={result.bytes} />
-    : <TablePreview key={generation} bytes={result.bytes} format={result.format} />
+  return result.format === 'pdf' ? <PdfPreview bytes={result.bytes} />
+    : <TablePreview bytes={result.bytes} format={result.format} />
 }

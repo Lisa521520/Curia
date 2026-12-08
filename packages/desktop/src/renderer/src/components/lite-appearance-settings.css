@@ -13,7 +13,7 @@
   padding: 8px 0;
   min-height: 66px;
   border-bottom: 1px solid var(--border);
-  gap: 12px 18px;
+  gap: 12px 16px;
   border-top: 0;
 }
 .settings .lite-appearance .settings-row:last-child {
@@ -104,10 +104,10 @@ button.lite-appearance-select svg { width: 16px; height: 16px; }
   justify-content: space-between;
   border-block-end: 1px solid var(--border);
   gap: 12px;
-  padding-bottom: 10px;
+  padding-bottom: 8px;
 }
 .lite-appearance-expand, .lite-appearance-reset {
-  padding: 6px 0;
+  padding: 8px 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;

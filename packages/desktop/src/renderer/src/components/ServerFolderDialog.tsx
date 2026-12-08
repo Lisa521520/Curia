@@ -117,7 +117,7 @@ function ServerFolderForm() {
       </ul>
       <footer className="server-folder-footer">
         <label className="server-folder-hidden"><input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />{t('ServerFolder.hidden')}</label>
-        <button type="button" className="button" onClick={() => answer(null)}>{t('ChatCommandSettings.cancel')}</button>
+        <button type="button" className="button" onClick={() => answer(null)}>{t('Common.cancel')}</button>
         <button ref={submit} type="submit" className="button primary" disabled={!picking || (listing !== null && 'error' in listing && !files?.length)}>{files?.length ? t('ServerFolder.chooseFile') : t('ServerFolder.choose')}</button>
       </footer>
     </form>

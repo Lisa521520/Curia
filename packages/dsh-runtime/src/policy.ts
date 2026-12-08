@@ -48,6 +48,35 @@ export function operationPolicy(policy: SandboxExecutionPolicy, target: string, 
 const READ_TOOLS = new Set(['read', 'read_image', 'grep', 'glob', 'ls', 'web_search', 'web_fetch', 'ask_user_question', 'exit_plan_mode', 'get_working_directory', 'set_working_directory', 'job_output', 'job_list'])
 const READ_COMMANDS = new Set(['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'rg', 'grep', 'tree', 'file', 'stat', 'which', 'du', 'df'])
 const GIT_READS = new Set(['log', 'diff', 'show', 'status', 'blame', 'rev-parse', 'ls-files', 'grep'])
+// Execution flags turn a read command into an arbitrary program: rg's preprocessor/hostname
+// command, git's external diff/textconv/pager drivers.
+const EXEC_FLAGS = new Map([
+  ['rg', new Set(['--pre', '--hostname-bin'])],
+  ['git', new Set(['--ext-diff', '--textconv', '--open-files-in-pager'])]
+])
+
+// The metacharacter blacklist has no quotes, so split with shell semantics: `--pre "sh -c …"`
+// and `"--pre"` must still reach the flag check.
+function shellWords(command: string): string[] | undefined {
+  const words: string[] = []
+  let word = ''
+  let quoted = false
+  let quote: string | undefined
+  for (const char of command) {
+    if (quote !== undefined) {
+      if (char === quote) quote = undefined
+      else word += char
+    } else if (char === "'" || char === '"') {
+      quote = char
+      quoted = true
+    } else if (/\s/.test(char)) {
+      if (word !== '' || quoted) { words.push(word); word = ''; quoted = false }
+    } else word += char
+  }
+  if (quote !== undefined) return undefined
+  if (word !== '' || quoted) words.push(word)
+  return words
+}
 
 export function toolRefusal(mode: DshMode, name: string, args: unknown, config: DshRuntimeConfig): string | undefined {
   const input = typeof args === 'object' && args !== null ? args : {}
@@ -57,8 +86,20 @@ export function toolRefusal(mode: DshMode, name: string, args: unknown, config: 
   if (name === 'bash' || name === 'pwsh') {
     const command = 'command' in input && typeof input.command === 'string' ? input.command : ''
     if (/[;&|<>`$\n\\]/.test(command)) return 'Antumi: read-only commands cannot chain, redirect, or substitute commands'
-    const words = command.trim().split(/\s+/)
-    if (words[0] && (READ_COMMANDS.has(words[0]) || (words[0] === 'git' && words[1] && GIT_READS.has(words[1])))) return undefined
+    if (/^\s*['"]/.test(command)) return 'Antumi: read-only commands cannot quote the executable'
+    const words = shellWords(command)
+    if (!words) return 'Antumi: read-only commands cannot contain an unterminated quote'
+    const head = words[0]
+    if (head && (READ_COMMANDS.has(head) || (head === 'git' && words[1] && GIT_READS.has(words[1])))) {
+      const flags = EXEC_FLAGS.get(head)
+      const rest = head === 'git' ? words.slice(2) : words.slice(1)
+      // `--` ends the flags: what follows is a pattern or path, even when it looks like one.
+      const end = rest.indexOf('--')
+      const flagsOnly = end === -1 ? rest : rest.slice(0, end)
+      const executes = flagsOnly.some((arg) => flags?.has(arg.split('=')[0] ?? '') || (head === 'git' && words[1] === 'grep' && arg.startsWith('-O')))
+      if (!executes) return undefined
+      return 'Antumi: read-only commands cannot use flags that execute programs'
+    }
   }
   return `Antumi: ${name} is unavailable in ${mode} mode`
 }

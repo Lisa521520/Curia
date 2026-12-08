@@ -794,7 +794,8 @@ describe('ConversationService', () => {
       expect(daemon.writes.length).toBeGreaterThan(writes)
       await expect(rpc['conversations.retryTurn'](params, connection)).resolves.toEqual({ ok: true })
       expect(service.isUnattended(chat.id)).toBe(false)
-      expect(schedules.runForLimit(limit)?.status).toBe('cancelled')
+      // 自动应答是 fire-and-forget：取消在 act() 结算后同步生效，全量并发下需等它落地再断言。
+      await vi.waitFor(() => expect(schedules.runForLimit(limit)?.status).toBe('cancelled'))
       await expect(rpc['conversations.retryTurn']({ ...params, itemId: 'missing', syncOnly: true }, connection)).rejects.toMatchObject({ reason: 'chat-item-not-found' })
     })
   })

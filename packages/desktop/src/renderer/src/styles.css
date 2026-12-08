@@ -87,6 +87,8 @@
   --page-reading: 800px;
   --page-form: 896px;
   --page-wide: 1152px;
+  /* A group chat reads a little wider than a single chat's measure. */
+  --page-discussion: 1000px;
   color-scheme: light;
 }
 
@@ -1499,13 +1501,6 @@ button.task-tag:hover {
   width: 14px;
   height: 14px;
 }
-
-/* The sidebar's pages share one centred column (DESIGN.md, 页面宽度). */
-.inbox-page > *,
-.routines-page > * { width: 100%; max-width: var(--page-wide); margin-inline: auto; }
-/* Something about when routines can run that wants acting on, apart from what the page is for. */
-.routines-notice { margin-block: 0 16px; padding: 8px 12px; border-left: 3px solid var(--warning); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warning) 8%, transparent); font-size: 12px; line-height: 1.6; }
-.inbox-page > .restore-bar { margin-bottom: 12px; }
 
 .detail {
   flex: 1;
@@ -8376,7 +8371,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   line-height: 1.5;
   resize: none;
 }
-.chat-ask-free:focus { box-shadow: 0 0 0 2px var(--focus); }
+.chat-ask-free:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .chat-request-actions .button.primary,
 .chat-approve-footer .button.primary { min-width: 88px; }
 /* Carrying a plan out: the button runs it in the mode it names, the arrow picks another. */
@@ -8514,18 +8509,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-suggestion-hint { margin-left: auto; color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .chat-suggestion-hint kbd { padding: 0 4px; border: 1px solid var(--border-2); border-radius: var(--radius-xs); font-family: var(--mono); font-size: 11px; }
 .chat-suggestion-hint ~ .chat-input-button { margin-left: 8px; }
-/* Scheduling sits with sending at the far end, a step apart from it. */
-.chat-options > .chat-schedule-anchor { margin-left: auto; margin-right: 6px; }
-.chat-suggestion-hint ~ .chat-schedule-anchor,
-.chat-schedule-anchor ~ .chat-input-button { margin-left: 8px; }
-.chat-suggestion-hint ~ .chat-schedule-anchor ~ .chat-input-button { margin-left: 0; }
-.chat-schedule-button svg { width: 15px; height: 15px; }
 .chat-input-button svg { width: 16px; height: 16px; }
 /* Send or stop, wrapped with the card of ways to send: the wrapper takes the button's place in the row. */
 .chat-send-anchor { position: relative; display: flex; flex-shrink: 0; margin-left: auto; }
-.chat-suggestion-hint ~ .chat-send-anchor,
-.chat-schedule-anchor ~ .chat-send-anchor { margin-left: 8px; }
-.chat-suggestion-hint ~ .chat-schedule-anchor ~ .chat-send-anchor { margin-left: 0; }
+.chat-suggestion-hint ~ .chat-send-anchor { margin-left: 8px; }
 /* A tooltip grown into rows, so it takes the tooltip's inverted colours. */
 .chat-send-card {
   position: absolute;
@@ -8754,10 +8741,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* The plan card's title row: what waits, where the plan is, and at its far end, approving later
    in the small type of an aside rather than the title's. */
 .chat-plan .chat-request-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
-/* The schedule picker's message, written there, and what goes along with it. */
-.schedule-message { width: 100%; min-height: 64px; max-height: 160px; padding: 8px 10px; resize: none; field-sizing: content; font: inherit; font-size: 13px; line-height: 1.5; }
-.schedule-extras { display: flex; flex-wrap: wrap; gap: 6px; }
-.schedule-extra { padding: 0 8px; border-radius: 999px; background: var(--fill-2); color: var(--text-muted); font-size: 11px; line-height: 18px; }
 
 /* The schedule picker's one line on how a run goes, and the icon that says the rest. */
 .schedule-picker-mode { display: flex; align-items: center; gap: 4px; }
@@ -10109,7 +10092,7 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .git-branch-list:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-xs); }
 .git-branch-list .git-branch-row { position: relative; gap: 4px; padding: 0 4px 0 calc(4px + var(--git-depth) * 12px); cursor: pointer; font-size: var(--chat-font-small, 12px); }
 .git-branch-list .git-branch-row[data-group] { color: var(--text-muted); }
-.git-branch-list:focus-within .git-branch-row[data-active] { outline: 1px solid var(--focus); outline-offset: -1px; }
+.git-branch-list:has(:focus-visible) .git-branch-row[data-active] { outline: 1px solid var(--focus); outline-offset: -1px; }
 .git-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-branch-row[data-current] .git-tree-name { font-weight: 600; }
 .git-tree-name mark { color: var(--accent); background: var(--accent-bg); border-radius: var(--radius-xs); }
@@ -10323,11 +10306,11 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
    one raised thing on it, a hairline each; colour goes only to the step a card offers and to an
    agent waiting for the user. */
 .task-board { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); container-type: inline-size; }
-.task-board-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 20px 12px; flex-wrap: wrap; }
+.task-board-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
 .task-board-header h2 { margin: 0; font-size: calc(var(--ui-font-size, 16px) + 2px); font-weight: 600; }
 .task-board-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; min-width: 0; flex: 0 1 auto; flex-wrap: nowrap; }
 .task-board-search-wrap { display: flex; align-items: center; gap: 7px; width: clamp(110px, 22cqw, 220px); flex: 0 1 auto; min-width: 100px; height: 32px; padding: 0 9px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); color: var(--text-muted); }
-.task-board-search-wrap:focus-within { border-color: var(--border-2); box-shadow: 0 0 0 2px var(--focus); }
+.task-board-search-wrap:focus-within { border-color: var(--accent); }
 .task-board-search-wrap svg { width: 15px; height: 15px; flex-shrink: 0; }
 .task-board-search { min-width: 0; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--ui-control-size, 14px); color: var(--text); }
 .task-board-filter { width: 32px; height: 32px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); flex-shrink: 0; }
@@ -10692,7 +10675,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-member-form-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
 .discussion-member-form-field .input { color: var(--text); font-size: 13px; }
 
-.discussion-body[data-width='narrow'] { --page-reading: 1000px; --chat-width: var(--page-reading); }
+.discussion-body[data-width='narrow'] { --chat-width: var(--page-discussion); }
 .discussion-list { gap: 14px; }
 /* The chat on the page's grey, its bubbles on the surface, as a chat app sets them apart. */
 .discussion-view .terminal-body { background: var(--bg); }
@@ -11189,7 +11172,11 @@ button.squad-member-main { cursor: pointer; }
   .discussion-dot[data-tone='awaiting'],
   .discussion-mark[data-tone='awaiting'],
   .agent-status-mark[data-glyph='running'] .agent-status-ring,
-  .discussion-typing i
+  .discussion-typing i,
+  .chat-delegation-orb,
+  .chat-delegation-rings circle,
+  .ant-head-eyes-open,
+  .ant-head-eyes-shut
 ) { animation-play-state: paused; }
 /* A pseudo-element cannot stand inside :is(): the list is forgiving and drops what it cannot
    parse without a word, which left both halos turning through a rest. They get their own rule. */
@@ -11197,6 +11184,7 @@ button.squad-member-main { cursor: pointer; }
 :root[data-resting] .chat-reasoning-body[data-streaming]::before,
 :root[data-resting] .chat-input-card[data-working]::before,
 :root[data-resting] .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after,
+:root[data-resting] .chat-delegation-orb::before,
 :root[data-resting] .chat-turn-head-icon[data-live]::before { animation-play-state: paused; }
 
 /* Supplementary advice reads as part of the window, without another card or heading. */
@@ -11762,8 +11750,9 @@ button.squad-member-main { cursor: pointer; }
 
 
 :root {
-  --ui-control-size: max(10px, calc(var(--ui-font-size, 16px) * .875));
-  --ui-secondary-size: max(10px, calc(var(--ui-font-size, 16px) * .75));
+  /* Derived tiers round to whole pixels so a non-default interface size never renders 13.125px. */
+  --ui-control-size: max(10px, round(calc(var(--ui-font-size, 16px) * .875), 1px));
+  --ui-secondary-size: max(10px, round(calc(var(--ui-font-size, 16px) * .75), 1px));
 }
 
 /* All workbench controls follow the selected application typeface, including menus opened

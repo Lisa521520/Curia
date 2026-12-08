@@ -40,7 +40,7 @@ function DownloadRow({ download }: { download: BrowserDownload }) {
   return <li className="browser-download-row">
     <div className="browser-download-heading"><span className="browser-download-name" title={download.path || download.filename}>{download.filename}</span><span className="muted">{state}</span></div>
     <div className="browser-download-meta"><span>{downloadSize(download.receivedBytes)}{download.totalBytes > 0 ? ` / ${downloadSize(download.totalBytes)}` : ''}{active && percentage !== null ? ` · ${percentage}%` : ''}</span>
-      {active ? <button type="button" className="link-button" disabled={busy} onClick={() => void action('cancel')}>{t('ChatCommandSettings.cancel')}</button>
+      {active ? <button type="button" className="link-button" disabled={busy} onClick={() => void action('cancel')}>{t('Common.cancel')}</button>
         : download.state === 'completed' && <><button type="button" className="link-button" disabled={busy} onClick={() => void action('open')}>{t('ChatBrowserCard.open')}</button><button type="button" className="link-button" disabled={busy} onClick={() => void action('reveal')}>{t('BrowserDownloads.reveal')}</button></>}
     </div>
     {active && <progress className="browser-download-progress" aria-label={t('BrowserDownloads.progress', { name: download.filename })} max={download.totalBytes || undefined} value={download.totalBytes > 0 ? download.receivedBytes : undefined} />}

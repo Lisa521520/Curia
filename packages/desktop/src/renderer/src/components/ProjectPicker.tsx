@@ -112,7 +112,7 @@ function ProjectMenu({
   }
 }) {
   const location = useProjectLocation()
-  const folderOptions = useProjectFolderOptions(t('KnowledgeBaseSettings.chooseAnotherFolder'))
+  const folderOptions = useProjectFolderOptions(t('Common.chooseAnotherFolder'))
   const [copiesOpen, setCopiesOpen] = useState(false)
   const { sources, copies } = availableProjects(recent, selected)
   const rows = (choices: readonly ProjectChoice[]) => choices.map((choice) => (

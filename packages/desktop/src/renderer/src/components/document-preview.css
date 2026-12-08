@@ -1,8 +1,8 @@
 .document-preview { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.document-preview-toolbar { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); flex-shrink: 0; }
+.document-preview-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); flex-shrink: 0; }
 .document-preview-toolbar > span { white-space: nowrap; }
 .document-toolbar-spacer { flex: 1; }
-.document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 3px; }
+.document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; }
 .document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--fill-1); }
 .document-pdf-paper { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 5px #0002; }
 .document-pdf-paper canvas { display: block; }
@@ -23,5 +23,5 @@
 .document-formula input { flex: 1; min-width: 0; border: 0; background: var(--bg); color: var(--text); font: inherit; padding: 4px 8px; }
 .document-cell-address { min-width: 32px; text-align: center; }
 .document-sheet-tabs { display: flex; overflow-x: auto; gap: 4px; border-top: 1px solid var(--border); padding: 4px 8px; }
-.document-sheet-tabs button { font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 10px; color: var(--text-2); background: transparent; border: 0; white-space: nowrap; cursor: pointer; border-radius: 5px; }
+.document-sheet-tabs button { font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; color: var(--text-2); background: transparent; border: 0; white-space: nowrap; cursor: pointer; border-radius: var(--radius-xs); }
 .document-sheet-tabs button[aria-selected="true"] { color: var(--text); background: var(--fill-2); }

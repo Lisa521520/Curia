@@ -17,7 +17,7 @@ import { PanelSeparator } from './PanelSeparator'
 const KIND: Record<ChangedFile['kind'], { mark: string; text: string }> = localized(() => ({
   added: { mark: 'A', text: t('Inspector.added') },
   modified: { mark: 'M', text: t('Inspector.modified') },
-  deleted: { mark: 'D', text: t('ChatCommandSettings.delete') },
+  deleted: { mark: 'D', text: t('Common.delete') },
   renamed: { mark: 'R', text: t('ConversationActions.rename') },
   untracked: { mark: 'U', text: t('Inspector.newFileNotYetTrackedByGit') }
 }))

@@ -1,5 +1,5 @@
 import { t, tr } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_ROUNDS, MAX_DISCUSSION_FILES, type ChatCatalog, type Discussion, type DiscussionFormat } from '@antumi/protocol'
 import { closeConversationDraft, selectDiscussion, selectSquad, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
 import { EMPTY_DRAFT, composerDraft, saveComposerDraft } from '../composer-drafts'
@@ -89,6 +89,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const setRequirements = (requirements: string) => settings({ requirements })
   const setBusy = (busy: boolean) => discussionDrafts.runtime(draftKey, () => ({ busy }))
   const [optionsOpen, setOptionsOpen] = useState(false)
+  const settingsId = useId()
   const [routeError, setRouteError] = useState('')
   useEffect(() => { if (!from) kept = { choice, rounds: roundsPicked, anonymous, requirements } }, [from, choice, roundsPicked, anonymous, requirements])
   const formatsSupported = useDiscussionFormatsSupported()
@@ -180,7 +181,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
     <section className="detail terminal-view conversation-view" aria-label={t('DiscussionDraft.newGroupChat')}>
       <header className="detail-header conversation-header chat-draft-header">
         <div className="toolbar">
-          <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={closeConversationDraft}><CloseIcon /></button>
+          <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
         </div>
       </header>
       <div className="terminal-body">
@@ -195,7 +196,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                   title={roster ? team.name : t('DiscussionRosters.squadUnavailable')}
                   onClick={() => { setSelectedTeamId(team.id); setRouteError('') }}>
                   <span className="draft-team-marks" data-count={team.members.length} aria-hidden="true">
-                    {(roster?.members ?? team.members).slice(0, team.members.length > 9 ? 8 : 9).map((member) => <ModelBrandIcon key={member.name} agent={member.agent}
+                    {(roster?.members ?? team.members).slice(0, team.members.length > 9 ? 8 : 9).map((member) => <ModelBrandIcon key={`${member.agent}:${member.name}`} agent={member.agent}
                       model={member.model ?? providerFor(providers, member.modelProvider, member.agent)?.defaultModel} />)}
                     {team.members.length > 9 && <span className="draft-team-more">+{team.members.length - 8}</span>}
                   </span><span className="draft-choice-name">{team.name}</span>
@@ -205,7 +206,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 <SquadIcon /><span>{t('SquadLaunchDialog.createADevelopmentSquadFirst')}</span>
               </button>}
               {(routeError || (teams.length > 0 && !roster)) && <p className="discussion-draft-error" role="alert">{routeError || t('Squads.checkSquadConfiguration')}</p>}
-              {optionsOpen && <section className="discussion-draft-settings" aria-label={t('DiscussionDraft.settingsSummary', { rounds, anonymous: '', requirements: '' })}>
+              {optionsOpen && <section id={settingsId} className="discussion-draft-settings" aria-label={t('DiscussionDraft.settingsSummary', { rounds, anonymous: '', requirements: '' })}>
                 <div className="discussion-draft-settings-body">
                   {formatsSupported && <div className="discussion-draft-format">
                     <span className="discussion-draft-format-label">{t('discussionFormats.label')}</span>
@@ -253,7 +254,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 {attachmentsSupported && <ChatAddMenu disabled={busy} onAdd={attachments.add} onFiles={attachments.fileSupport ? attachments.add : undefined} />}
                 <span className="chat-options-note group-draft-permission muted" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>
                 <span className="chat-dock-spacer" />
-                <button type="button" className="chat-picker" aria-expanded={optionsOpen} disabled={busy} onClick={() => setOptionsOpen(!optionsOpen)}>
+                <button type="button" className="chat-picker" aria-expanded={optionsOpen} aria-controls={settingsId} disabled={busy} onClick={() => setOptionsOpen(!optionsOpen)}>
                   <span className="chat-picker-value">{researching ? t('discussionFormats.research') : reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span><ChevronDownIcon />
                 </button>
                 <button type="button" className="chat-input-button" aria-label={startLabel} data-tooltip={startLabel} data-tooltip-side="top-end" disabled={!canStart} onClick={() => void start()}>

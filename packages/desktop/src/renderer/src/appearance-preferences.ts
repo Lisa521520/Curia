@@ -31,7 +31,9 @@ export type AppearanceColorKey = 'accent' | 'surface' | 'ink'
 export type VisualColors = Record<AppearanceColorKey, string>
 const colors = (surface: string, ink: string, accent: string): VisualColors => ({ surface, ink, accent })
 
-// These are the three editable palette swatches. Other palette tokens remain in styles.css.
+// These are the three editable palette swatches. styles.css's [data-palette] blocks are the source
+// of truth; the values below are the fallback for environments without a document, and
+// syncPaletteColorsFromCss reads the live tokens back over them once the styles are applied.
 export const PALETTE_COLORS: Record<Palette, Record<ColorMode, VisualColors>> = {
   work: { light: colors('#f9f9f7', '#2d2d2b', '#cc7d5e'), dark: colors('#262624', '#f5f4ee', '#cc785c') },
   terracotta: { light: colors('#ffffff', '#080808', '#c2542d'), dark: colors('#0d0d0d', '#ffffff', '#e0754c') },
@@ -39,6 +41,34 @@ export const PALETTE_COLORS: Record<Palette, Record<ColorMode, VisualColors>> = 
   nord: { light: colors('#f8f9fb', '#2e3440', '#5e81ac'), dark: colors('#3b4252', '#eceff4', '#88c0d0') },
   paper: { light: colors('#fbf8f2', '#2a241d', '#a36d1c'), dark: colors('#231f1a', '#efe8dc', '#d9a24f') },
   catppuccin: { light: colors('#eff1f5', '#4c4f69', '#8839ef'), dark: colors('#1e1e2e', '#cdd6f4', '#cba6f7') }
+}
+
+// Read each palette's surface/ink/accent back from the live tokens so the settings swatches and
+// thumbnails never drift from styles.css. A token written as light-dark() resolves through the
+// probe's own color-scheme; the resolved colour comes back as rgb(), turned into hex here.
+export function syncPaletteColorsFromCss(): void {
+  if (typeof document === 'undefined' || !document.body) return
+  const probe = document.createElement('div')
+  probe.style.display = 'none'
+  document.body.appendChild(probe)
+  const hex = (token: string): string | null => {
+    probe.style.color = `var(${token})`
+    const match = getComputedStyle(probe).color.match(/rgba?\(([^)]+)\)/)
+    const raw = match?.[1]
+    if (!raw) return null
+    const parts = raw.split(',').map((part) => Number.parseFloat(part.trim()))
+    if (parts.length < 3 || parts.slice(0, 3).some((n) => Number.isNaN(n))) return null
+    return '#' + parts.slice(0, 3).map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')
+  }
+  for (const palette of PALETTES) {
+    probe.dataset.palette = palette
+    for (const mode of ['light', 'dark'] as const) {
+      probe.style.colorScheme = mode
+      const surface = hex('--palette-surface'), ink = hex('--text'), accent = hex('--accent')
+      if (surface && ink && accent) PALETTE_COLORS[palette][mode] = { surface, ink, accent }
+    }
+  }
+  probe.remove()
 }
 
 export function activeColorMode(theme: Preferences['theme'], systemDark: boolean): ColorMode {

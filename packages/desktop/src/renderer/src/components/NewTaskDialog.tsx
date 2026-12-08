@@ -203,7 +203,7 @@ export function NewTaskDialog() {
             <button type="button" className="icon-button" aria-label={expanded ? t('NewTaskDialog.restoreWindow') : t('NewTaskDialog.expandWindow')} onClick={() => setExpanded((value) => !value)}>
               {expanded ? <RestoreIcon /> : <MaximizeIcon />}
             </button>
-            <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={close}>
+            <button type="button" className="icon-button" aria-label={t('Common.close')} onClick={close}>
               <CloseIcon />
             </button>
           </div>

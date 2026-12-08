@@ -167,7 +167,7 @@ export function WorktreeManager() {
             ? <><Spinner />{t('WorktreeManager.cleaningProgress', { done: progress.removed.size + progress.failed.size, total: progress.total })}</>
             : tr('WorktreeManager.cleanSelected', { value1: picked.length })}
         </button>
-        <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={() => setWorktreesOpen(false)}>
+        <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={() => setWorktreesOpen(false)}>
           <CloseIcon />
         </button>
       </header>

@@ -6,7 +6,6 @@ import { WallpaperAsset } from '../../shared/wallpaper'
 import { PALETTES } from './palettes'
 import { PROJECT_COLORS } from './project-colors'
 import { MarkdownThemeLibrary, MarkdownThemeSelection } from './markdown-theme-packs'
-import { PetLevelPreference, PetSizePreference, PetStylePreference } from './pet-preferences'
 import { COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from './sidebar-width'
 import { SetupProgress } from './setup-progress'
 import { ShortcutSettings } from '../../shared/keyboard-shortcuts'
@@ -60,9 +59,6 @@ const Preferences = z.object({
   backdropGlassBlur: z.number().int().min(0).max(24).catch(12),
   backdropFit: z.enum(BACKDROP_FITS).catch('cover'),
   wallpaper: WallpaperAsset.nullable().catch(null),
-  petStyle: PetStylePreference,
-  petLevel: PetLevelPreference,
-  petSize: PetSizePreference,
   terminalFontSize: z.number().int().min(10).max(20).catch(16),
   // How far apart the terminal's lines are, as a multiple of the font's own line: Geist Mono's is
   // already a third taller than its size, enough as it is.
@@ -107,8 +103,6 @@ const Preferences = z.object({
   planRunMode: z.enum(['auto', 'acceptEdits', 'ask', 'bypass']).catch('auto'),
   // The development permissions each team last started or ran in, by team.
   squadModes: z.record(z.string(), ChatPermissionMode).catch({}),
-  // The mode each agent looks into an issue in, as last picked; until then, the one it only reads in.
-  investigationModes: z.partialRecord(AgentKind, ChatPermissionMode).catch({}),
   // What each agent last started with on the new conversation page, on its own account.
   defaultProviders: z.partialRecord(AgentKind, ModelProviderId.nullable()).catch({}),
   // Legacy saved draft modes are retained for compatibility; new conversations start in ask mode.

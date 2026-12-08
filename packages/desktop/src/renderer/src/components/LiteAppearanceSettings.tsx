@@ -42,7 +42,10 @@ const messages = {
   interfaceSize: ['界面字号', 'Interface font size'],
   readingSize: ['阅读字号', 'Reading font size'],
   codeSize: ['代码字号', 'Code font size'],
-  codeFont: ['等宽字体', 'Monospace font']
+  codeFont: ['等宽字体', 'Monospace font'],
+  fontSerif: ['衬线', 'Serif'],
+  fontSans: ['系统', 'System'],
+  fontMono: ['等宽', 'Monospace']
 } as const
 
 function msg(key: keyof typeof messages, english: boolean): string {
@@ -155,7 +158,7 @@ export function LiteAppearanceSettings() {
           <CopyButton label={text('copy')} text={exportVisualAppearance(activeMode)} />
           <span className="lite-palette-wrap"><span aria-hidden="true" className="lite-palette-mark">Aa</span><select className="lite-appearance-select lite-palette-select" aria-labelledby={labelId} value={palette}
             onChange={(event) => { const next = PALETTES.find((id) => id === event.target.value); if (next) setAppearancePalette(next) }}>
-            {PALETTES.map((id) => <option key={id} value={id}>{id === 'work' ? 'Absolutely' : PALETTE_LABEL[id].name}</option>)}
+            {PALETTES.map((id) => <option key={id} value={id}>{PALETTE_LABEL[id].name}</option>)}
           </select></span>
         </div>
       } />
@@ -163,9 +166,9 @@ export function LiteAppearanceSettings() {
         description={text(key === 'accent' ? 'accentDescription' : key === 'surface' ? 'surfaceDescription' : 'inkDescription')} control={(id) => colorControl(key, id)} />)}
       <SettingsRow label={text('font')} description={text('fontDescription')} control={(labelId) =>
         <select className="lite-appearance-select" aria-labelledby={labelId} value={uiFont} onChange={(event) => { const next = UI_FONTS.find((id) => id === event.target.value); if (next) setPreference('uiFont', next) }}>
-          <option value="serif">ui-serif</option>
-          <option value="sans">system-ui</option>
-          <option value="mono">ui-monospace</option>
+          <option value="serif">{text('fontSerif')}</option>
+          <option value="sans">{text('fontSans')}</option>
+          <option value="mono">{text('fontMono')}</option>
         </select>
       } />
       {notice && <p className="lite-theme-notice" data-error={!notice.ok} role="status">{text(notice.ok ? 'imported' : 'invalidImport')}</p>}

@@ -12,7 +12,7 @@ export type AttentionTarget = ActionableTarget | { kind: 'routines' } | { kind: 
 export const targetKey = (target: AttentionTarget): string =>
   target.kind === 'routines' ? 'routines' : target.kind === 'usage' ? `usage:${target.agent}` : target.kind === 'inbox' ? `inbox:${target.key}` : target.kind === 'pullRequest' ? `pullRequest:${target.taskId}` : `${target.kind}:${target.id}`
 
-export type Notice = { title: string; body: string; target: AttentionTarget; turnKey?: string }
+export type Notice = { title: string; body: string; target?: AttentionTarget; turnKey?: string }
 
 export type Snapshot = {
   tasks: Readonly<Record<string, Task>>

@@ -34,7 +34,7 @@ const render = () => renderToStaticMarkup(createElement(SetupGuide))
 
 beforeEach(() => {
   useCore.setState({ ...useCore.getInitialState(), connection: 'connected', environment: env(false), sources: [] }, true)
-  usePreferences.setState({ ...DEFAULT_PREFERENCES, petLevel: 'off', setup: SetupProgress.parse({ status: 'active' }) }, true)
+  usePreferences.setState({ ...DEFAULT_PREFERENCES, setup: SetupProgress.parse({ status: 'active' }) }, true)
   useProviderProbes.setState({ probes: {} })
   useExternalSessions.setState({ sessions: [], loading: false })
   setLocale('zh-CN')
@@ -156,8 +156,6 @@ describe('SetupGuide', () => {
   it('keeps setup actions available in settings without pet controls', () => {
     setSettingsOpen(true, 'agents')
     expect(render()).toContain('打开外部智能体')
-    expect(render()).not.toContain('setup-guide-pet')
-    usePreferences.setState({ petLevel: 'medium' })
     expect(render()).not.toContain('setup-guide-pet')
   })
 

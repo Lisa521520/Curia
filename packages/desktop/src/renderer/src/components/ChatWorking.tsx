@@ -114,7 +114,7 @@ export function ChatWorking({ phase, tokens, background, since, onReveal }: {
   }, [])
   const subagents = background.filter((tool) => isSubagent(tool.name)).length
   const commands = background.length - subagents
-  // With the turn over and only background work out, it is the step: "后台运行中：2 个子 Agent、1 个命令".
+  // With the turn over and only background work out, it is the step: "后台运行中：2 个子智能体、1 个命令".
   // While the turn itself runs, it is a count beside its step.
   const out = [
     subagents > 0 ? t('ChatWorking.subAgents', { value1: subagents }) : null,

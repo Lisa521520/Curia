@@ -50,11 +50,11 @@ function CommandRow({ command, onSend, onEdit }: { command: TerminalCommand; onS
         className="icon-button terminal-command-delete"
         data-confirming={confirming || undefined}
         aria-label={confirming ? t('TerminalCommandsMenu.confirmDeletionOf', { title: title }) : t('TerminalCommandsMenu.delete', { title: title })}
-        title={confirming ? t('TerminalCommandsMenu.clickAgainToDelete') : t('ChatCommandSettings.delete')}
+        title={confirming ? t('TerminalCommandsMenu.clickAgainToDelete') : t('Common.delete')}
         onClick={() => (confirming ? deleteTerminalCommand(command.id) : setConfirming(true))}
         onBlur={() => setConfirming(false)}
       >
-        {confirming ? t('ChatCommandSettings.delete') : '×'}
+        {confirming ? t('Common.delete') : '×'}
       </button>
     </li>
   )
@@ -110,7 +110,7 @@ function CommandForm({
         value={label}
         onChange={(event) => setLabel(event.target.value)}
         placeholder={t('TerminalCommandsMenu.nameOptionalEGStartCore')}
-        aria-label={t('ChatCommandSettings.name')}
+        aria-label={t('Common.name')}
         maxLength={80}
       />
       <label className="switch terminal-command-run">
@@ -125,8 +125,8 @@ function CommandForm({
         </div>
       )}
       <div className="terminal-command-actions">
-        <button type="button" className="button ghost" onClick={onCancel}>{t('ChatCommandSettings.cancel')}</button>
-        <button type="submit" className="button primary" disabled={!canSave}>{tr('ChatCommandSettings.save', { value1: submitKey && <kbd>{submitKey}</kbd> })}</button>
+        <button type="button" className="button ghost" onClick={onCancel}>{t('Common.cancel')}</button>
+        <button type="submit" className="button primary" disabled={!canSave}>{tr('Common.save', { value1: submitKey && <kbd>{submitKey}</kbd> })}</button>
       </div>
     </form>
   )

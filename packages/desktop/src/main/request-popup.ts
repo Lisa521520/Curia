@@ -1,4 +1,4 @@
-import { screen, type BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from 'electron'
+import { app, screen, type BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from 'electron'
 import { islandDisplay, POPUP_WIDTH, popupArea, popupBounds, type PopupPlacement } from './popup-placement'
 
 // Up only when a request comes while the user is away, or kept up always, as an island at the
@@ -177,7 +177,7 @@ export function popupWindowOptions(preload: string): BrowserWindowConstructorOpt
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    title: 'Antumi',
+    title: app.getName(),
     // An NSPanel: floats over full-screen apps without bringing Antumi's other windows forward.
     // macOS keeps a window out of the menu bar unless told it may be larger than the screen, and
     // Electron rounds a frameless window's corners by itself, which would clip the island's top

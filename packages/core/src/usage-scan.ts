@@ -149,7 +149,8 @@ export async function scanUsageFiles(request: ScanRequest, emit: (file: ScanFile
   const seen = new Set<string>(), errors: string[] = []
   let files = 0
   for (const root of request.roots) {
-    const folders = root.agent === 'claude' ? ['projects', 'transcripts'] : ['sessions', 'archived_sessions']
+    // archived_sessions 不再计入用量：归档即退出统计，旧条目由 usage_scan_files 清理回收。
+    const folders = root.agent === 'claude' ? ['projects', 'transcripts'] : ['sessions']
     for (const folder of folders) for (const candidate of await findFiles(path.join(root.home, folder), 8, (name) => /\.jsonl(?:\.zst)?$/.test(name))) {
       const file = await realpath(candidate.file).catch(() => candidate.file)
       if (seen.has(file)) continue

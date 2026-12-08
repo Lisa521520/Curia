@@ -75,6 +75,16 @@ export class AgentRunStore {
     return this.db.prepare(`${SELECT} WHERE task_id = ? ORDER BY started_at, rowid`).all(taskId).map((row) => AgentRun.parse(row))
   }
 
+  // 任务删除后其运行记录不再计入统计。
+  forgetTask(taskId: string): void {
+    this.db.prepare('DELETE FROM agent_runs WHERE task_id = ?').run(taskId)
+  }
+
+  // 级联清理之前遗留的孤儿：引用已删任务的行。
+  forgetOrphans(): void {
+    this.db.prepare('DELETE FROM agent_runs WHERE task_id NOT IN (SELECT id FROM tasks)').run()
+  }
+
   // `measure` is asked when a run ends, for what its turns up to then add up to.
   transition(before: Task, after: Task, measure: (run: AgentRun, endedAt: number) => RunMeasure | null): void {
     const from = before.status
