@@ -4,7 +4,9 @@ import { useCore } from '../core-store'
 import { conversationGlyph, conversationState } from '../conversation-state'
 import { agentLabel } from '../labels'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentIcon, SourceIcon } from './icons'
+import { SourceIcon } from './icons'
+import { ModelBrandIcon } from './ModelBrandIcon'
+import { providerFor } from '../model-provider-choice'
 import { Spinner } from './Spinner'
 
 const SPOKEN: Record<string, string> = localized(() => ({ unseen: t('ConversationStatus.newActivity') }))
@@ -32,10 +34,12 @@ export function ConversationMark({ conversation }: { conversation: Conversation 
   const { glyph, label, detail } = useStatus(conversation)
   const { profile, source } = conversation
   const saved = useCore((s) => Boolean(profile && s.agentProfiles[profile.id]))
+  const providerModel = useCore((s) => providerFor(s.modelProviders, conversation.modelProvider, conversation.agent)?.defaultModel)
+  const model = conversation.chatOptions?.model ?? profile?.model ?? providerModel
   const identity = [source ? sourceLabel(source) : null, profile?.name ?? agentLabel(conversation.agent)].filter(Boolean).join(' · ')
   return (
     <span className="agent-status-mark" data-glyph={glyph} role="img" aria-label={`${identity} · ${label}`} title={source ? `${identity} · ${detail ?? label}` : detail ?? label}>
-      {source ? <span className="conversation-source-icon" aria-hidden="true"><SourceIcon provider={source.provider} /></span> : profile && saved ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={conversation.agent} />}
+      {source ? <span className="conversation-source-icon" aria-hidden="true"><SourceIcon provider={source.provider} /></span> : profile && saved ? <AgentAvatar id={profile.id} /> : <ModelBrandIcon agent={conversation.agent} model={model} />}
       {glyph !== 'idle' && <span className="agent-status-ring" aria-hidden="true" />}
     </span>
   )

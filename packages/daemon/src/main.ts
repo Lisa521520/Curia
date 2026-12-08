@@ -62,6 +62,18 @@ const server = net.createServer((socket) => {
   socket.on('error', () => clients.delete(socket))
 })
 
+// Another local launch can win between endpoint discovery and listen. Only the winner serves
+// sessions; the losing startup must not crash noisily or interfere with that daemon.
+server.once('error', (error: NodeJS.ErrnoException) => {
+  if (error.code === 'EADDRINUSE' && !server.listening) {
+    awake.dispose()
+    console.log('[antumi-daemon] another daemon is already listening')
+    process.exit(0)
+  }
+  console.error('[antumi-daemon] server error', error)
+  process.exit(1)
+})
+
 server.listen(paths.daemonSocket, async () => {
   if (process.platform !== 'win32') {
     await chmod(paths.daemonSocket, 0o600)

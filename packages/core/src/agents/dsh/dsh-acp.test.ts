@@ -70,6 +70,41 @@ describe('DeepSeek Harness ACP', () => {
     expect(replay.items.list()).toEqual(driver.items.list())
   })
 
+  it('retains native background state after the model turn and settles from observed job output', () => {
+    const { driver, receive, apply } = start()
+    apply({ dir: 'out', at: 20, frame: driver.send('background task').logged })
+    const update = (entry: unknown) => receive({ method: 'session/update', params: { sessionId: 'session', update: entry } })
+    update({ sessionUpdate: 'tool_call', toolCallId: 'shell', title: 'pwsh', name: 'pwsh', kind: 'execute', rawInput: { command: 'echo OK' } })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'shell', status: 'completed' })
+    update({ sessionUpdate: '_antumi_job_snapshot', callId: 'shell', status: 'running', output: 'first' })
+    receive({ id: 'dsh-prompt-1', result: { stopReason: 'end_turn' } })
+    expect(items(driver, 'tool').at(-1)).toMatchObject({ background: true, status: 'running', output: 'first' })
+    expect(driver.activity()).toBe('running')
+    expect(driver.betweenTurns()).toBe(true)
+    expect(driver.send('follow up').wire).toMatchObject({ method: 'session/prompt' })
+    update({ sessionUpdate: '_antumi_job_snapshot', callId: 'shell', status: 'done', output: 'final output' })
+    expect(items(driver, 'tool').at(-1)).toMatchObject({ background: true, status: 'done', output: 'final output' })
+    expect(driver.activity()).toBe('idle')
+    expect(driver.betweenTurns()).toBe(false)
+  })
+
+  it('preserves the final lines of long native background output within its own bound', () => {
+    const { driver, receive, apply } = start()
+    apply({ dir: 'out', at: 20, frame: driver.send('background task').logged })
+    const update = (entry: unknown) => receive({ method: 'session/update', params: { sessionId: 'session', update: entry } })
+    update({ sessionUpdate: 'tool_call', toolCallId: 'shell', title: 'pwsh', name: 'pwsh', kind: 'execute', rawInput: { command: 'echo OK' } })
+    update({ sessionUpdate: 'tool_call_update', toolCallId: 'shell', status: 'completed' })
+    const first = 'a'.repeat(30_000) + '\nSTILL_RUNNING'
+    update({ sessionUpdate: '_antumi_job_snapshot', callId: 'shell', status: 'running', output: first })
+    expect(items(driver, 'tool').at(-1)?.output).toBe(first)
+    const final = 'discarded ' + 'b'.repeat(60_000) + '\nFINAL_RESULT'
+    update({ sessionUpdate: '_antumi_job_snapshot', callId: 'shell', status: 'done', output: final })
+    const output = items(driver, 'tool').at(-1)?.output ?? ''
+    expect(output.length).toBeLessThanOrEqual(48_000)
+    expect(output.startsWith('[…]\n')).toBe(true)
+    expect(output.endsWith('\nFINAL_RESULT')).toBe(true)
+  })
+
   it('uses the shared question and plan cards and switches policy before accepting a plan', () => {
     const { driver, receive, apply } = start()
     apply({ dir: 'out', at: 20, frame: driver.send('plan').logged })

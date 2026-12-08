@@ -574,7 +574,14 @@ export const MIGRATIONS = [
   // What an automatic run asked on its issue and how it came out, one row a report that asked.
   `CREATE TABLE source_questions (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, stage TEXT NOT NULL, report_at INTEGER NOT NULL, state TEXT NOT NULL, data TEXT NOT NULL);
    CREATE UNIQUE INDEX source_questions_report ON source_questions(run_id, stage, report_at);
-   CREATE INDEX source_questions_state ON source_questions(state);`
+   CREATE INDEX source_questions_state ON source_questions(state);`,
+  `ALTER TABLE discussions ADD COLUMN source_squad_id TEXT;`,
+  `ALTER TABLE discussions ADD COLUMN images TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE discussions ADD COLUMN files TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE discussion_posts ADD COLUMN images TEXT NOT NULL DEFAULT '[]';
+   ALTER TABLE discussion_posts ADD COLUMN files TEXT NOT NULL DEFAULT '[]';`,
+  // A discussion's unstarted requests survive a restart, with the round's original visibility.
+  `ALTER TABLE discussion_posts ADD COLUMN queued_request TEXT;`
 ]
 
 

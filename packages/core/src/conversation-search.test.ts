@@ -14,4 +14,17 @@ describe('searchSnippet', () => {
   it('still finds a query with runs of spaces once both are flattened', () => {
     expect(searchSnippet(`${'x'.repeat(50)} two  words`, 'two  words')).toBe(`…${'x'.repeat(19)} two words`)
   })
+  it('masks the full credential before clipping off its prefix', () => {
+    const sample = 'sk-QAEXAMPLE1234567890NOTAREALKEY'
+    const result = searchSnippet(`example ${sample} SEARCH`, 'SEARCH')
+    expect(result).toBe('…******************* SEARCH')
+    expect(result).not.toContain('NOTAREALKEY')
+  })
+  it('masks multiline private-key content while preserving raw search positions', () => {
+    const text = '-----BEGIN PRIVATE KEY-----\nsynthetic    private body\n-----END PRIVATE KEY-----\nneedle'
+    const result = searchSnippet(text, 'synthetic')
+    expect(result).not.toContain('synthetic')
+    expect(result).not.toContain('private body')
+    expect(result).toContain('-----END PRIVATE KEY----- needle')
+  })
 })

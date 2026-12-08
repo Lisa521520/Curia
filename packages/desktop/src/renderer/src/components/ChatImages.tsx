@@ -4,32 +4,56 @@ import { IMAGE_MIME_TYPES, MAX_CHAT_IMAGES, type ChatImage } from '@antumi/proto
 import { copyImageToClipboard, imageFilesOf, uploadImageFiles, useImageUrl } from '../attachment-images'
 import { useCore } from '../core-store'
 import { fitChatImage } from '../image-fit'
+import { beginComposerWork, finishComposerWork, composerPending, composerDraft, updateComposerDraft, useComposerDraft, useComposerPending } from '../composer-drafts'
 import { useNearView } from '../near-view'
-import { CheckIcon, CloseIcon, CopyIcon, DocumentIcon, ImageIcon, PlusIcon, SearchIcon } from './icons'
+import { CheckIcon, CloseIcon, CopyIcon, DocumentIcon, ForkIcon, ImageIcon, PlusIcon, SearchIcon } from './icons'
 import { ImageViewer } from './ImageViewer'
 import { Popover } from './Popover'
 
 // Images the composer holds for its next message, uploaded as they come from a paste, a drop or
 // the picker, so that sending only names them. `initial`: those of a draft kept from before.
-export function useComposerImages(initial: readonly ChatImage[] = []) {
-  const [images, setImages] = useState<ChatImage[]>(() => [...initial])
-  const [uploading, setUploading] = useState(0)
+export function useComposerImages(initial: readonly ChatImage[] = [], draftId?: string | null) {
+  const [localImages, setLocalImages] = useState<ChatImage[]>(() => [...initial])
+  const [localUploading, setLocalUploading] = useState(0)
+  const stored = useComposerDraft(draftId)
+  const pending = useComposerPending(draftId)
+  const images = draftId === undefined ? localImages : stored.images
+  const uploading = draftId === undefined ? localUploading : pending.uploading
+  const setImages = (change: ChatImage[] | ((current: ChatImage[]) => ChatImage[])) => {
+    if (draftId === undefined) return setLocalImages(change)
+    updateComposerDraft(draftId, (draft) => ({ ...draft, images: typeof change === 'function' ? change([...draft.images]) : change }))
+  }
   const add = (files: File[]) => {
-    if (images.length + uploading >= MAX_CHAT_IMAGES) {
+    const count = draftId === undefined ? images.length + uploading : composerDraft(draftId).images.length + composerPending(draftId).uploading
+    if (count >= MAX_CHAT_IMAGES) {
       useCore.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: MAX_CHAT_IMAGES }) })
       return
     }
-    setUploading((count) => count + files.length)
+    const work = draftId === undefined ? null : beginComposerWork(draftId, 'uploading', files.length)
+    if (!work) setLocalUploading((count) => count + files.length)
     void (async () => {
-      const uploaded = await uploadImageFiles(await Promise.all(files.map(fitChatImage)))
-      setUploading((count) => count - files.length)
-      setImages((current) => {
-        const known = new Set(current.map((image) => image.id))
-        const fresh = uploaded.filter((image) => !known.has(image.id)).map(({ id, width, height }) => ({ id, width, height }))
-        const next = [...current, ...fresh].slice(0, MAX_CHAT_IMAGES)
-        if (next.length < current.length + fresh.length) useCore.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: MAX_CHAT_IMAGES }) })
-        return next
-      })
+      try {
+        // A failed resize can still leave an original file within the upload limit.
+        const uploaded = await uploadImageFiles(await Promise.all(files.map((file) => fitChatImage(file).catch(() => file))))
+        const merge = (current: readonly ChatImage[]): ChatImage[] => {
+          const known = new Set(current.map((image) => image.id))
+          const fresh = uploaded.filter((image) => {
+            if (known.has(image.id)) return false
+            known.add(image.id)
+            return true
+          }).map(({ id, width, height }) => ({ id, width, height }))
+          const next = [...current, ...fresh].slice(0, MAX_CHAT_IMAGES)
+          if (next.length < current.length + fresh.length) useCore.setState({ error: t('ChatImages.upToImagesPerMessage', { MAX_CHAT_IMAGES: MAX_CHAT_IMAGES }) })
+          return next
+        }
+        if (work) finishComposerWork(work, (draft) => ({ ...draft, images: merge(draft.images) }))
+        else setLocalImages(merge)
+      } catch {
+        useCore.setState({ error: t('DiscussionAttachments.cannotAttachFile') })
+      } finally {
+        if (work) finishComposerWork(work)
+        else setLocalUploading((count) => count - files.length)
+      }
     })()
   }
   const remove = (id: string) => setImages((current) => current.filter((image) => image.id !== id))
@@ -59,7 +83,7 @@ export function useComposerImages(initial: readonly ChatImage[] = []) {
 // The ＋ at the start of the row under the input: a menu of what can go into the message; the
 // picker it opens takes several at once. With `onFiles` it takes any file, images included, as a
 // drop would (useComposerFiles); without, images only.
-export function ChatAddMenu({ disabled, onAdd, onFiles }: { disabled?: boolean; onAdd: (files: File[]) => void; onFiles?: (files: File[]) => void }) {
+export function ChatAddMenu({ disabled, onAdd, onFiles, allowAttachments = true, onDelegate }: { disabled?: boolean; onAdd: (files: File[]) => void; onFiles?: (files: File[]) => void; allowAttachments?: boolean; onDelegate?: () => void }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const input = useRef<HTMLInputElement>(null)
@@ -70,7 +94,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles }: { disabled?: boolean; 
         type="button"
         className="chat-add-button"
         aria-label={t('ChatImages.addContent')}
-        data-tooltip={label}
+        data-tooltip={t('ChatImages.addContent')}
         data-tooltip-side="top"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -81,7 +105,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles }: { disabled?: boolean; 
       </button>
       {open && (
         <Popover label={t('ChatImages.addContent')} onClose={close}>
-          <button
+          {allowAttachments && <button
             type="button"
             className="menu-item"
             onClick={() => {
@@ -91,8 +115,10 @@ export function ChatAddMenu({ disabled, onAdd, onFiles }: { disabled?: boolean; 
           >
             {onFiles ? <DocumentIcon /> : <ImageIcon />}
             <span className="menu-item-title">{label}</span>
-          </button>
-          <div className="menu-label">{t('ChatImages.youCanAlsoPasteOrDragThemInto')}</div>
+          </button>}
+          {onDelegate && <button type="button" className="menu-item" onClick={() => { close(); onDelegate() }}>
+            <ForkIcon /><span className="menu-item-title">{t('AgentProfiles.delegate')}</span>
+          </button>}
         </Popover>
       )}
       <input

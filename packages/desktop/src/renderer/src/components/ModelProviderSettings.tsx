@@ -7,7 +7,7 @@ import {
   AGENT_KINDS, MODEL_PROVIDER_PRESETS, MODEL_PROVIDER_PRESET_IDS, agentDescriptor, providerUrlProblem, providerWireFor, sameModels,
   type AgentKind, type ModelProvider, type ModelProviderInput, type ModelProviderModels, type ProviderSmallJobs, type ModelProviderPreset, type ModelProviderPresetId, type ModelProviderProbe, type ProviderModel, type ProviderWire
 } from '@antumi/protocol'
-import { perform, setSettingsOpen, useAccountsSupported, useCore } from '../core-store'
+import { perform, useCore } from '../core-store'
 import { agentLabel } from '../labels'
 import { formatTokens, pickedIds } from '../provider-model-limits'
 import { blankRow, modelsOfRows, rowOf, rowProblems, withListedRows, withPastedRows, type ModelRow, type RowProblem } from '../provider-model-rows'
@@ -15,7 +15,7 @@ import { formatProviderHeaders, parseProviderHeaders } from '../provider-headers
 import { Segmented } from './SettingsControls'
 import { PRESET_VENDOR } from '../provider-vendors'
 import { SettingsEmptyState } from './SettingsEmptyState'
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, CloudIcon, PlusIcon } from './icons'
+import { ArrowLeftIcon, ChevronDownIcon, CloseIcon, CloudIcon, PlusIcon } from './icons'
 
 type Draft = {
   id: string | null
@@ -255,7 +255,7 @@ function ModelRowCells({ row, problems, locked, images, focus, onChange, onRemov
       {cell('output', t('ModelProviderSettings.limitOutput'), t('ModelProviderSettings.limitUnknown'), true)}
       {cell('efforts', t('ModelProviderSettings.efforts'), 'low, high', true)}
       {images && <span role="cell" className="provider-model-images"><input type="checkbox" checked={row.images} disabled={locked} onChange={(event) => onChange({ images: event.target.checked })} aria-label={`${name} ${t('ModelProviderSettings.images')}`} /></span>}
-      <span role="cell"><button type="button" className="icon-button provider-model-remove" disabled={locked} onClick={onRemove} aria-label={`${t('ModelProviderSettings.removeModel')} ${name}`}>×</button></span>
+      <span role="cell"><button type="button" className="icon-button provider-model-remove" disabled={locked} onClick={onRemove} aria-label={`${t('ModelProviderSettings.removeModel')} ${name}`}><CloseIcon /></button></span>
     </div>
   )
 }
@@ -358,7 +358,6 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
       {preset && <p className="provider-ready-summary">{t('SettingsPage.providerPresetHint', { model: draft.defaultModel, agents: draft.agents.filter((agent) => servable.includes(agent)).map(agentLabel).join('、') })}</p>}
       <details open className="settings-disclosure provider-advanced">
         <summary>{preset ? t('SettingsPage.providerAdvanced') : t('SettingsPage.providerCustomSetup')}</summary>
-        {preset && <p className="settings-note">{t('SettingsPage.providerPresetHint', { model: draft.defaultModel, agents: draft.agents.map(agentLabel).join('、') })}</p>}
       <div className="chat-command-field">
         <div className="provider-models-head">
           <span id={modelsId}>{t('ModelProviderSettings.models')}</span>
@@ -431,7 +430,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
             {preset.openai?.responsesUrl && <li>{preset.openai.responsesUrl}<span className="muted"> · Responses</span></li>}
             {preset.openai?.chatUrl && <li>{preset.openai.chatUrl}<span className="muted"> · Chat Completions</span></li>}
           </ul>
-          {presetId && presetNotes(presetId).map((note) => <span key={note} className="chat-command-hint">{note}</span>)}
+          {presetId && presetNotes(presetId).slice(1).map((note) => <span key={note} className="chat-command-hint">{note}</span>)}
         </div>
       ) : (
         <>
@@ -486,8 +485,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
 
 const WIRE_LABELS: Record<ProviderWire, string> = { anthropic: 'Anthropic', 'openai-responses': 'Responses', 'openai-chat': 'Chat Completions' }
 
-function ProbeResult({ probe }: { probe: ModelProviderProbe | 'running' }) {
-  if (probe === 'running') return <p className="settings-status" role="status">{t('ModelProviderSettings.testing')}</p>
+function ProbeResult({ probe }: { probe: ModelProviderProbe }) {
   return (
     <ul className="provider-checks" role="status">
       {probe.checks.map((check) => (
@@ -515,10 +513,9 @@ function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProv
     <article className="provider-entry">
       <div className="settings-row">
         <div className="settings-row-text">
-          <div className="agent-row-head"><span className="provider-mark" data-vendor={preset ? PRESET_VENDOR[preset].vendor : 'custom'} aria-hidden="true">{preset ? PRESET_VENDOR[preset].mark : '+'}</span><span className="settings-row-label">{provider.name}</span><span className="settings-state-pill" data-state={!provider.hasKey ? 'warning' : probe === 'running' ? 'pending' : probe ? (probe.ok ? 'ok' : 'error') : 'pending'}>{!provider.hasKey ? t('ModelProviderSettings.noKey') : probe === 'running' ? t('ModelProviderSettings.testing') : probe ? (probe.ok ? t('SettingsPage.providerTested') : t('SettingsPage.providerTestFailed')) : t('SettingsPage.providerUntested')}</span></div>
+          <div className="agent-row-head"><span className="provider-mark" data-vendor={preset ? PRESET_VENDOR[preset].vendor : 'custom'} aria-hidden="true">{preset ? PRESET_VENDOR[preset].mark : '+'}</span><span className="settings-row-label">{provider.name}</span><span className="settings-state-pill" role="status" data-state={!provider.hasKey ? 'warning' : probe === 'running' ? 'pending' : probe ? (probe.ok ? 'ok' : 'error') : 'pending'}>{!provider.hasKey ? t('ModelProviderSettings.noKey') : probe === 'running' ? t('ModelProviderSettings.testing') : probe ? (probe.ok ? t('SettingsPage.providerTested') : t('SettingsPage.providerTestFailed')) : t('SettingsPage.providerUntested')}</span></div>
           <p className="settings-row-description">
             {t('ModelProviderSettings.summary', { value1: provider.agents.map(agentLabel).join('、'), value2: provider.defaultModel })}
-            {!provider.hasKey && <span className="warning"> · {t('ModelProviderSettings.noKey')}</span>}
           </p>
           {preset && (
             <p className="settings-row-description">
@@ -528,7 +525,7 @@ function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProv
           )}
         </div>
       </div>
-      {probe && <ProbeResult probe={probe} />}
+      {probe && probe !== 'running' && <ProbeResult probe={probe} />}
       <div className="plugin-actions">
         <button type="button" className="button" disabled={busy || probe === 'running' || !provider.hasKey} onClick={onProbe}>{t('McpSettingsSection.testConnection')}</button>
         <button type="button" className="button" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
@@ -552,7 +549,6 @@ export function ModelProviderSettings() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [importing, setImporting] = useState(false)
   const canImport = useCore((s) => s.rpc?.features.includes('cc-switch-import') ?? false)
-  const accountsSupported = useAccountsSupported()
   const probes = useProviderProbes((state) => state.probes)
 
   if (!connected) return <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providersDisconnected')}>{t('ChatCommandSettings.connectToAntumiCoreToView')}</SettingsEmptyState>
@@ -560,30 +556,12 @@ export function ModelProviderSettings() {
   if (draft) return <ProviderForm key={draft.id ?? 'new'} initial={draft} onDone={(saved, retest) => { setDraft(null); if (saved && retest) void probeProvider(saved.id); else if (saved) keepProbe(saved.id, saved.revision - 1, saved.revision) }} />
   return (
     <div className="provider-settings">
-      {canImport && <div className="settings-section-toolbar"><p>{t('CcSwitchImport.entryHint')}</p><button type="button" className="button" onClick={() => setImporting(true)}>{t('CcSwitchImport.title')}</button></div>}
-      {providers.length === 0 ? <>
-        <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')} actions={<button type="button" className="button" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('SettingsPage.providerCustomAdd')}</button>}>
-          {t('SettingsPage.providerEmptyHint')}
-        </SettingsEmptyState>
-        <div className="provider-start-list" aria-label={t('SettingsPage.providerChoosePlan')}>
-          <h3>{t('SettingsPage.providerChoosePlan')}</h3>
-          {MODEL_PROVIDER_PRESET_IDS.map((preset) => <button type="button" key={preset} className="provider-start-row" onClick={() => setDraft(draftOfPreset(preset))}>
-            <span className="provider-mark" data-vendor={PRESET_VENDOR[preset].vendor} aria-hidden="true">{PRESET_VENDOR[preset].mark}</span>
-            <span><strong>{presetName(preset)}</strong><span className="settings-quota-note">{MODEL_PROVIDER_PRESETS[preset].agents.map(agentLabel).join(' · ')}</span></span>
-            <VerifiedBadge preset={preset} /><ChevronRightIcon />
-          </button>)}
-          {PROVIDER_TEMPLATES.map((template) => <button type="button" key={template} className="provider-start-row" onClick={() => setDraft(draftOfTemplate(template))}>
-            <ChoiceMark choice={template} />
-            <span><strong>{choiceName(template)}</strong><span className="settings-quota-note">{choiceHint(template)}</span></span>
-            <ChevronRightIcon />
-          </button>)}
-          <p className="settings-note">{t('ModelProviderSettings.unverifiedHint')}</p>
-        </div>
-        <div className="provider-account-alternative"><h3>{t('SettingsPage.providerAccountAlternative')}</h3><p>{t('SettingsPage.providerAccountHint')}</p>{accountsSupported && <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'accounts')}>{t('AgentAccounts.manage')}<ChevronRightIcon /></button>}</div>
-      </> : <>
-        <div className="settings-section-toolbar"><p>{t('ModelProviderSettings.intro')}</p><button type="button" className="button primary" onClick={() => setDraft(draftOfPreset(MODEL_PROVIDER_PRESET_IDS[0]))}><PlusIcon />{t('ModelProviderSettings.add')}</button></div>
-        {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
-      </>}
+      <div className="settings-section-toolbar">
+        <button type="button" className="button primary" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('ModelProviderSettings.add')}</button>
+        {canImport && <button type="button" className="button" onClick={() => setImporting(true)}>{t('CcSwitchImport.title')}</button>}
+      </div>
+      {providers.length === 0 && <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')}>{t('SettingsPage.providerEmptyHint')}</SettingsEmptyState>}
+      {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
     </div>
   )
 }

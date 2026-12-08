@@ -29,6 +29,8 @@ Task-first multi-agent manager. See docs/ARCHITECTURE.md for the architecture di
 
 ## Style
 
+- 中文界面说明直接写状态或原因，只有需要用户操作时才给下一步。避免拟人、说教和重复标签，保留权限、数据影响及具体错误原因。
+
 - Keep comments brief and non-obvious (why, not how).
 - Avoid type assertions except `as const`.
 - Name files after the concept they hold, never `utils` or `helpers`.

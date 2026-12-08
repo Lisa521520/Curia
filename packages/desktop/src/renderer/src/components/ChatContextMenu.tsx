@@ -1,8 +1,8 @@
 import { t, tr } from '../i18n'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { canHaveHelper, LANGUAGE_NAMES, type Conversation, type ResolvedFile } from '@antumi/protocol'
+import { canHaveHelper, LANGUAGE_NAMES, MAX_DETAILS_LENGTH, type Conversation, type ResolvedFile } from '@antumi/protocol'
 import { handToHelper } from '../helper-conversations'
-import { useCore, useTranslateSupported } from '../core-store'
+import { setNewTaskOpen, useCore, useTranslateSupported } from '../core-store'
 import { usePreferences } from '../preferences'
 import { translate, translationKey, useTranslations } from '../translation'
 import { canRevealFile } from '../desktop-bridge'
@@ -11,7 +11,7 @@ import { linkTarget, type FileReference } from '../file-links'
 import { copyRegionText } from './ChatCopyRegion'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { FileMenuItems } from './FileMenu'
-import { CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, TranslateIcon } from './icons'
+import { BoardIcon, CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, TranslateIcon } from './icons'
 import { Spinner } from './Spinner'
 
 export const ChatFilesContext = createContext<ChatFileScope | null>(null)
@@ -77,6 +77,14 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     {menu.selection.trim() && translateSupported && <MenuItem label={t('ChatContextMenu.translate')} icon={<TranslateIcon />} onSelect={() => setMenu({ ...menu, translating: menu.selection.trim() })} />}
     {menu.selection && <MenuItem label={t('ChatContextMenu.copySelection')} icon={<CopyIcon />} onSelect={() => copy(menu.selection)} />}
     {menu.text && <MenuItem label={t('ChatContextMenu.copyContent')} icon={<DocumentIcon />} onSelect={() => copy(menu.text)} />}
+    {parent && !parent.taskId && !parent.discussionId && !parent.parentConversationId && !parent.squadRunId && !parent.helperOf
+      && (menu.selection.trim() || menu.text.trim()) && (
+      <MenuItem label={t('ChatContextMenu.createTask')} icon={<BoardIcon />} onSelect={() => {
+        const details = (menu.selection.trim() || menu.text.trim()).slice(0, MAX_DETAILS_LENGTH)
+        close()
+        setNewTaskOpen(true, { title: parent.title.slice(0, 200), details, repos: parent.projectPaths, agent: parent.agent })
+      }} />
+    )}
     {menu.code !== null && <MenuItem label={t('ChatContextMenu.copyCode')} icon={<CodeIcon />} onSelect={() => copy(menu.code ?? '')} />}
     {menu.href && <MenuItem label={t('ChatContextMenu.copyLink')} icon={<LinkIcon />} onSelect={() => copy(menu.href ?? '')} />}
     {menu.file && <FileMenuItems scope={scope} file={menu.file} line={menu.reference?.line} onClose={close} />}

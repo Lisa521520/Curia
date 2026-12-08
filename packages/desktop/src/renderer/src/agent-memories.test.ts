@@ -265,7 +265,7 @@ describe('saving the user\'s own entry', () => {
   })
 
   it.each([
-    ['memory-full', '满了'], ['memory-too-long', '400'], ['memory-secret', '密钥'], ['memory-off', '关闭'], ['memory-pending-full', '20'], ['memory-not-found', '不在了']
+    ['memory-full', '记忆已满，请删除或合并旧条目。'], ['memory-too-long', '400'], ['memory-secret', '密钥'], ['memory-off', '关闭'], ['memory-pending-full', '20'], ['memory-not-found', '不在了']
   ])('says in the user\'s words why core refused with %s', async (reason, said) => {
     const { rpc, refuse } = connection()
     const saving = saveAgentMemory(rpc, { profileId: PROFILE, text: 'x', project: null })

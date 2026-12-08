@@ -1,3 +1,4 @@
+import { maskedCredentialTitle } from '../credential-display'
 import { useId, useMemo, useState } from 'react'
 import type { Conversation } from '@antumi/protocol'
 import { t } from '../i18n'
@@ -127,9 +128,9 @@ function ArchivedRow({ conversation, checked, busy, toggle }: { conversation: Co
   return (
     <li className="settings-project session-import-row">
       <input type="checkbox" checked={checked} disabled={busy} onChange={(event) => toggle([conversation.id], event.target.checked)}
-        aria-label={t('SessionImportSettings.select', { value1: conversation.title })} />
+        aria-label={t('SessionImportSettings.select', { value1: maskedCredentialTitle(conversation.title) })} />
       <span className="session-import-agent" title={agentLabel(conversation.agent)}><AgentIcon agent={conversation.agent} /></span>
-      <span className="session-import-title" title={conversation.title}>{conversation.title}</span>
+      <span className="session-import-title" title={maskedCredentialTitle(conversation.title)}>{maskedCredentialTitle(conversation.title)}</span>
       <span className="muted session-import-time" title={t('ArchivedConversationSettings.archivedAt')}>{timeAgo(conversation.archivedAt ?? conversation.updatedAt, Date.now())}</span>
       <button type="button" className="button ghost" onClick={() => selectConversation(conversation.id)}>{t('SessionImportSettings.open')}</button>
     </li>

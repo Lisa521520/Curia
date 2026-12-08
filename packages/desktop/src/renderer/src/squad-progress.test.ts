@@ -39,6 +39,16 @@ describe('a squad run at a glance', () => {
     expect(ended.map((member) => member.state)).toEqual(['idle', 'running', 'idle'])
   })
 
+  it('shows the host’s queued or active development work as its own execution', () => {
+    const writableHost = { ...squad, members: squad.members.map((member) => member.id === squad.leaderId ? { ...member, capability: 'develop' as const } : member) }
+    const self = { ...work(34, squad.leaderId, 'running', 300, 24), capability: 'develop' as const, state: 'running' as const }
+    const active = { ...run, squad: writableHost, works: [self] }
+    expect(memberProgress(active, { [id(24)]: conversation(24, { turn: 'running', doing: { tool: 'Bash', title: 'pnpm test' } }) })[0]).toMatchObject({
+      leader: true, state: 'running', conversationId: id(24), detail: '命令 pnpm test'
+    })
+    expect(memberProgress({ ...active, works: [{ ...self, state: 'queued', conversationId: null }] }, {})[0]).toMatchObject({ leader: true, state: 'queued' })
+  })
+
   it('puts what goes on first, then what ended, the latest first', () => {
     const { open, ended } = orderedWorks(run.works)
     expect(open.map((each) => each.id)).toEqual([id(31), id(32)])

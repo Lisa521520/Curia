@@ -1,24 +1,19 @@
+import { ModelBrandIcon } from './ModelBrandIcon'
 import { t, tr } from '../i18n'
 import { useCallback, useState } from 'react'
-import { checkAddDiscussionMember, MAX_DISCUSSION_MEMBERS, type AgentKind, type Discussion } from '@antumi/protocol'
+import { checkAddDiscussionMember, type AgentKind, type Discussion } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog } from '../agent-models'
-import { addDiscussionMember, defaultMemberName } from '../discussions'
+import { addDiscussionMember, defaultMemberName, freeDiscussionName } from '../discussions'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { providerFor } from '../model-provider-choice'
 import { useCore, useDiscussionModelProvidersSupported } from '../core-store'
-import { effortLabel } from './ChatOptionsBar'
-import { ChatModelPicker, ChatPicker } from './ChatPicker'
-import { AgentIcon } from './icons'
+import { ChatPicker } from './ChatPicker'
 import { Popover } from './Popover'
+import { PlusIcon } from './icons'
 import { ProviderPicker } from './ProviderPicker'
-
-// A name no member has: the agent's and model's, numbered when another already goes by it.
-function freeName(base: string, taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.toLowerCase()))
-  if (!used.has(base.toLowerCase())) return base
-  for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`
-}
+import { DiscussionModels } from './DiscussionModels'
+import { checkRosterRoute } from '../discussion-rosters'
 
 function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: () => void }) {
   const installed = useInstalledAgents()
@@ -33,17 +28,18 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
   const providers = useCore((state) => state.modelProviders)
   const provider = providersSupported ? providerFor(providers, modelProvider, agent) : null
   const catalog = useAgentCatalog(agent, true, provider, modelProvider)
-  const resolved = resolveModel(catalog, { model, effort })
+  const effectiveModel = model ?? resolveModel(catalog, { model, effort }).model?.id
+  const issue = checkRosterRoute({ agent, modelProvider, model, effort }, installed, providers, providersSupported, catalog)
   const names = discussion.members.map((member) => member.name)
-  const shownName = name ?? freeName(defaultMemberName(agent, model ?? null), names)
+  const shownName = name ?? freeDiscussionName(defaultMemberName(agent, model ?? null), names)
   const taken = names.some((each) => each.toLowerCase() === shownName.trim().toLowerCase())
   const add = async () => {
-    if (busy || taken || !shownName.trim()) return
+    if (busy || taken || issue || !shownName.trim()) return
     setBusy(true)
     const added = await addDiscussionMember(discussion.id, {
       agent, name: shownName.trim(), role: role.trim(),
       ...(modelProvider ? { modelProvider } : {}),
-      ...(model ? { model } : {}), ...(resolved.effort ? { effort: resolved.effort } : {})
+      ...(model ? { model } : {}), ...(effort ? { effort } : {})
     })
     setBusy(false)
     if (added) onDone()
@@ -54,12 +50,12 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
       <p className="menu-note">{t('DiscussionMemberForm.theySeeAllEarlierPostsAndJoinFrom')}</p>
       <div className="discussion-member-form-pickers">
         <ChatPicker
-          label="Agent"
+          label={t('AgentProfiles.engine')}
           value={agent}
-          placeholder="Agent"
+          placeholder={t('AgentProfiles.engine')}
           placement="below"
           disabled={busy}
-          options={installed.map((each) => ({ value: each, label: agentLabel(each), icon: <AgentIcon agent={each} /> }))}
+          options={installed.map((each) => ({ value: each, label: agentLabel(each), icon: <ModelBrandIcon agent={each} model={each === agent ? effectiveModel : null} /> }))}
           onChange={(value) => {
             const next = installed.find((each) => each === value)
             if (next) { setAgent(next); setModelProvider(undefined); setModel(undefined); setEffort(undefined) }
@@ -72,18 +68,9 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
           disabled={busy}
           onChange={(next) => { setModelProvider(next ?? undefined); setModel(undefined); setEffort(undefined) }}
         />}
-        {catalog?.models.length ? (
-          <ChatModelPicker
-            align="start"
-            placement="below"
-            models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
-            model={resolved.model?.id ?? null}
-            effort={resolved.effort ?? null}
-            disabled={busy}
-            onModel={setModel}
-            onEffort={setEffort}
-          />
-        ) : null}
+        <DiscussionModels agent={agent} selection={{ modelProvider, model, effort }} catalog={catalog} providersSupported={providersSupported} busy={busy} placement="below"
+          onChange={(next) => { setModelProvider(next.modelProvider); setModel(next.model); setEffort(next.effort) }} />
+
       </div>
       <label className="discussion-member-form-field">
         <span>{t('DiscussionDraft.nameForMentions')}</span>
@@ -93,34 +80,37 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
         <span>{t('DiscussionDraft.positionOrPerspective')}</span>
         <input className="input" value={role} maxLength={2000} placeholder={t('DiscussionMemberForm.optionalEGCritic')} disabled={busy} onChange={(event) => setRole(event.target.value)} />
       </label>
+      {issue && issue !== 'catalog' && <p className="discussion-draft-error" role="alert">{t(({
+        agent: 'DiscussionRosters.invalidAgent', provider: 'DiscussionRosters.invalidProvider',
+        model: 'DiscussionRosters.invalidModel', effort: 'DiscussionRosters.invalidEffort'
+      } as const)[issue], { name: shownName })}</p>}
       {taken && <p className="discussion-draft-error">{tr('DiscussionMemberForm.aMemberNamedAlreadyExistsChooseAnotherName', { value1: shownName.trim() })}</p>}
       <div className="note-form-actions">
         <button type="button" className="button ghost" disabled={busy} onClick={onDone}>{t('ChatCommandSettings.cancel')}</button>
-        <button type="submit" className="button primary" disabled={busy || taken || !shownName.trim()}>{t('DiscussionMemberForm.join')}</button>
+        <button type="submit" className="button primary" disabled={busy || taken || Boolean(issue) || !shownName.trim()}>{t('DiscussionMemberForm.join')}</button>
       </div>
     </form>
   )
 }
 
-// The end of the member row: a member joins from here, up to the limit.
+// The end of the member row: a member joins from here.
 export function AddMemberButton({ discussion }: { discussion: Discussion }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const full = checkAddDiscussionMember(discussion) !== null
+  const blocked = checkAddDiscussionMember(discussion) !== null
   return (
-    <li className="discussion-member discussion-member-add">
-      <span className="menu-anchor">
-        <button
-          type="button"
-          className="discussion-member-open"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          disabled={full}
-          data-tooltip={full ? t('DiscussionMemberForm.upToMembers', { MAX_DISCUSSION_MEMBERS: MAX_DISCUSSION_MEMBERS }) : t('DiscussionMemberForm.addAMemberToSpeakFromTheNext')}
-          onClick={() => setOpen((current) => !current)}
-        >{t('DiscussionMemberForm.member')}</button>
-        {open && <Popover label={t('DiscussionMemberForm.addAMember')} onClose={close}><MemberForm discussion={discussion} onDone={close} /></Popover>}
-      </span>
-    </li>
+    <span className="menu-anchor discussion-member-add">
+      <button
+        type="button"
+        className="tool-button"
+        aria-label={t('DiscussionMemberForm.addAMember')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={blocked}
+        data-tooltip={blocked ? t('DiscussionView.aReviewKeepsItsMembers') : t('DiscussionMemberForm.addAMemberToSpeakFromTheNext')}
+        onClick={() => setOpen((current) => !current)}
+      ><PlusIcon /></button>
+      {open && <Popover align="end" label={t('DiscussionMemberForm.addAMember')} onClose={close}><MemberForm discussion={discussion} onDone={close} /></Popover>}
+    </span>
   )
 }

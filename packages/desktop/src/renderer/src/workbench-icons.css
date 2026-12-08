@@ -1,0 +1,71 @@
+/* The workbench uses common control sizes, so the outline pictograms stay legible next to
+   the larger reading type. Keep the underlying agents' logos and status colours. */
+:root[data-palette='work'] {
+  --work-icon-nav: 20px;
+  --work-icon-action: 18px;
+  --work-icon-control: 16px;
+}
+:root[data-palette='work'] :is(.inbox-entry, .sidebar-section-icon) > svg,
+:root[data-palette='work'] :is(.conversation-group-mark, .sidebar-section-icon) {
+  width: var(--work-icon-nav);
+  height: var(--work-icon-nav);
+  flex-shrink: 0;
+}
+:root[data-palette='work'] .conversation-group-title .conversation-group-mark > svg {
+  width: var(--work-icon-nav);
+  height: var(--work-icon-nav);
+}
+:root[data-palette='work'] :is(.sidebar-add, .sidebar-tool, .window-brand-toggle) > svg {
+  width: var(--work-icon-action);
+  height: var(--work-icon-action);
+}
+:root[data-palette='work'] .sidebar :is(.inbox-entry, .sidebar-section-icon, .sidebar-tool, .sidebar-add) > svg {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+  color: inherit;
+}
+:root[data-palette='work'] .sidebar .inbox-entry:not([aria-current='true']) > svg {
+  color: var(--text-muted);
+}
+:root[data-palette='work'] :is(.statusbar, .title-bar, .conversation-header) .tool-button > svg {
+  width: var(--work-icon-action);
+  height: var(--work-icon-action);
+}
+:root[data-palette='work'] .chat-picker-icon .agent-mark,
+:root[data-palette='work'] .chat-picker-icon > svg {
+  width: var(--work-icon-action);
+  height: var(--work-icon-action);
+}
+:root[data-palette='work'] .chat-input-button {
+  width: 28px;
+  height: 28px;
+}
+:root[data-palette='work'] .chat-input-button > svg {
+  width: var(--work-icon-control);
+  height: var(--work-icon-control);
+}
+:root[data-palette='work'] .chat-input-button:not([data-stop]):disabled {
+  background: var(--fill-2);
+  color: var(--text-muted);
+}
+:root[data-palette='work'] .chat-add-button {
+  width: 28px;
+  height: 28px;
+}
+:root[data-palette='work'] .chat-add-button > svg,
+:root[data-palette='work'] .chat-message-actions .copy-button > svg {
+  width: var(--work-icon-action);
+  height: var(--work-icon-action);
+}
+
+
+/* Match the main sidebar icons, including both forms of FolderIcon. Conversation-row
+   markers retain their compact secondary size. */
+.sidebar { --sidebar-icon-size: 20px; }
+.sidebar :is(.inbox-entry, .sidebar-section-icon, .sidebar-tool, .sidebar-add) > svg,
+.sidebar :is(.conversation-group-mark, .sidebar-section-icon),
+.sidebar .conversation-group-mark :is(.project-icon, svg, .agent-mark) {
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
+  flex-shrink: 0;
+}

@@ -1,0 +1,19 @@
+@keyframes message-arrival {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+:root[data-ui-motion='on'] :is(.chat-entry, .discussion-msg, .discussion-system)[data-fresh],
+:root[data-ui-motion='on'] .chat-working {
+  animation: message-arrival 200ms cubic-bezier(.2, .8, .2, 1) both;
+}
+:root[data-ui-motion='on'] .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node {
+  animation: message-arrival 200ms cubic-bezier(.2, .8, .2, 1) both;
+}
+:root[data-ui-motion='off'] :is(.chat-entry, .discussion-msg, .discussion-system)[data-fresh],
+:root[data-ui-motion='off'] .chat-working,
+:root[data-ui-motion='off'] .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node,
+:root[data-ui-motion='off'] .chat-subagents[data-fresh] :is(.chat-subagents-root, .chat-subagents-wires, .chat-subagent-lane),
+:root[data-ui-motion='off'] .chat-delegation[data-fresh] {
+  animation: none;
+}

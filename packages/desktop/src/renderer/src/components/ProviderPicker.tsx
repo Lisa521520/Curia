@@ -25,6 +25,7 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
   return (
     <ChatPicker
       label={t('ProviderPicker.provider')}
+      hideHeading
       value={picked ?? ''}
       placeholder={t('ProviderPicker.ownAccount', { value1: agentLabel(agent) })}
       disabled={disabled}
@@ -33,12 +34,12 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
       placement={placement}
       size={size}
       options={[
-        { value: '', label: t('ProviderPicker.ownAccount', { value1: agentLabel(agent) }), description: t('ProviderPicker.ownAccountDescription', { value1: agentLabel(agent) }) },
+        { value: '', label: t('ProviderPicker.ownAccount', { value1: agentLabel(agent) }) },
         ...(missing && value ? [{ value, label: t('ProviderPicker.unavailable'), description: t('ProviderPicker.unavailableHint'), disabled: true }] : []),
         ...providers.map((provider) => ({
           value: provider.id,
           label: provider.name,
-          description: [provider.defaultModel, provider.preset !== 'custom' && !MODEL_PROVIDER_PRESETS[provider.preset].verified ? t('ModelProviderSettings.unverified') : null].filter(Boolean).join(' · ')
+          description: provider.preset !== 'custom' && !MODEL_PROVIDER_PRESETS[provider.preset].verified ? t('ModelProviderSettings.unverified') : null
         }))
       ]}
       onChange={(next) => {

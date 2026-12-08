@@ -1,0 +1,7 @@
+Antumi Lite is a modified Windows desktop edition of flyhero/antumi v0.22.3.
+Upstream: https://github.com/flyhero/antumi
+Upstream source revision: 0e8f6737feb6c807ee729710136512e792ac267b
+Changes: focused desktop navigation, reduced background services and local-only
+Windows distribution with separate application data and DSH runtime profile.
+License: Apache License, Version 2.0 (LICENSE).
+Model family marks: LobeHub static SVG (MIT); see renderer/licenses/model-brands.txt.

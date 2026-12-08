@@ -15,12 +15,12 @@ it('keeps the source plugin explanation when settings are refused', () => {
 
 it('says a refused memory entry in the user\'s words, with core\'s limits', () => {
   const forAgent = '已有 20 条记忆在等用户确认，先不要再记，等用户处理后再保存'
-  expect(reasonText('memory-too-long', forAgent)).toBe('一条记忆最多 400 字。写成一句话，或拆成几条。')
-  expect(reasonText('memory-pending-full', forAgent)).toBe('已有 20 条记忆待确认，先处理它们。')
+  expect(reasonText('memory-too-long', forAgent)).toBe('单条记忆最多 400 字，请缩短或拆分。')
+  expect(reasonText('memory-pending-full', forAgent)).toBe('有 20 条记忆待确认，请先处理。')
   expect(['memory-full', 'memory-secret', 'memory-off', 'memory-not-found', 'memory-forget-held'].map((reason) => reasonText(reason, forAgent))).not.toContain(forAgent)
   // Git failing on the project's folder: said without the path and git's words core wrote for the agent.
   const unreadable = 'Git 现在读不出 /work/shop-web 属于哪个仓库（fatal: detected dubious ownership），这个项目的记忆暂时不能保存'
-  expect(reasonText('memory-project-unreadable', unreadable)).toBe('Git 现在读不出这个项目所在的仓库，这个项目的记忆暂时不能保存。')
+  expect(reasonText('memory-project-unreadable', unreadable)).toBe('暂时无法读取项目 Git 仓库，不能保存项目记忆。')
   setLocale('en')
   expect(reasonText('memory-project-unreadable', unreadable)).toBe('Git cannot read this project’s repository right now, so entries for this project cannot be saved.')
   setLocale('zh-CN')

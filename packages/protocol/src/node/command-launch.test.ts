@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commandExists, parseWindowsShim, planLaunch, resolveCommand, type LaunchHost } from './command-launch'
 
 // What npm's cmd-shim writes today, for codex.
@@ -107,6 +107,59 @@ describe('planLaunch on Windows', () => {
     expect(planLaunch('node', ['-v'], 'C:\\', env, host)).toEqual({ file: 'C:\\Program Files\\nodejs\\node.exe', args: ['-v'], env })
     expect(resolveCommand('bin\\tool', 'C:\\work', env, host)).toBe('C:\\work\\bin\\tool.exe')
     expect(resolveCommand('node.exe', 'C:\\', env, host)).toBe('C:\\Program Files\\nodejs\\node.exe')
+  })
+})
+
+describe('Windows Codex desktop update', () => {
+  const localAppData = 'C:\\Users\\me\\AppData\\Local'
+  const links = localAppData + '\\Microsoft\\WinGet\\Links'
+  const old = 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1123.13983.0_x64__2p2nqsd0c76g0\\app\\resources\\codex.exe'
+  const current = 'C:\\Program Files\\WindowsApps\\OpenAI.Codex_26.1201.5006.0_x64__2p2nqsd0c76g0'
+  const executable = current + '\\app\\resources\\codex.exe'
+  const env = { PATH: links + ';C:\\npm' }
+  function machine(files: Record<string, string> = { [executable]: '' }, target: string | null = old, registered: string | null = current) {
+    return {
+      ...windows(files),
+      codexMsix: {
+        localAppData,
+        readLink: vi.fn(() => target),
+        registeredLocation: vi.fn(() => registered)
+      }
+    }
+  }
+
+  it('recovers only the verified dangling desktop link when no ordinary executable is found', () => {
+    const host = machine()
+    expect(planLaunch('codex', ['app-server'], 'C:\\work', env, host)).toEqual({
+      file: executable, args: ['app-server'], env
+    })
+    expect(host.codexMsix.readLink).toHaveBeenCalledWith(links + '\\codex.exe')
+    expect(host.codexMsix.registeredLocation).toHaveBeenCalledOnce()
+  })
+
+  it('prefers a valid PATH command, even after the stale desktop link', () => {
+    const host = machine({ [executable]: '', 'C:\\npm\\codex.exe': '' })
+    expect(resolveCommand('codex', 'C:\\work', env, host)).toBe('C:\\npm\\codex.exe')
+    expect(host.codexMsix.registeredLocation).not.toHaveBeenCalled()
+  })
+
+  it('does not substitute another command, arbitrary explicit path or a different PATH link', () => {
+    const host = machine()
+    for (const command of ['claude', links + '\\codex.exe']) {
+      expect(resolveCommand(command, 'C:\\work', env, host)).toBeNull()
+    }
+    expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, host)).toBeNull()
+    expect(host.codexMsix.registeredLocation).not.toHaveBeenCalled()
+  })
+
+  it('requires an official old link, official registration and a real executable', () => {
+    for (const host of [
+      machine({ [executable]: '' }, null),
+      machine({ [executable]: '' }, old.replace('2p2nqsd0c76g0', 'fakepublisher')),
+      machine({ [executable]: '' }, old, 'C:\\untrusted'),
+      machine({}),
+      machine({ [old]: '', [executable]: '' })
+    ]) expect(resolveCommand('codex', 'C:\\work', env, host)).toBeNull()
   })
 })
 

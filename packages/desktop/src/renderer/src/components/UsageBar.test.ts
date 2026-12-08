@@ -52,6 +52,17 @@ describe('status bar usage visibility', () => {
     expect(render()).toContain('aria-label="Codex"')
   })
 
+  it('does not display a stale quota error for a missing or disabled runner', () => {
+    useCore.setState({
+      usage: { claude: reading('claude', 'error'), codex: reading('codex') },
+      environment: { checks: [{ tool: 'claude', status: 'missing', path: null, version: null, signedIn: null }, { tool: 'codex', status: 'ok', path: 'codex', version: null, signedIn: null }], searchPath: [], checkedAt: 0 }
+    })
+    expect(render()).not.toContain('Claude Code')
+    expect(render()).toContain('Codex')
+    usePreferences.setState({ disabledAgents: ['codex'] })
+    expect(render()).toBe('')
+  })
+
   it('only names visible Agents in a sign-in hint', () => {
     useCore.setState({ usage: { claude: reading('claude', 'signed-out'), codex: reading('codex', 'signed-out') } })
     usePreferences.setState({ hiddenUsageAgents: ['claude'] })

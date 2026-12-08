@@ -2,10 +2,11 @@ import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent,
 import type { EditorView } from '@codemirror/view'
 import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES } from '@antumi/protocol'
 import { bytesToBase64 } from './base64'
-import { CLIPBOARD_TYPE, heldPastePath, isHeldPaste, pathTarget, placeTargets, type Mention, type MentionedText, type MentionTarget } from './chat-mentions'
+import { CLIPBOARD_TYPE, heldPastePath, isHeldPaste, pathTarget, placeTargets, shiftMentions, type Mention, type MentionedText, type MentionTarget } from './chat-mentions'
 import { useCore } from './core-store'
 import { canPathFiles, pathForFile, putDropped } from './desktop-bridge'
 import { t } from './i18n'
+import { beginComposerWork, finishComposerWork, useComposerPending } from './composer-drafts'
 
 // Past this many characters a paste goes to the agent as a file it reads rather than in the
 // message: an agent takes only so much in one message, and the input stays readable.
@@ -79,8 +80,10 @@ const isImage = (file: File) => IMAGE_MIME_TYPES.some((type) => type === file.ty
 // them; any other file or folder becomes a mention of its path, where the drop landed. A long paste
 // becomes a mention of the file core keeps it in; the message waits for it (`pasting`). A draft
 // (no `conversationId` yet) holds it instead, for keepHeldPastes once the conversation is made.
-export function useComposerFiles({ conversationId, cwd, input, setValue, addImages, images, mentions, pastes, readOnly }: {
+export function useComposerFiles({ conversationId, draftId, cwd, input, setValue, addImages, images, mentions, pastes, readOnly }: {
   conversationId: string | null
+  // Undefined means the independent historical-message editor, not the ordinary composer.
+  draftId?: string | null
   cwd: string | null
   input: RefObject<EditorView | null>
   setValue: (change: (current: MentionedText) => MentionedText) => void
@@ -90,7 +93,9 @@ export function useComposerFiles({ conversationId, cwd, input, setValue, addImag
   pastes: boolean
   readOnly: boolean
 }) {
-  const [pasting, setPasting] = useState(0)
+  const [localPasting, setLocalPasting] = useState(0)
+  const pending = useComposerPending(draftId)
+  const pasting = draftId === undefined ? localPasting : pending.pasting
   const caret = useRef<number | null>(null)
   useLayoutEffect(() => {
     if (caret.current === null || !input.current) return
@@ -110,6 +115,44 @@ export function useComposerFiles({ conversationId, cwd, input, setValue, addImag
     input.current?.focus()
   }
 
+  // The asynchronous operation is owned by its original draft, not by the editor that happened to
+  // start it. Use the caret if that editor is still mounted and current; otherwise append without
+  // disturbing the editor of another conversation.
+  const beginPasting = () => {
+    if (draftId === undefined) { setLocalPasting((count) => count + 1); return null }
+    return beginComposerWork(draftId, 'pasting', 1)
+  }
+  const finishPasting = (work: ReturnType<typeof beginPasting>, targets: readonly MentionTarget[], fallback?: string) => {
+    if (!work) {
+      setLocalPasting((count) => count - 1)
+      const view = input.current
+      if (!view) return
+      if (targets.length) return place(targets, null)
+      if (fallback !== undefined) {
+        const { from, to } = view.state.selection.main
+        view.dispatch({ changes: { from, to, insert: fallback }, selection: { anchor: from + fallback.length }, userEvent: 'input.paste' })
+      }
+      return
+    }
+    const view = input.current
+    const accepted = finishComposerWork(work, (draft) => {
+      if (!targets.length && fallback === undefined) return draft
+      const selection = view?.state.doc.toString() === draft.text ? view.state.selection.main : null
+      const from = selection?.from ?? draft.text.length
+      const to = selection?.to ?? from
+      if (targets.length) {
+        const placed = placeTargets(draft, from, to, targets)
+        if (view) caret.current = placed.caret
+        return { ...draft, ...placed.value }
+      }
+      const text = draft.text.slice(0, from) + fallback + draft.text.slice(to)
+      const at = from + (fallback?.length ?? 0)
+      if (view) caret.current = at
+      return { ...draft, text, mentions: shiftMentions(draft.mentions, draft.text, text, at) }
+    })
+    if (accepted && view?.hasFocus) view.focus()
+  }
+
   const onPasteCapture = (event: ClipboardEvent) => {
     const data = event.clipboardData
     if (!pastes || readOnly || event.defaultPrevented || data.types.includes(CLIPBOARD_TYPE)) return
@@ -117,16 +160,12 @@ export function useComposerFiles({ conversationId, cwd, input, setValue, addImag
     if (text.length <= PASTE_AS_FILE_CHARS) return
     event.preventDefault()
     if (conversationId === null) return place([holdPaste(text)], null)
-    setPasting((count) => count + 1)
+    const work = beginPasting()
     void keepPastedText(conversationId, text).then((target) => {
-      setPasting((count) => count - 1)
-      const view = input.current
-      if (!view) return
-      if (target) return place([target], null)
+      if (target) return finishPasting(work, [target])
       // Nothing pasted is lost: it goes in as the text it was.
       useCore.setState({ error: t('composerFiles.pasteKeptAsText') })
-      const { from, to } = view.state.selection.main
-      view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, userEvent: 'input.paste' })
+      finishPasting(work, [], text)
     })
   }
 
@@ -149,7 +188,10 @@ export function useComposerFiles({ conversationId, cwd, input, setValue, addImag
       if (path) targets.push(pathTarget(path, kind, cwd))
       else if (put) puts.push(put.then((answer) => {
         if ('path' in answer) return pathTarget(answer.path, kind, cwd)
-        if (input.current) useCore.setState({ error: answer.error })
+        useCore.setState({ error: answer.error })
+        return null
+      }, () => {
+        useCore.setState({ error: t('DiscussionAttachments.cannotAttachFile') })
         return null
       }))
     }
@@ -157,11 +199,10 @@ export function useComposerFiles({ conversationId, cwd, input, setValue, addImag
     if (pictures.length > 0) addImages(pictures)
     if (targets.length > 0) place(targets, at())
     if (puts.length > 0) {
-      setPasting((count) => count + 1)
+      const work = beginPasting()
       void Promise.all(puts).then((answers) => {
-        setPasting((count) => count - 1)
         const put = answers.filter((target): target is MentionTarget => target !== null)
-        if (input.current && put.length > 0) place(put, null)
+        finishPasting(work, put)
       })
     }
     return true

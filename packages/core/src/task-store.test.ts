@@ -91,6 +91,24 @@ describe('TaskStore migrations', () => {
     reopened.close()
   })
 
+  it('migrates existing text-only discussions and posts without losing their history', () => {
+    const raw = new DatabaseSync(file)
+    const upgrade = MIGRATIONS.findIndex((sql) => sql.includes('ALTER TABLE discussions ADD COLUMN images'))
+    expect(upgrade).toBeGreaterThan(0)
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, upgrade))
+    raw.exec(`INSERT INTO discussions (id, title, topic, chair_id, max_rounds, state, created_at, updated_at)
+      VALUES ('group', 'Kept group', 'Old topic', 'chair', 2, 'done', 1, 2);
+      INSERT INTO discussion_posts (id, discussion_id, sequence, round, kind, text, state, created_at, updated_at)
+      VALUES ('post', 'group', 1, 1, 'user', 'Old message', 'done', 1, 2);`)
+    raw.close()
+    new TaskStore(file).close()
+    const migrated = new DatabaseSync(file)
+    expect(migrated.prepare('SELECT topic, images, files FROM discussions WHERE id=?').get('group')).toEqual({ topic: 'Old topic', images: '[]', files: '[]' })
+    expect(migrated.prepare('SELECT text, images, files FROM discussion_posts WHERE id=?').get('post')).toEqual({ text: 'Old message', images: '[]', files: '[]' })
+    expect(Number(migrated.prepare('PRAGMA user_version').get()?.user_version)).toBe(MIGRATIONS.length)
+    migrated.close()
+  })
+
   it('defaults auto-run off and persists the flag across restarts', () => {
     const store = new TaskStore(file)
     const task = store.create('Later')

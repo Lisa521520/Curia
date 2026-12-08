@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DiscussionPost } from '@antumi/protocol'
-import { discussionProgress, EVERYONE, mentionChoices, mentionedMembers, mentionQuery, mergePosts } from './discussions'
+import { defaultMemberName, discussionMemberNames, freeDiscussionName, discussionProgress, EVERYONE, mentionChoices, mentionedMembers, mentionQuery, mergePosts } from './discussions'
 
 const post = (sequence: number, patch: Partial<DiscussionPost> = {}): DiscussionPost => ({
   id: `00000000-0000-4000-8000-${String(sequence).padStart(12, '0')}`, discussionId: '00000000-0000-4000-8000-000000000100',
@@ -9,6 +9,21 @@ const post = (sequence: number, patch: Partial<DiscussionPost> = {}): Discussion
 })
 
 describe('group chat helpers', () => {
+  it('builds mentionable names from the DSH model without the internal provider ID', () => {
+    expect(defaultMemberName('dsh', '["antumi-custom-123","kimi-k3.1-pro"]')).toBe('kimi-k3.1-pro')
+    expect(defaultMemberName('codex', null)).toBe('Codex')
+    expect(defaultMemberName('dsh', 'x'.repeat(70))).toHaveLength(60)
+  })
+  it('makes repeated automatic names distinct without renaming explicit names', () => {
+    expect(discussionMemberNames([
+      { agent: 'codex', name: null },
+      { agent: 'codex', name: 'Codex' },
+      { agent: 'codex', name: null },
+      { agent: 'dsh', model: '["antumi-test-kimi","kimi-k3.1-pro"]', name: null },
+      { agent: 'dsh', model: '["antumi-test-kimi","kimi-k3.1-pro"]', name: null }
+    ])).toEqual(['Codex 2', 'Codex', 'Codex 3', 'kimi-k3.1-pro', 'kimi-k3.1-pro 2'])
+    expect(freeDiscussionName('a'.repeat(60), ['A'.repeat(60)])).toHaveLength(60)
+  })
   it('merges posts by id in sequence order, keeping the newest revision', () => {
     const pending = post(2, { state: 'pending', updatedAt: 5 })
     const merged = mergePosts([post(3), pending], [post(1), { ...pending, state: 'done', text: 'said', updatedAt: 9 }])

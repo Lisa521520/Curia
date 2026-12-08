@@ -20,7 +20,7 @@ const Draft = z.object({
 }).refine(
   (draft) => draft.mentions.every((mention) => mention.start <= mention.end && mention.end <= draft.text.length)
 )
-const Drafts = z.record(z.string(), Draft)
+const Drafts = z.record(z.string(), z.unknown())
 
 const STORAGE_KEY = 'antumi.composer-drafts'
 const NEW_CONVERSATION = 'new-conversation'
@@ -42,7 +42,11 @@ function keyOf(conversationId: string | null): string {
 function load(): Record<string, StoredDraft> {
   try {
     const parsed = Drafts.safeParse(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'))
-    return parsed.success ? parsed.data : {}
+    if (!parsed.success) return {}
+    return Object.fromEntries(Object.entries(parsed.data).flatMap(([key, value]) => {
+      const draft = Draft.safeParse(value)
+      return draft.success ? [[key, draft.data]] : []
+    }))
   } catch {
     return {}
   }
@@ -52,6 +56,11 @@ let drafts = load()
 
 export function composerDraft(conversationId: string | null): ComposerDraft {
   return drafts[keyOf(conversationId)] ?? EMPTY_DRAFT
+}
+
+export function useComposerDraft(conversationId: string | null | undefined): ComposerDraft {
+  const snapshot = () => conversationId === undefined ? EMPTY_DRAFT : composerDraft(conversationId)
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
 export function queueEditsOf(conversationId: string | null): readonly ChatQueued[] {
@@ -72,14 +81,74 @@ function storeDraft(conversationId: string | null, value: ComposerDraft, queueEd
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {
     if (durable) return false
   }
-  const queueChanged = queueEdits !== queueEditsOf(conversationId)
+  const previous = drafts[key]
+  if (previous?.text === next[key]?.text && previous?.mentions === next[key]?.mentions &&
+      previous?.images === next[key]?.images && previous?.quotes === next[key]?.quotes &&
+      previous?.queueEdits === next[key]?.queueEdits) return true
   drafts = next
-  if (queueChanged) listeners.forEach((listener) => listener())
+  publish()
   return true
 }
 
+function publish(): void {
+  listeners.forEach((listener) => listener())
+}
+
 export function saveComposerDraft(conversationId: string | null, value: ComposerDraft): void {
+  if (value === EMPTY_DRAFT) invalidateComposerWork(conversationId)
   storeDraft(conversationId, value, queueEditsOf(conversationId), false)
+}
+
+export function updateComposerDraft(conversationId: string | null, change: (draft: ComposerDraft) => ComposerDraft): void {
+  const current = composerDraft(conversationId)
+  storeDraft(conversationId, change(current), queueEditsOf(conversationId), false)
+}
+
+// Pending uploads and pastes are runtime-only; results are persisted as ordinary draft references.
+type ComposerPending = { uploading: number; pasting: number }
+type PendingEntry = ComposerPending & { epoch: symbol }
+type WorkToken = { id: string | null; kind: keyof ComposerPending; count: number; epoch: symbol; done?: boolean }
+const EMPTY_PENDING: ComposerPending = { uploading: 0, pasting: 0 }
+const pendingWork = new Map<string, PendingEntry>()
+
+export function composerPending(id: string | null): ComposerPending {
+  return pendingWork.get(keyOf(id)) ?? EMPTY_PENDING
+}
+export function useComposerPending(id: string | null | undefined): ComposerPending {
+  const snapshot = () => id === undefined ? EMPTY_PENDING : composerPending(id)
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+export function beginComposerWork(id: string | null, kind: keyof ComposerPending, count: number): WorkToken {
+  const key = keyOf(id)
+  const before = pendingWork.get(key) ?? { ...EMPTY_PENDING, epoch: Symbol() }
+  pendingWork.set(key, { ...before, [kind]: before[kind] + count })
+  publish()
+  return { id, kind, count, epoch: before.epoch }
+}
+
+export function finishComposerWork(token: WorkToken, change?: (draft: ComposerDraft) => ComposerDraft): boolean {
+  if (token.done) return false
+  token.done = true
+  const key = keyOf(token.id)
+  const before = pendingWork.get(key)
+  if (!before || before.epoch !== token.epoch) return false
+  if (change) updateComposerDraft(token.id, change)
+  const entry = pendingWork.get(key)
+  if (!entry || entry.epoch !== token.epoch) return true
+  const next = { ...entry, [token.kind]: Math.max(0, entry[token.kind] - token.count) }
+  if (next.uploading || next.pasting) pendingWork.set(key, next)
+  else pendingWork.delete(key)
+  publish()
+  return true
+}
+
+export function invalidateComposerWork(id: string | null): void {
+  if (pendingWork.delete(keyOf(id))) publish()
+}
+
+export function forgetComposerDraft(id: string): void {
+  invalidateComposerWork(id)
+  storeDraft(id, EMPTY_DRAFT, NO_EDITS, false)
 }
 
 export function rememberQueuedEdit(id: string, entry: ChatQueued): boolean {

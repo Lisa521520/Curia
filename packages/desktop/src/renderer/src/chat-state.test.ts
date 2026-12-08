@@ -128,8 +128,8 @@ describe('stageAgents', () => {
   it('names each stage by the agent that ran it and the model it last reported, by label', () => {
     const codex = { ...stage('s2', 2), agent: 'codex' as const }
     const agents = stageAgents([stage('s1', 1), codex], [state('s1', 'claude-haiku-4-5', null), state('s2', 'gpt-6', 'high')])
-    expect(agents.get('s1')).toEqual({ agent: 'claude', model: 'Haiku 4.5', effort: null })
-    expect(agents.get('s2')).toEqual({ agent: 'codex', model: 'gpt-6', effort: 'high' })
+    expect(agents.get('s1')).toEqual({ agent: 'claude', model: 'Haiku 4.5', modelId: 'claude-haiku-4-5', effort: null })
+    expect(agents.get('s2')).toEqual({ agent: 'codex', model: 'gpt-6', modelId: 'gpt-6', effort: 'high' })
   })
 
   it('knows a stage that reported no state by its agent alone', () => {
@@ -212,6 +212,59 @@ describe('chatBlocks', () => {
       : block.kind === 'changes' ? { changes: block.files }
       : block.kind === 'delegation' || block.kind === 'teamDelegation' ? { delegation: block.calls.map((call) => call.id) }
       : block.entry.kind === 'item' ? block.entry.item.id : block.key)
+
+  const present = (id: string, files: { path: string; description?: string }[], name = 'antumi.present', status: 'done' | 'failed' = 'done'): ReturnType<typeof tool> => ({
+    ...tool(id, name), status, input: JSON.stringify({ files }), output: files.map((file) => `Presented ${file.path}`).join('\n')
+  })
+
+  it('keeps the final answer and delivers files below it even when the tool ran after the answer', () => {
+    const files = [{ path: '/work/report.docx', description: 'Report' }]
+    const before = [user('u'), tool('read'), present('p', files), reply('answer'), turn('end')]
+    const after = [user('u'), tool('read'), reply('answer'), present('p', files), turn('end')]
+    for (const items of [before, after]) {
+      const blocks = blocksOf(items)
+      expect(blocks.at(-1)).toMatchObject({ kind: 'changes', files: [], deliverables: files, reply: { key: 'item:chat-stage/answer', text: 'answer' } })
+      expect(shape(blocks).slice(-2)).toEqual(['answer', { changes: [] }])
+      expect(foldsOfTools(blocks).has('chat-stage/p')).toBe(true)
+      const expanded = chatBlocks(items.map((item) => ({ kind: 'item' as const, item })), { foldTurns: false })
+      expect(expanded.at(-1)).toMatchObject({ kind: 'changes', files: [], deliverables: files, reply: { text: 'answer' } })
+    }
+  })
+
+  it('deduplicates declared files with the later description, keeps change statistics separately, and never guesses from other tools or text', () => {
+    const initial = [{ path: '/work/report.pdf', description: 'Old' }, { path: 'C:\\work\\notes.txt' }]
+    const newer = [{ path: '/work/report.pdf', description: 'Updated' }]
+    const edited = tool('edited', 'Edit', [{ path: '/work/code.ts', change: 'update', patch: '+x' }])
+    const fake = { ...present('read', [{ path: '/work/read.txt' }]), name: 'Read' }
+    const failed = present('failed', [{ path: '/work/failed.txt' }], 'present', 'failed')
+    const items = [user('u'), edited, present('p1', initial, 'present'), fake, failed, reply('answer'), present('p2', newer, 'mcp__antumi__present'), turn('end')]
+    expect(blocksOf(items).at(-1)).toMatchObject({
+      kind: 'changes', files: [{ path: '/work/code.ts', change: 'update' }],
+      deliverables: [...newer, initial[1]], reply: { text: 'answer' }
+    })
+  })
+
+  it('never shows a delivery for an open or interrupted turn and keeps distinct turns separate', () => {
+    const files = [{ path: '/work/one.txt' }]
+    const open = [user('u'), present('p', files), reply('answer')]
+    expect(blocksOf(open).some((block) => block.kind === 'changes' && block.deliverables?.length)).toBe(false)
+    expect(blocksOf([...open, { ...turn('end'), state: 'interrupted' } as ChatItem]).some((block) => block.kind === 'changes' && block.deliverables?.length)).toBe(false)
+    const finished = [...open, turn('end'), user('u2'), present('p2', [{ path: '/work/two.txt' }]), turn('end2')]
+    expect(blocksOf(finished).flatMap((block) => block.kind === 'changes' ? [block.deliverables] : []))
+      .toEqual([files, [{ path: '/work/two.txt' }]])
+  })
+
+  it('keeps a page-tail delivery on its recorded stage, including turns without an assistant reply', () => {
+    const files = [{ path: '/work/tail.txt' }]
+    const blocks = blocksOf([{ ...present('older', [{ path: '/work/older.txt' }]), stageId: 'older-stage' }, present('loaded', files), turn('end')])
+    expect(blocks.at(-1)).toMatchObject({ kind: 'changes', deliverables: files, reply: null })
+  })
+
+  it('does not create a card from failed present calls or an answer that mentions paths', () => {
+    const blocks = blocksOf([user('u'), reply('Presented /work/fake.txt'), present('failed', [{ path: '/work/fail.txt' }], 'present', 'failed'), turn('end')])
+    expect(blocks.some((block) => block.kind === 'changes' && block.deliverables?.length)).toBe(false)
+    expect(shape(blocks).slice(-2)).toEqual(['Presented /work/fake.txt', 'end'])
+  })
 
   it('runs calls made one after another together, a change to files on its own card', () => {
     const edit = tool('e', 'Edit', [{ path: 'a.ts', change: 'update', patch: '+x' }])
@@ -443,6 +496,11 @@ describe('finalReplies', () => {
   it('keeps copy for the final answer, not progress updates', () => {
     const replies = finalReplies(entries([assistant('progress'), tool('read'), assistant('answer'), { ...turn('end', 'completed'), at: 42 }]))
     expect([...replies]).toEqual([['item:chat-stage/answer', 42]])
+  })
+
+  it('still recognizes the final answer when the agent declares a file afterward', () => {
+    const present = { ...tool('p'), name: 'antumi.present' }
+    expect([...finalReplies(entries([assistant('answer'), present, { ...turn('end', 'completed'), at: 42 }]))]).toEqual([['item:chat-stage/answer', 42]])
   })
 
   it('does not call an interrupted or unfinished reply final', () => {

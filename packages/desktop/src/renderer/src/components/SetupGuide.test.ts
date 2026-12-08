@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { agentSetupIdentity, ModelProvider, type Environment, type ExternalSession } from '@antumi/protocol'
-import { openGuide, openOverview, setSettingsOpen, useCore } from '../core-store'
+import { setSettingsOpen, useCore } from '../core-store'
 import { useExternalSessions } from '../external-sessions'
 import { setLocale } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
@@ -27,7 +27,6 @@ vi.mock('zustand', async (importOriginal) => {
     return Object.assign((selector: (state: T) => unknown) => selector(store.getState()), store)
   } }
 })
-vi.mock('./PetSprite', () => ({ usePetSkin: () => ({ render: () => createElement('span', { 'data-test-pet': true }) }) }))
 
 const env = (signedIn: boolean | null, status: 'ok' | 'unknown' = 'ok'): Environment => ({ checks: [{ tool: 'codex', status, signedIn, version: '1.0.0', path: '/bin/codex' }], checkedAt: 0, searchPath: [] })
 const codexProvider = ModelProvider.parse({ id: 'example', name: 'Example', preset: 'custom', anthropic: null, openai: { responsesUrl: 'https://api.example.com/v1', chatUrl: null }, models: [{ id: 'model', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'model', smallModel: 'model', agents: ['codex'], hasKey: true, revision: 2, createdAt: 0, updatedAt: 0 })
@@ -69,7 +68,8 @@ describe('SetupGuide', () => {
     environment.checks = environment.checks.map((check) => ({ ...check, authSource: 'native-provider' }))
     useCore.setState({ environment })
     const html = render()
-    expect(html).toContain('外部智能体已准备好')
+    expect(html).toContain('完成检查')
+    expect(html).not.toContain('配置事项来源')
     expect(html).not.toContain('codex login')
     expect(html).not.toContain('需要登录账号')
   })
@@ -91,14 +91,14 @@ describe('SetupGuide', () => {
     expect(render()).not.toContain('已在外部智能体中配置')
   })
 
-  it('keeps a confirmed native setup visibly unverified and goes directly to the source question', () => {
+  it('keeps a confirmed native setup visibly unverified and proceeds to completion', () => {
     const environment = env(null)
     useCore.setState({ environment })
     updateSetup({ confirmed: agentSetupIdentity('codex', environment) })
     const html = render()
     expect(html).toContain('原生配置由你确认')
     expect(html).toContain('尚未进行连接验证')
-    expect(html).toContain('暂时不需要')
+    expect(html).toContain('完成检查')
   })
 
   it('persists pause, resume, and completion without generating a conversation', () => {
@@ -132,7 +132,7 @@ describe('SetupGuide', () => {
     expect(html).not.toContain('暂时不需要')
     expect(html).not.toContain('选择要使用的外部智能体')
     updateSetup({ sessionChoice: 'skip' })
-    expect(render()).toContain('暂时不需要')
+    expect(render()).toContain('完成检查')
   })
 
   it('offers recent sessions across agents without presenting the configured agent as a filter', () => {
@@ -153,33 +153,22 @@ describe('SetupGuide', () => {
     expect(render()).toContain('View all conversations')
   })
 
-  it('keeps the pet and actions available in settings, without forcing an off pet on', () => {
-    useCore.setState({ settingsOpen: true })
-    expect(render()).toContain('打开外部智能体')
-    expect(render()).not.toContain('data-test-pet')
-    usePreferences.setState({ petLevel: 'medium' })
-    expect(render()).toContain('data-test-pet')
-  })
-
-  it('hides while reading the guide and restores the same progress on leaving it', () => {
-    updateSetup({ agent: 'codex', sourceChoice: 'configure' })
-    const progress = usePreferences.getState().setup
-    openGuide()
-    expect(render()).toBe('')
-    expect(usePreferences.getState().setup).toEqual(progress)
-    openOverview()
-    expect(render()).toContain('检查使用环境')
-    expect(usePreferences.getState().setup).toEqual(progress)
-  })
-
-  it('shows setup when following a settings link from the guide or explicitly resuming', () => {
-    openGuide()
+  it('keeps setup actions available in settings without pet controls', () => {
     setSettingsOpen(true, 'agents')
     expect(render()).toContain('打开外部智能体')
-    openGuide()
-    updateSetup({ status: 'paused', agent: 'codex' })
+    expect(render()).not.toContain('setup-guide-pet')
+    usePreferences.setState({ petLevel: 'medium' })
+    expect(render()).not.toContain('setup-guide-pet')
+  })
+
+  it('preserves setup progress when a settings page is opened and setup is resumed', () => {
+    updateSetup({ agent: 'codex', sourceChoice: 'configure' })
+    const progress = usePreferences.getState().setup
+    setSettingsOpen(true, 'agents')
+    expect(render()).toContain('打开外部智能体')
+    expect(usePreferences.getState().setup).toEqual(progress)
+    updateSetup({ status: 'paused' })
     openSetup()
-    expect(useCore.getState().guideOpen).toBe(false)
     expect(usePreferences.getState().setup.agent).toBe('codex')
     expect(render()).toContain('检查使用环境')
   })

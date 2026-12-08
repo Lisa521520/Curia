@@ -21,7 +21,7 @@ const BLOCKED: Record<NonNullable<AgentCallResumeCheck['blocker']>, string> = lo
 // The task a call was sent with, to send again: its agent by profile where that is still one of the
 // user's, else as it is.
 function delegatedAgain(call: AgentCall, profiles: Readonly<Record<string, unknown>>): { target: string; goal: string } {
-  return { target: profiles[call.profile.id] ? call.profile.id : `agent:${call.profile.agent}`, goal: call.instruction }
+  return { target: call.teamMember ? `team-member:${call.teamMember.squadId}:${call.teamMember.memberId}` : profiles[call.profile.id] ? call.profile.id : `agent:${call.profile.agent}`, goal: call.instruction }
 }
 
 // Going on with a call that stopped short, once the user has weighed what changed since: how many

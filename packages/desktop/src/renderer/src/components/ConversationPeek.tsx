@@ -1,3 +1,4 @@
+import { maskedCredentialTitle } from '../credential-display'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Conversation, Discussion, ProjectBranches } from '@antumi/protocol'
 import { useCore } from '../core-store'
@@ -111,7 +112,7 @@ export function ConversationPeek({ conversation, row }: { conversation: Conversa
   const model = conversation.chatOptions?.model
   return (
     <PeekPanel row={row} label={t('ConversationPeek.details')}>
-      <div className="conversation-peek-title">{conversation.title}</div>
+      <div className="conversation-peek-title">{maskedCredentialTitle(conversation.title)}</div>
       <dl>
         <dt>{t('ConversationPeek.agent')}</dt>
         <dd className="conversation-peek-agent">
@@ -148,18 +149,18 @@ export function ConversationPeek({ conversation, row }: { conversation: Conversa
 export function DiscussionPeek({ discussion, row }: { discussion: Discussion; row: DOMRect }) {
   return (
     <PeekPanel row={row} label={t('DiscussionPeek.details')}>
-      <div className="conversation-peek-title">{discussion.title}</div>
+      <div className="conversation-peek-title">{maskedCredentialTitle(discussion.title)}</div>
       <dl>
         <dt>{t('discussionFormats.label')}</dt>
         <dd>{DISCUSSION_FORMATS[discussion.format].label}</dd>
         <dt>{t('DiscussionDraft.members')}</dt>
-        <dd>{discussion.members.map((member) => (
+        <dd>{discussion.members.slice(0, 8).map((member) => (
           <span key={member.id} className="conversation-peek-agent">
             <AgentIcon agent={member.agent} />
             <span>{[member.name, member.model, member.id === discussion.chairId ? t('DiscussionPeek.chair') : null].filter(Boolean).join(' · ')}</span>
             {member.status !== 'idle' && <span className="conversation-peek-member-status" data-status={member.status}>{MEMBER_STATUS_LABEL[member.status]}</span>}
           </span>
-        ))}</dd>
+        ))}{discussion.members.length > 8 && <span className="muted">+{discussion.members.length - 8}</span>}</dd>
         <dt>{t('ConversationPeek.status')}</dt>
         <dd>{discussionProgress(discussion)}</dd>
         <dt>{t('ConversationPeek.projects')}</dt>

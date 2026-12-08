@@ -47,7 +47,7 @@ describe('Git panel', () => {
     expect(useCore.getState()).toMatchObject({ gitPanelOpen: true, selectedConversationId: chat.id })
     expect(filesContext(useCore.getState()).scope?.conversationId).toBe(chat.id)
     openOverview()
-    expect(useCore.getState()).toMatchObject({ gitPanelOpen: false, overviewOpen: true, utilityPanelOrder: [] })
+    expect(useCore.getState()).toMatchObject({ gitPanelOpen: false, overviewOpen: false, section: 'conversations', utilityPanelOrder: [] })
     openGit()
     expect(useCore.getState()).toMatchObject({ gitPanelOpen: true, gitLocation: { project: '/repo', workspace: '/repo/other' } })
   })
@@ -203,14 +203,14 @@ describe('inspector file navigation', () => {
   })
 })
 
-describe('overview navigation', () => {
-  it('opens on every launch and remembers the range and scroll while visiting a conversation', () => {
-    expect(useCore.getState().overviewOpen).toBe(true)
+describe('home navigation', () => {
+  it('opens on the conversations page and preserves retained legacy view preferences', () => {
+    expect(useCore.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: null })
     setOverviewFilter('mine')
     setOverviewScroll(240)
     selectConversation('chat')
     openOverview()
-    expect(useCore.getState()).toMatchObject({ overviewOpen: true, overviewFilter: 'mine', overviewScroll: 240 })
+    expect(useCore.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', overviewFilter: 'mine', overviewScroll: 240 })
     setOverviewFilter(null)
     expect(useCore.getState().overviewScroll).toBe(0)
   })
@@ -234,17 +234,17 @@ describe('overview navigation', () => {
     setRoutinesOpen(true, 'routines')
     expect(useCore.getState().routinesTab).toBe('routines')
     setSchedulesOpen(false)
-    expect(useCore.getState()).toMatchObject({ routinesOpen: false, overviewOpen: true })
+    expect(useCore.getState()).toMatchObject({ routinesOpen: false, overviewOpen: false, section: 'conversations' })
   })
 
-  it('closes every other main page when the aggregate opens', () => {
+  it('closes every other main page when home opens', () => {
     useCore.setState({
       selectedId: 'task', selectedConversationId: 'chat', section: 'conversations', conversationDraft: true,
       settingsOpen: true, routinesOpen: true, worktreesOpen: true, inboxOpen: true
     })
     openOverview()
     expect(useCore.getState()).toMatchObject({
-      overviewOpen: true, selectedId: null, selectedConversationId: null, section: 'tasks', conversationDraft: false,
+      overviewOpen: false, selectedId: null, selectedConversationId: null, section: 'conversations', conversationDraft: false,
       settingsOpen: false, routinesOpen: false, worktreesOpen: false, inboxOpen: false
     })
   })
@@ -279,11 +279,11 @@ describe('overview navigation', () => {
     ['worktrees', () => setWorktreesOpen(true), () => setWorktreesOpen(false)],
     ['conversation draft', () => openConversationDraft(), closeConversationDraft],
     ['group chat draft', () => openDiscussionDraft(), closeConversationDraft]
-  ])('falls back to the overview when %s closes', (_label, open, close) => {
+  ])('falls back to conversations when %s closes', (_label, open, close) => {
     selectConversation('chat')
     open()
     close()
-    expect(useCore.getState()).toMatchObject({ overviewOpen: true, section: 'tasks', selectedConversationId: null })
+    expect(useCore.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: null })
   })
 
   it('opens one new page for a conversation or a group chat, switching between them with what was written', () => {
@@ -353,10 +353,10 @@ describe('overview navigation', () => {
     if (!item) throw new Error('expected a review item')
     openOverview()
     openAttentionItem(item)
-    expect(useCore.getState().overviewOpen).toBe(true)
+    expect(useCore.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: null })
     useCore.setState({ tasks: { task: { ...task, status: 'done' } } })
     openAttentionItem(item)
-    expect(useCore.getState().overviewOpen).toBe(true)
+    expect(useCore.getState()).toMatchObject({ overviewOpen: false, section: 'conversations', selectedConversationId: null })
   })
 })
 
@@ -561,7 +561,7 @@ describe('plugin pages', () => {
     expect(useCore.getState().section).toBe('tasks')
     openPluginPage(forum.id, 'forum')
     openOverview()
-    expect(useCore.getState()).toMatchObject({ section: 'tasks', overviewOpen: true })
+    expect(useCore.getState()).toMatchObject({ section: 'conversations', overviewOpen: false })
     openPluginPage(forum.id, 'forum')
     selectSquad(null)
     expect(useCore.getState().section).toBe('squads')

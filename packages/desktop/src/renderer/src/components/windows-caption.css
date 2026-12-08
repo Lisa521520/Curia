@@ -1,0 +1,59 @@
+:root[data-windows-caption] { --windows-caption-height: 30px; }
+:root[data-windows-caption][data-caption-fullscreen] { --windows-caption-height: 0px; }
+:root[data-windows-caption] #root { padding-top: var(--windows-caption-height); }
+:root[data-windows-caption] :is(.window-brand, .title-bar) { top: var(--windows-caption-height); }
+.windows-caption {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--windows-caption-height);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--palette-bg);
+  color: var(--text);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.windows-caption-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  font-size: 14px;
+}
+.windows-caption-title img { width: 20px; height: 20px; object-fit: contain; }
+.windows-caption-actions {
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  -webkit-app-region: no-drag;
+}
+.windows-caption-actions button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: default;
+}
+.windows-caption-actions button:hover { background: var(--fill-2); }
+.windows-caption-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.windows-caption-actions button.windows-caption-close:hover { background: #c42b35; color: #fff; }
+.windows-caption-actions button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: square;
+}
+
+
+/* Electron hit-tests draggable regions even under a top-layer modal. Temporarily release them
+   so a dialog's controls and backdrop receive clicks at the top of the window. */
+:root[data-windows-caption]:has(dialog[open]) :is(.windows-caption, .window-brand, .title-bar) {
+  -webkit-app-region: no-drag;
+}

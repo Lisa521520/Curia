@@ -19,8 +19,8 @@ describe('globalResetText', () => {
   it('names the latest reset and, with none announced, the odds of another', () => {
     expect(globalResetText(quiet, now)).toEqual({
       upcoming: null,
-      latest: '最近一次全员重置：7 小时前',
-      chance: '48 小时内再次重置的可能约 22%，按以往间隔估算'
+      latest: '上次重置：7 小时前',
+      chance: '48 小时内重置：约 22%（估算）'
     })
   })
 
@@ -32,7 +32,7 @@ describe('globalResetText', () => {
   })
 
   it('says a banked reset is a credit for every paid account', () => {
-    expect(globalResetText({ ...quiet, latest: { ...latest, kind: 'banked' } }, now).latest).toBe('最近一次给每个付费账号发重置卡：7 小时前')
+    expect(globalResetText({ ...quiet, latest: { ...latest, kind: 'banked' } }, now).latest).toBe('上次向付费账号发卡：7 小时前')
   })
 
   it('distinguishes an upcoming automatic reset from a card distribution', () => {

@@ -41,7 +41,7 @@ describe('Resettable', () => {
 
 describe('the chat typeface', () => {
   it('leaves the Chinese to the font that goes with the chosen one, by default', () => {
-    expect(renderToStaticMarkup(createElement(Typeface))).toBe('<div data-font-size="14" data-font="system"></div>')
+    expect(renderToStaticMarkup(createElement(Typeface))).toBe('<div data-font-size="16" data-font="system"></div>')
   })
 
   it('sets Chinese in the family picked for it, whatever the font', () => {

@@ -20,12 +20,13 @@ describe.each(platforms)('application shortcuts on %s', (platform) => {
 
   it('lets independent inputs share keys but protects overlapping scopes', () => {
     const enter = SHORTCUTS['send-message'].defaults(platform)[0]!
-    expect(shortcutConflict(empty, platform, 'quick-add-submit', [enter])).toBeNull()
+    const boardKey = SHORTCUTS['quick-add-task'].defaults(platform)[0]!
+    expect(shortcutConflict(empty, platform, 'send-message', [boardKey])).toBeNull()
     expect(shortcutConflict(empty, platform, 'steer-message', [enter])).toBe('send-message')
     const search = SHORTCUTS['find-content'].defaults(platform)[0]!
     expect(shortcutConflict(empty, platform, 'send-message', [search])).toBe('find-content')
     expect(shortcutConflict(empty, platform, 'save-file', [search])).toBe('find-content')
-    expect(shortcutConflict(empty, platform, 'new-task', [enter])).toBe('quick-add-submit')
+    expect(shortcutConflict(empty, platform, 'new-task', [boardKey])).toBe('quick-add-task')
   })
 
   it('replaces all aliases, disables them, then restores the complete defaults', () => {

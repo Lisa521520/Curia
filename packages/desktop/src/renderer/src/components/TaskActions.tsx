@@ -1,15 +1,14 @@
 import { t, tr } from '../i18n'
+import { usePlans } from '../chat-state'
 import { useHelper, useHelperSupported } from '../helper-conversations'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { useCallback, useState, type ReactElement } from 'react'
 import {
   type Conversation,
   type PullRequestLink,
-  agentDescriptor,
   checkAcceptOnMerge,
   checkCancel,
   checkMove,
-  checkScheduleTask,
   checkStart,
   checkStartMode,
   checkSubmit,
@@ -22,19 +21,17 @@ import {
   type Task,
   type TaskStatus
 } from '@antumi/protocol'
-import { openChatWhileStarting, perform, selectTask, setInspectorOpen, setSchedulesOpen, showTaskChanges, showView, updateTask, useChatOptionsSupported, useCore, useSchedulesSupported, useTaskCancelSupported, useTaskLaunchSupported, useTaskRedoInPlace, useTaskRowsSupported, useWireLogShown, useWorktreesSupported, type TaskView } from '../core-store'
-import { resolveModel, useAgentCatalog } from '../agent-models'
+import { openChatWhileStarting, perform, selectTask, setInspectorOpen, showTaskChanges, showView, updateTask, useChatOptionsSupported, useCore, useTaskCancelSupported, useTaskRedoInPlace, useTaskRowsSupported, useWireLogShown, useWorktreesSupported, type TaskView } from '../core-store'
 import { reasonText, STATUS_HINT, STATUS_LABEL } from '../labels'
 import { waitingOn } from '../task-waiting'
 import { AgentPicker } from './AgentPicker'
 import { confirmQuota, modelText } from './AgentQuota'
-import { providerFor } from '../model-provider-choice'
 import { useProjectCheckRunning } from './ProjectRunNotice'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { PickerItem } from './ChatPicker'
-import { effortLabel, modeLabel, modeOptions } from './ChatOptionsBar'
+import { permissionOptions } from './ChatOptionsBar'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
-import { ChatIcon, CheckIcon, ChevronDownIcon, ClockIcon, CloseIcon, CopyIcon, DocumentIcon, FolderRemoveIcon, InspectorIcon, LinkIcon, MergeIcon, MoreIcon, PencilIcon, PinIcon, PlayIcon, RefreshIcon, ReopenIcon, SubmitIcon, TrashIcon } from './icons'
+import { ChatIcon, CheckIcon, ChevronDownIcon, CloseIcon, CopyIcon, DocumentIcon, FolderRemoveIcon, InspectorIcon, LinkIcon, MergeIcon, MoreIcon, PencilIcon, PinIcon, PlayIcon, RefreshIcon, ReopenIcon, SubmitIcon, TrashIcon } from './icons'
 import { CreatePullRequestDialog } from './CreatePullRequestDialog'
 import { livePullRequests, openPullRequest, refreshPullRequests, unlinkPullRequests, usePullRequests, usePullRequestsSupported } from '../pull-requests'
 import { pinConversation } from './ConversationActions'
@@ -42,15 +39,13 @@ import { taskArchived } from '../conversation-list-items'
 import { Popover } from './Popover'
 import { cleanWithConfirm } from './WorktreeManager'
 import { TaskExecutorPicker } from './TaskExecutorPicker'
-import { SchedulePicker } from './SchedulePicker'
 import { StatusIcon } from './StatusIcon'
 import { useTaskHandoff } from './TaskHandoff'
 import { launchOptions, TaskModelPicker, useEditsInPlace, useTaskLaunch, type TaskLaunch } from './TaskLaunch'
-import { createSchedule, openRunForTask, scheduleState } from '../schedules'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { askConfirm } from '../confirm-dialog'
 import { Spinner } from './Spinner'
-import { useSourceUpdateSummary } from '../source-updates'
+import { taskLaunchProvider } from '../task-launch-provider'
 
 function blockerText(blocker: string, waitingOn: readonly Task[]): string {
   if (blocker === 'blocked' && waitingOn.length > 0) {
@@ -159,13 +154,15 @@ async function quotaAllows(taskId: string): Promise<boolean> {
 }
 
 function onProvider(task: Task): boolean {
-  const conversation = task.conversationId ? useCore.getState().conversations[task.conversationId] : undefined
-  return conversation ? Boolean(conversation.modelProvider) : Boolean(task.launch.modelProvider)
+  const state = useCore.getState()
+  const conversation = task.conversationId ? state.conversations[task.conversationId] : undefined
+  const route = taskLaunchProvider(task, conversation, state.modelProviders)
+  return route.routeReady && route.onProvider
 }
 
 // Both the toolbar and context menu open the same launch configuration.
 async function startTask(taskId: string): Promise<void> {
-  useCore.setState({ taskLaunchId: taskId })
+  useCore.setState({ taskLaunchId: taskId, taskLaunchDirect: false })
 }
 
 async function submitTask(taskId: string): Promise<void> {
@@ -344,69 +341,9 @@ function StartButton({ task, dependencies, labelled }: { task: Task; dependencie
   )
 }
 
-// Carrying the task out later, unattended: once its time comes and its agent has quota again.
-// Once scheduled, the button says when and leads to the page of scheduled runs.
-function ScheduleButton({ task, dependencies, labelled }: { task: Task; dependencies: readonly Task[]; labelled: boolean }) {
-  const supported = useSchedulesSupported() && (task.agent === null || agentDescriptor(task.agent).capabilities.unattended)
-  const scheduled = useCore((s) => openRunForTask(s.schedules, task.id))
-  const tasks = useCore((s) => s.tasks)
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
-  // A scheduled run takes the task's model and effort (its mode is the unattended one).
-  const launchSupported = useTaskLaunchSupported()
-  const providers = useCore((s) => s.modelProviders)
-  const conversationProvider = useCore((s) => (task.conversationId ? s.conversations[task.conversationId]?.modelProvider : undefined))
-  const catalog = useAgentCatalog(task.agent, open && launchSupported, providerFor(providers, conversationProvider ?? task.launch.modelProvider, task.agent))
-  const { model, effort } = resolveModel(catalog, { model: task.launch.model ?? undefined, effort: task.launch.effort ?? undefined })
-  const runsIn = model ? t('TaskActions.use', { value1: model.label, value2: effort ? ` · ${effortLabel(effort)}` : '' }) : ''
-  if (!supported) return null
-  if (scheduled) {
-    const state = scheduleState(scheduled, Date.now(), tasks)
-    return labelled ? (
-      <button type="button" className="button task-scheduled" data-tooltip={t('TaskActions.viewScheduledExecution')} data-tooltip-align="start" onClick={() => setSchedulesOpen(true)}>{tr('TaskActions.scheduled', { value1: <ClockIcon />, state: state })}</button>
-    ) : (
-      <button type="button" className="tool-button task-scheduled" aria-pressed="true" aria-label={t('TaskActions.scheduled_1983', { state: state })} data-tooltip={t('TaskActions.scheduled_1983', { state: state })} onClick={() => setSchedulesOpen(true)}>
-        <ClockIcon />
-      </button>
-    )
-  }
-  const blocker = checkScheduleTask(task, dependencies)
-  const reason = blocker && blockerText(blocker === 'dependencies-unfinished' ? 'blocked' : blocker, unfinished(dependencies))
-  return (
-    <span className="menu-anchor">
-      <button
-        type="button"
-        className={labelled ? 'button launch-button' : 'tool-button'}
-        aria-label={t('TaskActions.scheduleExecution')}
-        aria-disabled={reason !== null}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        data-tooltip={reason ? t('TaskActions.cannotScheduleYet', { reason: reason }) : t('TaskActions.scheduleExecutionWhenQuotaResetsOrAtA')}
-        data-tooltip-align={labelled ? 'start' : undefined}
-        onClick={() => setOpen((current) => !current)}
-      >
-        <ClockIcon />
-        {labelled && t('SchedulePicker.schedule')}
-      </button>
-      {open && (reason ? (
-        <Popover label={t('TaskActions.cannotScheduleYet_1987')} onClose={close}>
-          <p className="menu-note">{tr('TaskActions.cannotScheduleYet', { reason: reason })}</p>
-        </Popover>
-      ) : (
-        <SchedulePicker
-          title={t('TaskActions.scheduleExecution')}
-          note={`${task.plan ? t('TaskActions.implementTheSavedPlanWhenDueWithoutPlanning') : t('TaskActions.implementTaskDetailsWhenDueWithoutPlanningAgain')}${runsIn}`}
-          onSchedule={async (notBefore) => (await createSchedule({ kind: 'task', taskId: task.id }, notBefore)) !== null}
-          onClose={close}
-        />
-      ))}
-    </span>
-  )
-}
-
 // Started from the details as the task keeps its launch, so the dialog is not needed there.
 async function startNow(task: Task, launch: TaskLaunch): Promise<void> {
-  if (!task.agent || (!onProvider(task) && !await confirmQuota(task.agent, modelText(launch.model)))) return
+  if (!task.agent || !launch.routeReady || (!launch.providerFixed && launch.providerId && !launch.onProvider) || (!onProvider(task) && !await confirmQuota(task.agent, modelText(launch.model)))) return
   const bypass = useCore.getState().rpc?.features.includes('chat-options') ? { allowBypass: true } : {}
   await openChatWhileStarting(task.id, () => perform((rpc) => rpc.call('tasks.start', { id: task.id, ...bypass, ...launchOptions(launch) })))
 }
@@ -426,7 +363,7 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
   const agent = task.agent
   if (!agent) return null
   const blocker = checkStart(task, dependencies)
-  const options = modeOptions(agent, launch.offered, launch.offered.filter((mode) => !checkStartMode(dependencies, mode)))
+  const options = permissionOptions(agent, launch.offered, launch.offered.filter((mode) => !checkStartMode(dependencies, mode)))
   const option = (mode: string) => options.find((each) => each.value === mode)
   const item = (mode: ChatPermissionMode) => {
     const each = option(mode)
@@ -451,10 +388,10 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
           label={startLabel(launch.mode)}
           className="primary"
           Icon={launch.mode === 'plan' ? ChatIcon : PlayIcon}
-          reason={starting ? t('SettingsPage.starting') : blocker && blockerText(blocker, unfinished(dependencies))}
+          reason={starting ? t('SettingsPage.starting') : !launch.routeReady ? t('SquadWorkPanel.preparing') : !launch.providerFixed && launch.providerId && !launch.onProvider ? t('ProviderPicker.unavailableHint') : blocker && blockerText(blocker, unfinished(dependencies))}
           launch={() => startNow(task, launch)}
           labelled
-          tooltip={described?.description ? `${modeLabel(agent, launch.mode)}：${described.description}` : undefined}
+          tooltip={described?.description ? `${described.label}：${described.description}` : undefined}
         />
         <span className="menu-anchor">
           <button
@@ -681,7 +618,6 @@ export function TaskSteps({ task, labelled = false }: { task: Task; labelled?: b
   const moveButtons = moves.map((status) => <MoveButton key={status} task={task} to={status} labelled={labelled} />)
   // A finished task goes on by a message in its chat.
   const redo = isFinished(task.status) && <RedoButton task={task} labelled={labelled} />
-  const schedule = task.status === 'pending' && <ScheduleButton task={task} dependencies={dependencies} labelled={labelled} />
   const pullRequest = task.status !== 'pending' && task.status !== 'abandoned' && <PullRequestButton task={task} labelled={labelled} />
   return labelled ? (
     <>
@@ -692,13 +628,11 @@ export function TaskSteps({ task, labelled = false }: { task: Task; labelled?: b
       {pullRequest}
       {agent}
       {launch && <TaskModelPicker task={task} launch={launch} />}
-      {schedule}
     </>
   ) : (
     <>
       {agent}
       {start}
-      {schedule}
       {submit}
       {moveButtons}
       {redo}
@@ -739,7 +673,6 @@ function PullRequestButton({ task, labelled }: { task: Task; labelled: boolean }
 // details have theirs under the title. Where to look and closing end the row in both panes, so
 // switching between them never moves those.
 export function TaskToolbar({ task, view }: { task: Task; view: TaskView }) {
-  const sourceUpdates = useSourceUpdateSummary(task.source ? { kind: 'task', id: task.id } : null)
   const parent = useCore((state) => state.conversations[task.conversationId ?? ''])
   const delegationSupported = useAgentCallsSupported(parent)
   const { calls } = useAgentCalls(delegationSupported ? parent?.id ?? null : null)
@@ -748,10 +681,12 @@ export function TaskToolbar({ task, view }: { task: Task; view: TaskView }) {
   const worktree = task.repos.some((repo) => repo.worktreePath !== null)
   const wire = useWireLogShown()
   const todosShown = useTodosShown()
+  const hasRuns = useCore((state) => Object.values(state.squadRuns).some((run) => run.taskId === task.id))
+  const plans = usePlans(task.conversationId ?? '')
   return (
     <div className="toolbar">
       {view === 'chat' && <TaskSteps task={task} />}
-      {task.conversationId && (calls?.length || helper || worktree || wire || todosShown || sourceUpdates) ? <InspectorToggle view={view} conversationId={task.conversationId} /> : null}
+      {task.conversationId && (calls?.length || helper || worktree || hasRuns || task.squadId || plans.length || wire || todosShown) ? <InspectorToggle view={view} conversationId={task.conversationId} /> : null}
       {task.conversationId && <ViewToggle view={view} />}
       <MoreMenu task={task} />
       <span className="toolbar-separator" aria-hidden="true" />

@@ -75,3 +75,12 @@ describe('commands on stopped and running chat surfaces', () => {
     expect(html).not.toContain('正在加载命令和技能')
   })
 })
+
+it('exposes the existing delegation dialog entry even without file attachments, but not within group or team member chats', () => {
+  const rpc = useCore.getState().rpc
+  if (!rpc) throw new Error('missing test connection')
+  useCore.setState({ rpc: { ...rpc, features: ['agent-profiles'] } })
+  expect(render(conversation)).toContain('chat-add-button')
+  expect(render({ ...conversation, discussionId: 'discussion' })).not.toContain('chat-add-button')
+  expect(render({ ...conversation, squadRunId: 'team' })).not.toContain('chat-add-button')
+})

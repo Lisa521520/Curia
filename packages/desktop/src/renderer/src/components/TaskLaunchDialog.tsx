@@ -2,27 +2,29 @@ import { usePreferences } from '../preferences'
 import { SupportActions } from './ContactAuthor'
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
+import { agentDescriptor, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog, type ModelChoice } from '../agent-models'
-import { dismissError, openChatWhileStarting, perform, updateTask, useCore } from '../core-store'
+import { dismissError, loadConversation, openChatWhileStarting, perform, updateTask, useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { AgentQuotaHint, confirmQuota, modelText, useRecommendation } from './AgentQuota'
 import { AgentModelPicker } from './AgentModelPicker'
-import { modeOptions, startModes, useAgentBackend } from './ChatOptionsBar'
+import { permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatPicker } from './ChatPicker'
 import { AgentIcon, CloseIcon } from './icons'
 import { SquadLaunchDialog } from './SquadLaunchDialog'
 import { useEditsInPlace } from './TaskLaunch'
 import { OtherProjectsHint } from './OtherProjectsHint'
-import { providerFor } from '../model-provider-choice'
+import { providerFor, servingProviders } from '../model-provider-choice'
+import './task-setup.css'
 import { ProviderPicker } from './ProviderPicker'
+import { taskLaunchProvider } from '../task-launch-provider'
 
 
 function closeTaskLaunch() {
   dismissError()
-  useCore.setState({ taskLaunchId: null, squadLaunch: false, squadPlan: null })
+  useCore.setState({ taskLaunchId: null, taskLaunchDirect: false, squadLaunch: false, squadPlan: null })
 }
 
 export function TaskLaunchDialog({ taskId }: { taskId: string }) {
@@ -49,12 +51,16 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const [busy, setBusy] = useState(false)
   const inPlace = useEditsInPlace(task)
   const conversation = useCore((s) => s.conversations[task.conversationId ?? ''])
-  // The provider the task runs on: settled with its conversation, picked here until it has one.
   const providers = useCore((s) => s.modelProviders)
   const providersSupported = rpc?.features.includes('model-providers') ?? false
-  const providerFixed = Boolean(task.conversationId)
-  const [providerId, setProviderId] = useState<string | null>(() => conversation ? conversation.modelProvider ?? null : task.launch.modelProvider !== undefined ? task.launch.modelProvider : (agent ? usePreferences.getState().defaultProviders[agent] : null) ?? null)
+  useEffect(() => { if (task.conversationId && !conversation) void loadConversation(task.conversationId) }, [task.conversationId, conversation])
+  const defaultProvider = (kind: AgentKind | null) => kind ? providerFor(providers, usePreferences.getState().defaultProviders[kind], kind)?.id ?? null : null
+  const [pickedProvider, setProviderId] = useState<string | null>(() => task.launch.modelProvider !== undefined ? task.launch.modelProvider : task.conversationId ? null : defaultProvider(agent))
+  const { providerId, providerFixed, routeReady, onProvider } = taskLaunchProvider(task, conversation, providers, agent, pickedProvider)
   const provider = providerFor(providers, providerId, agent)
+  const missingProvider = !providerFixed && providerId !== null && !onProvider
+  const hasProviderChoice = providersSupported && agent && agentDescriptor(agent).capabilities.modelProviders.length > 0
+    && (Boolean(providerId) || servingProviders(providers, agent).length > 0)
   const catalog = useAgentCatalog(agent, supported, provider, providerId)
   // What the task keeps (a core with Task.launch), else what its chat last ran in.
   const [choices, setChoices] = useState<Partial<Record<AgentKind, ModelChoice>>>(() => {
@@ -82,7 +88,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const offered = agent ? startModes(agent, model, activeBackend) : []
   const requestedMode = (agent ? modes[agent] : undefined) ?? 'plan'
   const mode = supported && offered.includes(requestedMode) && !checkStartMode(dependencies, requestedMode) ? requestedMode : 'plan'
-  const options = agent ? modeOptions(agent, ['plan', ...offered.filter((each) => each !== 'plan')]) : []
+  const options = agent ? permissionOptions(agent, ['plan', ...offered.filter((each) => each !== 'plan')]) : []
   const blocker = checkStart({ ...task, agent }, dependencies)
   const label = mode === 'plan' ? t('SquadLaunchDialog.startPlanning') : mode === 'readOnly' ? t('TaskActions.startAnalysis') : t('TaskActions.startExecution')
   const choose = (next: ModelChoice) => {
@@ -92,7 +98,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   // from then on is the app's, not the closed dialog's.
   const submit = async () => {
     // On a provider it spends the provider's plan, not the agent's own quota.
-    if (!agent || busy || blocker || (!providerId && !await confirmQuota(agent, modelText(model)))) return
+    if (!agent || busy || blocker || !routeReady || missingProvider || (!onProvider && !await confirmQuota(agent, modelText(model)))) return
     setBusy(true)
     dismissError()
     if ((agent !== task.agent || task.squadId) && !await updateTask(task.id, { agent, ...(task.squadId ? { squadId: null } : {}) })) {
@@ -118,12 +124,15 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
           <h2 id="task-launch-title">{t('TaskLaunchDialog.startTask')}</h2>
           <button type="button" className="icon-button modal-close" aria-label={t('BackdropPicker.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
         </header>
-        <p className="task-launch-name">{task.title}</p>
-        {squadsSupported && <button type="button" className="link-button" disabled={busy} onClick={onSquad}>{t('SquadLaunchDialog.assignToDevelopmentSquad')}</button>}
+        <div className="task-launch-summary">
+          <p className="task-launch-name">{task.title}</p>
+          {squadsSupported && <button type="button" className="link-button" disabled={busy} onClick={onSquad}>{t('SquadLaunchDialog.assignToDevelopmentSquad')}</button>}
+        </div>
         <fieldset className="task-launch-fields" disabled={busy}>
           <div className="task-launch-field"><span>Agent</span>
             <ChatPicker
               label="Agent"
+              hideHeading
               value={agent ?? ''}
               placeholder={t('AgentPicker.chooseAgent')}
               size="field"
@@ -131,13 +140,13 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
               options={agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : t('AgentPicker.notInstalled') }))}
               onChange={(value) => {
                 const next = agents.find((each) => each === value)
-                if (next) { setAgent(next); if (!providerFixed) setProviderId(usePreferences.getState().defaultProviders[next] ?? null); setChoices({}) }
+                if (next) { setAgent(next); setProviderId(conversation?.agent === next ? conversation.modelProvider ?? null : defaultProvider(next)); setChoices({}) }
               }}
             />
           </div>
-          {providersSupported && agent && (
+          {hasProviderChoice && agent && (
             <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>
-              <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed}
+              <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed || !routeReady}
                 onChange={(next) => { setProviderId(next); setChoices({}) }} />
             </div>
           )}
@@ -148,6 +157,8 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
             <div className="task-launch-field"><span>{t('TaskLaunchDialog.mode')}</span>
               <ChatPicker
                 label={t('TaskLaunchDialog.mode')}
+                hideHeading
+                tone={modeTone(mode)}
                 value={mode}
                 placeholder={t('SettingsPage.planning')}
                 size="field"
@@ -166,12 +177,12 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
         </p>
         {inPlace && mode !== 'plan' && mode !== 'readOnly' && <p className="task-launch-description muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
         <OtherProjectsHint agent={agent} projectCount={task.repos.length} />
-        {agent && !providerId && <AgentQuotaHint agent={agent} model={modelText(model)} />}
+        {agent && routeReady && !onProvider && !missingProvider && <AgentQuotaHint agent={agent} model={modelText(model)} />}
         {blocker && <p className="modal-error">{reasonText(blocker, blocker)}</p>}
         {error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
         <footer className="modal-footer">
           <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('ChatCommandSettings.cancel')}</button>
-          <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null}>{busy ? t('DiscussionDraft.starting') : label}</button>
+          <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null || !routeReady || missingProvider}>{busy ? t('DiscussionDraft.starting') : label}</button>
         </footer>
       </form>
     </dialog>

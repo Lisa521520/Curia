@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { promisify } from 'node:util'
 import { agentCliInstallations } from './agent-cli-installation'
 import { adapterOf } from './agents'
-import { launchFile, nodeLaunchHost } from '@antumi/protocol/node'
+import { launchFile, nodeLaunchHost, resolveCommand } from '@antumi/protocol/node'
 import { AGENT_KINDS, agentDescriptor, ENVIRONMENT_TOOLS, isAgentKind, type DetectedAgent, type Environment, type EnvironmentCheck, type EnvironmentTool } from '@antumi/protocol'
 
 const execFileAsync = promisify(execFile)
@@ -53,6 +53,9 @@ type Options = {
 
 // The first of the directories holding an executable of that name; null when none does.
 export async function findOnPath(name: string, pathEnv: string, platform: NodeJS.Platform): Promise<string | null> {
+  if (name === 'codex' && platform === 'win32' && process.platform === 'win32') {
+    return resolveCommand(name, homedir(), { PATH: pathEnv, PATHEXT: WINDOWS_EXTENSIONS.join(';') })
+  }
   const names = platform === 'win32' ? WINDOWS_EXTENSIONS.map((extension) => `${name}${extension}`) : [name]
   for (const dir of pathEnv.split(delimiter).filter(Boolean)) {
     for (const file of names) {

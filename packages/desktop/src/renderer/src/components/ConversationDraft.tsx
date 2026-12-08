@@ -1,19 +1,20 @@
+import { clearTransferredDiscussionDraft } from '../discussion-drafts'
 import { appendComposerInsertion, useComposerInsertions } from '../composer-insertions'
 import { mergeComposerImages } from '../browser-context'
+import { useComposerPrediction } from '../composer-predictions'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLocale, t, tr } from '../i18n'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
-import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, selectConversation, switchDraftMode, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useDiscussionsSupported, useFileMentionsSupported, usePastedTextSupported, useSourceInvestigateSupported, useStartBranchSupported } from '../core-store'
+import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
 import { keepHeldPastes, lostPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
-import { ConversationTip } from './ConversationTip'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { agentEntries, antumiEntries, commandQuery } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
-import { AgentQuotaHint, confirmQuota, modelText, RecommendedMark, useRecommendation } from './AgentQuota'
+import { confirmQuota, modelText, RecommendedMark, useRecommendation } from './AgentQuota'
 import { setPreference, usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
 import { openWithFirstMessage, startOptions } from './ConversationActions'
@@ -22,15 +23,14 @@ import { ChatAddMenu, ChatImageStrip, useComposerImages } from './ChatImages'
 import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
-import { messageReferences, writeMentionedText } from '../chat-mentions'
-import { defaultStartMode, effortLabel, modeOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
+import { isHeldPaste, messageReferences, pathTarget, placeTargets, writeMentionedText, type MentionedText } from '../chat-mentions'
+import { defaultStartMode, effortLabel, PermissionPicker, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
-import { AgentIcon, CloseIcon, EnterIcon, ExternalIcon, SourceIcon } from './icons'
+import { AgentIcon, CloseIcon, SendIcon } from './icons'
 import { ProjectPicker } from './ProjectPicker'
 import { DraftBranchPicker, useNonGitProjects, useProjectBranches } from './DraftBranchPicker'
-import { composerDraft, EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
-import { inboxKey, investigationMode, rememberInvestigationProjects } from '../source-inboxes'
-import { rememberedPick, type DraftChoice } from '../draft-choices'
+import { composerDraft, composerPending, EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
+import { draftModeKey, rememberedPick, type DraftChoice } from '../draft-choices'
 import { catalogKey, providerFor } from '../model-provider-choice'
 import { ProviderPicker } from './ProviderPicker'
 import { AccountPicker } from './AccountPicker'
@@ -57,15 +57,38 @@ export function resolveDraftModel(picks: DraftPicks, agent: AgentKind | null, pr
   return { pick, selectedModel, modelId }
 }
 
+// File chips in a single-chat draft are real mention ranges, not the user's typed words. Group
+// chat shows them separately, so strip those ranges without touching other text or references.
+export function withoutFileMentions(value: MentionedText, keep: readonly string[] = []): MentionedText {
+  let text = value.text
+  let mentions = [...value.mentions]
+  const removed = value.mentions.filter(({ target }) => target.kind === 'file' && !keep.includes(target.path)).sort((a, b) => b.start - a.start)
+  for (const mention of removed) {
+    let { start, end } = mention
+    if (text[end] === ' ' && (start === 0 || text[start - 1] === ' ')) end++
+    else if (end === text.length && start > 0 && text[start - 1] === ' ') start--
+    text = text.slice(0, start) + text.slice(end)
+    mentions = mentions.flatMap((other) => other.end <= start ? [other] : other.start >= end ? [{ ...other, start: other.start - (end - start), end: other.end - (end - start) }] : [])
+  }
+  return { text, mentions }
+}
+
+export function carryConversationDraft(saved: ReturnType<typeof composerDraft>, carry: DraftCarry | null): ReturnType<typeof composerDraft> {
+  if (!carry) return saved
+  const base = carry.text === saved.text ? saved : { ...saved, text: carry.text, mentions: [] }
+  if (!carry.files) return { ...base, images: carry.images ?? saved.images }
+  const remaining = withoutFileMentions(base, carry.files)
+  const existing = new Set(remaining.mentions.flatMap(({ target }) => target.kind === 'file' ? [target.path] : []))
+  const targets = carry.files.filter((path) => !existing.has(path)).map((path) => pathTarget(path, 'file', carry.projects[0] ?? null))
+  const next = placeTargets(remaining, remaining.text.length, remaining.text.length, targets).value
+  return { ...base, ...next, images: carry.images ?? saved.images }
+}
+
 // A new conversation while chats are the default: the agent and projects are picked on the page,
 // and the first message creates the conversation and starts the agent, so none is left empty.
-// Opened on an inbox issue, it looks into that issue: the agent reads it first, in a mode that only
-// reads and plans unless another is picked, and the message is what the user adds, if anything.
 export function ConversationDraft() {
   const sendKey = useShortcutLabel('send-message')
   const sendLabel = [t('ChatComposer.send'), sendKey].filter(Boolean).join(' · ')
-  const sendHint = sendKey ? t('ChatComposer.sendKeyHint', { keys: sendKey }) : ''
-  const investigateLabel = [t('ConversationDraft.investigateEnter'), sendKey].filter(Boolean).join(' · ')
   const installed = useInstalledAgents()
   const recommendation = useRecommendation(installed)
   const from = useCore((s) => s.conversationDraftFrom)
@@ -84,27 +107,24 @@ export function ConversationDraft() {
   const requested = useCore((s) => s.conversationDraftProjects)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...(carry?.projects ?? requested?.paths ?? [])])
   useEffect(() => { if (requested) setProjectPaths([...requested.paths]) }, [requested])
-  const investigateSupported = useSourceInvestigateSupported()
-  const draftIssue = useCore((s) => s.conversationDraftIssue)
-  const issue = investigateSupported ? draftIssue : null
   const [worktree, setWorktree] = useState(false)
   // Mentions stay only while the text they mark is unchanged.
-  const [draft] = useState(() => {
-    const saved = composerDraft(composerId)
-    return carry && carry.text !== saved.text ? { ...saved, text: carry.text, mentions: [] } : saved
-  })
-  const { value, setText, setValue } = useMentionedText({ text: draft.text, mentions: draft.mentions })
+  const [draft] = useState(() => carryConversationDraft(composerDraft(composerId), carry))
+  // A mode handoff is an explicit new value; seed it once before the input is painted.
+  useLayoutEffect(() => { if (carry) saveComposerDraft(composerId, draft) }, [composerId, carry, draft])
+  const { value, setText, setValue } = useMentionedText(draft, composerId)
   const { text } = value
   const [busy, setBusy] = useState(false)
-  // Kept per agent, so switching back finds the mode picked for it.
-  const [modes, setModes] = useState<Partial<Record<AgentKind, ChatPermissionMode>>>(() => {
-    const mode = ChatPermissionMode.safeParse(initial?.permissionMode)
-    return initial && mode.success ? { [initial.agent]: mode.data } : {}
-  })
   // The model provider picked, for whichever agent it serves; null is the agent's own account.
   const [pickedProviderId, setProviderId] = useState<string | null>(() => profile ? profile.modelProvider ?? null : initial ? initial.modelProvider ?? null : carry?.modelProvider ?? (agent ? usePreferences.getState().defaultProviders[agent] : null) ?? null)
   const providerId = profile ? profile.modelProvider ?? null : pickedProviderId
   const pickKey = agent ? `${agent}|${providerId ?? ''}` : null
+  // Keep selections scoped to their runner and provider, including the initial reused configuration.
+  const modeKey = agent ? draftModeKey(agent, providerId) : null
+  const [modes, setModes] = useState<Record<string, ChatPermissionMode>>(() => {
+    const mode = ChatPermissionMode.safeParse(initial?.permissionMode)
+    return initial && mode.success ? { [draftModeKey(initial.agent, initial.modelProvider)]: mode.data } : {}
+  })
   // A model or effort left unpicked is the agent's own default, which the start does not pass.
   const [picks, setPicks] = useState<DraftPicks>(() => initialDraftPicks(initial, profile, carry, providerId))
   const providers = useCore((s) => s.modelProviders)
@@ -122,7 +142,7 @@ export function ConversationDraft() {
   const deferStart = rpc?.features.includes('deferred-conversation-start') ?? false
   const optionsSupported = useChatOptionsSupported()
   const chatImagesSupported = useChatImagesSupported()
-  const imagesSupported = chatImagesSupported && (!issue || (rpc?.features.includes('source-investigate-images') ?? false))
+  const imagesSupported = chatImagesSupported
   const mentionsSupported = useFileMentionsSupported()
   const pastedTextSupported = usePastedTextSupported()
   // The primary project's branch: where its worktree starts, or what it is switched to; null keeps
@@ -138,12 +158,11 @@ export function ConversationDraft() {
   const [branch, setBranch] = useState<string | null>(null)
   useEffect(() => setBranch(null), [primary])
   const startBranch = branches.options?.git ? branch : null
-  const attached = useComposerImages(draft.images)
+  const attached = useComposerImages(draft.images, composerId)
   useComposerInsertions(composerId, (insertion) => {
     setValue((current) => appendComposerInsertion(current, insertion))
     attached.setImages((current) => mergeComposerImages(current, insertion.images))
   })
-  useEffect(() => saveComposerDraft(composerId, { ...value, images: attached.images }), [composerId, value, attached.images])
   const width = usePreferences((s) => s.chatWidth)
   const typeface = useChatTypeface()
   const chatCommands = useCore((s) => s.chatCommands)
@@ -172,28 +191,28 @@ export function ConversationDraft() {
   const { pick, selectedModel, modelId } = resolveDraftModel(picks, agent, providerId, profile, remembered, catalog)
   const model = catalog?.models.find((each) => each.id === modelId)
   const efforts = model?.efforts ?? []
-  // A mode the model or settings no longer allow falls back to that agent's available default.
+  // Every fresh draft asks for approval. Explicit picks stay scoped to this draft, and read-only profiles stay read-only.
   const activeBackend = useAgentBackend(agent)
   const offeredModes = agent ? startModes(agent, model, activeBackend) : []
-  const chosenMode = agent ? modes[agent] ?? (issue ? undefined : remembered?.mode) : undefined
-  const investigationModes = usePreferences((s) => s.investigationModes)
-  const reading = agent && issue ? investigationMode(agent, offeredModes, investigationModes[agent]) : null
-  const mode = profile?.capability === 'readOnly' && agent ? agentDescriptor(agent).readOnlyMode : agent ? (chosenMode && offeredModes.includes(chosenMode) ? chosenMode : reading ?? defaultStartMode(agent, offeredModes)) : null
+  const chosenMode = modeKey ? modes[modeKey] : undefined
+  const mode = profile?.capability === 'readOnly' && agent ? agentDescriptor(agent).readOnlyMode : agent ? (chosenMode && offeredModes.includes(chosenMode) ? chosenMode : offeredModes.includes('ask') ? 'ask' : defaultStartMode(agent, offeredModes)) : null
   const effort = pick.effort && (!catalog || efforts.includes(pick.effort)) ? pick.effort : null
   // The agent will work in the first project picked.
   const mentionMenu = useChatMentionMenu({ value, setText, setValue, roots: projectPaths, cwd: projectPaths[0] ?? null, agent, draft: { profileId: profile?.id, permissionMode: mode ?? undefined, ...startOptions() } })
   const commandMenu = useChatCommandMenu({ text, entries: commandEntries, agentLabel: agent ? agentLabel(agent) : '', input: mentionMenu.inputProps.input, completeOnly: true, loading: discoveredCommands.loading, sendCommand: () => {} })
-  // An issue's note goes with the conversation's start, so a long paste in it stays text.
   const files = useComposerFiles({
-    conversationId: null, cwd: projectPaths[0] ?? null, input: mentionMenu.inputProps.input, setValue, addImages: attached.add,
-    images: imagesSupported, mentions: mentionsSupported, pastes: pastedTextSupported && !issue, readOnly: busy
+    conversationId: null, draftId: composerId, cwd: projectPaths[0] ?? null, input: mentionMenu.inputProps.input, setValue, addImages: attached.add,
+    images: imagesSupported, mentions: mentionsSupported, pastes: pastedTextSupported, readOnly: busy
   })
   // Written out for the agent picked when it goes, which may not be the one picked before.
   const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
   const written = writtenMessage.text
 
   const settingsLoading = Boolean(initial && agent && optionsSupported && catalog === undefined)
-  const canSend = agent !== null && !busy && !settingsLoading && attached.uploading === 0 && (issue !== null || text.trim() !== '' || attached.images.length > 0)
+  const canSend = agent !== null && !busy && !settingsLoading && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0)
+  const prediction = useComposerPrediction({ route: agent ? { agent, modelProvider: providerId, account: pickedAccount, model: selectedModel } : null,
+    draft: text, input: mentionMenu.inputProps.input,
+    allowed: !profile && !busy && !settingsLoading && !value.mentions.length && !attached.images.length && !attached.uploading && !files.pasting })
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
     const models = catalogs[catalogKey(kind, providerOf(kind))]?.models ?? []
@@ -208,14 +227,15 @@ export function ConversationDraft() {
     setPicks({ ...picks, [pickKey]: next })
     remember({ model: next.model ?? modelId ?? undefined, effort: next.effort })
   }
-  const discussionsSupported = useDiscussionsSupported()
   const discussionProvidersSupported = useDiscussionModelProvidersSupported()
   const toGroup = () => ({
-    text, projects: projectPaths, agent,
+    text: withoutFileMentions(value).text, projects: projectPaths, agent,
     ...(providerId && discussionProvidersSupported ? { modelProvider: providerId } : {}),
-    model: provider && !discussionProvidersSupported ? null : selectedModel
+    model: provider && !discussionProvidersSupported ? null : selectedModel,
+    squadId: carry?.squadId, images: attached.images, sourceDraftId: composerId, sourceDiscussionDraftKey: carry?.sourceDiscussionDraftKey,
+    files: [...new Set(value.mentions.flatMap(({ target }) => target.kind === 'file' && !isHeldPaste(target) ? [target.path] : []))]
   })
-  const groupBlocked = issue ? t('DraftModeSwitch.issueBlocks') : profile ? t('DraftModeSwitch.profileBlocks') : null
+  const groupBlocked = profile ? t('DraftModeSwitch.profileBlocks') : value.mentions.some(({ target }) => isHeldPaste(target)) ? t('DiscussionAttachments.longPaste') : null
 
   const chosen = {
     ...(optionsSupported ? { permissionMode: mode ?? undefined, ...(selectedModel ? { model: selectedModel } : {}), ...(effort ? { effort } : {}) } : {}),
@@ -231,24 +251,6 @@ export function ConversationDraft() {
     if (!agent || !await quotaAllows(agent)) return null
     return perform((rpc) => rpc.call('conversations.create', { agent, ...where, ...(deferStart ? { deferStart: true, ...(rpc.features.includes('deferred-workspace') ? { deferWorkspace: true } : {}) } : {}), ...startOptions(), ...chosen }))
   }
-  // A current core answers at once and fetches the issue behind the open conversation; an older
-  // one fetches it and starts the agent before answering, so the page waits.
-  const investigate = async () => {
-    if (!agent || !issue || !await quotaAllows(agent)) return
-    setBusy(true)
-    const note = written.trim()
-    const opened = await perform((rpc) => rpc.call('sources.investigate', {
-      provider: issue.provider, instance: issue.instance, key: issue.key, agent, ...where, ...(note ? { note } : {}), ...(imagesSupported && attached.images.length > 0 ? { images: attached.images.map((image) => image.id) } : {}), ...(rpc.features.includes('chat-references') ? { references: messageReferences(writtenMessage, note) } : {}), ...startOptions(), ...chosen
-    }))
-    if (!opened) {
-      setBusy(false)
-      return
-    }
-    rememberInvestigationProjects(inboxKey(issue), projectPaths)
-    saveComposerDraft(composerId, imagesSupported ? EMPTY_DRAFT : { ...EMPTY_DRAFT, images: attached.images })
-    useCore.setState((state) => ({ conversations: { ...state.conversations, [opened.id]: opened }, conversationDraftIssue: null }))
-    selectConversation(opened.id)
-  }
   // Open before launching; the first message keeps its own delivery and retry state.
   const send = async () => {
     const expanded = commandMenu.expand(written)
@@ -256,8 +258,8 @@ export function ConversationDraft() {
       setText(expanded)
       return
     }
-    if (!canSend) return
-    if (issue) return investigate()
+    if (!canSend || composerPending(composerId).uploading || composerPending(composerId).pasting) return
+    const submitted = composerDraft(composerId)
     if (lostPastes(value)) {
       useCore.setState({ error: t('composerFiles.pasteLost') })
       return
@@ -268,45 +270,33 @@ export function ConversationDraft() {
       // The long pastes go to the conversation now that there is one, their paths into the message.
       const kept = agent ? writeMentionedText(await keepHeldPastes(created.id, value), agent) : writtenMessage
       const message = kept.text.trim()
-      if (await openWithFirstMessage(created, message, attached.images, deferStart, messageReferences(kept, message))) saveComposerDraft(composerId, EMPTY_DRAFT)
+      if (await openWithFirstMessage(created, message, attached.images, deferStart, messageReferences(kept, message))) {
+        if (composerDraft(composerId) === submitted && !composerPending(composerId).uploading && !composerPending(composerId).pasting) saveComposerDraft(composerId, EMPTY_DRAFT)
+        if (carry?.sourceDiscussionDraftKey) clearTransferredDiscussionDraft(carry.sourceDiscussionDraftKey, carry)
+      }
       return
     }
     setBusy(false)
   }
   return (
     <section className="detail terminal-view conversation-view" aria-label={t('ConversationDraft.newConversation')}>
-      <header className="detail-header conversation-header">
-        <span className="terminal-view-title">{issue ? t('ConversationDraft.investigateIssue') : t('ConversationDraft.newConversation')}</span>
+      <header className="detail-header conversation-header chat-draft-header">
         <div className="toolbar">
           <button type="button" className="tool-button" aria-label={t('BackdropPicker.close')} data-tooltip={t('BackdropPicker.close')} onClick={closeConversationDraft}><CloseIcon /></button>
         </div>
       </header>
       <div className="terminal-body">
         <div className="chat-view" data-width={width} {...typeface}>
+          {!profile && <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy || attached.uploading > 0 || files.pasting > 0} />}
           <div className="chat-list chat-draft">
-            <div className="chat-draft-start" data-investigation={Boolean(issue) || undefined}>
-              {!profile && <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy} />}
-              {issue && (
-                <section className="chat-draft-source" aria-label={t('ConversationDraft.investigationContext')}>
-                  <div className="chat-draft-source-meta">
-                    <span>{t('ConversationDraft.investigationContext')}</span>
-                    <span className="chat-draft-source-divider" aria-hidden="true">·</span>
-                    <a href={issue.url} target="_blank" rel="noreferrer" data-tooltip={t('ConversationDraft.openIn', { value1: issue.source })}>
-                      <SourceIcon provider={issue.provider} /><span>{issue.source}</span><span className="chat-draft-source-key">{issue.key}</span><ExternalIcon />
-                    </a>
-                  </div>
-                  <h1 className="chat-draft-source-title" title={issue.title}>{issue.title}</h1>
-                  <button type="button" className="tool-button chat-draft-source-remove" aria-label={t('ConversationDraft.stopInvestigatingThisIssue')} data-tooltip={t('ConversationDraft.switchToRegularConversation')} disabled={busy}
-                    onClick={() => useCore.setState({ conversationDraftIssue: null })}><CloseIcon /></button>
-                </section>
-              )}
+            <div className="chat-draft-start">
               {profile ? (
                 <div className="chat-draft-profile">
                   <AgentAvatar id={profile.id} />
                   <h2 className="chat-draft-title">{profile.name}</h2>
                   {profile.description && <p className="chat-draft-profile-description muted">{profile.description}</p>}
                 </div>
-              ) : <h2 className="chat-draft-title">{issue ? t('ConversationDraft.chooseInvestigationAgent') : from ? t('ConversationDraft.startANewConversation') : t('ConversationDraft.chooseAnAgentToStart')}</h2>}
+              ) : <h2 className="chat-draft-title">{from ? t('ConversationDraft.startANewConversation') : t('ConversationDraft.chooseAnAgentToStart')}</h2>}
               {!profile && <div className="chat-draft-agents" role="radiogroup" aria-label="agent">
                 {installed.map((kind) => (
                   <button
@@ -320,30 +310,17 @@ export function ConversationDraft() {
                   >
                     <AgentIcon agent={kind} />
                     <span>{agentLabel(kind)}</span>
-                    {providerOf(kind) ? <span className="chat-draft-agent-provider">{providerOf(kind)?.name}</span> : (
-                      <>
-                        {recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
-                        <AgentQuotaHint agent={kind} model={modelFor(kind)} />
-                      </>
-                    )}
+                    {!providerOf(kind) && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
                   </button>
                 ))}
               </div>}
-              {discussionsSupported && !groupBlocked && (
-                <button type="button" className="link-button chat-draft-invite" disabled={busy} onClick={() => switchDraftMode('group', toGroup())}>{t('DraftModeSwitch.invite')}</button>
-              )}
-              <p className="chat-draft-hint muted">
-                {issue
-                  ? t('ConversationDraft.agentReadsTheOriginalIssueAndInvestigatesIn')
-                  : from ? t('ConversationDraft.usingTheConfigurationOfWithAFreshConversation', { value1: from.title }) : t('ConversationDraft.sendingTheFirstMessageCreatesTheConversationAnd')}
-              </p>
+              {from && <p className="chat-draft-hint muted">{t('ConversationDraft.usingTheConfigurationOfWithAFreshConversation', { value1: from.title })}</p>}
               <OtherProjectsHint agent={agent} projectCount={projectPaths.length} />
-              {!issue && !profile && <ConversationTip agent={agent} agents={installed.length} images={imagesSupported} />}
             </div>
           </div>
           <div className="chat-dock">
             <div className="chat-dock-header chat-draft-projects">
-              <ProjectPicker projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={setProjectPaths} locked={busy} />
+              <ProjectPicker summary projects={projectPaths.map((path) => ({ path, worktreePath: null }))} onChange={setProjectPaths} locked={busy} />
               {branches.options?.git && (
                 <DraftBranchPicker
                   options={branches.options}
@@ -380,20 +357,34 @@ export function ConversationDraft() {
                 {...mentionMenu.inputProps}
                 autoFocus
                 readOnly={busy}
+                prediction={prediction.current}
                 aria-label={t('ConversationDraft.firstMessage')}
-                placeholder={!agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : issue ? t('ConversationDraft.additionalInstructionsOptionalEnterToInvestigate', { send: sendHint }) : t('ConversationDraft.sendTheFirstMessageToEnterToSend', { value1: profile?.name ?? agentLabel(agent), send: sendHint })}
+                placeholder={!agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ConversationDraft.messagePlaceholder', { name: profile?.name ?? agentLabel(agent) })}
                 onPasteCapture={(event) => {
                   if (imagesSupported && !busy) attached.handlers.onPaste(event)
                   files.onPasteCapture(event)
                 }}
                 onKeyDownCapture={(event) => {
-                  if (commandMenu.onKeyDown(event) || mentionMenu.onKeyDown(event) || !sendsMessage(event)) return
+                  if (commandMenu.onKeyDown(event) || mentionMenu.onKeyDown(event) || prediction.onKeyDown(event) || !sendsMessage(event)) return
                   event.preventDefault()
                   void send()
                 }}
               />
               <div className="chat-options">
                 {(imagesSupported || files.picksFiles) && <ChatAddMenu disabled={busy} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} />}
+                {agent && optionsSupported && (
+                  <PermissionPicker
+                    value={mode}
+                    options={permissionOptions(agent, offeredModes)}
+                    tone={modeTone(mode)}
+                    disabled={busy || profile?.capability === 'readOnly'}
+                    onChange={(value) => {
+                      const picked = ChatPermissionMode.safeParse(value)
+                      if (!picked.success || !modeKey) return
+                      setModes({ ...modes, [modeKey]: picked.data })
+                    }}
+                  />
+                )}
                 {agent && (
                   <ProviderPicker agent={agent} value={providerId} hideWhenLocalOnly disabled={busy || Boolean(profile)} onChange={(next) => {
                     // Models differ between accounts, so what was picked for the old one goes.
@@ -409,21 +400,6 @@ export function ConversationDraft() {
                 )}
                 {agent && optionsSupported && (
                   <>
-                    <ChatPicker
-                      label={t('ChatHandoff.permissionMode')}
-                      value={mode}
-                      placeholder={t('ChatHandoff.permissionMode')}
-                      options={modeOptions(agent, offeredModes)}
-                      tone={modeTone(mode)}
-                      disabled={busy || profile?.capability === 'readOnly'}
-                      onChange={(value) => {
-                        const picked = ChatPermissionMode.safeParse(value)
-                        if (!picked.success) return
-                        setModes({ ...modes, [agent]: picked.data })
-                        if (issue) setPreference('investigationModes', { ...investigationModes, [agent]: picked.data })
-                        else remember({ mode: picked.data })
-                      }}
-                    />
                     <span className="chat-dock-spacer" />
                     {catalog === undefined && <span className="chat-options-note muted">{t('AgentModelPicker.loadingModels')}</span>}
                     {catalog === null && !provider && <ModelsUnavailableNote agent={agent} />}
@@ -447,11 +423,11 @@ export function ConversationDraft() {
                   type="button"
                   className="chat-input-button" data-tooltip-side="top-end"
                   aria-label={sendLabel}
-                  data-tooltip={busy && agent ? (issue ? t('ConversationDraft.readingIssueAndStarting', { value1: agentLabel(agent) }) : inWorktree ? t('ConversationDraft.creatingWorktreeAndStarting', { value1: agentLabel(agent) }) : t('ChatComposer.starting', { value1: agentLabel(agent) })) : issue ? investigateLabel : sendLabel}
+                  data-tooltip={busy && agent ? (inWorktree ? t('ConversationDraft.creatingWorktreeAndStarting', { value1: agentLabel(agent) }) : t('ChatComposer.starting', { value1: agentLabel(agent) })) : sendLabel}
                   disabled={!canSend}
                   onClick={() => void send()}
                 >
-                  <EnterIcon />
+                  <SendIcon />
                 </button>
               </div>
             </div>

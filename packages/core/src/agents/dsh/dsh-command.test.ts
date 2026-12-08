@@ -17,7 +17,7 @@ const provider: ProviderLaunch = {
 describe('DSH launch configuration', () => {
   it('keeps the provider key out of argv and configuration, with stable opaque model ids', () => {
     const command = dshCommand({ ...launch, provider })
-    expect(command.args).toEqual(['--profile', 'antumi'])
+    expect(command.args).toEqual(['--profile', 'antumi-lite'])
     expect(command.env?.[DSH_PROVIDER_KEY_ENV]).toBe(provider.apiKey)
     expect(command.env?.[DSH_CONFIG_ENV]).not.toContain(provider.apiKey)
     expect(command.env?.[DSH_PROVIDER_ENV]).not.toContain(provider.apiKey)

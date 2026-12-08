@@ -159,29 +159,33 @@ export function BranchStatusDetails({ heads, actions }: { heads: readonly Projec
 }
 
 // Even a primary folder without Git must leave the other repos' status accessible.
-export function BranchStatus({ target, updatedAt }: { target: BranchTarget; updatedAt: number }) {
+export function BranchStatus({ target, updatedAt, compact = false }: { target: BranchTarget; updatedAt: number; compact?: boolean }) {
   const [opened, setOpened] = useState(0)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const heads = useProjectHeads(target, updatedAt, opened)
-  const head = heads[0]
+  const head = compact ? heads.find((each) => each.branch) : heads[0]
   if (!head) return null
   const dirty = heads.some((each) => (each.changes ?? 0) > 0)
+  const label = compact
+    ? [t('BranchStatus.gitStatus'), projectName(head.path), headLabel(head), dirty ? t('BranchStatus.withUncommittedChanges') : ''].filter(Boolean).join(' · ')
+    : t('BranchStatus.primaryProjectViewGitStatus', { value1: projectName(head.path), value2: headLabel(head), value3: dirty ? t('BranchStatus.withUncommittedChanges') : '' })
   return (
     <span className="menu-anchor">
       <button
         type="button"
-        className="project-branch branch-chip"
+        className={compact ? 'tool-button conversation-branch-control' : 'project-branch branch-chip'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={t('BranchStatus.primaryProjectViewGitStatus', { value1: projectName(head.path), value2: headLabel(head), value3: dirty ? t('BranchStatus.withUncommittedChanges') : '' })}
+        aria-label={label}
+        data-tooltip={compact ? label : undefined}
         data-dirty={dirty || undefined}
         onClick={() => {
           if (!open) setOpened((count) => count + 1)
           setOpen((current) => !current)
         }}
       >
-        {headLabel(head)}
+        {compact ? <BranchIcon /> : headLabel(head)}
       </button>
       {open && (
         <Popover label={t('BranchStatus.gitStatus')} onClose={close}>

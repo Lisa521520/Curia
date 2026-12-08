@@ -1,0 +1,126 @@
+.lite-appearance {
+  color: var(--text);
+  --appearance-control-height: 30px;
+}
+.lite-appearance-style > h3 {
+  margin: 0;
+  padding-block: 0 14px;
+  border-bottom: 1px solid var(--border);
+  font: inherit;
+  font-weight: 500;
+}
+.settings .lite-appearance .settings-row {
+  padding: 8px 0;
+  min-height: 66px;
+  border-bottom: 1px solid var(--border);
+  gap: 12px 18px;
+  border-top: 0;
+}
+.settings .lite-appearance .settings-row:last-child {
+  border-bottom: 0;
+}
+.lite-appearance-theme-actions, .lite-appearance-color-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.lite-appearance-select, .lite-appearance-font-input {
+  box-sizing: border-box;
+  height: var(--appearance-control-height);
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  color: var(--text);
+  font: inherit;
+  background-color: var(--surface);
+}
+.lite-palette-wrap { position: relative; display: inline-flex; align-items: center; }
+.lite-palette-mark { position: absolute; inset-inline-start: 5px; width: 23px; height: 23px; display: grid; place-items: center; color: var(--accent); font: 600 14px/1 Georgia, serif; border-radius: 50%; border: 1px solid var(--border); pointer-events: none; }
+.lite-palette-select { min-width: 176px; padding-inline-start: 34px; }
+.lite-appearance-select { appearance: none; background-image: linear-gradient(45deg,transparent 48%,var(--text-muted) 50%,var(--text-muted) 65%,transparent 66%), linear-gradient(135deg,transparent 48%,var(--text-muted) 50%,var(--text-muted) 65%,transparent 66%); background-position: right 17px center,right 13px center; background-size: 5px 5px; background-repeat: no-repeat; padding-inline-end: 34px; }
+button.lite-appearance-select { display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px; background-image: none; }
+button.lite-appearance-select svg { width: 16px; height: 16px; }
+.lite-appearance-font-input { max-width: min(100%, 210px); }
+.lite-theme-action {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  place-content: center;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 0;
+}
+.lite-theme-action:hover { background: var(--fill); color: var(--text); }
+.lite-theme-action svg { width: 16px; height: 16px; }
+.lite-appearance-color-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--appearance-control-height);
+  padding-inline: 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 999px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lite-appearance-color-control input {
+  width: 17px;
+  height: 17px;
+  padding: 1px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.lite-appearance-color-control ::-webkit-color-swatch-wrapper { padding: 0; }
+.lite-appearance-color-control ::-webkit-color-swatch { border-radius: 50%; border: 1px solid var(--border-2); }
+.lite-mode-options { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 14px; }
+.lite-mode-button { width: 80px; height: 60px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; position: relative; cursor: pointer; background: var(--fill); }
+.lite-mode-button::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
+.lite-mode-button[aria-checked='true']::after { border: 2px solid color-mix(in srgb, var(--accent) 65%, var(--text)); }
+.lite-mode-thumbnail, .lite-mode-layer { position: absolute; inset: 0; }
+.lite-mode-layer { background: color-mix(in srgb, var(--thumbnail-surface) 94%, var(--thumbnail-ink)); }
+.lite-mode-thumbnail[data-mode='system'] .lite-mode-layer[data-variant='dark'] { clip-path: inset(0 0 0 50%); }
+.lite-mode-screen { position: absolute; display: grid; grid-template-columns: 13px 1fr; left: 7px; right: 7px; top: 7px; bottom: 7px; border-radius: 4px; overflow: hidden; border: 1px solid color-mix(in srgb,var(--thumbnail-ink) 12%, transparent); background: var(--thumbnail-surface); box-shadow: 0 2px 4px #0002; }
+.lite-mode-list { font: 8px/1.4 system-ui, sans-serif; color: var(--thumbnail-ink); padding-top: 2px; background: color-mix(in srgb, var(--thumbnail-surface) 91%, var(--thumbnail-ink)); }
+.lite-mode-content { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; padding: 3px 4px; }
+.lite-mode-content i { width: 100%; height: 2px; background: color-mix(in srgb,var(--thumbnail-ink) 18%,var(--thumbnail-surface)); border-radius: 1px; }
+.lite-mode-content i:first-child, .lite-mode-content i:nth-child(4) { width: 73%; background: #0076db; }
+.lite-mode-content b { width: 4px; height: 4px; margin-top: auto; border-radius: 50%; background: #0076db; }
+.lite-appearance .settings-row-text { flex: 1; }
+.lite-appearance .settings-row-label, .lite-appearance .settings-row-description { color: var(--text); }
+.lite-appearance .settings-row-description { color: color-mix(in srgb, var(--text) 61%, var(--surface)); }
+.lite-appearance .settings-row-control { font-size: var(--settings-row-type); }
+.lite-appearance-advanced { margin-top: 40px; }
+.lite-appearance-advanced-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-block-end: 1px solid var(--border);
+  gap: 12px;
+  padding-bottom: 10px;
+}
+.lite-appearance-expand, .lite-appearance-reset {
+  padding: 6px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  color: var(--text-muted);
+  border: 0;
+  background: none;
+}
+.lite-appearance-expand:hover, .lite-appearance-reset:hover { color: var(--text); }
+.lite-appearance-expand svg { width: 16px; height: 16px; }
+.lite-appearance-expand[aria-expanded='true'] svg { transform: rotate(90deg); }
+.lite-theme-notice { font-size: 14px; color: var(--status-done); }
+.lite-theme-notice[data-error='true'] { color: var(--danger); }
+@media (max-width: 840px) {
+  .lite-appearance-theme-actions, .lite-appearance-color-actions, .lite-mode-options { justify-content: flex-start; }
+}

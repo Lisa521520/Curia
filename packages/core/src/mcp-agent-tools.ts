@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { AGENT_CALL_TOOLS, AgentCallScope, AgentCallWorkspace, DirectAgentCall, MAX_MEMORY_CHARS, MEMORY_NOTE_TOOL, MemoryInput, MemoryScope, type ChatCatalog, type DelegationQuota, type DelegationTarget, type RpcConnection } from '@antumi/protocol'
+import { AGENT_CALL_TOOLS, AgentCallScope, AgentCallWorkspace, DirectAgentCall, TeamMemberRef, MAX_MEMORY_CHARS, MEMORY_NOTE_TOOL, MemoryInput, MemoryScope, type ChatCatalog, type DelegationQuota, type DelegationTarget, type RpcConnection } from '@antumi/protocol'
 import { memoryNoteText } from './mcp-memory-tools'
 
-const dispatchArguments = z.object({ profileId: z.string().uuid().optional(), ...DirectAgentCall.partial().shape, instruction: z.string().trim().min(1).max(20000), ref: z.string().min(1).max(200) })
+const dispatchArguments = z.object({ profileId: z.string().uuid().optional(), teamMember: TeamMemberRef.optional(), ...DirectAgentCall.partial().shape, instruction: z.string().trim().min(1).max(20000), ref: z.string().min(1).max(200) })
 const argumentsFor = {
   list: z.object({}),
   dispatch: dispatchArguments,
@@ -28,7 +28,10 @@ function quotaSummary(quota: DelegationQuota) {
 // model and effort may be. null when the agent lists none.
 const modelsOf = (catalog: ChatCatalog | null) => catalog?.models.length
   ? catalog.models.map((model) => ({ id: model.id, label: model.label, ...model.isDefault ? { default: true } : {}, ...model.efforts.length ? { efforts: model.efforts } : {} })) : null
-const listed = (target: DelegationTarget, catalog: ChatCatalog | null) => target.profileId
+const listed = (target: DelegationTarget, catalog: ChatCatalog | null) => target.teamMember
+  ? { teamMember: { squadId: target.teamMember.squadId, memberId: target.teamMember.memberId }, name: target.name, description: target.description,
+      agent: target.agent, model: target.model, modelProvider: target.modelProvider, effort: target.effort, capability: target.capability, readOnly: target.readOnly, quota: quotaSummary(target.quota) }
+  : target.profileId
   ? { id: target.profileId, name: target.name, description: target.description, agent: target.agent, capability: target.capability, quota: quotaSummary(target.quota) }
   : { name: target.name, agent: target.agent, readOnly: target.readOnly, quota: quotaSummary(target.quota), models: modelsOf(catalog) }
 // Each direct agent's catalog, asked once per agent and provider.
@@ -36,7 +39,7 @@ async function catalogsFor(rpc: RpcConnection, targets: readonly DelegationTarge
   const found = new Map<string, Promise<ChatCatalog | null>>()
   const out = new Map<DelegationTarget, ChatCatalog | null>()
   for (const target of targets) {
-    if (target.profileId) continue
+    if (target.profileId || target.teamMember) continue
     const key = `${target.agent}|${target.modelProvider ?? ''}`
     const asked = found.get(key) ?? rpc.call('conversations.chatCatalog', { agent: target.agent, ...(target.modelProvider ? { modelProvider: target.modelProvider } : {}) }).catch(() => null)
     found.set(key, asked)
@@ -71,11 +74,20 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
   const scopes = worktrees && features.includes('delegation-scope')
   const steers = features.includes('managed-steer')
   const redirects = features.includes('agent-call-redirect')
-  const describe = (kind: keyof typeof AGENT_CALL_TOOLS) => kind === 'dispatch' && worktrees ? `${descriptions.dispatch}${descriptions.workspace}${scopes ? descriptions.scope : ''}`
-    : kind === 'steer' && redirects ? `${descriptions.steer}${descriptions.interrupt}` : descriptions[kind]
-  const schema = (kind: keyof typeof AGENT_CALL_TOOLS) => kind === 'dispatch' && scopes ? argumentsFor.dispatchInScope
-    : kind === 'dispatch' && worktrees ? argumentsFor.dispatchInWorktree
-    : kind === 'steer' && redirects ? argumentsFor.steerOrInterrupt : argumentsFor[kind]
+  const teamMembers = features.includes('squad-member-delegation')
+  const describe = (kind: keyof typeof AGENT_CALL_TOOLS) => {
+    const base = teamMembers && kind === 'dispatch' ? descriptions.dispatch.replace('二者只传其一。', '团队成员传 teamMember（从列表获取 squadId 和 memberId），沿用已保存的配置，不传 agent、profileId、model、modelProvider、effort 或 capability。计划或只读会话中成员一律只读，不传 scope 或 worktree。三种对象只传其一。') : descriptions[kind]
+    const teamHint = teamMembers && kind === 'list' ? ' 带 teamMember 的是已配置团队成员，name 为团队名/成员名；用户指定团队成员时优先使用这个准确对象，不另选模型。' : ''
+    return base + teamHint + (kind === 'dispatch' && worktrees ? descriptions.workspace + (scopes ? descriptions.scope : '')
+      : kind === 'steer' && redirects ? descriptions.interrupt : '')
+  }
+  const schema = (kind: keyof typeof AGENT_CALL_TOOLS) => {
+    if (kind === 'dispatch') {
+      const full = scopes ? argumentsFor.dispatchInScope : worktrees ? argumentsFor.dispatchInWorktree : argumentsFor.dispatch
+      return teamMembers ? full : full.omit({ teamMember: true })
+    }
+    return kind === 'steer' && redirects ? argumentsFor.steerOrInterrupt : argumentsFor[kind]
+  }
   // What the user says of a member's work is said to its caller; on a core that keeps agents'
   // memories the caller can leave it with the member.
   const remember = {
@@ -102,15 +114,21 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
         let result: unknown
         if (kind === 'list') result = await withCore(async (rpc) => {
           if (!rpc.features.includes('direct-agent-calls')) return (await rpc.call('agentProfiles.available', { id })).map((profile) => ({ id: profile.id, name: profile.name, description: profile.description, agent: profile.agent, capability: profile.capability }))
-          const targets = await rpc.call('agentCalls.targets', { id })
+          const targets = await rpc.call('agentCalls.targets', { id, ...(teamMembers && rpc.features.includes('squad-member-delegation') ? { includeTeamMembers: true } : {}) })
           const catalogs = await catalogsFor(rpc, targets)
           return targets.map((target) => listed(target, catalogs.get(target) ?? null))
         })
         else if (kind === 'dispatch') {
           const parsed = argumentsFor.dispatchInScope.parse(raw)
+          if (parsed.teamMember && !teamMembers) throw new Error('这个 core 不支持团队成员委派')
+          if (parsed.teamMember && [parsed.profileId, parsed.agent, parsed.modelProvider, parsed.model, parsed.effort, parsed.capability].some((each) => each !== undefined))
+            throw new Error('团队成员使用已保存的模型、服务商和权限')
           if (parsed.workspace === 'worktree' && !worktrees) throw new Error('这个 core 不支持 worktree 委派，请不传 workspace')
           if (parsed.scope && !scopes) throw new Error('这个 core 不支持 scope，请不传 scope')
-          result = await withCore((rpc) => rpc.call('agentCalls.dispatch', { id, ...(scopes ? parsed : worktrees ? argumentsFor.dispatchInWorktree.parse(raw) : argumentsFor.dispatch.parse(raw)) })).catch((error: unknown) => { throw new Error(untrusted(error) ?? (error instanceof Error ? error.message : String(error))) })
+          result = await withCore((rpc) => {
+            if (parsed.teamMember && !rpc.features.includes('squad-member-delegation')) throw new Error('这个 core 不支持团队成员委派')
+            return rpc.call('agentCalls.dispatch', { id, ...(scopes ? parsed : worktrees ? argumentsFor.dispatchInWorktree.parse(raw) : argumentsFor.dispatch.parse(raw)) })
+          }).catch((error: unknown) => { throw new Error(untrusted(error) ?? (error instanceof Error ? error.message : String(error))) })
         }
         else if (kind === 'status') result = await withCore((rpc) => rpc.call('agentCalls.list', { id, read: true }))
         else if (kind === 'cancel') result = await withCore((rpc) => rpc.call('agentCalls.cancel', { id, ...argumentsFor.cancel.parse(raw) }))

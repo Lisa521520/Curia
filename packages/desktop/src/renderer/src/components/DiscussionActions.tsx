@@ -1,3 +1,4 @@
+import { ModelBrandIcon } from './ModelBrandIcon'
 import { t } from '../i18n'
 import { checkArchiveDiscussion, type Discussion } from '@antumi/protocol'
 import { openDiscussionDraft, useDiscussionArchiveSupported } from '../core-store'
@@ -5,7 +6,7 @@ import { archiveDiscussion, deleteDiscussion, discussionProgress, setDiscussionP
 import { agentLabel } from '../labels'
 import { askConfirm } from '../confirm-dialog'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
-import { AgentIcon, ArchiveIcon, GroupChatIcon, PencilIcon, PinIcon, TrashIcon } from './icons'
+import { ArchiveIcon, GroupChatIcon, PencilIcon, PinIcon, TrashIcon } from './icons'
 
 export async function removeDiscussion(discussion: Discussion): Promise<void> {
   if (!await askConfirm({ message: t('SidebarDiscussions.deleteGroupChatMemberConversationsAndPostsAre', { value1: discussion.title }), confirm: t('ChatCommandSettings.delete'), danger: true })) return
@@ -16,6 +17,7 @@ export async function removeDiscussion(discussion: Discussion): Promise<void> {
 function discussionTone(discussion: Discussion): { tone: 'awaiting' | 'working' | 'done' | 'idle'; label: string } {
   if (discussion.members.some((member) => member.status === 'awaiting')) return { tone: 'awaiting', label: t('SidebarDiscussions.aMemberNeedsYourApproval') }
   if (discussion.members.some((member) => member.status === 'working')) return { tone: 'working', label: t('SidebarDiscussions.aMemberIsSpeaking') }
+  if (discussion.members.some((member) => member.status === 'queued')) return { tone: 'working', label: t('SquadWorkPanel.queued') }
   return { tone: discussion.state === 'done' ? 'done' : 'idle', label: discussionProgress(discussion) }
 }
 
@@ -34,11 +36,12 @@ export function DiscussionMark({ discussion }: { discussion: Discussion }) {
 export function DiscussionMarks({ discussion }: { discussion: Discussion }) {
   return (
     <span className="discussion-marks">
-      {discussion.members.map((member) => (
+      {discussion.members.slice(0, 8).map((member) => (
         <span key={member.id} className="conversation-agent" role="img" aria-label={`${member.name}（${agentLabel(member.agent)}）`} title={member.name}>
-          <AgentIcon agent={member.agent} />
+          <ModelBrandIcon agent={member.agent} model={member.model} />
         </span>
       ))}
+      {discussion.members.length > 8 && <span className="discussion-marks-more">+{discussion.members.length - 8}</span>}
     </span>
   )
 }
@@ -56,7 +59,7 @@ export function DiscussionContextMenu({ discussion, at, onClose, onRename }: { d
     <ContextMenu at={at} label={t('SidebarDiscussions.actionsForGroupChat', { value1: discussion.title })} onClose={onClose}>
       {!archived && <MenuItem label={discussion.pinnedAt !== null ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void setDiscussionPinned(discussion.id, discussion.pinnedAt === null))} />}
       <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />
-      <MenuItem label={t('SidebarDiscussions.newGroupChatWithTheSameMembers')} icon={<GroupChatIcon />} onSelect={pick(() => openDiscussionDraft(discussion))} />
+      <MenuItem label={t('DiscussionDraft.newGroupChat')} icon={<GroupChatIcon />} onSelect={pick(() => openDiscussionDraft(discussion))} />
       {archivable && (archived
         ? <MenuItem label={t('ArchivedBar.unarchive')} icon={<ArchiveIcon />} onSelect={pick(() => void archiveDiscussion(discussion.id, false))} />
         : <MenuItem

@@ -31,6 +31,16 @@ describe('the status column in the list', () => {
     }
   })
 
+  it.each([
+    ['kimi-k3.1-pro', 'moonshot'],
+    ['qwen4-max', 'qwen'],
+    ['deepseek-flash', 'deepseek']
+  ])('uses the model brand for DSH model %s', (model, brand) => {
+    const html = mark({ agent: 'dsh', chatOptions: { permissionMode: 'readOnly', model: JSON.stringify(['custom-provider', model]), effort: null } })
+    expect(html).toContain(`data-model-brand="${brand}"`)
+    expect(html).not.toContain('agent-status-ring')
+  })
+
   it('keeps the dot in the conversation\'s own header', () => {
     expect(renderToStaticMarkup(createElement(ConversationStatus, { conversation: { ...conversation, profile } }))).toMatch(/^<span class="conversation-status"/)
   })

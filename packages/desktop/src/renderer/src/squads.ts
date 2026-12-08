@@ -1,22 +1,60 @@
 import { useEffect } from 'react'
-import { agentSupportsReadOnly, type AgentKind, type ChatPermissionMode, type AgentProfile, type Squad, type SquadFields, type SquadMember, type SquadReadOnlyIssue, type SquadRun } from '@antumi/protocol'
+import { agentSupportsReadOnly, forChannels, resolveLinkedSquadMember, type AgentKind, type ChatPermissionMode, type AgentProfile, type Squad, type SquadFields, type SquadMember, type SquadReadOnlyIssue, type SquadRun } from '@antumi/protocol'
 import { perform, selectSquad, useCore } from './core-store'
 import { setPreference, usePreferences } from './preferences'
 import { replaySummaryChanges } from './attention-summaries'
 import { t } from './i18n'
 import { agentLabel } from './labels'
 
-// Mirrors SquadService.resolve: linked roles supply the engine, provider and model while each squad slot keeps its name and capability.
+// Resolve the current profile for a linked member; independent slots and historical runs stay unchanged.
 export function resolveSquadMembers(members: readonly SquadMember[], profiles: Readonly<Record<string, AgentProfile>>): SquadMember[] {
   return members.map((member) => {
     const profile = member.profileId ? profiles[member.profileId] : undefined
-    if (!profile) return member
-    return { ...member, agent: profile.agent, model: profile.model, effort: profile.effort, modelProvider: profile.modelProvider }
+    if (!profile || profile.archivedAt !== null || forChannels(profile)) return member
+    return resolveLinkedSquadMember(member, profile)
   })
 }
 
 export function resolveSquadRoster(squad: Pick<Squad, 'members' | 'leaderId'>, profiles: Readonly<Record<string, AgentProfile>>): SquadMember[] {
   return resolveSquadMembers(squad.members, profiles)
+}
+
+// The linked profile must still be available to use in a team.
+export type SquadProfileIssue = { memberId: string; memberName: string; reason: 'missing' | 'archived' | 'channels' }
+
+export function squadProfileIssues(squad: Pick<Squad, 'members'>, profiles: Readonly<Record<string, AgentProfile>>): SquadProfileIssue[] {
+  return squad.members.flatMap((member) => {
+    if (!member.profileId) return []
+    const profile = profiles[member.profileId]
+    const reason = !profile ? 'missing' : profile.archivedAt !== null ? 'archived' : forChannels(profile) ? 'channels' : null
+    return reason ? [{ memberId: member.id, memberName: member.name, reason }] : []
+  })
+}
+
+export function squadProfileIssueText(issue: SquadProfileIssue): string {
+  const key = { missing: 'Squads.profileMissing', archived: 'Squads.profileArchived', channels: 'Squads.profileChannelOnly' } as const
+  return t(key[issue.reason], { name: issue.memberName })
+}
+
+// Profile edits can make a valid saved roster violate the team-level constraints. Check the
+// effective roster before launching or saving, rather than silently accepting stale seat fields.
+export function squadRosterIssueText(squad: Pick<Squad, 'members' | 'leaderId'>): string | null {
+  const { members, leaderId } = squad
+  if (!members.some((member) => member.id === leaderId)) return t('squad.leaderReadOnly')
+  if (members.length < 2) return t('Squads.checkSquadConfiguration')
+  if (!members.some((member) => member.capability === 'develop')) return t('squad.developerRequired')
+  if (new Set(members.map((member) => member.id)).size !== members.length ||
+      new Set(members.map((member) => member.name.trim().toLowerCase())).size !== members.length) return t('squad.memberDuplicate')
+  return null
+}
+
+// Generated names must not collide after a seat is removed or renamed.
+export function nextSquadMemberName(members: readonly Pick<SquadMember, 'name'>[]): string {
+  const used = new Set(members.map((member) => member.name.trim().toLowerCase()))
+  for (let n = members.length + 1; ; n++) {
+    const name = t('Squads.member', { value1: n })
+    if (!used.has(name.toLowerCase())) return name
+  }
 }
 
 export function defaultSquadMembers(installed: readonly AgentKind[], providerFor: (agent: AgentKind) => string | null, labels: {

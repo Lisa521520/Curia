@@ -1,10 +1,10 @@
-import { SourceUpdatesPanel, SourceCommentBadge } from './SourceUpdatesPanel'
+import { maskedCredentialText, maskedCredentialTitle } from '../credential-display'
 import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { sourceLabel, type Conversation, type Discussion, type Task } from '@antumi/protocol'
-import { openBeside, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useSplitPanes, useTaskRowsSupported } from '../core-store'
+import { openBeside, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes, useTaskRowsSupported } from '../core-store'
 import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, itemArchived, itemConversation, itemMatches, itemShown, shownRows, sortItems, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { isListedConversation } from '../search-palette'
 import { attentionSummaryMode } from '../attention-summaries'
@@ -26,13 +26,13 @@ import { ConversationGroupActivity } from './ConversationGroupActivity'
 import { ConversationPeek, DiscussionPeek, useConversationPeek } from './ConversationPeek'
 import { conversationActivity } from '../work-activity'
 import { ContextMenu, MenuCheckboxItem, MenuItem, menuPoint, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
-import { AgentIcon, BoardIcon, ChatIcon, ChevronDownIcon, CloseIcon, FolderIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
+import { AgentIcon, BoardIcon, ChevronDownIcon, CloseIcon, FolderIcon, GearIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
+import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { projectName, projectNames } from './ProjectPicker'
 import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { TitleEditor } from './TitleEditor'
 import { renameProject } from '../project-names'
-import { ContextUsage } from './ContextUsage'
 
 type GroupBy = Preferences['conversationGroup']
 type SortBy = Preferences['conversationSort']
@@ -268,6 +268,7 @@ export function ConversationList() {
   const selectedDiscussion = useCore((s) => s.selectedDiscussionId)
   const selectedTask = useCore((s) => s.selectedId)
   const panes = useSplitPanes()
+  const projectConfigSupported = useProjectConfigEditSupported()
   // Opening beside the conversation in front: there has to be one, and another to put next to it.
   const splitWith = (conversation: Conversation): 'right' | 'other' | null => {
     const front = section === 'conversations' && selected ? conversations[selected] : undefined
@@ -339,6 +340,7 @@ export function ConversationList() {
   const [projectMenu, setProjectMenu] = useState<{ path: string; at: MenuPoint } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
   const [renamingProject, setRenamingProject] = useState<string | null>(null)
+  const [configProject, setConfigProject] = useState<string | null>(null)
   const menuItem = menu ? byId.get(menu.id) : undefined
   const density = usePreferences((p) => p.conversationDensity)
   const { peek, rowProps } = useConversationPeek()
@@ -382,16 +384,15 @@ export function ConversationList() {
           <ConversationMark conversation={conversation} />
           <span className="conversation-row-title">
             <ConversationIdentity profile={conversation.profile} />
-            <span className="task-row-title">{conversation.title}</span><SourceCommentBadge target={{ kind: 'conversation', id: conversation.id }} />
+            <span className="task-row-title">{maskedCredentialTitle(conversation.title)}</span>
           </span>
           <span className="conversation-trailing">
             {panes?.includes(conversation.id)
               ? <span className="pane-chip" data-active={selected === conversation.id} aria-label={t('ConversationList.inPane', { value1: panes.indexOf(conversation.id) + 1 })}>{panes.indexOf(conversation.id) + 1}</span>
               : <span className="conversation-age">{timeAgo(conversation.updatedAt, now)}</span>}
-            {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
           </span>
           <span className="task-row-meta" data-source={Boolean(conversation.source) || undefined}><ConversationMeta conversation={conversation} heading={heading} /></span>
-          {snippet && <span className="conversation-snippet"><Highlighted text={snippet} query={needle} /></span>}
+          {snippet && <span className="conversation-snippet"><Highlighted text={maskedCredentialText(snippet)} query={needle} /></span>}
         </button>}
     </li>
   }
@@ -416,7 +417,7 @@ export function ConversationList() {
           onContextMenu={openMenu(discussion.id)}
         >
           <DiscussionMark discussion={discussion} />
-          <span className="task-row-title">{discussion.title}</span>
+          <span className="task-row-title">{maskedCredentialTitle(discussion.title)}</span>
           <span className="conversation-age">{timeAgo(discussion.updatedAt, now)}</span>
           <span className="task-row-meta"><DiscussionMeta discussion={discussion} heading={heading} /></span>
         </button>}
@@ -448,14 +449,13 @@ export function ConversationList() {
         >
           <TaskMark task={task} conversation={conversation} />
           <span className="conversation-row-title">
-            <span className="task-row-title">{task.title}</span><SourceCommentBadge target={{ kind: 'task', id: task.id }} />
+            <span className="task-row-title">{task.title}</span>
           </span>
           <span className="conversation-trailing">
             <span className="conversation-age">{timeAgo(Math.max(task.updatedAt, conversation.updatedAt), now)}</span>
-            {conversation.context && <ContextUsage context={conversation.context} showTokens shape="meter" />}
           </span>
           <span className="task-row-meta"><TaskMeta task={task} conversation={conversation} heading={heading} /></span>
-          {snippet && <span className="conversation-snippet"><Highlighted text={snippet} query={needle} /></span>}
+          {snippet && <span className="conversation-snippet"><Highlighted text={maskedCredentialText(snippet)} query={needle} /></span>}
         </button>}
     </li>
   }
@@ -470,12 +470,7 @@ export function ConversationList() {
 
   return (
     <nav className="conversation-list" data-density={density} aria-label={t('ConversationList.conversations')}>
-      <header className="task-list-header">
-        <h2 className="sidebar-section-title">
-          <span className="sidebar-section-icon"><ChatIcon /></span>
-          <span>{t('sidebar.conversations')}</span>
-          <span className="count">{visible.length}</span>
-        </h2>
+      <header className="task-list-header conversation-list-toolbar">
         <SidebarSearchToggle
           label={t('ConversationList.searchConversations')}
           query={query}
@@ -509,7 +504,7 @@ export function ConversationList() {
       )}
       <div id="sidebar-conversations" className="sidebar-section-content">
       {free.length === 0 ? <p className="task-list-empty">{kinds === 'discussions' ? t('ConversationList.noGroupChatsYet') : kinds === 'tasks' ? t('ConversationList.noStartedTasksYet') : t('ConversationList.noConversationsYetClickAtTheTopRight')}</p> :
-        visible.length === 0 && archived.length === 0 ? snippets && <p className="task-list-empty">{tr('ConversationList.noConversationsMatch', { needle: needle })}</p> :
+        visible.length === 0 && archived.length === 0 ? searching && snippets && <p className="task-list-empty">{tr('ConversationList.noConversationsMatch', { needle: needle })}</p> :
         groups.map((group) => {
           if (group.label === null) return <ul key={group.key}>{group.items.map((item) => row(item))}</ul>
           const mark = groupMark(group, groupBy)
@@ -529,7 +524,6 @@ export function ConversationList() {
                 >
                   {mark ? <span className="conversation-group-mark">{mark}</span> : <ChevronDownIcon />}
                   <span className="conversation-group-label">{group.label}</span>
-                  <span className="count">{group.items.length}</span>
                   {isFolded(group.key) && <ConversationGroupActivity items={group.items} />}
                   {mark && <ChevronDownIcon />}
                 </button>}
@@ -588,8 +582,13 @@ export function ConversationList() {
             closeProjectMenu()
             setRenamingProject(projectMenu.path)
           }} />
+          {projectConfigSupported && <MenuItem label={t('ProjectConfigDialog.projectConfiguration')} icon={<GearIcon />} onSelect={() => {
+            closeProjectMenu()
+            setConfigProject(projectMenu.path)
+          }} />}
         </ContextMenu>
       )}
+      {configProject && <ProjectConfigDialog projectPath={configProject} onClose={() => setConfigProject(null)} />}
       {menu && menuItem?.kind === 'conversation' && (
         <ConversationContextMenu
           conversation={menuItem.conversation}

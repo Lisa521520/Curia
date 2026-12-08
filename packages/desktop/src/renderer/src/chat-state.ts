@@ -5,7 +5,7 @@ import { isCompaction } from './chat-notices'
 import { diffCounts, isSubagent } from './chat-tools'
 import { isBackgroundCommand, keepsInView } from './background-work'
 import { browserOperation } from './browser-activity'
-import { agentDescriptor, appendChatText, chatItemKey, mergeChatItems, prependChatItems, replaceChatStage, parseHandoffMessage, withoutBranchSwitchNote, withoutDelegationWritingNote, type AgentCall, type SquadCall, type AgentKind, type ChatDiff, type ChatItem, type ChatQuestion, type ChatTodo, type ConversationStage, browserToolKind, isPlanApproval, isPreviewTool, previewRequest, toolImagePath, CODEX_IMAGE_GENERATION, terminalToolKind, todoToolKind } from '@antumi/protocol'
+import { agentDescriptor, appendChatText, chatItemKey, mergeChatItems, prependChatItems, replaceChatStage, parseHandoffMessage, withoutBranchSwitchNote, withoutDelegationWritingNote, type AgentCall, type SquadCall, type AgentKind, type ChatDiff, type ChatItem, type ChatQuestion, type ChatTodo, type ConversationStage, browserToolKind, isPlanApproval, isPreviewTool, isPresentTool, presentedFiles, previewRequest, toolImagePath, CODEX_IMAGE_GENERATION, terminalToolKind, todoToolKind } from '@antumi/protocol'
 import { isMemoryTool } from './memory-tool-presentation'
 
 // A conversation's chat items as this window holds them, in the order core first saw them;
@@ -133,7 +133,7 @@ export function saidText(text: string): string {
 
 // Who answers in a turn: the agent, and the model (by its label where the agent gives one) and
 // effort it ran, and the model provider or the agent account it ran on, if any.
-export type TurnAgent = { agent: AgentKind; model: string | null; effort: string | null; provider?: string | null; account?: string | null }
+export type TurnAgent = { agent: AgentKind; model: string | null; modelId?: string; effort: string | null; provider?: string | null; account?: string | null }
 
 // Each stage's, from the stage and the state it last reported: a conversation handed from one agent
 // to another keeps the earlier turns under the agent and model that wrote them.
@@ -143,7 +143,7 @@ export function stageAgents(stages: readonly ConversationStage[], items: readonl
   return new Map(stages.map((stage) => {
     const state = states.get(stage.id)
     const model = state?.model ? (state.models.find((each) => each.id === state.model)?.label ?? state.model) : null
-    return [stage.id, { agent: stage.agent, model, effort: model ? (state?.effort ?? null) : null, ...(stage.route ? { provider: stage.route.name } : {}), ...(stage.account ? { account: stage.account } : {}) }]
+    return [stage.id, { agent: stage.agent, model, ...(state?.model ? { modelId: state.model } : {}), effort: model ? (state?.effort ?? null) : null, ...(stage.route ? { provider: stage.route.name } : {}), ...(stage.account ? { account: stage.account } : {}) }]
   }))
 }
 
@@ -224,8 +224,16 @@ export function finalReplies(entries: readonly TimelineEntry[]): Map<string, num
   const replies = new Map<string, number>()
   entries.forEach((entry, index) => {
     if (entry.kind !== 'item' || entry.item.kind !== 'turn' || entry.item.state !== 'completed') return
-    const previous = entries[index - 1]
-    if (previous?.kind === 'item' && previous.item.kind === 'assistant' && !previous.item.streaming && previous.item.text) {
+    let before = index - 1
+    // Declaring files after the closing prose is still part of that answer.
+    while (before >= 0) {
+      const prior = entries[before]
+      if (prior?.kind !== 'item' || prior.item.stageId !== entry.item.stageId ||
+          prior.item.kind !== 'tool' || !isPresentTool(prior.item.name)) break
+      before--
+    }
+    const previous = entries[before]
+    if (previous?.kind === 'item' && previous.item.kind === 'assistant' && previous.item.stageId === entry.item.stageId && !previous.item.streaming && previous.item.text) {
       replies.set(entryKey(previous), entry.item.at)
     }
   })
@@ -237,6 +245,7 @@ type TurnItem = Extract<ChatItem, { kind: 'turn' }>
 
 // A file a finished turn changed, with every line it added and removed there.
 export type TurnFile = { path: string; added: number; removed: number; change: ChatDiff['change'] }
+export type TurnDeliverable = { path: string; description?: string }
 type TurnReply = { key: string; text: string }
 
 // What the conversation shows once its work is grouped: calls made one after another as one run,
@@ -256,7 +265,7 @@ export type ChatBlock =
   // steps: the calls the turn made on the way, and workMs how long the work ran before the answer
   // began, for the line that stands for them. The turn's own outcome reads under the answer.
   | { kind: 'fold'; key: string; turn: TurnItem; blocks: ChatBlock[]; steps: number; workMs: number | null }
-  | { kind: 'changes'; key: string; fold: string; files: TurnFile[]; turn: TurnItem; reply: TurnReply | null; collapsible: boolean }
+  | { kind: 'changes'; key: string; fold: string; files: TurnFile[]; deliverables?: TurnDeliverable[]; turn: TurnItem; reply: TurnReply | null; collapsible: boolean }
 
 // A call that changed files keeps its own card, with its diff, and subagents sent off together have
 // theirs; the rest run together.
@@ -316,6 +325,23 @@ function turnFiles(blocks: readonly ChatBlock[]): TurnFile[] {
   return [...files.values()]
 }
 
+// Only explicit successful declarations in this turn count. A later declaration supersedes its
+// earlier description without introducing a second card for the same recorded path.
+function turnDeliverables(blocks: readonly ChatBlock[], turn: TurnItem): TurnDeliverable[] {
+  if (turn.state !== 'completed') return []
+  const found = new Map<string, TurnDeliverable>()
+  for (const tool of blocks.flatMap(toolsOf)) {
+    if (tool.stageId !== turn.stageId) continue
+    for (const file of presentedFiles(tool)) found.set(file.path, file)
+  }
+  return [...found.values()]
+}
+
+function presentsFiles(block: ChatBlock | undefined): boolean {
+  const tools = block ? toolsOf(block) : []
+  return block?.kind !== 'fold' && tools.length > 0 && tools.every((tool) => isPresentTool(tool.name))
+}
+
 function itemOf(block: ChatBlock): ChatItem | null {
   return block.kind === 'entry' && block.entry.kind === 'item' ? block.entry.item : null
 }
@@ -357,7 +383,7 @@ function foldable(block: ChatBlock): boolean {
 }
 
 function turnReply(shown: readonly ChatBlock[], turn: TurnItem): TurnReply | null {
-  const last = shown.at(-1)
+  const last = shown.findLast((block) => !presentsFiles(block))
   const item = last ? itemOf(last) : null
   return turn.state === 'completed' && last && item?.kind === 'assistant' && item.text
     ? { key: last.key, text: item.text }
@@ -384,17 +410,18 @@ function foldTurn(body: ChatBlock[], turn: TurnItem, end: ChatBlock, agent: Agen
   // The answer is the replies it ends with, after the last of its work; to-dos noted and memory
   // saved between them stay with the answer rather than fold it away. It starts at a reply.
   const isReply = (block: ChatBlock | undefined) => block !== undefined && itemOf(block)?.kind === 'assistant'
-  const remembers = (block: ChatBlock | undefined) => savesMemory(block, agent)
+  const tailWork = (block: ChatBlock | undefined) => savesMemory(block, agent) || presentsFiles(block)
   let answer = body.length
-  while (answer > 0 && (isReply(body[answer - 1]) || keepsNote(body[answer - 1]) || remembers(body[answer - 1]))) answer--
+  while (answer > 0 && (isReply(body[answer - 1]) || keepsNote(body[answer - 1]) || tailWork(body[answer - 1]))) answer--
   while (answer < body.length && !isReply(body[answer])) answer++
   const work = body.slice(0, answer)
   const after = body.slice(answer)
-  const folded = [...work, ...after.filter(remembers)].filter(foldable)
+  const folded = [...work, ...after.filter(tailWork)].filter(foldable)
   if (folded.length === 0) return [...body, end]
-  const shown = after.filter((block) => !remembers(block))
+  const shown = after.filter((block) => !tailWork(block))
   const key = `fold:${end.key}`
   const files = turnFiles(folded)
+  const deliverables = turnDeliverables(body, turn)
   const reply = turnReply(shown, turn)
   const steps = folded.flatMap(toolsOf).length
   // The work ran from its first call to the answer, or to the end of a turn without one.
@@ -406,7 +433,7 @@ function foldTurn(body: ChatBlock[], turn: TurnItem, end: ChatBlock, agent: Agen
     { kind: 'fold', key, turn, blocks: folded, steps, workMs },
     ...work.filter((block) => !foldable(block)),
     ...shown,
-    ...(files.length > 0 ? [{ kind: 'changes' as const, key: `changes:${end.key}`, fold: key, files, turn, reply, collapsible: true }] : [end])
+    ...(files.length > 0 || deliverables.length > 0 ? [{ kind: 'changes' as const, key: `changes:${end.key}`, fold: key, files, ...(deliverables.length ? { deliverables } : {}), turn, reply, collapsible: true }] : [end])
   ]
 }
 
@@ -433,11 +460,12 @@ function gatherMemory(body: ChatBlock[]): ChatBlock[] {
 // A turn left open still ends with the files it changed, then how it ended.
 function unfoldedTurn(body: ChatBlock[], end: ChatBlock): ChatBlock[] {
   const files = turnFiles(body.filter(foldable))
-  if (files.length === 0) return [...body, end]
   const turn = itemOf(end)
   if (!turn || turn.kind !== 'turn') return [...body, end]
+  const deliverables = turnDeliverables(body, turn)
+  if (files.length === 0 && deliverables.length === 0) return [...body, end]
   const reply = turnReply(body, turn)
-  return [...body, { kind: 'changes', key: `changes:${end.key}`, fold: `fold:${end.key}`, files, turn, reply, collapsible: false }]
+  return [...body, { kind: 'changes', key: `changes:${end.key}`, fold: `fold:${end.key}`, files, ...(deliverables.length ? { deliverables } : {}), turn, reply, collapsible: false }]
 }
 
 export function chatBlocks(entries: readonly TimelineEntry[], { foldTurns = true }: { foldTurns?: boolean } = {}): ChatBlock[] {
@@ -471,7 +499,7 @@ export function chatBlocks(entries: readonly TimelineEntry[], { foldTurns = true
     const previous = last ? itemOf(last) : null
     // A command left in the background is a line of its own, to be found while it runs. So is what
     // an agent kept in its memory or dropped from it: its words are the news, which a count hides.
-    const alone = (each: ToolItem) => isBackgroundCommand(each) || isMemoryTool(each.name)
+    const alone = (each: ToolItem) => isBackgroundCommand(each) || isMemoryTool(each.name) || isPresentTool(each.name)
     if (tool && last?.kind === 'tools' && !alone(tool) && !last.tools.some(alone)) last.tools.push(tool)
     else if (tool) runs.push({ kind: 'tools', key: `tools:${entryKey(entry)}`, tools: [tool] })
     else if (subagent && last?.kind === 'agents') last.tools.push(subagent)

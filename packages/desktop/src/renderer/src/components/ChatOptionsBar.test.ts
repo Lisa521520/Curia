@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatItem, Conversation } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { useCore } from '../core-store'
-import { ChatOptionsBar, switchesProvider } from './ChatOptionsBar'
+import { ChatOptionsBar, permissionOptions, switchesProvider } from './ChatOptionsBar'
 
 vi.mock('../agent-models', () => ({ useAgentCatalog: vi.fn() }))
 
@@ -80,4 +80,14 @@ describe('switchesProvider', () => {
     expect(switchesProvider({ ...own, agent: 'cursor' }, features)).toBe(false)
     expect(switchesProvider(own, [])).toBe(false)
   })
+})
+
+it('simplifies only the visible approval labels without changing runner permissions', () => {
+  const modes = ['ask', 'acceptEdits', 'plan', 'readOnly', 'bypass']
+  const codex = permissionOptions('codex', modes)
+  expect(codex.map((option) => option.value)).toEqual(modes)
+  expect(codex.map((option) => option.label)).toEqual(['请求批准', '自动批准', '计划模式', '只读', '完全访问'])
+  expect(permissionOptions('dsh', ['ask', 'acceptEdits'], ['ask'])).toMatchObject([
+    { value: 'ask', disabled: false }, { value: 'acceptEdits', disabled: true }
+  ])
 })

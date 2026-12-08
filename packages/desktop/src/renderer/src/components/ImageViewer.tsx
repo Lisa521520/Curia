@@ -4,7 +4,7 @@ import { imageLabel, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@antumi/proto
 import { useImageUrl } from '../attachment-images'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { clampPan, FITTED, fitScale, MAX_SCALE, MIN_SCALE, overhangs, scaleOf, turn, ZOOM_STEP, zoomBy, type ImageView, type Point, type Size } from '../image-view'
-import { RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
+import { CloseIcon, RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
 
 // A wheel notch is about 100 pixels of delta; a trackpad pinch arrives as small ones with ctrlKey.
 const WHEEL_ZOOM = 0.0015
@@ -182,8 +182,8 @@ export function ImageViewer({
           <span className="image-viewer-name-static">{image.name}</span>
         )}
         {note && <span className="muted image-viewer-note">{note}</span>}
-        <button type="button" className="icon-button" aria-label={t('BackdropPicker.close')} onClick={onClose}>
-          ×
+        <button type="button" className="icon-button image-viewer-close" aria-label={t('BackdropPicker.close')} title={t('BackdropPicker.close')} onClick={onClose}>
+          <CloseIcon />
         </button>
       </header>
       <div

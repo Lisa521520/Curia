@@ -1,4 +1,4 @@
-import type { ChatPermissionMode } from '@antumi/protocol'
+import type { AgentKind, ChatPermissionMode } from '@antumi/protocol'
 
 // What was last picked for an agent on the new conversation page.
 export type DraftChoice = { mode?: ChatPermissionMode | undefined; model?: string | undefined; effort?: string | undefined }
@@ -10,4 +10,10 @@ export function rememberedPick(choice: DraftChoice | undefined, models: readonly
   const model = choice?.model ? models?.find((each) => each.id === choice.model) : undefined
   if (!model) return {}
   return choice?.effort && model.efforts.includes(choice.effort) ? { model: model.id, effort: choice.effort } : { model: model.id }
+}
+
+
+// The same runner can use either its own account or a provider with different capabilities.
+export function draftModeKey(agent: AgentKind, providerId: string | null | undefined): string {
+  return JSON.stringify([agent, providerId ?? null])
 }

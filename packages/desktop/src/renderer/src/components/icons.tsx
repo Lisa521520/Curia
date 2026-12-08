@@ -11,14 +11,14 @@ const stroked = {
   viewBox: '0 0 20 20',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.6,
+  strokeWidth: 1.7,
   strokeLinecap: 'round',
   strokeLinejoin: 'round',
   'aria-hidden': true
 } as const
 
 // Solar Linear artwork by 480 Design. See public/licenses/solar-icons.txt.
-const solarStroked = { ...stroked, viewBox: '0 0 24 24', strokeWidth: 1.5 } as const
+const solarStroked = { ...stroked, viewBox: '0 0 24 24', strokeWidth: 2 } as const
 
 export function HelpIcon() {
   return (
@@ -522,10 +522,9 @@ export function CoffeeIcon() {
 // Three columns of cards, the task board.
 export function BoardIcon() {
   return (
-    <svg {...solarStroked}>
-      <path d="M12 12C11.0572 12 10.5858 12 10.2929 11.7071C10 11.4142 10 10.9428 10 10V4C10 3.05719 10 2.58579 10.2929 2.29289C10.5858 2 11.0572 2 12 2C12.9428 2 13.4142 2 13.7071 2.29289C14 2.58579 14 3.05719 14 4V10C14 10.9428 14 11.4142 13.7071 11.7071C13.4142 12 12.9428 12 12 12Z" />
-      <path d="M5 16C4.05719 16 3.58579 16 3.29289 15.7071C3 15.4142 3 14.9428 3 14V4C3 3.05719 3 2.58579 3.29289 2.29289C3.58579 2 4.05719 2 5 2C5.94281 2 6.41421 2 6.70711 2.29289C7 2.58579 7 3.05719 7 4V14C7 14.9428 7 15.4142 6.70711 15.7071C6.41421 16 5.94281 16 5 16Z" />
-      <path d="M19 19C18.0572 19 17.5858 19 17.2929 18.7071C17 18.4142 17 17.9428 17 17V4C17 3.05719 17 2.58579 17.2929 2.29289C17.5858 2 18.0572 2 19 2C19.9428 2 20.4142 2 20.7071 2.29289C21 2.58579 21 3.05719 21 4V17C21 17.9428 21 18.4142 20.7071 18.7071C20.4142 19 19.9428 19 19 19Z" />
+    <svg {...stroked}>
+      <rect x="2.5" y="3" width="15" height="14" rx="2" />
+      <path d="M8 3v14M12 7h2.5M12 10h2.5M12 13h2.5" />
     </svg>
   )
 }
@@ -573,6 +572,15 @@ export function ArrowDownIcon() {
 export function ArrowUpIcon() {
   return (
     <svg {...stroked}>
+      <path d="M10 16V4M5 9l5-5 5 5" />
+    </svg>
+  )
+}
+
+// A message composer uses an upward arrow; insertion and queue actions retain the return glyph.
+export function SendIcon() {
+  return (
+    <svg {...stroked} strokeWidth="2">
       <path d="M10 16V4M5 9l5-5 5 5" />
     </svg>
   )
@@ -711,12 +719,8 @@ export function InfoIcon() {
 export function SquadIcon() {
   return (
     <svg {...stroked}>
-      <circle cx="10" cy="7.2" r="2.4" />
-      <path d="M5.6 16.2c.4-2.6 2.2-4.1 4.4-4.1s4 1.5 4.4 4.1" />
-      <circle cx="4.6" cy="8.6" r="1.7" />
-      <path d="M2.3 14.6c.3-1.6 1.2-2.6 2.5-2.9" />
-      <circle cx="15.4" cy="8.6" r="1.7" />
-      <path d="M17.7 14.6c-.3-1.6-1.2-2.6-2.5-2.9" />
+      <circle cx="7.2" cy="6.2" r="3" />
+      <path d="M2.5 16v-1.4a4.8 4.8 0 0 1 9.6 0V16M13 3.4a3 3 0 0 1 0 5.6M14.5 11a4 4 0 0 1 3 3.8V16" />
     </svg>
   )
 }
@@ -732,9 +736,8 @@ export function GroupChatIcon() {
 
 export function ChatIcon() {
   return (
-    <svg {...solarStroked}>
-      <path d="M8 11H8.009M11.991 11H12M15.991 11H16" />
-      <path d="M13.6288 20.4718C14.0492 19.7614 14.2595 19.4062 14.5972 19.2098C14.9349 19.0134 15.36 19.0061 16.2104 18.9915C17.4658 18.9698 18.2531 18.8929 18.9134 18.6194C20.1386 18.1119 21.1119 17.1386 21.6194 15.9134C22 14.9946 22 13.8297 22 11.5V10.5C22 7.22657 22 5.58985 21.2632 4.38751C20.8509 3.71473 20.2853 3.14908 19.6125 2.7368C18.4101 2 16.7734 2 13.5 2H10.5C7.22657 2 5.58985 2 4.38751 2.7368C3.71473 3.14908 3.14908 3.71473 2.7368 4.38751C2 5.58985 2 7.22657 2 10.5V11.5C2 13.8297 2 14.9946 2.3806 15.9134C2.88807 17.1386 3.86144 18.1119 5.08658 18.6194C5.74689 18.8929 6.53422 18.9698 7.78958 18.9915C8.63992 19.0061 9.06509 19.0134 9.40279 19.2098C9.74049 19.4063 9.95073 19.7614 10.3712 20.4718L10.9133 21.3877C11.3965 22.204 12.6035 22.204 13.0867 21.3877L13.6288 20.4718Z" />
+    <svg {...stroked}>
+      <path d="M17.5 11V6A2.5 2.5 0 0 0 15 3.5H5A2.5 2.5 0 0 0 2.5 6v5A2.5 2.5 0 0 0 5 13.5h1V17l4.4-3.5H15a2.5 2.5 0 0 0 2.5-2.5Z" />
     </svg>
   )
 }

@@ -3,7 +3,7 @@ import { ProviderPicker } from './ProviderPicker'
 import { usePreferences } from '../preferences'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { AgentKind, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@antumi/protocol'
+import { AgentKind, checkStart, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@antumi/protocol'
 import { dismissError, perform, selectTask, setNewTaskOpen, useCore } from '../core-store'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
@@ -21,6 +21,7 @@ import { executorOptions } from './TaskExecutorPicker'
 import { MarkdownEditor } from './MarkdownEditor'
 import { SourceLink } from './SourceLink'
 import { useOccludesBrowser } from '../browser-occlusion'
+import './task-setup.css'
 
 function PaperclipIcon() {
   return (
@@ -40,7 +41,7 @@ export function NewTaskDialog() {
   const titleInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const ids = useId()
-  // Opened on a task already begun (the board's quick add), it goes on from there.
+  // Source proposals can prefill the same form.
   const [draft] = useState(() => useCore.getState().newTaskDraft)
   const sourceDraft = draft?.sourceDraft
   const proposal = sourceDraft?.draft.task
@@ -59,7 +60,7 @@ export function NewTaskDialog() {
   const squads = useCore((state) => state.squads)
   const [squadId, setSquadId] = useState<string | null>(draft?.squadId ?? null)
   const [dependsOn, setDependsOn] = useState<string[]>(() => proposal?.dependsOn?.filter((id) => tasks[id]) ?? [])
-  const [details, setDetails] = useState(proposal?.details ?? '')
+  const [details, setDetails] = useState(proposal?.details ?? draft?.details ?? '')
   // The details editor holds its own text; a new key starts it empty for the next task.
   const [detailsKey, setDetailsKey] = useState(0)
   const [images, setImages] = useState<TaskImage[]>([])
@@ -73,6 +74,9 @@ export function NewTaskDialog() {
   // State lags a render behind; the ref stops a double press from creating twice.
   const submitting = useRef(false)
   const canSubmit = title.trim() !== '' && connected && !busy && uploading === 0
+
+  const canLaunch = canSubmit && !createMore && repos.length > 0 && Boolean(agent || squadId)
+    && (!squadId || dependsOn.every((id) => tasks[id]?.status === 'done'))
 
   // Images go up as soon as they are added; the task only names them on creation.
   const addImages = async (files: File[]) => {
@@ -96,8 +100,8 @@ export function NewTaskDialog() {
 
   const close = () => setNewTaskOpen(false)
 
-  async function submit() {
-    if (!canSubmit || submitting.current) {
+  async function submit(launch = false) {
+    if (!canSubmit || (launch && !canLaunch) || submitting.current) {
       return
     }
     submitting.current = true
@@ -134,8 +138,16 @@ export function NewTaskDialog() {
       setLastCreated(task.title)
       titleInput.current?.focus()
     } else {
-      selectTask(task.id)
-      close()
+      // The RPC response can arrive before its task event. Make the new task available to
+      // the launch dialog without replacing a later event that has already reached the store.
+      useCore.setState((state) => state.tasks[task.id] ? {} : { tasks: { ...state.tasks, [task.id]: task } })
+      if (launch && checkStart(task, task.dependsOn.flatMap((id) => tasks[id] ? [tasks[id]] : [])) === null) {
+        close()
+        useCore.setState({ taskLaunchId: task.id, taskLaunchDirect: false, squadLaunch: false, squadPlan: null })
+      } else {
+        selectTask(task.id)
+        close()
+      }
     }
   }
 
@@ -184,8 +196,6 @@ export function NewTaskDialog() {
       <div className="modal-body new-task-body">
         <header className="new-task-header">
           <div className="new-task-breadcrumb">
-            <span>Antumi</span>
-            <span className="new-task-breadcrumb-separator" aria-hidden="true">›</span>
             <h2 id={`${ids}-heading`}>{t('NewTaskDialog.createdManually')}</h2>
             {sourceDraft && <SourceLink source={sourceDraft.source} />}
           </div>
@@ -219,7 +229,7 @@ export function NewTaskDialog() {
           <MarkdownEditor
             key={detailsKey}
             className="new-task-details"
-            value={proposal?.details ?? ''}
+            value={details}
             onChange={setDetails}
             onSubmit={() => void submit()}
             label={t('NewTaskDialog.taskDetails')}
@@ -242,7 +252,7 @@ export function NewTaskDialog() {
           <ProjectPicker
             projects={repos.map((repoPath) => ({ path: repoPath, worktreePath: null }))}
             onChange={setRepos}
-            compact
+            summary
           />
           <span className="new-task-agent-chip">
             <ChatPicker
@@ -260,11 +270,11 @@ export function NewTaskDialog() {
               }}
             />
           </span>
-          {providersSupported && agent && !squadId && <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} onChange={(provider) => {
+          {providersSupported && agent && !squadId && <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
             if (sourceDraft) setProviderOverrides((known) => ({ ...known, [agent]: provider }))
           }} size="large" placement="below" />}
           <span className="menu-anchor">
-            <button type="button" className="new-task-property-chip" aria-label={t('NewTaskDialog.moreOptions')} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
+            <button type="button" className="new-task-property-chip" data-batch={createMore || undefined} aria-label={t('NewTaskDialog.moreOptions')} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
               <MoreIcon />
             </button>
             {moreOpen && (
@@ -272,6 +282,7 @@ export function NewTaskDialog() {
                 <div className="new-task-more-content">
                   <span className="modal-label">{t('NewTaskDialog.dependencies')}</span>
                   <DependencyPicker taskId={null} dependsOn={dependsOn} onChange={setDependsOn} />
+                  {!sourceDraft && <label className="switch new-task-batch-setting">{tr('NewTaskDialog.createMore', { value1: <input type="checkbox" role="switch" checked={createMore} onChange={(e) => setCreateMore(e.target.checked)} />, value2: <span className="switch-track" aria-hidden="true" /> })}</label>}
                   {agent && <AgentQuotaHint agent={agent} />}
                 </div>
               </Popover>
@@ -313,9 +324,9 @@ export function NewTaskDialog() {
             }}
           />
           <span className="new-task-footer-spacer" />
-          {!sourceDraft && <label className="switch">{tr('NewTaskDialog.createMore', { value1: <input type="checkbox" role="switch" checked={createMore} onChange={(e) => setCreateMore(e.target.checked)} />, value2: <span className="switch-track" aria-hidden="true" /> })}</label>}
           {createMore && lastCreated && <span className="muted modal-created">{tr('NewTaskDialog.created', { lastCreated: lastCreated })}</span>}
-          <button type="button" className="button primary modal-submit" disabled={!canSubmit} onClick={() => void submit()}>{tr('NewTaskDialog.createTask', { value1: submitKey && <kbd>{submitKey}</kbd> })}</button>
+          <button type="button" className={`button ${createMore || !canLaunch ? 'primary' : 'ghost'} modal-submit`} disabled={!canSubmit} data-tooltip={submitKey} onClick={() => void submit()}>{t('NewTaskDialog.saveTask')}</button>
+          {!createMore && <button type="button" className="button primary" disabled={!canLaunch} data-tooltip={!repos.length ? t('NewTaskDialog.chooseProjectToLaunch') : undefined} onClick={() => void submit(true)}>{t('NewTaskDialog.createAndLaunch')}</button>}
         </footer>
       </div>
     </dialog>

@@ -93,7 +93,7 @@ describe('a chat invoking a team', () => {
       legacyStore.update(squad.id, { ...squad, members: squad.members.map((member) =>
         member.id === squad.leaderId ? { ...member, agent: 'gemini' } : member) })
     } finally { legacyStore.close() }
-    const reason = expect.stringContaining('队长「Leader」使用的 Gemini CLI 不支持只读模式')
+    const reason = expect.stringContaining('主持人「Leader」使用的 Gemini CLI 不支持只读模式')
     expect(calls.targets(parentId)).toEqual([expect.objectContaining({ reason, permissionMode: null })])
     await expect(dispatch()).rejects.toMatchObject({ reason: 'squad-call-forbidden', message: reason })
     expect(store.list()).toEqual([])
@@ -235,7 +235,7 @@ describe('a chat invoking a team', () => {
   })
   it('does not expand planning permissions or permit delegation from a channel', async () => {
     await chats.setOption(parentId, 'permissionMode', 'plan')
-    expect(calls.targets(parentId)[0]?.reason).toContain('规划')
+    expect(calls.targets(parentId)[0]).toMatchObject({ permissionMode: null, reason: expect.stringContaining('只读') })
     await expect(dispatch()).rejects.toMatchObject({ reason: 'squad-call-forbidden' })
     conversationStore.setChannel(parentId, { channelId: squad.id, platform: 'slack', asker: 'u', place: 'p' })
     expect(calls.targets(parentId)).toEqual([])
@@ -256,13 +256,13 @@ describe('a chat invoking a team', () => {
     expect(chats.listAll()).toHaveLength(before)
     expect(tasks.list()).toHaveLength(0)
     exhausted = true
-    expect(calls.draftTargets({ permissionMode, allowBypass: true })[0]?.reason).toBe('队长的额度已用完')
+    expect(calls.draftTargets({ permissionMode, allowBypass: true })[0]?.reason).toBe('主持人的额度已用完')
   })
   it('applies a draft profile team allow-list and read-only restriction', async () => {
     const profile = profiles.save({ name: 'Planner', agent: 'claude', capability: 'readOnly', callableSquads: [squad.id] })
     const parent = await chats.create('claude', [repo], false, { profile, permissionMode: 'ask' })
     expect(calls.draftTargets({ profileId: profile.id, permissionMode: 'ask' })).toEqual(calls.targets(parent.id))
-    expect(calls.draftTargets({ profileId: profile.id })[0]?.reason).toContain('规划')
+    expect(calls.draftTargets({ profileId: profile.id })[0]).toMatchObject({ permissionMode: null, reason: expect.stringContaining('只读') })
     profiles.save({ ...profile, callableSquads: [] }, profile.id)
     expect(calls.draftTargets({ profileId: profile.id })).toEqual([])
   })

@@ -3,6 +3,8 @@ import * as bottts from '@dicebear/bottts'
 import type { AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { AgentIcon } from './icons'
+import { ModelBrandIcon } from './ModelBrandIcon'
+import { discussionModelBrand } from '../discussion-model-identity'
 
 // The soft grounds a face is drawn on, one picked by its seed. They are part of the drawing, as the
 // robot's own colours are, baked into its SVG; the interface's tokens cannot reach inside an image.
@@ -27,7 +29,9 @@ export function AgentAvatar({ id }: { id: string }) {
 
 // The face of an agent the user saved; a direct call runs as a stand-in profile with a fresh id
 // each time, which has no face of its own, so it keeps its agent's logo.
-export function ProfileAvatar({ profile }: { profile: { id: string; agent: AgentKind } }) {
+export function ProfileAvatar({ profile, reportedModel }: { profile: { id: string; agent: AgentKind; model?: string | null }; reportedModel?: string | null }) {
   const saved = useCore((s) => Boolean(s.agentProfiles[profile.id]))
+  const model = reportedModel ?? profile.model
+  if (discussionModelBrand(profile.agent, model)) return <ModelBrandIcon agent={profile.agent} model={model} />
   return saved ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={profile.agent} />
 }

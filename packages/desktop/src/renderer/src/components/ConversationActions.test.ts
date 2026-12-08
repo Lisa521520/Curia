@@ -108,7 +108,7 @@ describe('new conversation from current settings', () => {
     expect(useCore.getState()).toMatchObject({ draftProfileId: null, conversationDraftFrom: { configuration: reused }, conversationDraftProjects: { paths: configuration.projectPaths } })
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('role="radiogroup"')
-    expect(html).toContain('aria-label="权限模式：规划"')
+    expect(html).toContain('aria-label="权限模式：计划模式"')
     expect(html).toContain('aria-label="账号：work"')
   })
 
@@ -136,7 +136,7 @@ describe('new conversation from current settings', () => {
     expect(composerDraft(current.key)).toEqual(EMPTY_DRAFT)
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('aria-label="账号：personal"')
-    expect(html).toContain('aria-label="权限模式：自动"')
+    expect(html).toContain('aria-label="权限模式：自动批准"')
     expect(html).not.toContain('old composer')
   })
 
@@ -156,7 +156,7 @@ describe('new conversation from current settings', () => {
     expect(composerDraft(state.conversationDraftFrom!.key)).toEqual(EMPTY_DRAFT)
     expect(sent).toHaveLength(1)
     const html = renderToStaticMarkup(createElement(ConversationDraft))
-    expect(html).toContain('aria-label="权限模式：规划"')
+    expect(html).toContain('aria-label="权限模式：计划模式"')
     expect(html).toContain('Original')
     expect(html).toContain('开始新的会话')
     expect(html).not.toContain('ordinary draft')
@@ -179,6 +179,23 @@ describe('new conversation from current settings', () => {
     await second
     expect(useCore.getState().conversationDraftFrom?.key).not.toBe(previous.key)
     expect(composerDraft(previous.key)).toEqual(EMPTY_DRAFT)
+  })
+
+  it('keeps the ordinary header compact while retaining route errors and approval state', () => {
+    connect()
+    const header = () => renderToStaticMarkup(createElement(ConversationView, { id: source.id })).match(/<header class="detail-header conversation-header"[^>]*>[\s\S]*?<\/header>/)?.[0] ?? ''
+    useCore.setState({ conversations: { [source.id]: { ...source, route: { providerId: 'test', name: 'Example provider', reason: 'served' } } } })
+    const quiet = header()
+    expect(quiet).toContain('Original')
+    expect(quiet).not.toContain('Example provider')
+    expect(quiet).not.toContain('/worktree/app')
+    expect(quiet).not.toContain('>运行中<')
+    expect(quiet).toContain('conversation-status')
+    useCore.setState({ conversations: { [source.id]: { ...source, route: { providerId: 'test', name: 'Example provider', reason: 'unavailable' }, chat: { turn: 'awaiting' } } } })
+    const urgent = header()
+    expect(urgent).toContain('data-reason="unavailable"')
+    expect(urgent).toContain('Example provider')
+    expect(urgent).toContain('等待')
   })
 
   it('offers the header action only for ordinary conversations on a supporting core', () => {

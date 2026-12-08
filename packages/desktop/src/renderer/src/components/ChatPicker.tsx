@@ -5,7 +5,7 @@ import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
 // `icon`: a mark before the label, in the menu and on the button, as an agent's.
-export type PickerOption = { value: string; label: string; description?: string | null; suffix?: string; disabled?: boolean; icon?: ReactNode }
+export type PickerOption = { value: string; label: string; description?: string | null; suffix?: string; disabled?: boolean; icon?: ReactNode; tone?: string }
 export type PickerSize = 'large' | 'field'
 
 // What a model takes and what it costs, where its agent tells: "1M · 0.12x".
@@ -83,6 +83,7 @@ export function PickerItem({ option, checked, onSelect }: { option: PickerOption
       role="menuitemradio"
       aria-checked={checked}
       className="menu-item chat-picker-item"
+      data-tone={option.tone}
       disabled={option.disabled}
       onClick={onSelect}
     >
@@ -100,7 +101,7 @@ export function PickerItem({ option, checked, onSelect }: { option: PickerOption
 }
 
 // One setting: its options listed with what each means, the current one checked.
-export function ChatPicker({ id, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, search, footer }: {
+export function ChatPicker({ id, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, search, footer, allowReselect = false, hideHeading = false }: {
   id?: string
   label: string
   value: string | null
@@ -119,6 +120,8 @@ export function ChatPicker({ id, label, value, placeholder, options, onChange, d
   search?: { label: string; empty: string }
   // What else the menu offers below the choices, as a folder picker beside recent projects.
   footer?: (close: () => void) => ReactNode
+  allowReselect?: boolean
+  hideHeading?: boolean
 }) {
   const picked = options.find((option) => option.value === value)
   const current = picked?.label ?? placeholder
@@ -127,10 +130,10 @@ export function ChatPicker({ id, label, value, placeholder, options, onChange, d
     <PickerShell id={id} label={label} spoken={`${label}：${current}`} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} value={shown}>
       {(close) => (
         <>
-          <div className="chat-picker-heading">{label}</div>
+          {!hideHeading && <div className="chat-picker-heading">{label}</div>}
           <PickerChoices options={options} value={value} search={search} onSelect={(next) => {
             close()
-            if (next !== value) onChange(next)
+            if (allowReselect || next !== value) onChange(next)
           }} />
           {footer && <><div className="menu-separator" role="separator" />{footer(close)}</>}
         </>
@@ -173,8 +176,10 @@ export type ModelOption = PickerOption & { efforts: readonly PickerOption[] }
 // The model and how hard it thinks, as one button: "Opus 5.5 · 高". Its menu lists the models
 // first, then the picked one's efforts as chips pinned to its foot, so a long list cannot scroll
 // them away. Picking a model that has efforts keeps the menu open for them.
-export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size }: {
+export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size, allowReselect = false, showSelectedIcon = true }: {
   models: readonly ModelOption[]
+  allowReselect?: boolean
+  showSelectedIcon?: boolean
   model: string | null
   effort: string | null
   onModel: (model: string) => void
@@ -190,7 +195,8 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
   const switching = picked !== null && picked !== model ? picked : null
   const shown = models.find((each) => each.value === (switching ?? model))
   const efforts = shown?.efforts ?? []
-  const modelLabel = models.find((each) => each.value === model)?.label ?? t('ChatPicker.defaultModel')
+  const selectedModel = models.find((each) => each.value === model)
+  const modelLabel = selectedModel?.label ?? t('ChatPicker.defaultModel')
   const effortLabel = models.find((each) => each.value === model)?.efforts.find((each) => each.value === effort)?.label ?? null
   const forget = useCallback(() => setPicked(null), [])
   return (
@@ -202,7 +208,7 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
       align={align}
       placement={placement}
       size={size}
-      value={<>{modelLabel}{effortLabel && <span className="chat-picker-suffix"> · {effortLabel}</span>}</>}
+      value={<>{showSelectedIcon && selectedModel?.icon && <span className="chat-picker-icon" aria-hidden="true">{selectedModel.icon}</span>}{modelLabel}{effortLabel && <span className="chat-picker-suffix"> · {effortLabel}</span>}</>}
       onClose={forget}
     >
       {(close) => (
@@ -216,7 +222,7 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
               onSelect={() => {
                 if (option.efforts.length === 0) close()
                 else setPicked(option.value)
-                if (option.value !== model) onModel(option.value)
+                if (allowReselect || option.value !== model) onModel(option.value)
               }}
             />
           ))}

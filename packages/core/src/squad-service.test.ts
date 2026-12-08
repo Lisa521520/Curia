@@ -88,6 +88,27 @@ describe('squad execution', () => {
     await squads.close(); projects.close(); chatsStore.close(); tasks.close()
     rmSync(root, { recursive: true, force: true })
   })
+  it('retries creation from a team chat with the same task id before starting its run', async () => {
+    const creationId = id(9)
+    const input = { title: 'Team chat', details: 'Acceptance criteria', squadId: squad.id,
+      repos: [service.get(taskId).repos[0]!.path], creationId }
+    const first = await service.createTask(input)
+    expect(first).toMatchObject({ id: creationId, status: 'pending', squadId: squad.id, agent: 'claude', conversationId: null })
+    expect(await service.createTask(input)).toEqual(first)
+    expect(service.list()).toHaveLength(2)
+    await expect(service.createTask({ ...input, squadId: id(10) })).rejects.toMatchObject({ reason: 'task-create-conflict' })
+    await expect(squads.start(first.id, false, { permissionMode: 'bypass' })).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+    expect(await service.createTask(input)).toEqual(first)
+    expect(service.list()).toHaveLength(2)
+    expect(squads.runs(creationId)).toHaveLength(0)
+    const started = await squads.start(first.id)
+    expect(started.id).toBe(creationId)
+    expect(squads.runs(creationId)).toHaveLength(1)
+    expect(started.conversationId).not.toBeNull()
+    expect(await service.createTask(input)).toMatchObject({ id: creationId, conversationId: started.conversationId })
+    expect(service.list()).toHaveLength(2)
+  })
+
   async function start() { await service.start(taskId); return current() }
   async function dispatch(memberId: string, capability: SquadWork['capability'] = 'develop') {
     return squads.dispatch(leaderId(), memberId, 'Do this part and report validation', capability)
@@ -579,17 +600,56 @@ describe('squad execution', () => {
     expect(current().works).toEqual([failedWork])
   })
 
-  it('checks the linked profile instead of the saved agent when validating a read-only member', () => {
+  it('checks the linked profile instead of the saved seat capability and agent when validating a member', () => {
     const profile = AgentProfile.parse({ id: id(5), name: 'Linked', agent: 'gemini', capability: 'develop', createdAt: 0, updatedAt: 0, archivedAt: null })
     squads.setProfiles(() => profile)
     const link = (memberId: string) => ({ ...squad, members: squad.members.map((member) =>
       member.id === memberId ? { ...member, profileId: profile.id } : member) })
     expect(() => squads.create(link(id(1)))).toThrow(expect.objectContaining({ reason: 'squad-read-only-unsupported' }))
-    expect(() => squads.update(squad.id, link(id(4)))).toThrow(expect.objectContaining({ reason: 'squad-read-only-unsupported' }))
+    expect(squads.update(squad.id, link(id(4))).members[3]).toMatchObject({ profileId: profile.id, capability: 'develop', agent: 'gemini' })
     expect(squads.create(link(id(2))).members[1]?.profileId).toBe(profile.id)
   })
 
-  it.each([[id(1), '队长「Lead」'], [id(4), '只读成员「Review」']] as const)('loads a legacy roster and blocks both launch paths before changing the task', async (memberId, role) => {
+  it('resolves the edited personal profile for list, leader, save and launch while independent members are unchanged', async () => {
+    let profile = AgentProfile.parse({ id: id(5), name: 'Original host', description: 'Old role', instructions: 'Old prompt', agent: 'claude',
+      capability: 'readOnly', model: 'claude-old', effort: 'medium', archivedAt: null, createdAt: 0, updatedAt: 0 })
+    squads.setProfiles(() => profile)
+    const independent = squad.members[1]!
+    const saved = squads.update(squad.id, { ...squad, members: squad.members.map((member) =>
+      member.id === squad.leaderId ? { ...member, profileId: profile.id } : member) })
+    profile = { ...profile, name: 'New host', description: 'New role', instructions: 'New prompt', agent: 'dsh',
+      modelProvider: 'custom-updated', model: null, effort: null, capability: 'develop' }
+    const live = squads.list()[0]!
+    expect(live.members[0]).toMatchObject({ id: saved.leaderId, profileId: profile.id, profile, name: 'New host', role: 'New role',
+      agent: 'dsh', modelProvider: 'custom-updated', model: null, effort: null, capability: 'develop' })
+    expect(live.members[1]).toEqual(independent)
+    expect(squads.agent(saved.id)).toBe('dsh')
+    const resolved = squads.resolve(store.get(saved.id))
+    expect(resolved).toEqual(live)
+    // Re-saving stale seat fields must normalize them through the actual linked profile.
+    squads.update(saved.id, saved)
+    expect(store.get(saved.id).members[0]).toMatchObject({ name: 'New host', role: 'New role', capability: 'develop', model: null })
+    profile = { ...profile, name: 'Build', capability: 'readOnly' }
+    expect(squads.list()).toHaveLength(1)
+    expect(() => squads.resolve(store.get(saved.id))).toThrow(expect.objectContaining({ reason: 'squad-member-duplicate' }))
+    await expect(squads.start(taskId, false, {}, saved.id)).rejects.toMatchObject({ reason: 'squad-member-duplicate' })
+    expect(service.get(taskId).status).toBe('pending')
+    profile = { ...profile, name: 'Unsupported host', agent: 'gemini', capability: 'develop' }
+    expect(() => squads.agent(saved.id)).toThrow(expect.objectContaining({ reason: 'squad-read-only-unsupported' }))
+  })
+
+  it('keeps a template visible but blocks team starts after its last linked developer becomes read-only', async () => {
+    let profile = AgentProfile.parse({ id: id(5), name: 'Linked developer', agent: 'claude', capability: 'develop',
+      archivedAt: null, createdAt: 0, updatedAt: 0 })
+    squads.setProfiles(() => profile)
+    const saved = squads.update(squad.id, { ...squad, members: [squad.members[0]!, { ...squad.members[1]!, profileId: profile.id }] })
+    profile = { ...profile, capability: 'readOnly' }
+    expect(squads.list()).toHaveLength(1)
+    await expect(squads.start(taskId, false, {}, saved.id)).rejects.toMatchObject({ reason: 'squad-developer-required' })
+    expect(service.get(taskId).status).toBe('pending')
+  })
+
+  it.each([[id(1), '主持人「Lead」'], [id(4), '只读成员「Review」']] as const)('loads a legacy roster and blocks both launch paths before changing the task', async (memberId, role) => {
     const legacy = store.update(squad.id, withAgent(memberId, 'gemini'))
     expect(squads.list()).toEqual([legacy])
     const pending = service.get(taskId)
@@ -663,6 +723,23 @@ describe('squad execution', () => {
     expect(service.get(taskId).status).toBe('running')
   })
 
+  it('runs a team with more than five members and dispatches work to the last seat', async () => {
+    const extra = Array.from({ length: 4 }, (_, index) => ({
+      ...squad.members[3]!, id: id(5 + index), name: `Reviewer ${index + 2}`
+    }))
+    squad = squads.update(squad.id, { ...squad, members: [...squad.members, ...extra] })
+    const run = await start()
+    expect(run.squad.members.map((member) => member.id)).toEqual(squad.members.map((member) => member.id))
+    const work = await dispatch(id(8), 'readOnly')
+    await releaseLeader()
+    await waitFor(() => current().works.find((each) => each.id === work.id)?.state === 'running')
+    const running = current().works.find((each) => each.id === work.id)!
+    expect(running.memberId).toBe(id(8))
+    expect(chats.get(running.conversationId!).workspaceReadOnly).toBe(true)
+    complete(workSession(running), 'reviewed')
+    await waitFor(() => current().works.find((each) => each.id === work.id)?.state === 'completed')
+  })
+
   it('serializes developers, runs analysis in parallel and reports each result once', async () => {
     await start()
     const first = await dispatch(id(2)); const second = await dispatch(id(3)); const review = await dispatch(id(4), 'readOnly')
@@ -683,6 +760,81 @@ describe('squad execution', () => {
     expect(chats.get(runningFirst.conversationId!).sessionId).toBeNull()
     await squads.reconcile()
     expect(chats.messages(leaderId()).filter((message) => message.role === 'user' && message.text.includes('成员工作结果'))).toHaveLength(1)
+  })
+
+  it('rejects either self-dispatch mode for a read-only host', async () => {
+    await start()
+    await expect(dispatch(squad.leaderId, 'readOnly')).rejects.toMatchObject({ reason: 'squad-member-invalid' })
+    await expect(dispatch(squad.leaderId, 'develop')).rejects.toMatchObject({ reason: 'squad-member-invalid' })
+    expect(current().works).toEqual([])
+  })
+
+  it('runs a develop host in its own frozen-profile write conversation, serially with ordinary developers', async () => {
+    const credentials = new CredentialStore(path.join(root, 'host-credentials.json'))
+    await credentials.load()
+    const providers = new ModelProviderStore(path.join(root, 'host-providers.json'), credentials)
+    await providers.load()
+    chats.setModelProviders(providers)
+    const provider = await providers.save({
+      id: null, name: 'Host gateway', preset: 'custom', agents: ['claude'], apiKey: 'test-key',
+      anthropic: { baseUrl: 'http://127.0.0.1:4000', auth: 'auth_token', env: {} }, openai: null,
+      models: [{ id: 'host-model', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: 'host-model', smallModel: 'host-model'
+    })
+    const profile = AgentProfile.parse({ id: id(5), name: 'Frozen host', agent: 'claude', capability: 'develop',
+      modelProvider: provider.id, model: 'host-model', createdAt: 0, updatedAt: 0, archivedAt: null })
+    squads.setProfiles(() => profile)
+    squad = squads.update(squad.id, { ...squad, members: squad.members.map((member) => member.id === squad.leaderId
+      ? { ...member, profileId: profile.id, capability: 'develop' } : member) })
+    const validated: string[] = []
+    const original = chats.validateStartOptions.bind(chats)
+    chats.validateStartOptions = async (agent, options, providerId) => {
+      if (providerId === provider.id) validated.push(options.permissionMode!)
+      return original(agent, options, providerId)
+    }
+    await squads.start(taskId, false, { permissionMode: 'acceptEdits' })
+    expect(validated).toContain('acceptEdits')
+    expect(validated).toContain(agentDescriptor('claude').readOnlyMode)
+    expect(chats.get(leaderId())).toMatchObject({ workspaceReadOnly: true, profile: { id: profile.id, name: 'Frozen host' }, modelProvider: provider.id })
+    await expect(chats.setOption(leaderId(), 'permissionMode', 'acceptEdits')).rejects.toMatchObject({ reason: 'profile-managed' })
+    squads.setProfiles(() => ({ ...profile, name: 'Changed host', capability: 'readOnly', model: null, modelProvider: null }))
+
+    await expect(dispatch(squad.leaderId, 'readOnly')).rejects.toMatchObject({ reason: 'squad-member-invalid' })
+    const first = await dispatch(id(2))
+    const self = await dispatch(squad.leaderId, 'develop')
+    const third = await dispatch(id(3))
+    await releaseLeader()
+    const find = (work: SquadWork) => current().works.find((each) => each.id === work.id)!
+    expect(find(first).state).toBe('running')
+    expect(find(self)).toMatchObject({ state: 'queued', conversationId: null })
+    expect(find(third)).toMatchObject({ state: 'queued', conversationId: null })
+
+    complete(workSession(find(first)), 'first completed')
+    await waitFor(() => find(first).delivered)
+    expect(find(self).state).toBe('queued')
+    await releaseLeader()
+    await waitFor(() => find(self).state === 'running')
+    const ownId = find(self).conversationId!
+    expect(ownId).not.toBe(leaderId())
+    expect(chats.get(find(first).conversationId!).sessionId).toBeNull()
+    expect(chats.get(ownId)).toMatchObject({ squadRunId: current().id, profile: { id: profile.id, name: 'Frozen host' },
+      modelProvider: provider.id, chatOptions: { model: 'host-model', permissionMode: 'acceptEdits' } })
+    expect(chats.get(ownId).workspaceReadOnly).not.toBe(true)
+    expect(JSON.stringify(userFrames(workSession(find(self))))).toContain('当前是主持人的开发执行会话')
+    expect(chats.get(ownId).workspacePath).toBe(chats.get(find(first).conversationId!).workspacePath)
+    const args = daemon.spawns.at(-1)!.args
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('acceptEdits')
+    expect(find(third)).toMatchObject({ state: 'queued', conversationId: null })
+    await expect(squads.dispatch(ownId, id(3), 'not a coordinator', 'develop')).rejects.toMatchObject({ reason: 'squad-not-leader' })
+
+    complete(workSession(find(self)), 'host completed')
+    await waitFor(() => find(self).delivered)
+    expect(chats.get(ownId).sessionId).toBeNull()
+    expect(chats.get(leaderId()).workspaceReadOnly).toBe(true)
+    expect(chats.messages(leaderId()).filter((message) => message.role === 'user').some((message) => message.text.includes('host completed'))).toBe(true)
+    await releaseLeader()
+    await waitFor(() => find(third).state === 'running')
+    expect(chats.get(ownId).sessionId).toBeNull()
   })
 
   it('takes the user\'s message into a member\'s running turn, and nothing else from them', async () => {
@@ -1006,7 +1158,7 @@ describe('squad execution', () => {
     expect(squads.roster(conversationId)).toBeNull()
     const planning = chats.get(conversationId).sessionId!
     const brief = JSON.stringify(daemon.written(planning))
-    expect(brief).toContain('你是队长')
+    expect(brief).toContain('你是主持人')
     expect(brief).toContain('Second build')
     const planningArgs = daemon.spawns.at(-1)!.args
     const providerSession = planningArgs[planningArgs.indexOf('--session-id') + 1]

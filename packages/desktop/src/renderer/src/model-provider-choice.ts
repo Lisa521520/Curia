@@ -25,3 +25,15 @@ export function providerSmallModel(catalog: ChatCatalog | null, smallModel: stri
   const base = smallModel.replace(/(?:\s*\[1m\])+$/i, '').trim() || smallModel
   return models.find((model) => model.id === base + '[1m]' || model.id.endsWith('/' + smallModel))?.id ?? null
 }
+
+// DSH identifies a model by its provider/model pair. Other runners keep their own model IDs.
+export function dshRoute(model: string): { provider: string; model: string } | null {
+  try {
+    const pair: unknown = JSON.parse(model)
+    return Array.isArray(pair) && pair.length === 2 && pair.every((value) => typeof value === 'string' && value.trim())
+      ? { provider: pair[0], model: pair[1] }
+      : null
+  } catch {
+    return null
+  }
+}

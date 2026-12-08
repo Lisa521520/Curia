@@ -2,17 +2,35 @@ import { z } from 'zod'
 import { AgentKind } from './agent'
 import { ModelProviderId } from './model-provider-id'
 import { MAX_TASK_REPOS } from './task'
+import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
+import { ChatImage } from './chat'
 
 // A group chat: several agents, each in a conversation of its own that the list does not show,
 // discuss a topic in rounds. The first round they answer alone; in each after it every member reads
 // what the others said since and answers it; then the chair sums up. They read and never change.
 
 export const MIN_DISCUSSION_MEMBERS = 2
-export const MAX_DISCUSSION_MEMBERS = 5
+// The roster can grow freely; only actual member turns are limited concurrently.
+export const MAX_DISCUSSION_CONCURRENCY = 5
 export const MAX_DISCUSSION_ROUNDS = 5
 export const DEFAULT_DISCUSSION_ROUNDS = 3
 export const MAX_DISCUSSION_REQUIREMENTS = 10000
 export const DEFAULT_DISCUSSION_REVISIONS = 2
+export const MAX_DISCUSSION_FILES = 10
+
+// Only explicit file selections and uploaded image IDs are accepted. The core resolves each one.
+export const DiscussionAttachmentFields = z.object({
+  images: z.array(AttachmentId).max(MAX_CHAT_IMAGES).optional(),
+  files: z.array(z.string().min(1).max(32767)).max(MAX_DISCUSSION_FILES).optional()
+})
+export type DiscussionAttachmentFields = z.input<typeof DiscussionAttachmentFields>
+export function hasDiscussionAttachments(fields: DiscussionAttachmentFields): boolean {
+  return Boolean(fields.images?.length || fields.files?.length)
+}
+const storedAttachments = {
+  images: z.array(ChatImage).max(MAX_CHAT_IMAGES).optional(),
+  files: z.array(z.string()).max(MAX_DISCUSSION_FILES).optional()
+}
 
 // How a group chat goes. roundtable: every member answers each round, then the chair sums up.
 // review: the chair is the author and writes a draft, the others review it each on their own, and
@@ -47,8 +65,8 @@ export const DiscussionMemberFields = z.object({
 })
 export type DiscussionMemberFields = z.input<typeof DiscussionMemberFields>
 
-// working: a turn of the discussion's is running; awaiting: it waits on the user (an approval, a question).
-export const DiscussionMemberStatus = z.enum(['idle', 'working', 'awaiting'])
+// queued: waiting for capacity; working: a turn is running; awaiting: waiting on the user.
+export const DiscussionMemberStatus = z.enum(['idle', 'queued', 'working', 'awaiting'])
 export type DiscussionMemberStatus = z.infer<typeof DiscussionMemberStatus>
 
 export const DiscussionMember = DiscussionMemberFields.extend({
@@ -69,9 +87,15 @@ export type DiscussionMember = z.infer<typeof DiscussionMember>
 // The letter a member goes by in the group: its face, and its code when the discussion is anonymous.
 export function memberLetter(discussion: Pick<Discussion, 'members' | 'formerMembers'>, memberId: string): string | null {
   const index = discussion.members.findIndex((member) => member.id === memberId)
-  const member = discussion.members[index] ?? discussion.formerMembers.find((each) => each.id === memberId)
+  const formerIndex = discussion.formerMembers.findIndex((each) => each.id === memberId)
+  const member = discussion.members[index] ?? discussion.formerMembers[formerIndex]
   if (!member) return null
-  return String.fromCharCode(65 + (member.position ?? index))
+  let letter = ''
+  const position = member.position ?? (index >= 0 ? index : discussion.members.length + formerIndex)
+  for (let n = position + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    letter = String.fromCharCode(65 + ((n - 1) % 26)) + letter
+  }
+  return letter
 }
 
 // running: turns are out, or the next step is about to go; pausing: the user paused, and the turns
@@ -83,10 +107,13 @@ export const Discussion = z.object({
   id: z.string().uuid(),
   title: z.string(),
   topic: z.string(),
+  ...storedAttachments,
   format: DiscussionFormat.default('roundtable'),
   // Shared instructions for every turn; omitted by older cores, empty for no extra requirements.
   requirements: z.string().optional(),
   projectPaths: z.array(z.string()),
+  // Original team selected for this discussion; absent on older cores.
+  sourceSquadId: z.string().uuid().nullable().optional(),
   members: z.array(DiscussionMember),
   // Members taken out, for the names on what they said. Older cores leave it out.
   formerMembers: z.array(DiscussionMember).default([]),
@@ -126,6 +153,7 @@ export const DiscussionPost = z.object({
   memberId: z.string().uuid().nullable(),
   kind: DiscussionPostKind.catch('notice'),
   text: z.string(),
+  ...storedAttachments,
   // The members a user's post names, who alone answer it.
   mentions: z.array(z.string().uuid()),
   // A user's post that moves the group on to a new topic, discussed from its own first round.
@@ -147,16 +175,19 @@ export type DiscussionPost = z.infer<typeof DiscussionPost>
 
 export const DiscussionCreate = z.object({
   title: z.string().trim().max(200).optional(),
-  topic: z.string().trim().min(1).max(20000),
+  topic: z.string().trim().max(20000),
+  ...DiscussionAttachmentFields.shape,
   requirements: z.string().trim().max(MAX_DISCUSSION_REQUIREMENTS).default(DEFAULT_DISCUSSION_REQUIREMENTS),
   projectPaths: z.array(z.string().trim().min(1)).max(MAX_TASK_REPOS),
-  members: z.array(DiscussionMemberFields).min(MIN_DISCUSSION_MEMBERS).max(MAX_DISCUSSION_MEMBERS),
+  sourceSquadId: z.string().uuid().optional(),
+  members: z.array(DiscussionMemberFields).min(MIN_DISCUSSION_MEMBERS),
   // Which of members sums up.
   chair: z.number().int().nonnegative(),
   maxRounds: z.number().int().min(1).max(MAX_DISCUSSION_ROUNDS).default(DEFAULT_DISCUSSION_ROUNDS),
   anonymous: z.boolean().default(false),
   format: DiscussionFormat.default('roundtable')
 }).refine((fields) => fields.chair < fields.members.length, { message: 'the chair must be one of the members' })
+  .refine((fields) => Boolean(fields.topic || hasDiscussionAttachments(fields)), { message: 'a topic or attachment is required' })
 export type DiscussionCreate = z.input<typeof DiscussionCreate>
 
 // pause: no new round after the turns out now; resume: go on from where it paused; nextRound: one
@@ -165,14 +196,24 @@ export type DiscussionCreate = z.input<typeof DiscussionCreate>
 export const DiscussionAction = z.enum(['pause', 'resume', 'nextRound', 'conclude', 'stop'])
 export type DiscussionAction = z.infer<typeof DiscussionAction>
 
-export type DiscussionActionBlocker = 'not-running' | 'not-paused' | 'summing-up' | 'done' | 'format'
+export type DiscussionActionBlocker = 'not-running' | 'not-paused' | 'summing-up' | 'done' | 'format' | 'busy'
+
+// Manual named replies can remain active even when the main discussion has paused or finished.
+// Legacy callers without the member projection keep the original state-only checks.
+type DiscussionMemberActivity = { members?: readonly Pick<DiscussionMember, 'status'>[] }
+function namedRepliesActive(discussion: Pick<Discussion, 'state'> & DiscussionMemberActivity): boolean {
+  return (discussion.state === 'paused' || discussion.state === 'done')
+    && Boolean(discussion.members?.some((member) => member.status !== 'idle'))
+}
 
 // A review's nextRound is one more revision, and conclude takes the latest draft as it stands.
 // Research has no round to add: its conclude asks for the report with the findings in.
-export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & { format?: DiscussionFormat }, action: DiscussionAction): DiscussionActionBlocker | null {
+export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & { format?: DiscussionFormat } & DiscussionMemberActivity, action: DiscussionAction): DiscussionActionBlocker | null {
   if (discussion.format === 'research' && action === 'nextRound') return 'format'
   const { state, step } = discussion
   const summing = step === 'summary' && (state === 'running' || state === 'pausing')
+  const replies = namedRepliesActive(discussion)
+  if (replies && (action === 'resume' || action === 'nextRound' || action === 'conclude')) return 'busy'
   switch (action) {
     case 'pause':
       if (summing) return 'summing-up'
@@ -185,17 +226,17 @@ export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'st
       if (state === 'done') return 'done'
       return summing ? 'summing-up' : null
     case 'stop':
-      return state === 'running' || state === 'pausing' ? null : 'not-running'
+      return state === 'running' || state === 'pausing' || replies ? null : 'not-running'
   }
 }
 
-export type DiscussionMemberBlocker = 'full' | 'too-few' | 'chair' | 'busy' | 'format'
+export type DiscussionMemberBlocker = 'too-few' | 'chair' | 'busy' | 'format'
 
-// A member joins up to the limit, and takes part from the next round. A review or research keeps
+// A member joins and takes part from the next round. A review or research keeps
 // the members it began with: each draft is reviewed by the same people, each part has its own.
 export function checkAddDiscussionMember(discussion: Pick<Discussion, 'members'> & { format?: DiscussionFormat }): DiscussionMemberBlocker | null {
   if (stepwise(discussion.format)) return 'format'
-  return discussion.members.length >= MAX_DISCUSSION_MEMBERS ? 'full' : null
+  return null
 }
 
 // The chair stays, as it is to sum up; a member answering is let finish first.
@@ -226,7 +267,7 @@ export function checkArchiveDiscussion(discussion: Pick<Discussion, 'state' | 'm
 // each with the model the user picked for its small jobs; the first that takes quick requests answers.
 export const DiscussionFormatAsk = z.object({
   topic: z.string().trim().min(1).max(20000),
-  agents: z.array(z.object({ agent: AgentKind, model: z.string().trim().min(1).max(200).optional() })).min(1).max(MAX_DISCUSSION_MEMBERS)
+  agents: z.array(z.object({ agent: AgentKind, model: z.string().trim().min(1).max(200).optional() })).min(1)
 })
 export type DiscussionFormatAsk = z.input<typeof DiscussionFormatAsk>
 
@@ -234,6 +275,18 @@ export type DiscussionFormatAsk = z.input<typeof DiscussionFormatAsk>
 // see what the others wrote on their own, so names wait until nothing is out.
 export function checkDiscussionMention(discussion: Pick<Discussion, 'state' | 'members'> & { format?: DiscussionFormat }): 'busy' | null {
   return stepwise(discussion.format) && busy(discussion) ? 'busy' : null
+}
+
+// Ordinary follow-ups must have another step that can deliver them. Named replies and new
+// topics have their own checks and don't take this path.
+export function checkDiscussionPost(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'format'> & DiscussionMemberActivity): 'discussion-done' | 'discussion-summing-up' | 'discussion-busy' | null {
+  if (namedRepliesActive(discussion)) return 'discussion-busy'
+  if (!stepwise(discussion.format)) return null
+  if (discussion.format === 'research' && discussion.state === 'done') return 'discussion-done'
+  const active = discussion.state === 'running' || discussion.state === 'pausing'
+  const finishing = discussion.format === 'research' ? researchRound(discussion.round) === 'report'
+    : discussion.step === 'summary' || discussion.round >= discussion.lastRound
+  return active && finishing ? 'discussion-summing-up' : null
 }
 
 // Research's rounds: the chair splits the topic in the first, the others look into their parts in

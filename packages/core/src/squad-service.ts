@@ -1,6 +1,6 @@
 import type { AgentProfile, WorkFailureNotice, WorkFailureReason } from '@antumi/protocol'
 import { randomUUID } from 'node:crypto'
-import { agentDescriptor, agentSupportsReadOnly, checkSquadStart, type ChatPermissionMode, SquadFields, squadModes, squadReadOnlyIssues, squadWorkOpen, squadWorkActive, type AgentKind, type ChatItem, type Conversation, type Squad, type SquadPlanRef, type SquadReadOnlyIssue, type SquadRun, type SquadWork, type Task, type TaskLaunchOptions } from '@antumi/protocol'
+import { agentDescriptor, agentSupportsReadOnly, checkSquadStart, forChannels, resolveLinkedSquadMember, type ChatPermissionMode, SquadFields, squadModes, squadReadOnlyIssues, squadWorkOpen, squadWorkActive, type AgentKind, type ChatItem, type Conversation, type Squad, type SquadPlanRef, type SquadReadOnlyIssue, type SquadRun, type SquadWork, type Task, type TaskLaunchOptions } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import type { TaskService } from './task-service'
 import { Rejection } from './rejection'
@@ -16,7 +16,7 @@ const openingRef = (runId: string) => `squad-opening:${runId}`
 export function squadReadOnlyReason(issue: SquadReadOnlyIssue): string {
   const label = agentDescriptor(issue.agent).label
   return issue.leader
-    ? `队长「${issue.memberName}」使用的 ${label} 不支持只读模式，请在团队设置中更换为支持只读的外部智能体`
+    ? `主持人「${issue.memberName}」使用的 ${label} 不支持只读模式，请在团队设置中更换为支持只读的外部智能体`
     : `只读成员「${issue.memberName}」使用的 ${label} 不支持只读模式，请在团队设置中更换为支持只读的外部智能体，或将该成员切换为开发测试`
 }
 
@@ -39,13 +39,30 @@ export class SquadService {
   private profileFor: ((id: string) => AgentProfile) | null = null
   setProfiles(resolve: (id: string) => AgentProfile): void { this.profileFor = resolve }
   resolve(squad: Squad): Squad {
-    return { ...squad, members: squad.members.map((member) => {
+    const resolved = { ...squad, members: squad.members.map((member) => {
       if (!member.profileId) return member
       if (!this.profileFor) throw new Rejection('profile-unavailable')
       const profile = this.profileFor(member.profileId)
-      if (member.capability === 'develop' && profile.capability !== 'develop') throw new Rejection('agent-call-forbidden', '只读智能体不能作为开发成员')
-      return { ...member, profile, agent: profile.agent, model: profile.model, effort: profile.effort, modelProvider: profile.modelProvider }
+      if (profile.id !== member.profileId) throw new Rejection('profile-unavailable')
+      if (profile.archivedAt !== null) throw new Rejection('profile-archived', '智能体已归档')
+      if (forChannels(profile)) throw new Rejection('profile-for-channels', '这个智能体只在聊天平台上回答，不能用在会话、委派或团队里')
+      return resolveLinkedSquadMember(member, profile)
     }) }
+    this.checkFields(resolved)
+    return resolved
+  }
+  private checkFields(fields: SquadFields): void {
+    const parsed = SquadFields.safeParse(fields)
+    if (parsed.success) return
+    const issue = parsed.error.issues[0]
+    const reason = issue?.code === 'custom' ? issue.params?.reason : undefined
+    throw new Rejection(typeof reason === 'string' ? reason : 'invalid-params', issue?.message ?? '请检查团队配置')
+  }
+  private listView(squad: Squad): Squad {
+    // The wire schema requires a developer and unique names. Keep invalid templates visible for
+    // repair; running a template always goes through strict resolve(), never this fallback.
+    try { return this.resolve(squad) }
+    catch (error) { if (error instanceof Rejection) return squad; throw error }
   }
   private readonly runPolicies: SquadRunPolicy[] = []
   registerRunPolicy(policy: SquadRunPolicy): void { this.runPolicies.push(policy) }
@@ -55,33 +72,35 @@ export class SquadService {
   }
   private memberAllowed(member: Squad['members'][number]): void { for (const policy of this.runPolicies) policy.memberAllowed(member) }
   async close(): Promise<void> { this.closed = true; await Promise.allSettled([...this.chains.values()]); this.store.close() }
-  list(): Squad[] { return this.store.list() }
+  list(): Squad[] { return this.store.list().map((squad) => this.listView(squad)) }
   private assertReadOnlySupported(squad: Pick<Squad, 'members' | 'leaderId'>): void {
     const issue = squadReadOnlyIssues(squad)[0]
     if (issue) throw new Rejection('squad-read-only-unsupported', squadReadOnlyReason(issue))
   }
-  private validateFields(fields: SquadFields): void {
+  private validateFields(fields: SquadFields): SquadFields {
     const squad = this.resolve({ ...SquadFields.parse(fields), id: '', archivedAt: null, createdAt: 0, updatedAt: 0 })
     this.assertReadOnlySupported(squad)
+    // Templates retain references, not execution snapshots.
+    return { ...squad, members: squad.members.map(({ profile: _profile, ...member }) => member) }
   }
   create(fields: SquadFields): Squad {
-    this.validateFields(fields)
-    const squad = this.store.create(fields)
+    const squad = this.listView(this.store.create(this.validateFields(fields)))
     this.events.squad(squad)
     return squad
   }
   update(id: string, fields: SquadFields): Squad {
-    this.validateFields(fields)
-    const squad = this.store.update(id, fields)
+    const squad = this.listView(this.store.update(id, this.validateFields(fields)))
     this.events.squad(squad)
     return squad
   }
-  archive(id: string, archived: boolean): Squad { const squad = this.store.archive(id, archived); this.events.squad(squad); return squad }
+  archive(id: string, archived: boolean): Squad { const squad = this.listView(this.store.archive(id, archived)); this.events.squad(squad); return squad }
   preparing(id: string): boolean { return this.starting.has(id) }
   agent(id: string): AgentKind {
     const squad = this.store.get(id)
     if (squad.archivedAt !== null) throw new Rejection('squad-archived')
-    return squad.members.find((member) => member.id === squad.leaderId)!.agent
+    const current = this.resolve(squad)
+    this.assertReadOnlySupported(current)
+    return current.members.find((member) => member.id === current.leaderId)!.agent
   }
   activeRuns(): SquadRun[] {
     const latest = new Map<string, SquadRun>()
@@ -139,6 +158,11 @@ export class SquadService {
         permissionMode: member.capability === 'readOnly' ? agentDescriptor(member.agent).readOnlyMode : mode
       }, member.modelProvider ?? member.profile?.modelProvider ?? undefined)
       const leader = squad.members.find((member) => member.id === squad.leaderId)!
+      // A developing host will also open a separate, queued write conversation. Its
+      // coordinating conversation is still read-only, so validate both modes up front.
+      if (leader.capability === 'develop') await this.chats.validateStartOptions(leader.agent, {
+        model: leader.model, effort: leader.effort, permissionMode: agentDescriptor(leader.agent).readOnlyMode
+      }, leader.modelProvider ?? leader.profile?.modelProvider ?? undefined)
       if (!this.chats.capacityAvailable(leader.agent, this.tasks.capacityConversationId(task.id))) throw new Rejection('agent-capacity')
       const transferred = plan && task.conversationId ? this.chats.planForTransfer(task.conversationId, plan.stageId, plan.requestId) : null
       if (plan && !transferred) throw new Rejection('no-chat')
@@ -282,7 +306,9 @@ export class SquadService {
       const run = this.forLeader(conversationId)
       if (run.summary) throw new Rejection('squad-finishing')
       const member = run.squad.members.find((each) => each.id === memberId)
-      if (!member || memberId === run.squad.leaderId || (capability === 'develop' && member.capability !== 'develop')) throw new Rejection('squad-member-invalid')
+      // Only a develop-capable host may dispatch to its own configured identity.
+      // The new work is scheduled as an ordinary develop member in the single write slot.
+      if (!member || (memberId === run.squad.leaderId && capability !== 'develop') || (capability === 'develop' && member.capability !== 'develop')) throw new Rejection('squad-member-invalid')
       if (capability === 'readOnly' && !agentSupportsReadOnly(member.agent)) {
         const suffix = member.capability === 'develop' ? '或选择开发测试' : ''
         throw new Rejection('squad-read-only-unsupported', `成员「${member.name}」使用的 ${agentDescriptor(member.agent).label} 不支持只读模式，请改派支持只读的成员${suffix}`)
@@ -534,7 +560,7 @@ export class SquadService {
       if (!sent && conversation.sessionId) {
         const context = await this.tasks.squadContext(run.taskId)
         const member = run.squad.members.find((each) => each.id === work.memberId)!
-        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text), [], false, false, refOf(work))
+        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text, member.id === run.squad.leaderId), [], false, false, refOf(work))
         continue
       }
       const ended = items.findLast((item) => item.kind === 'turn')
@@ -599,7 +625,7 @@ export class SquadService {
           { permissionMode: work.capability === 'readOnly' ? agentDescriptor(member.agent).readOnlyMode : run.permissionMode, model: member.model ?? undefined, effort: member.effort ?? undefined, modelProvider: member.modelProvider ?? member.profile?.modelProvider ?? undefined, profile: member.profile, deferStart: true },
           null, conversationId, null, { runId: id, readOnly: work.capability === 'readOnly', referencePaths: task.repos.flatMap((repo) => repo.reference ? [repo.path] : []) })
         await this.chats.continue(conversationId, run.allowBypass, context.readable)
-        await this.chats.send(conversationId, squadMemberPrompt(task, member, work, context.text), [], false, false, refOf(work))
+        await this.chats.send(conversationId, squadMemberPrompt(task, member, work, context.text, member.id === run.squad.leaderId), [], false, false, refOf(work))
         const conversation = this.chats.get(conversationId)
         this.announce(this.store.patchWork(id, work.id, { state: conversation.chat?.turn === 'awaiting' || conversation.chat?.request?.async ? 'awaiting' : 'running' }))
       } catch (error) {

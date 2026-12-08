@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PET_FILES, petAssetFiles, PetManifest, PetResourceData, PetTyping } from './pet'
-import manifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
+import manifest from '../../../test/fixtures/pets/clay-manifest.json'
 
 describe('optional pet typing animation', () => {
   it('requires both images and their rig together, leaving legacy packs valid', () => {

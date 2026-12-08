@@ -87,10 +87,11 @@ describe('first-run setup', () => {
       session('claude', 'old', '/work/app', 1), session('codex', 'new', '/work/app', 5), session('claude', 'api', '/work/api', 3),
       session('claude', 'cli', '/work/cli', 2), session('claude', 'web', '/work/web', 4)
     ] }
-    const { count, agents, shown } = setupResumable(s)
+    const { count, agents, shown, all } = setupResumable(s)
     expect(count).toBe(5)
     expect(agents).toEqual(['claude', 'codex'])
     expect(shown.map((each) => each.sessionId)).toEqual(['new', 'web', 'api'])
+    expect(all.map((each) => each.sessionId)).toEqual(['new', 'web', 'api', 'cli', 'old'])
   })
 
   it('returns to the broken agent before completion, even after skipping sources', () => {

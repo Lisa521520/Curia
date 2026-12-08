@@ -7,6 +7,7 @@ import { invertedEffects } from '@codemirror/commands'
 import { ChatReference, validChatReferences } from '@antumi/protocol'
 import { LinkMark, ReferenceMark, useOpenReference } from './ChatReference'
 import { textLinks } from '../text-links'
+import { composerDraft, updateComposerDraft, useComposerDraft } from '../composer-drafts'
 import { CLIPBOARD_TYPE, shiftMentions, type Mention, type MentionedText, type MentionTarget } from '../chat-mentions'
 
 const EMPTY: MentionedText = { text: '', mentions: [] }
@@ -20,30 +21,57 @@ type SetMentionedText = (next: MentionedText | ((current: MentionedText) => Ment
 // What the input holds: its text and the mentions in it, kept in step however the text changes
 // (typing, a pick, a queued message put back). Undo and redo bring back a text the input held, so
 // a text met before gets back the mentions it had.
-export function useMentionedText(initial: MentionedText = EMPTY): { value: MentionedText; setText: SetText; setValue: SetMentionedText } {
-  const [value, setState] = useState<MentionedText>(initial)
-  const latest = useRef(value)
+export function useMentionedText(initial: MentionedText = EMPTY, draftId?: string | null): { value: MentionedText; setText: SetText; setValue: SetMentionedText } {
+  const [local, setState] = useState<MentionedText>(initial)
+  const stored = useComposerDraft(draftId)
+  const value = draftId === undefined ? local : stored
+  const latest = useRef(local)
+  const current = () => draftId === undefined ? latest.current : composerDraft(draftId)
   const held = useRef(new Map<string, readonly Mention[]>([[initial.text, initial.mentions]]))
   const setValue = useCallback<SetMentionedText>((change) => {
-    const next = typeof change === 'function' ? change(latest.current) : change
+    const next = typeof change === 'function' ? change(current()) : change
     latest.current = next
     held.current.delete(next.text)
     held.current.set(next.text, next.mentions)
     const oldest = held.current.keys().next().value
     if (held.current.size > RECALLED && oldest !== undefined) held.current.delete(oldest)
-    setState(next)
-  }, [])
+    if (draftId === undefined) setState(next)
+    else updateComposerDraft(draftId, (draft) => ({ ...draft, text: next.text, mentions: next.mentions }))
+  }, [draftId])
   const setText = useCallback<SetText>((next, caret = null) => {
-    const current = latest.current
-    const text = typeof next === 'function' ? next(current.text) : next
-    if (text === current.text) return
-    setValue({ text, mentions: held.current.get(text) ?? shiftMentions(current.mentions, current.text, text, caret) })
-  }, [setValue])
+    const before = current()
+    const text = typeof next === 'function' ? next(before.text) : next
+    if (text === before.text) return
+    setValue({ text, mentions: held.current.get(text) ?? shiftMentions(before.mentions, before.text, text, caret) })
+  }, [setValue, draftId])
   return { value, setText, setValue }
 }
 
 const setMentions = StateEffect.define<readonly Mention[]>()
 const external = Annotation.define<boolean>()
+const setPrediction = StateEffect.define<string>()
+class PredictionWidget extends WidgetType {
+  constructor(readonly text: string) { super() }
+  override eq(other: PredictionWidget): boolean { return other.text === this.text }
+  override toDOM(): HTMLElement {
+    const element = document.createElement('span')
+    element.className = 'cm-composer-prediction'
+    element.textContent = this.text
+    element.setAttribute('aria-hidden', 'true')
+    return element
+  }
+}
+const predictionState = StateField.define<string>({
+  create: () => '',
+  update: (current, tr) => tr.effects.find(effect => effect.is(setPrediction))?.value
+    ?? (tr.docChanged || tr.selection ? '' : current),
+  provide: field => EditorView.decorations.compute([field], state => {
+    const text = state.field(field)
+    if (!text) return Decoration.none
+    return Decoration.set([Decoration.widget({ widget: new PredictionWidget(text), side: 1 }).range(state.doc.length)])
+  })
+})
+const predictionTheme = EditorView.theme({ '.cm-composer-prediction': { color: 'var(--text-muted)', opacity: '0.65', pointerEvents: 'none', userSelect: 'none' } })
 
 function mapMentions(mentions: readonly Mention[], changes: ChangeDesc): Mention[] {
   return mentions.flatMap((mention) => {
@@ -135,12 +163,13 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange' | 'onInput' | 'onSe
   input: RefObject<EditorView | null>
   onSelectionChange?: () => void
   placeholder?: string
+  prediction?: string
   readOnly?: boolean
   autoFocus?: boolean
 }
 
 // Atomic widgets keep the native paths and web addresses out of the editing surface without changing its text.
-export function MentionField({ value, setValue, input, onSelectionChange, placeholder: hint = '', readOnly = false, autoFocus, ...props }: Props) {
+export function MentionField({ value, setValue, input, onSelectionChange, placeholder: hint = '', prediction = '', readOnly = false, autoFocus, ...props }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const open = useOpenReference()
   const handlers = useRef({ setValue, onSelectionChange, open })
@@ -166,7 +195,7 @@ export function MentionField({ value, setValue, input, onSelectionChange, placeh
       state: EditorState.create({
         doc: initial.current.text,
         extensions: [
-          referenceState, typing, decorations, history(), drawSelection(),
+          referenceState, typing, decorations, history(), drawSelection(), predictionState, predictionTheme,
           invertedEffects.of((transaction) => transaction.docChanged || transaction.effects.some((effect) => effect.is(setMentions))
             ? [setMentions.of(transaction.startState.field(referenceState))] : []),
           keymap.of([...defaultKeymap, ...historyKeymap]), EditorView.lineWrapping,
@@ -227,6 +256,14 @@ export function MentionField({ value, setValue, input, onSelectionChange, placeh
         ...Object.fromEntries(Object.entries(props).filter(([name, val]) => name.startsWith('aria-') && val !== undefined).map(([name, val]) => [name, String(val)])) })
     ]), annotations: external.of(true) })
   }, [input, hint, label, readOnly, props['aria-expanded'], props['aria-controls'], props['aria-activedescendant']])
+
+  useLayoutEffect(() => {
+    const view = input.current
+    if (!view) return
+    const { from, to } = view.state.selection.main
+    const next = readOnly || !view.hasFocus || from !== to || to !== value.text.length || view.state.doc.toString() !== value.text ? '' : prediction
+    if (view.state.field(predictionState) !== next) view.dispatch({ effects: setPrediction.of(next), annotations: external.of(true) })
+  }, [input, prediction, value.text, readOnly])
 
   return <div {...props} className="chat-input-field" ref={host} />
 }

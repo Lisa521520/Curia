@@ -16,13 +16,12 @@ export function openSetup(): void {
 export function useFirstRunSetup(): void {
   const connected = useCore((state) => state.connection === 'connected')
   const environment = useCore((state) => state.environment)
-  const sources = useCore((state) => state.sources)
   useEffect(() => {
     const { setup, guideSeen } = usePreferences.getState()
-    if (!connected || !environment || sources === null || setup.status !== 'new') return
+    if (!connected || !environment || setup.status !== 'new') return
     const state = useCore.getState()
     const hasWork = Object.keys(state.tasks).length > 0 || Object.keys(state.conversations).length > 0
     updateSetup({ status: initialSetupStatus(guideSeen, hasWork) })
     setPreference('guideSeen', true)
-  }, [connected, environment, sources])
+  }, [connected, environment])
 }

@@ -205,7 +205,7 @@ describe('a memory write core held for the user', () => {
     const full = acceptAgentMemory(rpc, { profileId: OWNER, id: 'held' })
     refuse(0, 'memory-full', '写给 Agent 的原因：先把相近的几条合并成一条')
     const { problem } = await full
-    expect(problem).toContain('满了')
+    expect(problem).toContain('记忆已满，请删除或合并旧条目。')
     expect(problem).not.toContain('Agent')
     expect(listed()).toEqual([['held', 'pending']])
     expect(useCore.getState().error).toBeNull()

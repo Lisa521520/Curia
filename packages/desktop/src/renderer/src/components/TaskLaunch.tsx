@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { checkStartMode, type ChatCatalog, type ChatPermissionMode, type Task, type TaskLaunchOptions } from '@antumi/protocol'
 import { resolveModel, useProviderCatalog, type ResolvedModel } from '../agent-models'
-import { updateTask, useCore, useTaskLaunchSupported } from '../core-store'
+import { loadConversation, updateTask, useCore, useTaskLaunchSupported } from '../core-store'
 import { ProviderPicker } from './ProviderPicker'
 import { ChatModelPicker } from './ChatPicker'
 import { effortLabel, startModes, useAgentBackend } from './ChatOptionsBar'
+import { taskLaunchProvider, type TaskProviderSelection } from '../task-launch-provider'
 
-export type TaskLaunch = ResolvedModel & {
+export type TaskLaunch = ResolvedModel & TaskProviderSelection & {
+  providersSupported: boolean
   // undefined while core is asked, null when the agent lists none.
   catalog: ChatCatalog | null | undefined
   offered: readonly ChatPermissionMode[]
@@ -21,8 +23,12 @@ export type TaskLaunch = ResolvedModel & {
 export function useTaskLaunch(task: Task, dependencies: readonly Task[], enabled = true): TaskLaunch | null {
   const supported = useTaskLaunchSupported() && enabled
   const activeBackend = useAgentBackend(task.agent ?? null)
-  const provider = useCore((state) => task.conversationId && state.conversations[task.conversationId] ? state.conversations[task.conversationId]?.modelProvider ?? null : task.launch.modelProvider)
-  const catalog = useProviderCatalog(task.agent, provider, supported && task.status === 'pending')
+  const conversation = useCore((state) => task.conversationId ? state.conversations[task.conversationId] : undefined)
+  const providers = useCore((state) => state.modelProviders)
+  const providersSupported = useCore((state) => state.rpc?.features.includes('model-providers') ?? false)
+  useEffect(() => { if (enabled && task.conversationId && !conversation) void loadConversation(task.conversationId) }, [enabled, task.conversationId, conversation])
+  const route = taskLaunchProvider(task, conversation, providers)
+  const catalog = useProviderCatalog(task.agent, route.providerId, supported && task.status === 'pending' && route.routeReady)
   if (!supported || !task.agent) return null
   const resolved = resolveModel(catalog, { model: task.launch.model ?? undefined, effort: task.launch.effort ?? undefined })
   const offered = startModes(task.agent, resolved.model, activeBackend)
@@ -30,15 +36,17 @@ export function useTaskLaunch(task: Task, dependencies: readonly Task[], enabled
   // Auto depends on the model, so the task's mode stands until the catalog says otherwise.
   const takes = offered.includes(wanted) || catalog === undefined
   const mode = takes && !checkStartMode(dependencies, wanted) ? wanted : 'plan'
-  return { ...resolved, catalog, offered, mode, planOnly: checkStartMode(dependencies, 'ask') !== null }
+  return { ...resolved, ...route, providersSupported, catalog, offered, mode, planOnly: checkStartMode(dependencies, 'ask') !== null }
 }
 
 // What a start sends: the mode it shows, and the model and effort as the catalog takes them. Before
 // the catalog is in, core uses the task's own.
 export function launchOptions(launch: TaskLaunch): TaskLaunchOptions {
-  return launch.catalog
-    ? { permissionMode: launch.mode, model: launch.modelId ?? null, effort: launch.effort ?? null }
-    : { permissionMode: launch.mode }
+  return {
+    permissionMode: launch.mode,
+    ...(launch.catalog ? { model: launch.modelId ?? null, effort: launch.effort ?? null } : {}),
+    ...(launch.providersSupported && !launch.providerFixed ? { modelProvider: launch.providerId } : {})
+  }
 }
 
 // Whether one of the task's projects is no git repository, so a start that edits writes there itself;
@@ -60,14 +68,13 @@ export function useEditsInPlace(task: Task, enabled = true): boolean {
 // The model and effort the task starts in, kept on the task as they are picked. The default model
 // shows by name, so the button always says what will run.
 export function TaskModelPicker({ task, launch }: { task: Task; launch: TaskLaunch }) {
-  const { catalog } = launch
-  const providerId = useCore((state) => task.conversationId && state.conversations[task.conversationId] ? state.conversations[task.conversationId]?.modelProvider ?? null : task.launch.modelProvider)
+  const { catalog, providerId, providerFixed, routeReady } = launch
   if (!task.agent) return null
   const shown = launch.modelId ?? launch.defaultModel?.id ?? null
   const save = (next: TaskLaunchOptions) => void updateTask(task.id, { launch: { ...task.launch, ...next } })
   return (
     <>
-    <ProviderPicker agent={task.agent} value={providerId ?? null} disabled={Boolean(task.conversationId)} size="large" placement="below" onChange={(modelProvider) => save({ modelProvider, model: null, effort: null })} />
+    <ProviderPicker agent={task.agent} value={providerId ?? null} disabled={providerFixed || !routeReady} size="large" placement="below" onChange={(modelProvider) => save({ modelProvider, model: null, effort: null })} />
     {catalog?.models.length ? <ChatModelPicker
       models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
       model={shown}

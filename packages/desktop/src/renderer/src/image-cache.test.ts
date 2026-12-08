@@ -45,6 +45,51 @@ describe('ImageCache', () => {
     expect(await cache.acquire('a').url).toBeNull()
     expect(attempts).toBe(2)
   })
+
+  it('forgets a failed load that finishes after the last viewer releases', async () => {
+    let fail: (reason?: unknown) => void = () => {}
+    let attempts = 0
+    const cache = new ImageCache(() => {
+      attempts += 1
+      return attempts === 1 ? new Promise<string>((_, reject) => { fail = reject }) : Promise.resolve('blob:retry')
+    }, () => {})
+    const first = cache.acquire('a')
+    first.release()
+    fail(new Error('offline'))
+    expect(await first.url).toBeNull()
+    expect(cache.size).toBe(0)
+    expect(await cache.acquire('a').url).toBe('blob:retry')
+    expect(attempts).toBe(2)
+  })
+
+  it('retires idle URLs and releases shared and late URLs exactly once', async () => {
+    const revoked: string[] = []
+    let finishLate: (url: string) => void = () => {}
+    const cache = new ImageCache((id) => id === 'late' ? new Promise<string>((resolve) => { finishLate = resolve }) : Promise.resolve(`blob:${id}`),
+      (url) => revoked.push(url))
+    const idle = cache.acquire('idle')
+    await idle.url
+    idle.release()
+    const active = cache.acquire('active')
+    const alsoActive = cache.acquire('active')
+    await active.url
+    const late = cache.acquire('late')
+    cache.retire()
+    await Promise.resolve()
+    expect(revoked).toEqual(['blob:idle'])
+    active.release()
+    expect(cache.size).toBe(2)
+    alsoActive.release()
+    late.release()
+    expect(cache.size).toBe(0)
+    finishLate('blob:late')
+    await late.url
+    await Promise.resolve()
+    expect(revoked).toEqual(['blob:idle', 'blob:active', 'blob:late'])
+    cache.retire()
+    late.release()
+    expect(revoked).toHaveLength(3)
+  })
 })
 
 describe('base64', () => {

@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { createElement } from 'react'
-import type { SmallModelCost, SmallModelStats } from '@antumi/protocol'
+import type { SmallModelCost } from '@antumi/protocol'
 import { coverage, dollars, headlineDollars, smallModelExplanation, tickDollars } from './model-cost-format'
-import { SmallModelStats as Breakdown } from './components/SmallModelStats'
 import { dayTokens, activity } from './dashboard-model'
 
 const cost: SmallModelCost = {
@@ -35,16 +32,7 @@ describe('small-model display', () => {
     expect(smallModelExplanation({ ...cost, completed: false, savedUsd: null })).toContain('失败或中断')
   })
 
-  it('shows amount coverage and unavailable Cursor usage rather than zero tokens', () => {
-    const stats: SmallModelStats = { current: totals, previous: totals, kinds: [
-      { ...totals, kind: 'translation' },
-      { count: 1, measured: 0, tokens: 0, priced: 0, estimated: 0, costUsd: null, savedUsd: null, kind: 'helper' }
-    ] }
-    const html = renderToStaticMarkup(createElement(Breakdown, { stats }))
-    expect(html).toContain('可计价 1 次')
-    expect(html).toContain('可估算 1 次')
-    expect(html).toContain('未提供')
-    expect(html).toContain('Cursor 小助手')
+  it('keeps coverage counts available for model costs', () => {
     expect(coverage(totals)).toContain('共 2 次')
   })
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_KINDS, createRpcClient, RpcRequest, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
 import { detectedAgents, installedAgents, otherInstalledAgent, startDisabledAgentsMirror } from './installed-agents'
@@ -53,7 +53,7 @@ describe('startDisabledAgentsMirror', () => {
     const rpc: RpcConnection = { ...client, features: [], close() {}, closed: new Promise(() => {}) }
     usePreferences.setState({ disabledAgents: ['codex'] })
     useCore.setState({ rpc, chatSettings: null })
-    startDisabledAgentsMirror()
+    const stop = startDisabledAgentsMirror()
     // An older core keeps no such list.
     useCore.setState({ chatSettings: { promptSuggestions: true } })
     expect(sent).toEqual([])
@@ -65,5 +65,60 @@ describe('startDisabledAgentsMirror', () => {
     await expect.poll(() => useCore.getState().chatSettings?.disabledAgents).toEqual(['codex'])
     usePreferences.setState({ disabledAgents: [] })
     expect(sent.map((frame) => frame.params)).toEqual([{ disabledAgents: ['codex'] }, { disabledAgents: [] }])
+    stop()
   })
+
+  it('retries a failed write and never lets an old connection overwrite settings', async () => {
+    vi.useFakeTimers()
+    const sent: Array<ReturnType<typeof RpcRequest.parse>> = []
+    const client = createRpcClient((frame) => sent.push(RpcRequest.parse(JSON.parse(frame))))
+    const rpc: RpcConnection = { ...client, features: [], close() {}, closed: new Promise(() => {}) }
+    usePreferences.setState({ disabledAgents: ['claude'] })
+    useCore.setState({ rpc, chatSettings: { promptSuggestions: true, disabledAgents: [] }, error: null })
+    const stop = startDisabledAgentsMirror()
+    try {
+      expect(sent).toHaveLength(1)
+      rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]!.id, error: { code: -32000, message: 'temporary failure' } }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(sent).toHaveLength(2)
+      // Updating other settings in the meantime must not be undone by this acknowledgement.
+      useCore.setState({ chatSettings: { promptSuggestions: false, disabledAgents: [] } })
+      rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]!.id, result: { promptSuggestions: true, disabledAgents: ['claude'] } }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useCore.getState().chatSettings).toMatchObject({ promptSuggestions: false, disabledAgents: ['claude'] })
+      // A newly connected core must not receive an old connection's settings response.
+      usePreferences.setState({ disabledAgents: ['codex'] })
+      const secondSent: Array<ReturnType<typeof RpcRequest.parse>> = []
+      const nextClient = createRpcClient((frame) => secondSent.push(RpcRequest.parse(JSON.parse(frame))))
+      const next: RpcConnection = { ...nextClient, features: [], close() {}, closed: new Promise(() => {}) }
+      useCore.setState({ rpc: next, chatSettings: { promptSuggestions: false, disabledAgents: [] } })
+      expect(secondSent).toHaveLength(1)
+      rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[2]!.id, result: { promptSuggestions: true, disabledAgents: ['codex'] } }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useCore.getState().chatSettings?.disabledAgents).toEqual([])
+      next.receive(JSON.stringify({ jsonrpc: '2.0', id: secondSent[0]!.id, result: { promptSuggestions: true, disabledAgents: ['codex'] } }))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useCore.getState().chatSettings?.disabledAgents).toEqual(['codex'])
+    } finally { stop(); vi.useRealTimers() }
+  })
+  it('does not retry indefinitely when a core acknowledges but ignores the disabled list', async () => {
+    vi.useFakeTimers()
+    const sent: Array<ReturnType<typeof RpcRequest.parse>> = []
+    const client = createRpcClient((frame) => sent.push(RpcRequest.parse(JSON.parse(frame))))
+    const rpc: RpcConnection = { ...client, features: [], close() {}, closed: new Promise(() => {}) }
+    usePreferences.setState({ disabledAgents: ['claude'] })
+    useCore.setState({ rpc, chatSettings: { promptSuggestions: true, disabledAgents: [] }, error: null })
+    const stop = startDisabledAgentsMirror()
+    try {
+      for (let i = 0; i < 3; i++) {
+        expect(sent).toHaveLength(i + 1)
+        rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[i]!.id, result: { promptSuggestions: true, disabledAgents: [] } }))
+        await vi.advanceTimersByTimeAsync(1000 * 2 ** i)
+      }
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sent).toHaveLength(3)
+      expect(useCore.getState().error).toBeTruthy()
+    } finally { stop(); vi.useRealTimers() }
+  })
+
 })

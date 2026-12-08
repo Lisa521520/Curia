@@ -1,10 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, Squad, SquadRun, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, ModelProvider, Squad, SquadRun, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems, attentionCount, noticesBetween } from './attention'
 import { openAttentionItem, openConversationTarget, selectSquad, useCore } from './core-store'
-import { defaultAddedMember, defaultSquadMembers, rememberSquadMode, resolveSquadMembers, saveSquad, squadReadOnlyIssueText } from './squads'
+import { defaultAddedMember, defaultSquadMembers, nextSquadMemberName, rememberSquadMode, resolveSquadMembers, saveSquad, squadProfileIssues, squadProfileIssueText, squadReadOnlyIssueText, squadRosterIssueText } from './squads'
 import { getLocale, setLocale } from './i18n'
 import { SquadLaunchDialog, launchSquadTask } from './components/SquadLaunchDialog'
 import { usePreferences } from './preferences'
@@ -55,12 +55,47 @@ describe('squad member settings', () => {
     expect(add([])).toMatchObject({ agent: 'claude', capability: 'develop' })
   })
 
-  it('overlays linked role runtime fields while preserving squad member names and capabilities', () => {
+  it('overlays all linked profile fields and preserves member identity and independent slots', () => {
     const linked = members(['claude']).map((member) => ({ ...member, profileId: member.capability === 'readOnly' ? linkedRole.id : id(11) }))
     const resolved = resolveSquadMembers(linked, { [linkedRole.id]: linkedRole })
-    expect(resolved[0]).toMatchObject({ name: 'Lead', agent: linkedRole.agent, model: 'flash', effort: 'high', modelProvider: 'gateway', capability: 'readOnly' })
+    expect(resolved[0]).toMatchObject({ name: linkedRole.name, role: linkedRole.description, id: linked[0]!.id, agent: linkedRole.agent, model: 'flash', effort: 'high', modelProvider: 'gateway', capability: 'develop' })
     expect(resolved[1]).toBe(linked[1])
-    expect(resolved[2]).toMatchObject({ name: 'Review', agent: linkedRole.agent, model: 'flash', effort: 'high', capability: 'readOnly' })
+    expect(resolved[2]).toMatchObject({ name: linkedRole.name, role: linkedRole.description, id: linked[2]!.id, agent: linkedRole.agent, model: 'flash', effort: 'high', capability: 'develop' })
+  })
+
+  it('keeps generated slot names unique after members are removed or renamed', () => {
+    const previous = getLocale()
+    try {
+      setLocale('zh-CN')
+      expect(nextSquadMemberName([{ name: '队长' }, { name: '开发' }, { name: '成员 4' }])).toBe('成员 5')
+      setLocale('en')
+      expect(nextSquadMemberName([{ name: 'Lead' }, { name: ' mEmBeR 3 ' }])).toBe('Member 4')
+    } finally { setLocale(previous) }
+  })
+
+  it('checks linked slot availability without treating a permission downgrade as a binding mismatch', () => {
+    const member = { ...squad.members[1]!, profileId: linkedRole.id }
+    const roster = { members: [member] }
+    expect(squadProfileIssues(roster, {})).toEqual([{ memberId: member.id, memberName: member.name, reason: 'missing' }])
+    const check = (profile: AgentProfile) => squadProfileIssues(roster, { [profile.id]: profile }).map((issue) => issue.reason)
+    expect(check({ ...linkedRole, archivedAt: 1 })).toEqual(['archived'])
+    expect(check({ ...linkedRole, audience: 'channels' })).toEqual(['channels'])
+    expect(check({ ...linkedRole, capability: 'readOnly' })).toEqual([])
+    expect(check({ ...linkedRole, audience: 'both' })).toEqual([])
+    expect(squadProfileIssues({ members: [{ ...member, capability: 'readOnly' }] }, { [linkedRole.id]: { ...linkedRole, capability: 'readOnly' } })).toEqual([])
+    expect(squadProfileIssues({ members: [{ ...member, profileId: null }] }, {})).toEqual([])
+  })
+
+  it('detects new effective duplicate names and a roster with no developer without changing the source snapshot', () => {
+    const source = members(['codex']).map((member) => member.capability === 'develop' ? { ...member, profileId: linkedRole.id } : member)
+    const roster = { members: source, leaderId: source[0]!.id }
+    const downgraded = { ...linkedRole, name: 'Lead', capability: 'readOnly' as const }
+    const resolved = resolveSquadMembers(source, { [linkedRole.id]: downgraded })
+    expect(resolved[1]).toMatchObject({ name: 'Lead', capability: 'readOnly' })
+    expect(squadRosterIssueText({ ...roster, members: resolved })).toBeTruthy()
+    const duplicate = resolveSquadMembers(source, { [linkedRole.id]: { ...downgraded, capability: 'develop' } })
+    expect(squadRosterIssueText({ ...roster, members: duplicate })).toBeTruthy()
+    expect(source[1]).toMatchObject({ name: 'Build', capability: 'develop', agent: 'codex' })
   })
 
   it('formats leader and member guidance in Chinese and English', () => {
@@ -68,8 +103,8 @@ describe('squad member settings', () => {
     try {
       const issue = { memberId: id(1), memberName: 'Lead', agent: 'gemini', leader: true } as const
       setLocale('zh-CN')
-      expect(squadReadOnlyIssueText(issue)).toContain('队长「Lead」使用的 Gemini CLI')
-      expect(squadReadOnlyIssueText({ ...issue, leader: false, memberName: 'Review' })).toContain('只读成员「Review」使用的 Gemini CLI')
+      expect(squadReadOnlyIssueText(issue)).toBe('主持人「Lead」的 Gemini CLI 不支持只读，请更换智能体。')
+      expect(squadReadOnlyIssueText({ ...issue, leader: false, memberName: 'Review' })).toBe('「Review」的 Gemini CLI 不支持只读，请更换智能体或改为开发测试。')
       setLocale('en')
       expect(squadReadOnlyIssueText(issue)).toContain('Lead, the team lead, uses Gemini CLI')
       expect(squadReadOnlyIssueText({ ...issue, leader: false, memberName: 'Review' })).toContain('Read-only member Review uses Gemini CLI')
@@ -88,12 +123,11 @@ describe('squad read-only warnings', () => {
     useCore.setState({ rpc, tasks: { [pending.id]: pending }, selectedSquadId: squad.id })
   })
 
-  it.each([[id(1), '队长「Lead」'], [id(3), '只读成员「Review」']] as const)('blocks a legacy read-only assignment in the launch dialog and team overview', (memberId, label) => {
+  it.each([[id(1), '主持人「Lead」的 Gemini CLI 不支持只读，请更换智能体。'], [id(3), '「Review」的 Gemini CLI 不支持只读，请更换智能体或改为开发测试。']] as const)('blocks a legacy read-only assignment in the launch dialog and team overview', (memberId, message) => {
     const saved = { ...squad, members: members(['claude']).map((member) => member.id === memberId ? { ...member, agent: linkedRole.agent } : member) }
     useCore.setState({ squads: { [squad.id]: saved }, error: 'Earlier error' })
     const launch = renderLaunch()
     const overview = renderOverview()
-    const message = label + '使用的 Gemini CLI 不支持只读模式'
     expect(launch).toContain(message)
     expect(launch).toContain('>去修改团队</button>')
     expect(launch).not.toContain('Earlier error')
@@ -102,12 +136,16 @@ describe('squad read-only warnings', () => {
     expect(overview).toContain('data-kind="error">不支持只读</span>')
   })
 
-  it('blocks when an assigned read-only member is now linked to an unsupported developer role', () => {
+  it('validates the updated capability and engine of a linked member, not the old seat capability', () => {
     const saved = { ...squad, members: members(['claude']).map((member) => member.id === id(3) ? { ...member, profileId: linkedRole.id } : member) }
     useCore.setState({ squads: { [squad.id]: saved }, agentProfiles: { [linkedRole.id]: linkedRole } })
     const launch = renderLaunch()
-    expect(launch).toContain('只读成员「Review」使用的 Gemini CLI 不支持只读模式')
-    expect(submit(launch)).toContain('disabled')
+    expect(launch).not.toContain('不支持只读')
+    expect(submit(launch)).not.toContain('disabled')
+    useCore.setState({ agentProfiles: { [linkedRole.id]: { ...linkedRole, capability: 'readOnly' } } })
+    const downgraded = renderLaunch()
+    expect(downgraded).toContain('「Linked role」的 Gemini CLI 不支持只读，请更换智能体或改为开发测试。')
+    expect(submit(downgraded)).toContain('disabled')
   })
 
   it('allows Antigravity as squad lead, disabling plan-first on managed-acp and keeping both options on agy-cli', () => {
@@ -118,7 +156,7 @@ describe('squad read-only warnings', () => {
     })
     const managedLaunch = renderLaunch()
     expect(managedLaunch).not.toContain('不支持只读')
-    expect(managedLaunch).toContain('当前后端不支持规划模式')
+    expect(managedLaunch).toContain('当前后端不支持规划。')
     expect(managedLaunch).toContain('开始团队开发</button>')
     expect(submit(managedLaunch)).toBe('<button type="submit" class="button primary">')
     expect(renderOverview()).not.toContain('data-kind="error"')
@@ -127,7 +165,7 @@ describe('squad read-only warnings', () => {
       environment: { checkedAt: 0, searchPath: [], checks: [{ tool: 'antigravity', status: 'ok', version: '1.5.17', path: '/bin/agy', signedIn: true, runtime: { active: 'agy-cli', available: ['agy-cli', 'managed-acp'] } }] }
     })
     const agyLaunch = renderLaunch()
-    expect(agyLaunch).not.toContain('当前后端不支持规划模式')
+    expect(agyLaunch).not.toContain('当前后端不支持规划。')
     expect(agyLaunch).toContain('开始规划</button>')
     expect(submit(agyLaunch)).toBe('<button type="submit" class="button primary">')
   })
@@ -172,14 +210,94 @@ describe('development squad user paths', () => {
     expect(list).toContain('新建团队')
     selectSquad(squad.id)
     const overview = renderToStaticMarkup(createElement(SquadsView))
-    expect(overview).toContain('队长 · 只读')
+    expect(overview).toContain('主持人 · 只读')
     expect(overview).toContain('开发 / 测试')
     expect(overview).toContain('implement and test')
+    expect(overview.match(/class="squad-member-lines"/g)).toHaveLength(1)
+    expect(overview.match(/class="squad-member-line"/g)).toHaveLength(2)
     expect(overview).toContain('编辑')
     const panel = renderToStaticMarkup(createElement(SquadWorkPanel, { runs: [run], onConversation: () => {} }))
     expect(panel).toContain('等你回答')
     expect(panel).toContain('看会话')
     expect(panel).toContain('Implement export')
+  })
+  it('reflects task acceptance and cancellation without changing the delivered run', () => {
+    const delivered = { ...run, state: 'review' as const }
+    const renderPanel = () => renderToStaticMarkup(createElement(SquadWorkPanel, { runs: [delivered], onConversation: () => {} }))
+    const heading = (html: string) => html.match(/<header class="squad-run-heading">.*?<\/header>/)?.[0]
+
+    useCore.setState({ tasks: { [task.id]: { ...task, status: 'review' } } })
+    expect(heading(renderPanel())).toContain('待验收')
+    useCore.setState({ tasks: { [task.id]: { ...task, status: 'done' } } })
+    expect(heading(renderPanel())).toContain('已完成')
+    expect(heading(renderPanel())).not.toContain('待验收')
+    useCore.setState({ tasks: { [task.id]: { ...task, status: 'abandoned' } } })
+    expect(heading(renderPanel())).toContain('已取消')
+    expect(delivered.state).toBe('review')
+  })
+
+  it('keeps submitted runs from before a redo historical instead of marking them accepted', () => {
+    const delivered = { ...run, state: 'review' as const }
+    const redone = { ...task, status: 'done' as const, attempts: [{ reason: null, branches: [], at: 5 }] }
+    useCore.setState({ tasks: { [task.id]: redone } })
+    const newer = { ...delivered, id: id(12), createdAt: 10, updatedAt: 10 }
+    const renderPanel = (runs: SquadRun[]) => renderToStaticMarkup(createElement(SquadWorkPanel, { runs, onConversation: () => {} }))
+    const historical = renderPanel([delivered])
+    expect(historical).toContain('历史运行')
+    expect(historical).not.toContain('待验收')
+    expect(historical).not.toContain('已完成')
+    const headings = renderPanel([newer, delivered]).match(/<header class="squad-run-heading">.*?<\/header>/g) ?? []
+    expect(headings).toHaveLength(2)
+    expect(headings[0]).toContain('已完成')
+    expect(headings[1]).toContain('历史运行')
+  })
+
+  it('makes all team member fields visible without expanding duplicate member summaries', () => {
+    const client = createRpcClient(() => {})
+    const rpc: RpcConnection = { ...client, features: ['squads', 'provider-selection-v2'], close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, squads: { [squad.id]: squad } })
+    selectSquad(null, true)
+    const editor = renderToStaticMarkup(createElement(SquadsView))
+    expect(editor.match(/class="squad-member-fields"/g)).toHaveLength(3)
+    expect(editor.match(/class="squad-member-head"/g)).toHaveLength(1)
+    expect(editor.match(/name="squad-host"/g)).toHaveLength(3)
+    expect(editor.match(/class="squad-field squad-host-choice"/g)).toHaveLength(3)
+    expect(editor.match(/aria-label="能力[:：]/g)).toHaveLength(3)
+    expect(editor.match(/class="squad-member-role-row"/g)).toHaveLength(3)
+    expect(editor).not.toContain('class="squad-member-toggle"')
+    expect(editor.match(/class="squad-editor-members"|class="squad-member-lines squad-editor-members"/g)).toHaveLength(1)
+  })
+  it('has only one creation entry with no saved teams', () => {
+    useCore.setState({ squads: {} })
+    selectSquad(null)
+    const html = renderToStaticMarkup(createElement(SquadsView))
+    expect(html).toContain('暂无团队。')
+    expect(html).not.toContain('squad-card-new')
+    expect(html).toContain('class="button primary"')
+  })
+  it('shows a configured provider default and its model brand in the team list and overview', () => {
+    const provider = ModelProvider.parse({ id: 'test-qwen', name: 'Qwen', preset: 'custom', anthropic: null,
+      openai: { chatUrl: 'https://example.invalid/v1', responsesUrl: null }, models: [{ id: 'qwen4-max', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: 'qwen4-max', smallModel: 'qwen4-max', agents: ['dsh'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0 })
+    const saved = { ...squad, members: squad.members.map((member) => member.id === id(2) ? { ...member, agent: 'dsh' as const, model: null, modelProvider: provider.id } : member) }
+    useCore.setState({ squads: { [saved.id]: saved }, modelProviders: [provider] })
+    selectSquad(null)
+    const list = renderToStaticMarkup(createElement(SquadsView))
+    expect(list).toContain('qwen4-max')
+    expect(list).toContain('data-model-brand="qwen"')
+    selectSquad(saved.id)
+    const overview = renderToStaticMarkup(createElement(SquadsView))
+    expect(overview).toContain('qwen4-max')
+    expect(overview).toContain('data-model-brand="qwen"')
+  })
+
+  it('marks an unavailable linked member in the team overview', () => {
+    const saved = { ...squad, members: squad.members.map((member) => member.id === id(2) ? { ...member, profileId: linkedRole.id } : member) }
+    useCore.setState({ squads: { [saved.id]: saved }, agentProfiles: { [linkedRole.id]: { ...linkedRole, archivedAt: 1 } } })
+    selectSquad(saved.id)
+    const overview = renderToStaticMarkup(createElement(SquadsView))
+    const issue = squadProfileIssues(saved, { [linkedRole.id]: { ...linkedRole, archivedAt: 1 } })[0]!
+    expect(overview).toContain(squadProfileIssueText(issue))
   })
   it('routes member approvals to the task and opens the exact member conversation', () => {
     const snapshot = { tasks: { [task.id]: task }, conversations: { [conversation.id]: conversation }, squadRuns: { [run.id]: run }, unseen: {} }

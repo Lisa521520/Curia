@@ -6,7 +6,7 @@ const EXTENSIONS = new Set([
   'js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'json', 'jsonc', 'md', 'mdx', 'py', 'go', 'rs', 'java', 'kt', 'kts',
   'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'rb', 'php', 'css', 'scss', 'less', 'html', 'vue', 'svelte',
   'yml', 'yaml', 'toml', 'ini', 'sh', 'bash', 'zsh', 'sql', 'xml', 'gradle', 'txt', 'lock', 'proto',
-  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf'
+  'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'tsv'
 ])
 
 export type FileReference = { path: string; line: number | null }
@@ -88,6 +88,9 @@ export function isImagePath(path: string): boolean {
 export function isMarkdownPath(path: string): boolean {
   return /\.(?:md|markdown|mdown|mkd)$/i.test(path)
 }
+
+export const isDocumentPath = (path: string) => /\.(?:pdf|docx?|pptx?|xlsx?|csv|tsv)$/i.test(path)
+export const isTableTextPath = (path: string) => /\.(?:csv|tsv)$/i.test(path)
 
 // An absolute path as a URL's path, each part escaped so a # or a space stays part of the name.
 // A Windows one goes as /C:/x, the drive left as it is.

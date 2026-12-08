@@ -3,6 +3,8 @@ import { create } from 'zustand'
 import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
 import { perform } from './core-store'
 import { agentLabel } from './labels'
+import { discussionDraftKey, discussionDrafts } from './discussion-drafts'
+import { discussionModelId } from './discussion-model-identity'
 
 // Each open group chat's posts, by discussion id: fetched when its page opens, kept up by
 // discussions.posts after. A discussion not fetched yet has no entry, so a post or two arriving
@@ -56,12 +58,12 @@ export function setDiscussionProjects(id: string, projectPaths: readonly string[
   return perform((rpc) => rpc.call('discussions.setProjects', { id, projectPaths: [...projectPaths] }))
 }
 
-export function postToDiscussion(id: string, text: string, mentions: readonly string[]): Promise<DiscussionPost | null> {
-  return perform((rpc) => rpc.call('discussions.post', { id, text, mentions: [...mentions] }))
+export function postToDiscussion(id: string, text: string, mentions: readonly string[], attachments: { images?: string[]; files?: string[] } = {}): Promise<DiscussionPost | null> {
+  return perform((rpc) => rpc.call('discussions.post', { id, text, mentions: [...mentions], ...attachments }))
 }
 
-export function newDiscussionTopic(id: string, text: string): Promise<DiscussionPost | null> {
-  return perform((rpc) => rpc.call('discussions.newTopic', { id, text }))
+export function newDiscussionTopic(id: string, text: string, attachments: { images?: string[]; files?: string[] } = {}): Promise<DiscussionPost | null> {
+  return perform((rpc) => rpc.call('discussions.newTopic', { id, text, ...attachments }))
 }
 
 export function controlDiscussion(id: string, action: DiscussionAction): Promise<Discussion | null> {
@@ -80,8 +82,10 @@ export function archiveDiscussion(id: string, archived: boolean): Promise<Discus
   return perform((rpc) => rpc.call('discussions.setArchived', { id, archived }))
 }
 
-export function deleteDiscussion(id: string): Promise<{ ok: true } | null> {
-  return perform((rpc) => rpc.call('discussions.delete', { id }))
+export async function deleteDiscussion(id: string): Promise<{ ok: true } | null> {
+  const deleted = await perform((rpc) => rpc.call('discussions.delete', { id }))
+  if (deleted) discussionDrafts.clear(discussionDraftKey(id))
+  return deleted
 }
 
 export const DISCUSSION_STATE_LABEL: Record<DiscussionState, string> = localized(() => ({
@@ -93,6 +97,7 @@ export const DISCUSSION_STATE_LABEL: Record<DiscussionState, string> = localized
 
 export const MEMBER_STATUS_LABEL: Record<DiscussionMemberStatus, string> = localized(() => ({
   idle: t('SquadWorkPanel.idle'),
+  queued: t('SquadWorkPanel.queued'),
   working: t('discussions.speaking'),
   awaiting: t('ChatPlan.awaitingYourApproval')
 }))
@@ -125,7 +130,30 @@ function researchProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round
 
 // A member's name until the user gives it one: its agent, and the model where one is picked.
 export function defaultMemberName(agent: AgentKind, model: string | null): string {
-  return model ? `${agentLabel(agent)} · ${model}` : agentLabel(agent)
+  if (!model) return agentLabel(agent)
+  const name = discussionModelId(agent, model) ?? agentLabel(agent)
+  return name.length <= 60 ? name : `${name.slice(0, 59).replace(/[\uD800-\uDBFF]$/, '')}…`
+}
+
+// Explicit names stay untouched, while generated labels remain distinct even for repeated models.
+export function freeDiscussionName(base: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()))
+  if (!used.has(base.toLowerCase())) return base
+  for (let n = 2; ; n++) {
+    const suffix = ` ${n}`
+    const next = base.slice(0, 60 - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix
+    if (!used.has(next.toLowerCase())) return next
+  }
+}
+
+export function discussionMemberNames(members: readonly { agent: AgentKind; model?: string; name: string | null }[]): string[] {
+  const taken = members.flatMap((member) => member.name === null ? [] : [member.name.trim()])
+  return members.map((member) => {
+    if (member.name !== null) return member.name.trim()
+    const name = freeDiscussionName(defaultMemberName(member.agent, member.model ?? null), taken)
+    taken.push(name)
+    return name
+  })
 }
 
 // Names every member at once: each answers now, rather than all in the next round as an unnamed post does.

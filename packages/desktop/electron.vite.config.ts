@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
 import type { Plugin } from 'vite'
@@ -20,10 +23,11 @@ export const PRODUCTION_CSP = [
   `img-src 'self' data: blob: antumi-preview: ${AGENT_PREVIEW_SCHEME}: ${WALLPAPER_SCHEME}:`,
   "font-src 'self' data:",
   // Copying an attachment fetches its in-memory object URL before writing a PNG to the clipboard.
-  'connect-src ws://127.0.0.1:* blob:',
+  "connect-src 'self' ws://127.0.0.1:* blob:",
+  "worker-src 'self' blob:",
   // The preview frames in the chat: files the agent asked to show, served by main (antumi-preview:),
   // and the pages plugins ship (antumi-plugin:).
-  `frame-src antumi-preview: ${AGENT_PREVIEW_SCHEME}: antumi-visualization: antumi-plugin:`
+  `frame-src antumi-preview: ${AGENT_PREVIEW_SCHEME}: antumi-visualization:`
 ].join('; ')
 
 // Build-only: the dev server injects an inline React Refresh preamble a strict CSP would block.
@@ -41,10 +45,35 @@ export function productionCsp(): Plugin {
   }
 }
 
+// PDF.js loads its CMaps and standard fonts from local, immutable bundled assets.
+function pdfAssets(): Plugin {
+  const root = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
+  const folders = ['cmaps', 'standard_fonts']
+  return {
+    name: 'antumi-pdf-assets',
+    generateBundle() {
+      for (const folder of folders) {
+        for (const name of readdirSync(join(root, folder))) {
+          this.emitFile({ type: 'asset', fileName: `pdf-assets/${folder}/${name}`, source: readFileSync(join(root, folder, name)) })
+        }
+      }
+      this.emitFile({ type: 'asset', fileName: 'pdf-assets/LICENSE', source: readFileSync(join(root, 'LICENSE')) })
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const match = /^\/pdf-assets\/(cmaps|standard_fonts)\/([\w.-]+)$/.exec(req.url ?? '')
+        if (!match || !folders.includes(match[1]!) || match[2] === '..') return next()
+        try { res.setHeader('Content-Type', 'application/octet-stream'); res.end(readFileSync(join(root, match[1]!, match[2]!))) }
+        catch { next() }
+      })
+    }
+  }
+}
+
 export default defineConfig({
   main: { build: { rollupOptions: { external: ['playwright-core', 'bufferutil', 'utf-8-validate'] } } },
   preload: {},
   renderer: {
-    plugins: [react(), productionCsp(), communityThemePackages()]
+    plugins: [react(), productionCsp(), communityThemePackages(), pdfAssets()]
   }
 })

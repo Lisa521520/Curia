@@ -10,13 +10,14 @@ export function canResume(agent: AgentKind, environment: Environment | null, dis
 
 // All the sessions there are to go on with, and the newest few to offer, one per folder: a dozen
 // sessions in one project must not crowd out the others.
-export function resumableSessions(sessions: readonly ExternalSession[], usable: (agent: AgentKind) => boolean): { count: number; agents: AgentKind[]; shown: ExternalSession[] } {
+export function resumableSessions(sessions: readonly ExternalSession[], usable: (agent: AgentKind) => boolean): { count: number; agents: AgentKind[]; shown: ExternalSession[]; all: ExternalSession[] } {
   const candidates = sessions.filter((session) => session.status === 'new' && session.problem === null && usable(session.agent))
+  const all = [...candidates].sort((a, b) => b.updatedAt - a.updatedAt)
   const folders = new Set<string>()
-  const shown = [...candidates].sort((a, b) => b.updatedAt - a.updatedAt).filter((session) => {
+  const shown = all.filter((session) => {
     if (folders.has(session.cwd)) return false
     folders.add(session.cwd)
     return true
   })
-  return { count: candidates.length, agents: [...new Set(candidates.map((session) => session.agent))], shown: shown.slice(0, RESUMABLE_SHOWN) }
+  return { count: candidates.length, agents: [...new Set(candidates.map((session) => session.agent))], shown: shown.slice(0, RESUMABLE_SHOWN), all }
 }

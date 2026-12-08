@@ -209,8 +209,12 @@ describe('Antumi management MCP', () => {
     const squad = squads.list()[0]!
     expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, name: 'Delivery team' })).isError).toBe(false)
     expect(squads.list()[0]).toMatchObject({ name: 'Delivery team', description: 'Ships work', leaderId: team.leaderId, members: [{ name: 'Lead' }, { name: 'Developer' }] })
-    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, leaderId: id(2) })).isError).toBe(true)
-    expect(squads.list()[0]?.leaderId).toBe(team.leaderId)
+    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, leaderId: id(2) })).isError).toBe(false)
+    expect(squads.list()[0]).toMatchObject({ leaderId: id(2), members: [{ capability: 'readOnly' }, { capability: 'develop' }] })
+    const switched = squads.list()[0]
+    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, leaderId: id(9) })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, members: team.members.map((member) => ({ ...member, capability: 'readOnly' })) })).isError).toBe(true)
+    expect(squads.list()[0]).toEqual(switched)
 
     expect((await use(MANAGEMENT_TOOLS.commandCreate, command)).isError).toBe(false)
     const saved = commands.list()[0]!
@@ -218,6 +222,12 @@ describe('Antumi management MCP', () => {
     expect(commands.list()).toMatchObject([{ id: saved.id, name: 'review', description: command.description, prompt: 'Review carefully: $ARGUMENTS', projectPath: null }])
     expect((await use(MANAGEMENT_TOOLS.commandUpdate, { id: saved.id, name: '/bad' })).isError).toBe(true)
     expect((await use(MANAGEMENT_TOOLS.commandUpdate, { prompt: 'No id' })).isError).toBe(true)
+  })
+
+  it('creates a team whose only capable developer is its host without promoting member permissions', async () => {
+    const created = await use(MANAGEMENT_TOOLS.squadCreate, { ...team, leaderId: id(2) })
+    expect(created.isError).toBe(false)
+    expect(squads.list()).toMatchObject([{ leaderId: id(2), members: [{ id: id(1), capability: 'readOnly' }, { id: id(2), capability: 'develop' }] }])
   })
 
   it('reschedules a waiting run and pauses a routine through the existing partial updates', async () => {
@@ -285,7 +295,8 @@ describe('Antumi management MCP', () => {
 
   it.each([
     [MANAGEMENT_TOOLS.profileCreate, { name: '', agent: 'claude' }],
-    [MANAGEMENT_TOOLS.squadCreate, { ...team, leaderId: id(2) }],
+    [MANAGEMENT_TOOLS.squadCreate, { ...team, leaderId: id(9) }],
+    [MANAGEMENT_TOOLS.squadCreate, { ...team, members: team.members.map((member) => ({ ...member, capability: 'readOnly' })) }],
     [MANAGEMENT_TOOLS.squadCreate, { ...team, members: [team.members[0], team.members[0]] }],
     [MANAGEMENT_TOOLS.scheduleCreate, { target: { kind: 'resume', conversationId: id(3) }, notBefore: null }],
     [MANAGEMENT_TOOLS.routineCreate, { ...routine, schedule: { kind: 'daily', time: '25:00' } }],

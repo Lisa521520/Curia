@@ -41,7 +41,7 @@ beforeEach(() => {
 it('offers edit-to-input among a message\'s icons in both free and task chat', () => {
   for (const taskId of [undefined, 'task']) {
     const html = render({ ...conversation, taskId })
-    expect(html).toContain('aria-label="编辑后发送：放回输入框，改好作为新消息发出"')
+    expect(html).toContain('aria-label="编辑后作为新消息发送"')
     expect(html).not.toContain('>编辑后发送</button>')
   }
 })

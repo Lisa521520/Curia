@@ -59,13 +59,13 @@ export class SquadCallService {
       let squad = saved
       let reason: string | null = null
       try { squad = this.squads.resolve(saved) } catch (error) { reason = error instanceof Error ? error.message : String(error) }
-      if (callerReadOnly(parent)) reason = '当前会话只能规划或读取，不能启动开发团队'
+      if (callerReadOnly(parent)) reason = parent.profile ? '当前只能调用授权的只读智能体，不能启动团队开发' : '计划模式或只读会话仅支持只读成员协作'
       if (squad.members.some((member) => this.options.disabled().includes(member.agent))) reason = '团队成员使用的外部智能体已停用'
       const modes = squadModes(squad, allowBypass)
       const mode = ChatPermissionMode.parse(delegatedMode(parent.chatOptions?.permissionMode, allowBypass, modes))
       if (!modes.includes(mode)) reason = '团队成员不支持当前授权范围内的权限模式'
       const quotas = squad.members.map((member) => ({ memberId: member.id, quota: this.options.quota(member) }))
-      if (quotas.find((entry) => entry.memberId === squad.leaderId)?.quota.state === 'exhausted') reason = '队长的额度已用完'
+      if (quotas.find((entry) => entry.memberId === squad.leaderId)?.quota.state === 'exhausted') reason = '主持人的额度已用完'
       const readOnlyIssue = !reason ? squadReadOnlyIssues(squad)[0] : undefined
       if (readOnlyIssue) reason = squadReadOnlyReason(readOnlyIssue)
       return { squad, reason, permissionMode: reason ? null : mode, quotas }
@@ -89,6 +89,7 @@ export class SquadCallService {
         return existing
       }
       const parent = this.chats.get(id)
+      if (callerReadOnly(parent)) throw new Rejection('squad-call-forbidden', parent.profile ? '当前只能调用授权的只读智能体' : '计划模式或只读会话不能启动开发任务。请用 antumi_agent_list 查找该 squadId 的 teamMember，并按需只读委派。')
       const target = this.targets(id).find((entry) => entry.squad.id === squadId)
       if (!target || target.reason || !target.permissionMode) throw new Rejection('squad-call-forbidden', target?.reason ?? '当前会话不能调用这个团队')
       if (this.store.list(id).filter(squadCallOpen).length + this.profiles.calls(id).filter((call) => ['queued', 'starting', 'running', 'awaiting'].includes(call.state)).length >= 10) throw new Rejection('agent-call-limit', '请先等待已有委派完成')

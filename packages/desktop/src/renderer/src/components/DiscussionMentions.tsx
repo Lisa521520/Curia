@@ -1,9 +1,10 @@
+import { ModelBrandIcon } from './ModelBrandIcon'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react'
 import type { DiscussionMember } from '@antumi/protocol'
 import { EVERYONE, mentionChoices, mentionQuery } from '../discussions'
 import { agentLabel } from '../labels'
-import { AgentIcon } from './icons'
+import { discussionModelId } from '../discussion-model-identity'
 
 type Choice = DiscussionMember | typeof EVERYONE
 type InputProps = Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'aria-autocomplete' | 'aria-expanded' | 'aria-controls' | 'aria-activedescendant' | 'onSelect'>
@@ -28,10 +29,10 @@ function MentionOption({ choice, id, active, onHover, onPick }: { choice: Choice
       }}
       onClick={onPick}
     >
-      <span className="discussion-mention-mark" aria-hidden="true">{everyone ? '@' : <AgentIcon agent={choice.agent} />}</span>
+      <span className="discussion-mention-mark" aria-hidden="true">{everyone ? '@' : <ModelBrandIcon agent={choice.agent} model={choice.model} />}</span>
       <span className="chat-command-option-name">{everyone ? t('discussions.everyone') : choice.name}</span>
       <span className="chat-command-option-description">
-        {everyone ? t('DiscussionMentions.askEveryMemberToAnswerNow') : choice.status !== 'idle' ? t('DiscussionMentions.stillSpeaking') : t('DiscussionMentions.askOnlyThem', { value1: choice.model ?? agentLabel(choice.agent) })}
+        {everyone ? t('DiscussionMentions.askEveryMemberToAnswerNow') : choice.status !== 'idle' ? t('DiscussionMentions.stillSpeaking') : t('DiscussionMentions.askOnlyThem', { value1: discussionModelId(choice.agent, choice.model) ?? agentLabel(choice.agent) })}
       </span>
     </li>
   )
@@ -54,7 +55,7 @@ export function useDiscussionMentionMenu({ text, setText, members, input }: {
   const [caret, setCaret] = useState(0)
   const [highlight, setHighlight] = useState(0)
   const [closedAt, setClosedAt] = useState<string | null>(null)
-  const found = mentionQuery(text, caret)
+  const found = members.length > 0 ? mentionQuery(text, caret) : null
   const choices = found ? mentionChoices(members, found.query) : []
   const open = found !== null && text !== closedAt && choices.length > 0
   const active = Math.min(highlight, choices.length - 1)

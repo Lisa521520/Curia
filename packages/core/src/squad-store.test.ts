@@ -41,4 +41,23 @@ describe('squad persistence', () => {
     expect(squads.get(squad.id).archivedAt).toBeNull()
     squads.close(); tasks.close()
   })
+  it('persists a larger roster across restart and can update it without truncating members', () => {
+    const file = path.join(root, 'db')
+    const tasks = new TaskStore(file)
+    let squads = new SquadStore(file)
+    const members = Array.from({ length: 12 }, (_, i) => ({
+      id: `${String(i + 1).padStart(8, '0')}-0000-4000-8000-000000000000`,
+      name: `Member ${i + 1}`, agent: 'codex' as const,
+      capability: i === 0 ? 'develop' as const : 'readOnly' as const
+    }))
+    const created = squads.create({ name: 'Large team', leaderId: members[7]!.id, members: members.slice(0, 8) })
+    squads.update(created.id, { ...created, members })
+    squads.close()
+    squads = new SquadStore(file)
+    const restored = squads.list()
+    expect(restored).toHaveLength(1)
+    expect(restored[0]!.members.map((member) => member.id)).toEqual(members.map((member) => member.id))
+    expect(restored[0]!.leaderId).toBe(members[7]!.id)
+    squads.close(); tasks.close()
+  })
 })

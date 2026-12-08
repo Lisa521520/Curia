@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_DISCUSSION_REQUIREMENTS, DiscussionCreate, DiscussionMember, MAX_DISCUSSION_REQUIREMENTS, checkAddDiscussionMember, checkDiscussionAction, checkEditDiscussionProjects, checkArchiveDiscussion, checkNewDiscussionTopic, checkRemoveDiscussionMember, checkDiscussionMention, currentTopic, memberLetter, reviewRound, reviewSteps } from './discussion'
+import { MAX_DISCUSSION_CONCURRENCY, MAX_DISCUSSION_FILES, DEFAULT_DISCUSSION_REQUIREMENTS, DiscussionCreate, DiscussionFormatAsk, DiscussionMember, MAX_DISCUSSION_REQUIREMENTS, checkAddDiscussionMember, checkDiscussionAction, checkEditDiscussionProjects, checkArchiveDiscussion, checkNewDiscussionTopic, checkRemoveDiscussionMember, checkDiscussionMention, checkDiscussionPost, currentTopic, memberLetter, reviewRound, reviewSteps } from './discussion'
+import { rpcSchemas } from './rpc'
 
 describe('discussion requirements', () => {
   const create = { topic: 'Compare caches', projectPaths: [], members: [{ agent: 'claude', name: 'Ann' }, { agent: 'codex', name: 'Bob' }], chair: 0 }
@@ -8,6 +9,14 @@ describe('discussion requirements', () => {
     expect(DiscussionCreate.parse(create).requirements).toBe(DEFAULT_DISCUSSION_REQUIREMENTS)
     expect(DiscussionCreate.parse({ ...create, requirements: '   ' }).requirements).toBe('')
     expect(DiscussionCreate.parse({ ...create, requirements: '  Use tables.  ' }).requirements).toBe('Use tables.')
+  })
+
+  it('accepts an attachment-only topic but rejects an empty request or invalid attachment IDs/limits', () => {
+    expect(DiscussionCreate.safeParse({ ...create, topic: '', images: ['a'.repeat(64) + '.png'] }).success).toBe(true)
+    expect(DiscussionCreate.safeParse({ ...create, topic: '', files: ['/tmp/notes.txt'] }).success).toBe(true)
+    expect(DiscussionCreate.safeParse({ ...create, topic: '   ' }).success).toBe(false)
+    expect(DiscussionCreate.safeParse({ ...create, images: ['not-an-attachment'] }).success).toBe(false)
+    expect(DiscussionCreate.safeParse({ ...create, files: Array(MAX_DISCUSSION_FILES + 1).fill('/tmp/notes.txt') }).success).toBe(false)
   })
 
   it('rejects oversized or malformed requirements before starting agents', () => {
@@ -29,6 +38,22 @@ describe('discussion requirements', () => {
       model: null, effort: null, name: 'Ann', role: '', status: 'idle'
     }).modelProvider).toBeUndefined()
   })
+
+  it('keeps the turn capacity independent of the entire roster and named replies', () => {
+    const members = Array.from({ length: 40 }, (_, i) => ({ agent: 'codex' as const, name: `Member ${i + 1}` }))
+    expect(MAX_DISCUSSION_CONCURRENCY).toBe(5)
+    expect(DiscussionCreate.parse({ ...create, members, chair: 39 }).members).toHaveLength(40)
+    expect(DiscussionCreate.safeParse({ ...create, members, chair: 40 }).success).toBe(false)
+    expect(DiscussionCreate.safeParse({ ...create, members: members.slice(0, 1) }).success).toBe(false)
+    const agents = members.map(({ agent }) => ({ agent }))
+    expect(DiscussionFormatAsk.parse({ topic: create.topic, agents }).agents).toHaveLength(40)
+    const mentions = members.map(() => crypto.randomUUID())
+    expect(rpcSchemas['discussions.post'].params.parse({ id: crypto.randomUUID(), text: 'Please answer', mentions }).mentions).toEqual(mentions)
+    expect(DiscussionMember.parse({
+      id: crypto.randomUUID(), conversationId: crypto.randomUUID(), agent: 'codex',
+      model: null, effort: null, name: 'Queued', role: '', status: 'queued'
+    }).status).toBe('queued')
+  })
 })
 
 describe('checkDiscussionAction', () => {
@@ -48,22 +73,47 @@ describe('checkDiscussionAction', () => {
     expect(checkDiscussionAction({ state: 'paused', step: 'summary' }, 'conclude')).toBeNull()
     expect(checkDiscussionAction({ state: 'done', step: 'summary' }, 'conclude')).toBe('done')
   })
+
+  it('can stop manually named replies without starting a new round in a paused or finished discussion', () => {
+    for (const state of ['paused', 'done'] as const) {
+      for (const status of ['queued', 'working', 'awaiting'] as const) {
+        const discussion = { state, step: 'round' as const, members: [{ status }, { status: 'idle' as const }], format: 'roundtable' as const, round: 2, lastRound: 2 }
+        expect(checkDiscussionAction(discussion, 'stop')).toBeNull()
+        expect(checkDiscussionAction(discussion, 'resume')).toBe('busy')
+        expect(checkDiscussionAction(discussion, 'nextRound')).toBe('busy')
+        expect(checkDiscussionAction(discussion, 'conclude')).toBe('busy')
+        expect(checkDiscussionPost(discussion)).toBe('discussion-busy')
+      }
+      const idle = { state, step: 'round' as const, members: [{ status: 'idle' as const }], format: 'roundtable' as const, round: 2, lastRound: 2 }
+      expect(checkDiscussionAction(idle, 'stop')).toBe('not-running')
+      expect(checkDiscussionPost(idle)).toBeNull()
+    }
+  })
 })
 
 describe('changing a group chat midway', () => {
-  const member = (id: string, position: number, status: 'idle' | 'working' = 'idle') => ({
+  const member = (id: string, position: number, status: 'idle' | 'queued' | 'working' = 'idle') => ({
     id, conversationId: id, agent: 'claude' as const, model: null, effort: null, name: id, role: '', status, position
   })
   const group = (members: ReturnType<typeof member>[], projectPaths: string[] = ['/repo']) => ({ members, formerMembers: [], chairId: 'a', projectPaths })
 
-  it('lets members join up to the limit, and leave unless the chair, answering, or two are left', () => {
-    expect(checkAddDiscussionMember(group(['a', 'b', 'c', 'd', 'e'].map((id, i) => member(id, i))))).toBe('full')
+  it('lets members join without a roster limit, and leave unless the chair, queued, answering, or two are left', () => {
+    expect(checkAddDiscussionMember(group(Array.from({ length: 40 }, (_, i) => member(String(i), i))))).toBeNull()
+    expect(checkAddDiscussionMember({ ...group([member('a', 0), member('b', 1)]), format: 'review' })).toBe('format')
     expect(checkAddDiscussionMember(group([member('a', 0), member('b', 1)]))).toBeNull()
     const three = group([member('a', 0), member('b', 1, 'working'), member('c', 2)])
     expect(checkRemoveDiscussionMember(three, 'a')).toBe('chair')
     expect(checkRemoveDiscussionMember(three, 'b')).toBe('busy')
+    expect(checkRemoveDiscussionMember(group([member('a', 0), member('b', 1, 'queued'), member('c', 2)]), 'b')).toBe('busy')
     expect(checkRemoveDiscussionMember(three, 'c')).toBeNull()
     expect(checkRemoveDiscussionMember(group([member('a', 0), member('c', 2)]), 'c')).toBe('too-few')
+  })
+
+  it('uses stable spreadsheet-style letters even past Z and for former members', () => {
+    const large = group([member('current', 26), member('later', 52)])
+    expect(memberLetter({ ...large, formerMembers: [member('former', 25)] }, 'former')).toBe('Z')
+    expect(memberLetter(large, 'current')).toBe('AA')
+    expect(memberLetter(large, 'later')).toBe('BA')
   })
 
   it('changes projects only where there are some and everyone is idle', () => {
@@ -128,5 +178,24 @@ describe('a review', () => {
     expect(checkDiscussionMention({ ...discussion, state: 'done' })).toBeNull()
     expect(checkDiscussionMention({ ...discussion, format: 'roundtable' })).toBeNull()
     expect(checkArchiveDiscussion({ ...discussion, state: 'done' })).toBeNull()
+  })
+})
+
+describe('ordinary discussion follow-ups', () => {
+  it.each([
+    ['roundtable', 'done', 'summary', 3, 3, null],
+    ['roundtable', 'running', 'summary', 3, 3, null],
+    ['review', 'running', 'round', 1, 4, null],
+    ['review', 'running', 'round', 4, 4, 'discussion-summing-up'],
+    ['review', 'pausing', 'summary', 2, 4, 'discussion-summing-up'],
+    ['review', 'done', 'summary', 4, 4, null],
+    ['review', 'paused', 'round', 4, 4, null],
+    ['research', 'running', 'round', 2, 3, null],
+    ['research', 'running', 'round', 3, 3, 'discussion-summing-up'],
+    ['research', 'pausing', 'summary', 3, 3, 'discussion-summing-up'],
+    ['research', 'done', 'summary', 3, 3, 'discussion-done'],
+    ['research', 'paused', 'round', 3, 3, null]
+  ] as const)('%s %s %s round %s/%s → %s', (format, state, step, round, lastRound, expected) => {
+    expect(checkDiscussionPost({ format, state, step, round, lastRound })).toBe(expected)
   })
 })

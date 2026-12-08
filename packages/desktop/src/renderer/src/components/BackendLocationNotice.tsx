@@ -1,5 +1,4 @@
 import { dismissBackendLocationNotice, notStarted, useBackendLocation } from '../backend-location-state'
-import { setSettingsOpen } from '../core-store'
 import { t } from '../i18n'
 import { CloseIcon, WarningIcon } from './icons'
 
@@ -11,11 +10,10 @@ export function BackendLocationNotice() {
   if (where === null || dismissed) return null
   return (
     <div className="backend-location-notice" role="status">
-      <button type="button" className="backend-location-notice-open" onClick={() => setSettingsOpen(true, 'backend-location')}>
+      <div className="backend-location-notice-content">
         <WarningIcon />
         <span>{where.kind === 'ssh' ? t('BackendLocation.noticeSsh', { host: where.host }) : t('BackendLocation.notice', { distro: where.distro })}</span>
-        <span className="environment-notice-action">{t('EnvironmentNotice.view')}</span>
-      </button>
+      </div>
       <button type="button" className="backend-location-notice-dismiss" aria-label={t('BackendLocation.dismiss')} title={t('BackendLocation.dismiss')} onClick={dismissBackendLocationNotice}>
         <CloseIcon />
       </button>

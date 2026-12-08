@@ -36,6 +36,7 @@ describe('UsageWindowRow', () => {
   it('says once when the quota runs out, leaving the advice only what to do', () => {
     const html = render()
     expect(html).toContain('3 天 20 小时')
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toContain('3 天 20 小时')
     expect(html.replace(/<[^>]+>/g, ' ').match(/用完/g)).toHaveLength(1)
     expect(html).toContain('轻活可以交给 Cursor')
   })
@@ -68,6 +69,7 @@ describe('UsageWindowRow', () => {
     const html = render({ usage, advice: agentAdvice(usage, now) })
     expect(html).toContain('usage-card-forecast')
     expect(html).toContain('手动使用')
+    expect(html).not.toContain('usage-card-advice-line')
     expect(html).not.toContain('轻活可以交给')
     const noCard = { ...usage, resetCredits: null }
     expect(render({ usage: noCard, advice: agentAdvice(noCard, now) })).toContain('到账后需手动使用')

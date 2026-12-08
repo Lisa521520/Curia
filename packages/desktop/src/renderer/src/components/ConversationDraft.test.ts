@@ -4,8 +4,10 @@ import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { draftModeKey } from '../draft-choices'
+import { usePreferences } from '../preferences'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
-import { ConversationDraft, initialDraftPicks, resolveDraftModel } from './ConversationDraft'
+import { ConversationDraft, carryConversationDraft, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -26,23 +28,23 @@ beforeEach(() => {
   saveComposerDraft(null, { ...EMPTY_DRAFT, images: [{ id: `${'a'.repeat(64)}.png`, width: 8, height: 6 }] })
 })
 
-describe('investigation draft images', () => {
+describe('conversation draft images', () => {
   const render = () => renderToStaticMarkup(createElement(ConversationDraft))
 
-  it('shows attached images with remove and add controls in an investigation draft', () => {
+  it('ignores a legacy investigation draft and shows ordinary attachment controls', () => {
     const html = render()
-    expect(html).toContain('chat-draft-source')
+    expect(html).not.toContain('chat-draft-source')
     expect(html).toContain('class="chat-images"')
     expect(html).toContain('class="chat-image-remove"')
     expect(html).toContain('class="chat-add-button"')
   })
 
-  it('hides investigation image controls on older cores while ordinary drafts still support images', () => {
+  it('uses ordinary image support independent of legacy source capabilities', () => {
     const rpc = useCore.getState().rpc
     if (!rpc) throw new Error('missing test connection')
     useCore.setState({ rpc: { ...rpc, features: ['chat-images', 'source-investigate'] } })
-    expect(render()).not.toContain('class="chat-add-button"')
-    expect(render()).not.toContain('class="chat-images"')
+    expect(render()).toContain('class="chat-add-button"')
+    expect(render()).toContain('class="chat-images"')
     useCore.setState({ conversationDraftIssue: null })
     expect(render()).toContain('class="chat-add-button"')
     expect(render()).toContain('class="chat-images"')
@@ -53,7 +55,7 @@ it('opens an agent-specific draft without agent selection or group chat controls
   const profile = AgentProfile.parse({ id: '11111111-1111-4111-8111-111111111111', name: '代码审查', description: '检查代码并提出建议', agent: 'codex', capability: 'readOnly', archivedAt: null, createdAt: 1, updatedAt: 1 })
   const rpc = useCore.getState().rpc
   if (!rpc) throw new Error('missing test connection')
-  useCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'discussions'] }, conversationDraftIssue: null, draftProfileId: profile.id, agentProfiles: { [profile.id]: profile } })
+  useCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'discussions', 'squads'] }, conversationDraftIssue: null, draftProfileId: profile.id, agentProfiles: { [profile.id]: profile } })
   const html = renderToStaticMarkup(createElement(ConversationDraft))
   expect(html).toContain('代码审查</h2>')
   expect(html).toContain('检查代码并提出建议')
@@ -66,7 +68,9 @@ it('opens an agent-specific draft without agent selection or group chat controls
   const ordinary = renderToStaticMarkup(createElement(ConversationDraft))
   expect(ordinary).toContain('aria-label="agent"')
   expect(ordinary).toContain('chat-draft-mode')
-  expect(ordinary).toContain('chat-draft-invite')
+  expect(ordinary).not.toContain('团队会话')
+  expect(ordinary.indexOf('单人会话')).toBeLessThan(ordinary.indexOf('群聊讨论'))
+  expect(ordinary).not.toContain('chat-draft-invite')
 })
 
 it.each(['archived', 'channels', 'agent-changed', 'deleted'] as const)('degrades a reused draft when its profile is %s', (change) => {
@@ -86,7 +90,7 @@ it.each(['archived', 'channels', 'agent-changed', 'deleted'] as const)('degrades
   expect(html).not.toContain('代码审查</h2>')
   expect(html).not.toContain('class="agent-avatar"')
   expect(html).toContain('role="radiogroup"')
-  expect(html).toContain('aria-label="权限模式：规划"')
+  expect(html).toContain('aria-label="权限模式：计划模式"')
 })
 
 it.each([
@@ -127,4 +131,67 @@ it('falls back to the catalog default when a picked model is absent from the loa
   expect(resolveDraftModel(picks, 'codex', 'provider-b', null, undefined, catalog)).toEqual({
     pick: { model: 'model-a', effort: 'high' }, selectedModel: null, modelId: 'model-b'
   })
+})
+
+
+it.each([
+  { agent: 'codex', provider: null, previousMode: 'plan' },
+  { agent: 'codex', provider: null, previousMode: 'acceptEdits' },
+  { agent: 'codex', provider: null, previousMode: 'bypass' },
+  { agent: 'dsh', provider: 'provider-a', previousMode: 'plan' }
+] as const)('opens a fresh $agent draft in ask mode after $previousMode', ({ agent, provider, previousMode }) => {
+  const rpc = useCore.getState().rpc
+  if (!rpc) throw new Error('missing test connection')
+  const previous = usePreferences.getState().draftPermissionModes
+  const previousChoices = usePreferences.getState().draftChoices
+  const previousProviders = usePreferences.getState().defaultProviders
+  try {
+    useCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'chat-options'] }, conversationDraftIssue: null,
+      conversationDraftCarry: { text: '', projects: [], agent, model: null, modelProvider: provider } })
+    usePreferences.setState({
+      draftPermissionModes: { [draftModeKey(agent, provider)]: previousMode },
+      draftChoices: { [agent]: { mode: 'plan' } },
+      defaultProviders: {}
+    })
+    const html = renderToStaticMarkup(createElement(ConversationDraft))
+    expect(html).toContain('aria-label="权限模式：请求批准"')
+    expect(html).not.toContain('data-tone="plan"')
+  } finally {
+    usePreferences.setState({ draftPermissionModes: previous, draftChoices: previousChoices, defaultProviders: previousProviders })
+  }
+})
+
+it('keeps the attachment selection and does not reinsert a file mention after round trip to group', () => {
+  const file = '/tmp/report.txt'
+  const target = { kind: 'file' as const, path: file, relative: null }
+  const image = { id: `${'a'.repeat(64)}.png`, width: 10, height: 10 }
+  const saved = { ...EMPTY_DRAFT, text: 'report.txt ', mentions: [{ start: 0, end: 10, target }], images: [image] }
+  const base = { text: saved.text, projects: [], agent: 'codex' as const, model: null, files: [file], images: [image] }
+  const roundTrip = carryConversationDraft(saved, base)
+  expect(roundTrip.text).toBe(saved.text)
+  expect(roundTrip.mentions).toEqual(saved.mentions)
+  expect(roundTrip.images).toEqual([image])
+  const removed = carryConversationDraft(saved, { ...base, files: [], images: [] })
+  expect(removed.text).toBe('')
+  expect(removed.mentions).toEqual([])
+  expect(removed.images).toEqual([])
+  const group = withoutFileMentions(saved)
+  expect(group).toEqual({ text: '', mentions: [] })
+  expect(carryConversationDraft(saved, { ...base, text: group.text, files: [] }).text).toBe('')
+  const returned = carryConversationDraft(saved, { ...base, text: group.text })
+  expect(returned.text).toBe(saved.text)
+  expect(returned.mentions).toEqual(saved.mentions)
+  const added = carryConversationDraft(saved, { ...base, text: 'Read this', files: [file] })
+  expect(added.mentions[0]?.target).toEqual(target)
+  expect(added.text).toContain('Read this report.txt')
+})
+
+it('removes only file mention ranges from the group topic, preserving typed words and other references', () => {
+  const text = 'read report.txt and status'
+  const file = { start: 5, end: 15, target: { kind: 'file' as const, path: '/tmp/report.txt', relative: null } }
+  const agent = { start: 20, end: 26, target: { kind: 'agent' as const, id: '11111111-1111-4111-8111-111111111111', name: 'status' } }
+  const result = withoutFileMentions({ text, mentions: [file, agent] })
+  expect(result.text).toBe('read and status')
+  expect(result.mentions).toEqual([{ ...agent, start: 9, end: 15 }])
+  expect(withoutFileMentions({ text, mentions: [] }).text).toBe(text)
 })

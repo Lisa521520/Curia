@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { DSH_RUNTIME_VERSION, DSH_MODE_ENV, DshMode } from '@antumi/protocol'
 import { z } from 'zod'
 import { modes, runtimeConfig, toolRefusal } from './policy'
+import { createJobObserver, jobRegistry } from './job-observer'
 
 export const name = 'antumi-acp'
 export const inject = ['agents', 'agentDefaultModel', 'llm', 'sessionPersistence', 'sessions', 'permissionPresets', 'planMode', 'tools', 'userQuestions']
@@ -29,6 +30,8 @@ export function apply(ctx: Context): void {
   let mode = config.lock ?? config.mode
   let serial = 0
   let sessionId: string | null = null
+  const shellCalls = new Map<string, 'bash' | 'pwsh'>()
+  let jobObserver: ReturnType<typeof createJobObserver> | null = null
   let prompting = false
   let reviewing = false
   let configOptions: unknown[] = []
@@ -200,6 +203,7 @@ export function apply(ctx: Context): void {
     if (frame.method === 'session/update' && frame.params) {
       const update = z.record(z.string(), z.unknown()).parse(frame.params.update)
       if (update.sessionUpdate === 'tool_call' && typeof update.title === 'string') {
+        if ((update.title === 'bash' || update.title === 'pwsh') && typeof update.toolCallId === 'string') shellCalls.set(update.toolCallId, update.title)
         const name = update.title
         const rawInput = z.record(z.string(), z.unknown()).safeParse(update.rawInput).data
         const { file_path: file, ...rest } = rawInput ?? {}
@@ -212,6 +216,24 @@ export function apply(ctx: Context): void {
       }
     }
     write(frame)
+    if (frame.method === 'session/update' && frame.params?.sessionId === sessionId && sessionId) {
+      const update = z.record(z.string(), z.unknown()).safeParse(frame.params.update).data
+      const callId = typeof update?.toolCallId === 'string' ? update.toolCallId : null
+      const kind = callId ? shellCalls.get(callId) : undefined
+      if (update?.sessionUpdate === 'tool_call_update' && update.status === 'completed' && callId && kind) {
+        shellCalls.delete(callId)
+        const output = z.array(z.looseObject({ type: z.literal('content'), content: z.looseObject({ type: z.literal('text'), text: z.string() }) })).safeParse(update.content)
+        if (output.success) try {
+          if (!jobObserver) {
+            // Optional native service; old or stripped profiles remain fully usable.
+            const registry = jobRegistry((ctx as unknown as { get(key: string): unknown }).get('jobs'))
+            const owner = sessionId
+            if (registry) jobObserver = createJobObserver(registry, owner, (snapshot) => write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: owner, update: { sessionUpdate: '_antumi_job_snapshot', ...snapshot } } }))
+          }
+          jobObserver?.track(callId, kind, output.data.map((entry) => entry.content.text).join('\n'))
+        } catch { /* The optional job observer cannot affect normal tool results. */ }
+      } else if (update?.sessionUpdate === 'tool_call_update' && update.status === 'failed' && callId) shellCalls.delete(callId)
+    }
   }
 
   ctx.effect(() => {
@@ -232,6 +254,7 @@ export function apply(ctx: Context): void {
     return () => {
       for (const pending of questions.values()) pending.reject(new UserQuestionError('Antumi: runtime closed', 'ASK_ABORTED'))
       questions.clear()
+      jobObserver?.close()
       incoming.close()
       outgoing.close()
       input.end()

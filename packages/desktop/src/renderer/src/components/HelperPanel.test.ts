@@ -81,6 +81,15 @@ describe('helper UI', () => {
     }
   })
 
+  it('keeps the inspector reachable for a team task without git, helpers or delegation', () => {
+    connect(['squads'])
+    const teamTask = { ...task, squadId: '33333333-3333-4333-8333-333333333333', status: 'done' as const }
+    const render = (view: 'chat' | 'detail') => renderToStaticMarkup(createElement(TaskToolbar, { task: teamTask, view }))
+    expect(render('chat')).toContain('aria-label="检查器"')
+    expect(render('detail')).toContain('aria-label="检查器"')
+    expect(renderToStaticMarkup(createElement(TaskToolbar, { task, view: 'chat' }))).not.toContain('aria-label="检查器"')
+  })
+
   it('renders an input without creating an agent for the empty helper', () => {
     const html = renderToStaticMarkup(createElement(HelperPanel, { parent }))
     expect(html).toContain('不占主会话的上下文')

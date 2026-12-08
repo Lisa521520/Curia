@@ -66,7 +66,7 @@ describe('backendControl', () => {
   it('keeps a newer daemon with --keep-newer, as a shared server does', async () => {
     await fakeDaemon('3.0.0')
     expect(await backendControl(['replace-daemon', '2.0.0', '--keep-newer'], { home })).toEqual({ answer: { start: [] } })
-    expect(await backendControl(['prepare', '2.0.0', '--keep-newer'], { home })).toEqual({ answer: { start: ['daemon', 'core'] } })
+    expect(await backendControl(['prepare', '2.0.0', '--keep-newer'], { home })).toEqual({ answer: { start: ['core'] } })
   })
 
   it('gives the running core, or null', async () => {

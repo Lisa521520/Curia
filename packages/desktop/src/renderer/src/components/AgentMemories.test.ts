@@ -156,7 +156,7 @@ it('shows nothing of it on a core that keeps no memory', () => {
 it('opens an agent\'s page on its memory for whatever leads there about it, and on the basics otherwise', () => {
   useCore.setState({ rpc: { ...rpc, features: ['agent-profiles', 'agent-memory'] }, agentProfiles: { [profile.id]: profile } })
   show([memory('a')])
-  const current = () => /<button type="button" aria-current="page">.*?<strong>([^<]+)<\/strong>/.exec(renderToStaticMarkup(createElement(AgentsView)))?.[1]
+  const current = () => /<button\b[^>]*aria-current="page"[^>]*>.*?<strong>([^<]+)<\/strong>/.exec(renderToStaticMarkup(createElement(AgentsView)))?.[1]
   openAgentProfile(profile.id, 'memory')
   expect(current()).toBe('记忆')
   openAgentProfile(profile.id)

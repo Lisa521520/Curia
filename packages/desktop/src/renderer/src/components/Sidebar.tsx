@@ -8,7 +8,7 @@ import { SidebarNavigation, useConversationListHidden } from './SidebarNavigatio
 // sidebar-width.ts, the arrow keys nudge it, and a double-click puts it back. While dragging only
 // this element re-renders (the lists come in as children); the width is saved on release.
 // With the menu collapsed to icons, they stand in a column of their own beside it, with a width
-// of its own, and can be put away while the icons stay; other pages put it away too.
+// of its own, and can be put away while the icons stay.
 export function Sidebar({ children }: { children: ReactNode }) {
   const collapsed = usePreferences((p) => p.sidebarMenuCollapsed)
   const widthKey = collapsed ? 'conversationListWidth' : 'sidebarWidth'

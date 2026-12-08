@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import { checkTaskHandoff, ChatPermissionMode, type ChatImage, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
+import { checkTaskHandoff, ChatPermissionMode, providerEndpoint, type ChatImage, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { cancelHandoff, chooseHandoffMode, chooseHandoffModel, chooseHandoffProvider, proposeHandoff, useHandoffs, type PendingHandoff } from '../chat-handoff'
@@ -8,9 +8,9 @@ import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { confirmQuota, modelText } from './AgentQuota'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
-import { AgentIcon } from './icons'
+import { ModelBrandIcon } from './ModelBrandIcon'
 import { ProviderPicker } from './ProviderPicker'
-import { defaultStartMode, effortLabel, modeOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
+import { defaultStartMode, effortLabel, PermissionPicker, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { startOptions } from './ConversationActions'
 import { askConfirm } from '../confirm-dialog'
 
@@ -44,9 +44,18 @@ export function handoffMode(agent: AgentKind, offered: readonly ChatPermissionMo
 
 // The provider the agent taking over runs on: the one picked for it, else the conversation's where
 // that serves it. null: its own account.
-export function handoffProvider(providers: readonly ModelProvider[], conversationProvider: string | null | undefined, pending: PendingHandoff | null | undefined): ModelProvider | null {
+export function handoffProviderId(providers: readonly ModelProvider[], conversationProvider: string | null | undefined, pending: PendingHandoff | null | undefined): string | null {
   if (!pending) return null
-  return providerFor(providers, pending.modelProvider !== undefined ? pending.modelProvider : conversationProvider, pending.agent)
+  if (pending.modelProvider !== undefined) return pending.modelProvider
+  if (!conversationProvider) return null
+  const inherited = providers.find((provider) => provider.id === conversationProvider)
+  // A different runner can use its local account; a known compatible but unavailable route
+  // still needs an explicit choice rather than silently changing billing.
+  return inherited && providerEndpoint(inherited, pending.agent) === null ? null : conversationProvider
+}
+
+export function handoffProvider(providers: readonly ModelProvider[], conversationProvider: string | null | undefined, pending: PendingHandoff | null | undefined): ModelProvider | null {
+  return providerFor(providers, handoffProviderId(providers, conversationProvider, pending), pending?.agent ?? null)
 }
 
 // The composer's switch of agent: picking another agent readies a handoff, which the next send
@@ -69,13 +78,14 @@ export function useComposerHandoff(conversation: Conversation, images: readonly 
   // An agent the conversation's provider serves goes on on it, unless the user picks another;
   // another, on its own account.
   const providers = useCore((s) => s.modelProviders)
+  const providerId = handoffProviderId(providers, conversation.modelProvider, picked)
   const targetProvider = handoffProvider(providers, conversation.modelProvider, picked)
-  const catalog = useAgentCatalog(picked?.agent ?? null, modelsSupported, targetProvider)
+  const catalog = useAgentCatalog(picked?.agent ?? null, modelsSupported, targetProvider, providerId)
   const { model, modelId, effort } = resolveModel(catalog, picked ?? {})
   const turn = conversation.sessionId ? (conversation.chat?.turn ?? null) : null
   const dependencies = task ? task.dependsOn.map((other) => tasks[other]).filter((dependency) => dependency !== undefined) : []
   const found = task ? checkTaskHandoff(task, dependencies, turn) : null
-  const blocker = found ? reasonText(found, found) : images.length > 0 && !imagesSupported ? t('ChatHandoff.thisCoreCannotHandOffImagesYet') : null
+  const blocker = found ? reasonText(found, found) : providerSupported && providerId && !targetProvider ? t('ProviderPicker.unavailableHint') : images.length > 0 && !imagesSupported ? t('ChatHandoff.thisCoreCannotHandOffImagesYet') : null
   const stopsRunning = !task && conversation.sessionId !== null && turn !== 'idle'
   const targetBackend = useAgentBackend(picked?.agent ?? null)
   // A task still planned goes on planning, whoever takes it.
@@ -89,7 +99,7 @@ export function useComposerHandoff(conversation: Conversation, images: readonly 
     options: {
       ...(mode ? { permissionMode: mode } : {}),
       ...(modelsSupported ? { model: modelId ?? null, effort: effort ?? null } : {}),
-      ...(providerSupported ? { modelProvider: picked.modelProvider !== undefined ? picked.modelProvider : conversation.modelProvider ?? null } : {})
+      ...(providerSupported ? { modelProvider: providerId } : {})
     }
   }
   const send = async (note: string, references?: ChatReference[]) => {
@@ -111,17 +121,16 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
   const { from, targets, target } = handoff
   const providers = useCore((s) => s.modelProviders)
   const chosen = useCore((s) => s.conversations[conversationId]?.modelProvider ?? null)
-  const name = providers.find((provider) => provider.id === chosen)?.name ?? null
-  // On a provider, where each agent would run once it takes over.
-  const runsOn = (agent: AgentKind) => (chosen && name ? (providerFor(providers, chosen, agent) ? t('ChatHandoff.keepsProvider', { value1: name }) : t('ChatHandoff.ownAccountInstead', { value1: name })) : null)
+  const model = useCore((s) => s.conversations[conversationId]?.chatOptions?.model) ?? providerFor(providers, chosen, from)?.defaultModel
   return (
     <ChatPicker
       label="Agent"
+      hideHeading
       value={target?.agent ?? from}
       placeholder={agentLabel(from)}
       options={[
-        { value: from, label: agentLabel(from), icon: <AgentIcon agent={from} /> },
-        ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} />, description: runsOn(agent) }))
+        { value: from, label: agentLabel(from), icon: <ModelBrandIcon agent={from} model={model} /> },
+        ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={target?.agent === agent ? target.model?.id : undefined} /> }))
       ]}
       tone={target ? 'handoff' : undefined}
       disabled={disabled}
@@ -139,11 +148,9 @@ export function HandoffModePicker({ conversationId, handoff }: { conversationId:
   const { target } = handoff
   if (!target?.mode) return null
   return (
-    <ChatPicker
-      label={t('ChatHandoff.permissionMode')}
+    <PermissionPicker
       value={target.mode}
-      placeholder={t('ChatHandoff.permissionMode')}
-      options={modeOptions(target.agent, target.modes)}
+      options={permissionOptions(target.agent, target.modes)}
       tone={modeTone(target.mode)}
       onChange={(value) => {
         const picked = ChatPermissionMode.safeParse(value)
@@ -160,7 +167,7 @@ export function HandoffProviderPicker({ conversationId, agent }: { conversationI
   const chosen = useCore((s) => s.conversations[conversationId]?.modelProvider)
   const pending = useHandoffs((s) => s[conversationId])
   if (!supported) return null
-  return <ProviderPicker agent={agent} value={pending?.modelProvider !== undefined ? pending.modelProvider : chosen ?? null} hideWhenLocalOnly onChange={(value) => chooseHandoffProvider(conversationId, value)} />
+  return <ProviderPicker agent={agent} value={handoffProviderId(providers, chosen, pending)} hideWhenLocalOnly onChange={(value) => chooseHandoffProvider(conversationId, value)} />
 }
 
 // The model and effort the agent taking over starts in, where core takes them.
@@ -169,7 +176,7 @@ export function HandoffModelPicker({ conversationId, agent }: { conversationId: 
   const providers = useCore((s) => s.modelProviders)
   const chosen = useCore((s) => s.conversations[conversationId]?.modelProvider)
   const pending = useHandoffs((s) => s[conversationId])
-  const catalog = useAgentCatalog(agent, modelsSupported, handoffProvider(providers, chosen, pending), pending?.modelProvider !== undefined ? pending.modelProvider : chosen)
+  const catalog = useAgentCatalog(agent, modelsSupported, handoffProvider(providers, chosen, pending), handoffProviderId(providers, chosen, pending))
   const { modelId, defaultModel, effort } = resolveModel(catalog, pending ?? {})
   if (!catalog?.models.length) return null
   return (

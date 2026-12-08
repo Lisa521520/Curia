@@ -54,6 +54,7 @@ const SELECT = `SELECT id, target, title, agent, not_before AS notBefore, check_
   held_by AS heldBy, position, status, conversation_id AS conversationId, attempts, error, created_at AS createdAt, settled_at AS settledAt,
   routine_id AS routineId, due_at AS dueAt, finished_at AS finishedAt, outcome, seen_at AS seenAt
   FROM scheduled_runs`
+const RESUME_ONLY = "json_extract(target, '$.kind') = 'resume'"
 const OPEN = "status IN ('waiting', 'starting')"
 // A routine run the user has yet to look at: its turn ended, or it never got to start.
 const UNREAD = "seen_at IS NULL AND (finished_at IS NOT NULL OR status = 'failed')"
@@ -105,7 +106,8 @@ export type ScheduleDeps = {
   // The routines (RoutineService): what comes due is made into runs at the start of every pass,
   // a run reads its routine when it starts, an 'auto' routine is given an agent, and the
   // routines hear of every change to one of their runs.
-  routines: {
+  resumeOnly?: boolean
+  routines?: {
     pass(): Promise<void>
     get(id: string): Routine | null
     pickAgent(routine: Routine): AgentKind
@@ -168,13 +170,14 @@ export class ScheduleService {
 
   // Runs still to start, which keep the computer awake.
   openCount(): number {
-    const found = this.db.prepare(`SELECT COUNT(*) AS count FROM scheduled_runs WHERE ${OPEN}`).get()
+    const found = this.db.prepare(`SELECT COUNT(*) AS count FROM scheduled_runs WHERE ${OPEN}${this.resumeFilter()}`).get()
     return Number(found?.count ?? 0)
   }
 
   // A conversation run made where a resume waits takes the resume's place: the one run then both
   // continues the stopped turn and carries the user's message, under one id, so nothing goes twice.
   create(requested: RequestedTarget, notBefore: number | null): ScheduledRun {
+    if (this.deps.resumeOnly) throw new Rejection('schedules-unavailable')
     const target = this.withPlan(requested)
     const { title, agent } = this.describe(target)
     checkUnattended(agent)
@@ -307,7 +310,7 @@ export class ScheduleService {
   }
 
   clear(): void {
-    this.db.prepare(`DELETE FROM scheduled_runs WHERE NOT ${OPEN} AND routine_id IS NULL`).run()
+    this.db.prepare(`DELETE FROM scheduled_runs WHERE NOT ${OPEN} AND routine_id IS NULL${this.resumeFilter()}`).run()
     this.announce()
   }
 
@@ -361,13 +364,13 @@ export class ScheduleService {
       SET finished_at = ?, outcome = ?, error = COALESCE(?, error), seen_at = CASE WHEN outcome = 'awaiting' AND ? <> 'awaiting' THEN NULL ELSE seen_at END, updated_at = ?
       WHERE id = ? AND routine_id IS NOT NULL AND status IN ('starting', 'started') AND (finished_at IS NULL OR outcome = 'awaiting')`)
       .run(at, outcome, error, outcome, this.now(), id).changes === 1
-    if (changed) this.deps.routines.runChanged(publicRun(this.found(id)))
+    if (changed) this.deps.routines?.runChanged(publicRun(this.found(id)))
     return changed
   }
 
   markSeen(id: string): boolean {
     const changed = this.db.prepare(`UPDATE scheduled_runs SET seen_at = ?, updated_at = ? WHERE id = ? AND ${UNREAD}`).run(this.now(), this.now(), id).changes === 1
-    if (changed) this.deps.routines.runChanged(publicRun(this.found(id)))
+    if (changed) this.deps.routines?.runChanged(publicRun(this.found(id)))
     return changed
   }
 
@@ -391,6 +394,7 @@ export class ScheduleService {
   }
 
   private insertForRoutine(routine: Routine, dueAt: number, agent: AgentKind, status: 'waiting' | 'cancelled', error: string | null): ScheduledRun | null {
+    if (this.deps.resumeOnly) throw new Rejection('routines-unavailable')
     const id = randomUUID()
     const at = this.now()
     const target: ScheduledTarget = { kind: 'routine', routineId: routine.id }
@@ -402,7 +406,7 @@ export class ScheduleService {
     if (!inserted) return null
     if (status === 'waiting') this.announce()
     const run = publicRun(this.found(id))
-    this.deps.routines.runChanged(run)
+    this.deps.routines?.runChanged(run)
     return run
   }
 
@@ -425,7 +429,7 @@ export class ScheduleService {
   userActed(conversationId: string, since: number): void {
     this.cancelFor((run) => run.target.kind === 'resume' && run.target.conversationId === conversationId && run.createdAt < since, 'user-continued')
     const released = this.db.prepare(`UPDATE scheduled_runs SET released_at = ?, updated_at = ?
-      WHERE status = 'started' AND released_at IS NULL AND conversation_id = ? AND settled_at < ?`).run(since, this.now(), conversationId, since).changes
+      WHERE status = 'started' AND released_at IS NULL AND conversation_id = ? AND settled_at < ?${this.resumeFilter()}`).run(since, this.now(), conversationId, since).changes
     if (released > 0) void this.tick()
   }
 
@@ -478,15 +482,15 @@ export class ScheduleService {
   quotaRestored(agent: AgentKind): void {
     this.db.prepare(`UPDATE scheduled_runs SET check_at = NULL,
       not_before = CASE WHEN json_extract(target,'$.kind') = 'resume' AND not_before = resets_at + ? THEN NULL ELSE not_before END,
-      resets_at = NULL WHERE status = 'waiting' AND agent = ? AND (resets_at IS NOT NULL OR error IS NULL)`).run(GRACE_MS, agent)
+      resets_at = NULL WHERE status = 'waiting' AND agent = ? AND (resets_at IS NOT NULL OR error IS NULL)${this.resumeFilter()}`).run(GRACE_MS, agent)
     void this.tick()
   }
 
   private async pass(): Promise<void> {
     if (this.stopped) return
-    this.syncAutoRuns()
+    if (!this.deps.resumeOnly) this.syncAutoRuns()
     // Routines first: what came due is a run by the time runs are looked at.
-    await this.deps.routines.pass()
+    await this.deps.routines?.pass()
     if (this.stopped) return
     const now = this.now()
     if (this.deps.beforeQuotaWait) {
@@ -559,7 +563,7 @@ export class ScheduleService {
   private goneReason(run: Row): string {
     const { target } = run
     if (target.kind === 'task') return 'task-not-found'
-    if (target.kind === 'routine') return this.deps.routines.get(target.routineId) ? 'conversation-not-found' : 'routine-not-found'
+    if (target.kind === 'routine') return this.deps.routines?.get(target.routineId) ? 'conversation-not-found' : 'routine-not-found'
     return 'conversation-not-found'
   }
 
@@ -633,7 +637,7 @@ export class ScheduleService {
   // the one it made rather than opening another. The routine is read now: edited meanwhile, it
   // is carried out as it reads; gone or paused, the run fails and the history says so.
   private async fireRoutine(run: Row, routineId: string, mode: UnattendedMode, bypass: true | undefined): Promise<string> {
-    const routine = this.deps.routines.get(routineId)
+    const routine = this.deps.routines?.get(routineId)
     if (!routine) throw new Rejection('routine-not-found')
     if (!routine.enabled) throw new Rejection('routine-paused')
     const { target } = routine
@@ -702,9 +706,9 @@ export class ScheduleService {
     if (target.kind === 'task') return this.deps.tasks.get(target.taskId)?.agent ?? null
     if (target.kind === 'routine') {
       if (run.conversationId) return this.conversation(run.conversationId)?.agent ?? null
-      const routine = this.deps.routines.get(target.routineId)
+      const routine = this.deps.routines?.get(target.routineId)
       if (!routine) return null
-      return routine.target.agent === 'auto' ? this.deps.routines.pickAgent(routine) : routine.target.agent
+      return routine.target.agent === 'auto' ? (this.deps.routines?.pickAgent(routine) ?? null) : routine.target.agent
     }
     return this.conversation(target.conversationId)?.agent ?? null
   }
@@ -738,7 +742,7 @@ export class ScheduleService {
     const conversationId = target.kind === 'task' ? task?.conversationId : target.kind === 'routine' ? run.conversationId : target.conversationId
     const conversation = conversationId ? this.conversation(conversationId) : null
     if (conversation) return Boolean(conversation.modelProvider)
-    return Boolean(task?.launch.modelProvider || (target.kind === 'routine' && this.deps.routines.get(target.routineId)?.target.modelProvider))
+    return Boolean(task?.launch.modelProvider || (target.kind === 'routine' && this.deps.routines?.get(target.routineId)?.target.modelProvider))
   }
 
   private exhausted(agent: AgentKind): { resetsAt: number | null } | null {
@@ -799,7 +803,7 @@ export class ScheduleService {
       .run(...keys.map((key) => values[key] ?? null), this.now(), run.id)
     if (announce) this.announce()
     const changed = this.found(run.id)
-    if (changed.routineId) this.deps.routines.runChanged(publicRun(changed))
+    if (changed.routineId) this.deps.routines?.runChanged(publicRun(changed))
   }
 
   private announce(): void {
@@ -813,8 +817,17 @@ export class ScheduleService {
     if (limit && conversationId) this.deps.limitChanged(conversationId, limit)
   }
 
+  // The slim edition retains only automatic quota resumes. Old user-scheduled runs
+  // stay on disk for migration, but cannot be read back as candidates for execution.
+  private resumeFilter(): string {
+    return this.deps.resumeOnly ? ` AND ${RESUME_ONLY}` : ''
+  }
+
   private rows(where: string, ...values: SQLInputValue[]): Row[] {
-    return this.db.prepare(`${SELECT} ${where}`).all(...values).map(row)
+    const select = this.deps.resumeOnly
+      ? SELECT.replace('FROM scheduled_runs', `FROM (SELECT rowid, * FROM scheduled_runs WHERE ${RESUME_ONLY})`)
+      : SELECT
+    return this.db.prepare(`${select} ${where}`).all(...values).map(row)
   }
 
   private disableAutoRun(id: string): void {

@@ -28,7 +28,7 @@ describe('settings quota readings', () => {
     expect(html).toContain('剩 10%')
   })
   it('marks retained readings as outdated after a refresh or authentication failure', () => {
-    expect(render({ ...usage, status: 'error', error: 'auth-expired' })).toContain('登录已过期')
+    expect(render({ ...usage, status: 'error', error: 'auth-expired' })).toContain('登录过期')
     expect(render({ ...usage, status: 'error', error: 'network' })).toContain('刷新失败')
     expect(render({ ...usage, status: 'error', error: 'network' })).toContain('<meter')
   })

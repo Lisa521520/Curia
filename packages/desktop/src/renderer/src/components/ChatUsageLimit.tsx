@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { quotaVerdict, type AgentKind, type ChatItem, type Conversation } from '@antumi/protocol'
 import { accountName, accountsOf } from '../agent-accounts'
 import { useInstalledAgents } from '../installed-agents'
-import { perform, setSchedulesOpen, useCore, useUsageLimitSupported } from '../core-store'
+import { perform, useCore, useUsageLimitSupported } from '../core-store'
 import { scheduleTime, UNATTENDED_LABEL } from '../schedules'
 import { agentLabel } from '../labels'
 import { formatClock, useNow } from '../usage-format'
@@ -105,13 +105,8 @@ export function ChatUsageLimitCard({ conversation, item }: { conversation: Conve
       {item.error && !retrying && <p className="chat-request-detail chat-usage-limit-error">{tr('ChatUsageLimit.lastResumeFailed', { value1: item.error })}</p>}
       {item.autoContinueStopped && !item.autoContinue && !retrying && <p className="chat-request-detail chat-usage-limit-error">{t('ChatUsageLimit.autoResumeStopped')}</p>}
       <div className="chat-request-actions">
-        {takenOver ? (
-          <button type="button" className="link-button settings-link" onClick={() => setSchedulesOpen(true)}>{t('ChatDock.manageSchedule')}</button>
-        ) : (
+        {!takenOver && (
           <label className="conversation-confirm">{tr('ChatUsageLimit.autoResumeWhenQuotaResets', { value1: <input type="checkbox" checked={wanted ?? item.autoContinue} disabled={retrying} onChange={(event) => void toggle(event.target.checked)} /> })}</label>
-        )}
-        {!takenOver && item.runId && item.autoContinue && item.status === 'waiting' && (
-          <button type="button" className="link-button" onClick={() => setSchedulesOpen(true)}>{t('ChatUsageLimit.viewInSchedules')}</button>
         )}
         <span className="chat-dock-spacer" />
         {handoff && other && (

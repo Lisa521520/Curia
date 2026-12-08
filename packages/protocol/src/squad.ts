@@ -21,15 +21,23 @@ export const SquadMember = z.object({
 })
 export type SquadMember = z.infer<typeof SquadMember>
 
+// A linked seat contributes only its stable membership identity; execution snapshots capture the
+// current profile. Independent seats retain their own settings.
+export function resolveLinkedSquadMember(member: SquadMember, profile: AgentProfile): SquadMember {
+  if (member.profileId !== profile.id) return member
+  return { ...member, profile, name: profile.name, role: profile.description, capability: profile.capability,
+    agent: profile.agent, model: profile.model, effort: profile.effort, modelProvider: profile.modelProvider }
+}
+
 export const SquadFields = z.object({
   name: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).default(''),
   instructions: z.string().trim().max(10000).default(''),
-  members: z.array(SquadMember).min(2).max(5),
+  members: z.array(SquadMember).min(2),
   leaderId: z.string().uuid()
 }).superRefine((squad, ctx) => {
   const leader = squad.members.find((member) => member.id === squad.leaderId)
-  if (!leader || leader.capability !== 'readOnly') ctx.addIssue({ code: 'custom', message: '队长必须是只读成员', params: { reason: 'squad-leader-read-only' }, path: ['leaderId'] })
+  if (!leader) ctx.addIssue({ code: 'custom', message: '请选择有效的主持人', params: { reason: 'squad-leader-read-only' }, path: ['leaderId'] })
   if (!squad.members.some((member) => member.capability === 'develop')) ctx.addIssue({ code: 'custom', message: '至少需要一名开发成员', params: { reason: 'squad-developer-required' }, path: ['members'] })
   if (new Set(squad.members.map((member) => member.id)).size !== squad.members.length || new Set(squad.members.map((member) => member.name.toLowerCase())).size !== squad.members.length) ctx.addIssue({ code: 'custom', message: '成员标识和名称不能重复', params: { reason: 'squad-member-duplicate' }, path: ['members'] })
 })

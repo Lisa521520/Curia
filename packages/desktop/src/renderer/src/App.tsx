@@ -4,9 +4,6 @@ import { useEffect } from 'react'
 import { conversationDraftKey, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
-import { SourceInboxView } from './components/SourceInboxView'
-import { InboxEntry } from './components/InboxEntry'
-import { SourceLoginDialog } from './components/SourceLoginDialog'
 import { ProjectTrustDialog } from './components/ProjectTrustDialog'
 import { TaskDetail } from './components/TaskDetail'
 import { TaskBoard } from './components/TaskBoard'
@@ -27,15 +24,8 @@ import { StatusBar } from './components/StatusBar'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
 import { SearchPalette } from './components/SearchPalette'
 import { WorktreeManager } from './components/WorktreeManager'
-import { RoutinesView } from './components/RoutinesView'
-import { RoutinesEntry } from './components/RoutinesEntry'
-import { PluginPageEntries } from './components/PluginPageEntries'
-import { PluginPageStack } from './components/PluginPageStack'
 import { DiscussionView } from './components/DiscussionView'
 import { DiscussionDraft } from './components/DiscussionDraft'
-import { OverviewEntry } from './components/OverviewEntry'
-import { OverviewView } from './components/OverviewView'
-import { GuideView } from './components/GuideView'
 import { SetupGuide } from './components/SetupGuide'
 import { useFirstRunSetup } from './setup-controller'
 import { WindowBrand } from './components/WindowBrand'
@@ -43,11 +33,8 @@ import { ErrorToast } from './components/ErrorToast'
 import { TaskLaunchDialog } from './components/TaskLaunchDialog'
 import { usePreferences } from './preferences'
 import { usePortPolling } from './port-state'
-import { useUpdateFeed } from './update-state'
 import { useMaintenancePolling } from './maintenance-updates'
-import { ReleaseNotesDialog } from './components/ReleaseNotesDialog'
 import { useBackendLocationFeed } from './backend-location-state'
-import { AppPet } from './components/AppPet'
 import { recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
 
 // Esc goes from a task back to the board, unless it is meant for what has the focus:
@@ -55,7 +42,7 @@ import { recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
 function leavesTask(event: KeyboardEvent): boolean {
   const s = useCore.getState()
   if (event.defaultPrevented || s.section !== 'tasks' || s.selectedId === null) return false
-  if (s.settingsOpen || s.newTaskOpen || s.taskLaunchId || s.worktreesOpen || s.routinesOpen || s.overviewOpen || s.inboxOpen) return false
+  if (s.settingsOpen || s.newTaskOpen || s.taskLaunchId || s.worktreesOpen) return false
   const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')
   return !typing && !document.querySelector('dialog[open]')
 }
@@ -66,7 +53,6 @@ export function App() {
   // projectName reads them outside React, as t reads the language.
   usePreferences((state) => state.projectNames)
   usePortPolling()
-  useUpdateFeed()
   useMaintenancePolling()
   useBackendLocationFeed()
   const selectedId = useCore((s) => s.selectedId)
@@ -77,7 +63,6 @@ export function App() {
   const conversationDraftFrom = useCore((s) => s.conversationDraftFrom)
   const draftProfileId = useCore((s) => s.draftProfileId)
   const selectedDiscussionId = useCore((s) => s.selectedDiscussionId)
-  const pluginPage = useCore((s) => s.pluginPage)
   const draftMode = useCore((s) => s.conversationDraftMode)
   const discussionDraftFrom = useCore((s) => s.discussionDraftFrom)
   const view = useCore((s) => s.view)
@@ -88,12 +73,7 @@ export function App() {
   const gitPanelOpen = useCore((s) => s.gitPanelOpen)
   const gitMaximized = useCore((s) => s.gitMaximized)
   const worktreesOpen = useCore((s) => s.worktreesOpen)
-  const routinesOpen = useCore((s) => s.routinesOpen)
-  const overviewOpen = useCore((s) => s.overviewOpen)
-  const guideOpen = useCore((s) => s.guideOpen)
   useFirstRunSetup()
-  const inboxOpen = useCore((s) => s.inboxOpen)
-  const loginOpen = useCore((s) => s.login !== null)
   const terminalPanelOpen = useCore((s) => s.terminalPanelOpen)
   const terminalMaximized = useCore((s) => s.terminalMaximized)
   const browserPanelOpen = useCore((s) => s.browserPanelOpen)
@@ -117,9 +97,8 @@ export function App() {
             ? 'git'
             : undefined
 
-  // With the menu collapsed to icons, the title bar, the icons and the status bar frame the pages,
-  // which sit on a card below the title bar.
-  const framed = menuCollapsed && !settingsOpen && !maximizedUtility
+  // Expanding the navigation changes its width only; keep the same window frame and toolbar.
+  const framed = !settingsOpen && !maximizedUtility
   useEffect(() => { compactTitleBar(framed) }, [framed])
 
   useEffect(() => {
@@ -158,32 +137,16 @@ export function App() {
         ) : (
           <>
             <Sidebar>
-              {!menuCollapsed && <>
-                <OverviewEntry />
-                <InboxEntry />
-                <RoutinesEntry />
-                <PluginPageEntries />
-                <SquadsEntry />
-              </>}
+              {!menuCollapsed && <SquadsEntry />}
               <EnvironmentNotice />
               <BackendLocationNotice />
               {!menuCollapsed && <SidebarTasks />}
               <ConversationList />
             </Sidebar>
-            {overviewOpen ? (
-              guideOpen ? <GuideView /> : <OverviewView />
-            ) : inboxOpen ? (
-              <SourceInboxView />
-            ) : worktreesOpen ? (
+            {worktreesOpen ? (
               <WorktreeManager />
-            ) : routinesOpen ? (
-              <RoutinesView />
             ) : section === 'squads' ? (
               <AgentsView />
-            ) : section === 'plugin' ? (
-              // Drawn by PluginPageStack below, which keeps it loaded across these switches.
-              pluginPage ? null :
-                <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAConversation')}</div></section>
             ) : section === 'discussions' ? (
               selectedDiscussionId ? <DiscussionView key={selectedDiscussionId} id={selectedDiscussionId} /> :
                 <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAGroupChat')}</div></section>
@@ -202,7 +165,6 @@ export function App() {
             )}
           </>
         )}
-        <PluginPageStack open={!settingsOpen && !overviewOpen && !inboxOpen && !worktreesOpen && !routinesOpen && section === 'plugin' ? pluginPage : null} />
         {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen) && (
           <UtilityPanelDock
             open={{ browser: browserPanelOpen, terminal: terminalPanelOpen, ports: portsPanelOpen, files: filesPanelOpen, git: gitPanelOpen }}
@@ -212,7 +174,6 @@ export function App() {
         )}
       </main>
       <SetupGuide />
-      <ReleaseNotesDialog />
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <TitleBar />}
@@ -221,10 +182,8 @@ export function App() {
       {search && <SearchPalette initial={search} />}
       {newTaskOpen && <NewTaskDialog />}
       {taskLaunchId && <TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} />}
-      {loginOpen && <SourceLoginDialog />}
       <ProjectTrustDialog />
       {error && !newTaskOpen && !taskLaunchId && <ErrorToast message={error} />}
-      <AppPet />
     </div>
   )
 }

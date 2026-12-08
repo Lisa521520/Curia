@@ -434,6 +434,40 @@ describe('CodexAppServer commands', () => {
     expect(modeOf(driver)).toBe('plan')
   })
 
+  it('sends an explicit exit from plan mode after changing the permission picker', () => {
+    const { driver } = planned()
+    driver.setOption('permissionMode', 'ask')
+    driver.apply({ dir: 'option', at, option: 'permissionMode', value: 'ask' })
+    expect(modeOf(driver)).toBe('ask')
+    driver.apply({ dir: 'in', at, frame: { method: 'thread/settings/updated', params: {
+      threadSettings: { approvalPolicy: 'on-request', sandboxPolicy: { type: 'readOnly' }, collaborationMode: { mode: 'plan' } }
+    } } })
+    // A late report from the previous turn must not erase the explicit next-turn choice.
+    expect(modeOf(driver)).toBe('ask')
+    const turn = driver.send('Continue').wire
+    expect(turn).toMatchObject({ params: {
+      approvalPolicy: 'untrusted', sandboxPolicy: { type: 'workspaceWrite' },
+      collaborationMode: { mode: 'default' }
+    } })
+    driver.apply({ dir: 'out', at, frame: turn, ref: 'ref-2' })
+    expect(modeOf(driver)).toBe('ask')
+  })
+
+  it.each([
+    { collaborationMode: { mode: 'plan' } },
+    { approvalPolicy: 'on-request', sandbox: { type: 'readOnly' } }
+  ])('keeps an explicitly chosen mode when the resumed thread reports older settings: %j', (reported) => {
+    const driver = new CodexAppServer('stage-1', {
+      ...OPTIONS, resume: 'thread-1', preferred: { permissionMode: 'ask' }
+    })
+    handshake(driver, 'thread-1', { model: 'gpt-x', ...reported })
+    expect(modeOf(driver)).toBe('ask')
+    expect(driver.send('Continue').wire).toMatchObject({ params: {
+      approvalPolicy: 'untrusted', sandboxPolicy: { type: 'workspaceWrite' },
+      collaborationMode: { mode: 'default' }
+    } })
+  })
+
   it('takes the model config.toml names as the default, keeping only that of the config', () => {
     const driver = new CodexAppServer('stage-1', OPTIONS)
     handshake(driver)

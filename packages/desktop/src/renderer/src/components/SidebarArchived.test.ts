@@ -39,6 +39,15 @@ beforeEach(() => {
 })
 
 describe('conversations and group chats in the sidebar', () => {
+  it('keeps the conversation tools without a duplicate list title or total', () => {
+    const html = renderToStaticMarkup(createElement(ConversationList))
+    expect(html).toContain('conversation-list-toolbar')
+    expect(html).not.toContain('sidebar-section-title')
+    expect(html).toContain('aria-label="搜索会话"')
+    expect(html).toContain('aria-label="新建会话"')
+    expect(html).toContain('无项目')
+  })
+
   it('keeps the most urgent status compact while the tooltip includes every state', () => {
     const first = { ...chat(1, '等待批准', null), sessionId: 's', chat: { turn: 'awaiting' as const } }
     const second = { ...chat(2, '正在运行', null), sessionId: 's', chat: { turn: 'running' as const } }

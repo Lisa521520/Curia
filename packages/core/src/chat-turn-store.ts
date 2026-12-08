@@ -79,6 +79,13 @@ export class ChatTurnStore {
     }
   }
 
+  // Use the exact recorded turn, even when the same conversation is run on a different model later.
+  reportedModel(conversationId: string, stageId: string, itemId: string): string | null {
+    const row = this.db.prepare('SELECT model FROM chat_turns WHERE conversation_id = ? AND stage_id = ? AND item_id = ?')
+      .get(conversationId, stageId, itemId)
+    return typeof row?.model === 'string' && row.model ? row.model : null
+  }
+
   // Free conversations only: a task chat's turns are its task's runs, which agent_runs judges.
   stats(): ConversationStats[] {
     const rows = this.db

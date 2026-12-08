@@ -6,12 +6,8 @@ import { setPreference, usePreferences } from '../preferences'
 import { isListedConversation } from '../search-palette'
 import { ChatIcon, ConversationListIcon } from './icons'
 import { CountBadge } from './CountBadge'
-import { InboxEntry } from './InboxEntry'
-import { OverviewEntry } from './OverviewEntry'
-import { RoutinesEntry } from './RoutinesEntry'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
-import { PluginPageEntries } from './PluginPageEntries'
 import './sidebar-navigation.css'
 
 export function openSidebarConversations(): void {
@@ -28,13 +24,24 @@ export function useConversationsOpen(): boolean {
     && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen)
 }
 
-// Beside the icons the list belongs to the conversations entry: another page puts it away for as
-// long as it shows, without touching the user's own choice to hide it.
+// Task detail and chat share the same conversation list as ordinary chat. The board and other
+// dedicated pages still have the full canvas, and the user's hide preference stays independent.
+export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.getState>, 'section' | 'selectedId' | 'settingsOpen' | 'overviewOpen' | 'inboxOpen' | 'worktreesOpen' | 'routinesOpen'>): boolean {
+  return state.section === 'tasks' && state.selectedId !== null &&
+    !state.settingsOpen && !state.overviewOpen && !state.inboxOpen && !state.worktreesOpen && !state.routinesOpen
+}
+
 export function useConversationListHidden(): boolean {
   const collapsed = usePreferences((s) => s.sidebarMenuCollapsed)
   const hidden = usePreferences((s) => s.sidebarHidden)
   const open = useConversationsOpen()
-  return collapsed && (hidden || !open)
+  const taskOpen = useCore(taskUsesConversationList)
+  return collapsed && (hidden || (!open && !taskOpen))
+}
+
+function showConversationList(): void {
+  if (taskUsesConversationList(useCore.getState())) setPreference('sidebarHidden', false)
+  else openSidebarConversations()
 }
 
 export function SidebarNavigation() {
@@ -54,12 +61,7 @@ export function SidebarNavigation() {
   const listLabel = t(hidden ? 'Sidebar.showConversations' : 'Sidebar.hideConversations')
   return <nav id="sidebar-navigation" className="sidebar-navigation" aria-label={t('Sidebar.mainMenu')}>
     <div className="sidebar-navigation-items">
-      <OverviewEntry />
-      <InboxEntry />
-      <RoutinesEntry />
-      <PluginPageEntries />
       <SquadsEntry />
-      <div className="sidebar-navigation-separator" role="separator" />
       <SidebarTasks />
       <button type="button" className="inbox-entry" aria-current={open} aria-label={conversationLabel} title={conversationLabel} onClick={openSidebarConversations}>
         <ChatIcon /><span className="sidebar-navigation-label">{t('sidebar.conversations')}</span>
@@ -67,7 +69,7 @@ export function SidebarNavigation() {
       </button>
     </div>
     <div className="sidebar-navigation-footer">
-      <button type="button" className="inbox-entry" aria-label={listLabel} aria-expanded={!hidden} aria-controls="sidebar-conversation-panel" data-tooltip={listLabel} data-tooltip-side="right" onClick={() => hidden ? openSidebarConversations() : setPreference('sidebarHidden', true)}>
+      <button type="button" className="inbox-entry" aria-label={listLabel} aria-expanded={!hidden} aria-controls="sidebar-conversation-panel" data-tooltip={listLabel} data-tooltip-side="right" onClick={() => hidden ? showConversationList() : setPreference('sidebarHidden', true)}>
         <ConversationListIcon shown={!hidden} /><span className="sidebar-navigation-label">{listLabel}</span>
       </button>
     </div>

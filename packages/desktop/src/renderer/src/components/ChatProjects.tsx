@@ -3,12 +3,12 @@ import { useRef, useState } from 'react'
 import { canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, MAX_TASK_REPOS, type Conversation, type ProjectChoice } from '@antumi/protocol'
 import { perform, useCore } from '../core-store'
 import { askConfirm } from '../confirm-dialog'
-import { canPickFolder, pickFolder } from '../desktop-bridge'
+import { canPickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { reasonText } from '../labels'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
-import { parentDir, ProjectPicker, projectName, useProjectLocation } from './ProjectPicker'
+import { parentDir, pickProjectFolder, ProjectPicker, projectName, useProjectFolderOptions, useProjectLocation } from './ProjectPicker'
 import { availableProjects, plainProject, useRecentProjectChoices, useProjectDescriptions } from '../project-choices'
 import { ProjectChoiceLabel, projectChoiceTitle } from './ProjectChoiceLabel'
 
@@ -61,6 +61,7 @@ function AddConversationProject({ conversation }: { conversation: Conversation }
 export function ChatProjects({ conversation }: { conversation: Conversation }) {
   const supported = useCore((s) => s.rpc?.features.includes('conversation-projects') ?? false)
   const location = useProjectLocation()
+  const folderOptions = useProjectFolderOptions(t('ChatProjects.chooseFolder'))
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<MenuPoint | null>(null)
   const recent = useRecentProjectChoices(at !== null)
@@ -109,9 +110,9 @@ export function ChatProjects({ conversation }: { conversation: Conversation }) {
     setAt({ x: box.left, y: box.top })
   }
   // The dialog takes the focus, which closes the menu anyway; its pick joins the ticks in one apply.
-  const browse = async () => {
+  const browse = async (source?: ProjectFolderSource) => {
     const base = dismiss() ?? extras
-    const picked = await pickFolder(parentDir(primary))
+    const picked = await pickProjectFolder(parentDir(primary), source)
     await apply(picked && !base.includes(picked) ? [...base, picked] : base)
   }
   // The agent is given its directories at launch.
@@ -168,7 +169,9 @@ export function ChatProjects({ conversation }: { conversation: Conversation }) {
           {note === null && canPickFolder() && (
             <>
               <div className="menu-separator" role="separator" />
-              <button type="button" role="menuitem" className="menu-item" disabled={full || busy} onClick={() => void browse()}>{t('ChatProjects.chooseFolder')}</button>
+              {folderOptions.map(({ label, source }) => (
+                <button key={source ?? 'folder'} type="button" role="menuitem" className="menu-item" disabled={full || busy} onClick={() => void browse(source)}>{label}</button>
+              ))}
             </>
           )}
           {note === null && choices.length === 0 && copies.length === 0 && !canPickFolder() && <p className="menu-note">{t('ChatProjects.noRecentProjects')}</p>}

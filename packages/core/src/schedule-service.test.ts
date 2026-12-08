@@ -54,7 +54,7 @@ describe('ScheduleService', () => {
   let heard: ScheduledRun[]
   let beforeQuotaWait: ((agent: AgentKind) => Promise<void>) | undefined
 
-  function serve(autoRun = false): void {
+  function serve(autoRun = false, resumeOnly = false): void {
     conversations = new ConversationService(store, daemon, path.join(root, 'sessions'),
       (event) => {
         if (event.type !== 'chatItems') return
@@ -89,7 +89,8 @@ describe('ScheduleService', () => {
       mode: () => mode,
       emit: (runs) => { announced = runs },
       limitChanged: (conversationId, limit) => limits.announce(conversationId, limit),
-      routines: {
+      resumeOnly,
+      routines: resumeOnly ? undefined : {
         pass: async () => {},
         get: (id) => (routine?.id === id ? routine : null),
         pickAgent: () => picked,
@@ -467,6 +468,34 @@ describe('ScheduleService', () => {
     expect(() => schedules.cancel(scheduled.id)).toThrow(expect.objectContaining({ reason: 'schedule-settled' }))
     await expect(schedules.runNow(scheduled.id)).rejects.toMatchObject({ reason: 'schedule-settled' })
     expect(schedules.openCount()).toBe(0)
+  })
+
+  it('the slim scheduler ignores persisted user schedules and automatic tasks while still resuming a quota-limited conversation', async () => {
+    task = { ...pendingTask(), autoRun: true, dependsOn: ['accepted'] }
+    dependencies.set('accepted', { ...pendingTask(), id: 'accepted', status: 'done' })
+    const legacyTask = schedules.create({ kind: 'task', taskId: task.id }, clock + HOUR)
+    const legacyChat = await conversations.create('claude', [])
+    const legacyMessage = schedules.create({ kind: 'conversation', conversationId: legacyChat.id, text: 'obsolete appointment' }, clock + HOUR)
+    withTestDatabase(database, (raw) => raw.prepare("UPDATE scheduled_runs SET status = 'starting' WHERE id = ?").run(legacyTask.id))
+    await schedules.stop()
+    serve(true, true)
+    schedules.start()
+    expect(schedules.list()).toEqual([])
+    expect(schedules.openCount()).toBe(0)
+    expect(starts).toEqual([])
+    expect(userTexts(legacyChat.id)).toEqual([])
+    expect(() => schedules.create({ kind: 'task', taskId: 'task-1' }, null)).toThrow(expect.objectContaining({ reason: 'schedules-unavailable' }))
+    const { id, item } = await limitedChat(clock + HOUR)
+    expect(schedules.openCount()).toBe(1)
+    expect(schedules.list()).toMatchObject([{ target: { kind: 'resume', conversationId: id }, status: 'waiting' }])
+    clock += HOUR + 5_000
+    await due()
+    expect(continues(id)).toHaveLength(1)
+    expect(statusOf(item)?.status).toBe('continued')
+    expect(starts).toEqual([])
+    expect(userTexts(legacyChat.id)).toEqual([])
+    const saved = withTestDatabase(database, (raw) => raw.prepare('SELECT id, status FROM scheduled_runs WHERE id IN (?, ?) ORDER BY id').all(legacyTask.id, legacyMessage.id))
+    expect(saved).toEqual(expect.arrayContaining([{ id: legacyTask.id, status: 'starting' }, { id: legacyMessage.id, status: 'waiting' }]))
   })
 
   describe('resuming after a usage limit', () => {

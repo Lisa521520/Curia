@@ -560,8 +560,12 @@ export class CodexAppServer implements ChatDriver {
   private effort: string | null = null
   private approvalPolicy: unknown = null
   private sandbox: Sandbox | null = null
-  // Whether the thread runs in Codex's plan mode, as the last turn set it or the thread reports.
+  // The picker changes before Codex does (its settings are passed on the next turn).
   private planning = false
+  // Keep the thread's actual collaboration mode apart from that pending picker choice.
+  // A resumed thread may omit its mode until the first turn.
+  private threadPlanning: boolean | null = false
+  private permissionPending = false
   // Rate limits reported since the host last took them.
   private usage: UsageReport | null = null
   // What Codex said when the running turn hit the plan's usage limit, until the turn ends.
@@ -1001,7 +1005,7 @@ export class CodexAppServer implements ChatDriver {
     // Plan mode is set on each turn in it, and left once on the next turn out of it. Its settings
     // name the model outright, which the mode then takes over the turn's own.
     const model = this.chosen.model ?? this.model ?? this.catalog.find((entry) => entry.isDefault)?.id
-    const collaboration = (plan || this.planning) && model
+    const collaboration = !this.options.lockdown && (plan || this.planning || this.threadPlanning !== false) && model
       ? { collaborationMode: { mode: plan ? PLAN_MODE : 'default', settings: { model, reasoning_effort: this.chosen.effort ?? this.effort ?? null, developer_instructions: null } } }
       : {}
     return {
@@ -1022,7 +1026,10 @@ export class CodexAppServer implements ChatDriver {
     this.chosen[option] = value
     if (option === 'model') this.model = value
     if (option === 'effort') this.effort = value
-    if (option === 'permissionMode') this.showMode(value)
+    if (option === 'permissionMode') {
+      this.permissionPending = true
+      this.showMode(value)
+    }
   }
 
   private showMode(permissionMode: string): void {
@@ -1090,8 +1097,17 @@ export class CodexAppServer implements ChatDriver {
         this.effort = thread.data.reasoningEffort ?? this.effort
         this.approvalPolicy = thread.data.approvalPolicy ?? this.approvalPolicy
         this.sandbox = sandboxName(thread.data.sandbox?.type) ?? this.sandbox
-        // A thread opened for a plan-mode start is not in plan mode until its first turn says so.
-        this.planning = thread.data.collaborationMode ? thread.data.collaborationMode.mode === PLAN_MODE : this.chosen.permissionMode === PLAN_MODE
+        this.threadPlanning = thread.data.collaborationMode
+          ? thread.data.collaborationMode.mode === PLAN_MODE
+          : this.options.resume ? null : false
+        // A saved selection wins over the last thread's collaboration mode. It is applied
+        // with the next turn, including an explicit default mode when leaving plan.
+        this.planning = this.threadPlanning === true
+        if (this.chosen.permissionMode && (this.planning !== (this.chosen.permissionMode === PLAN_MODE) ||
+          (this.options.resume && !this.planning && codexMode(this.approvalPolicy, this.sandbox) !== this.chosen.permissionMode))) {
+          this.permissionPending = true
+          this.showMode(this.chosen.permissionMode)
+        }
       } else if (!thread.success) {
         this.startError = error ?? 'Codex did not open a thread'
       }
@@ -1207,11 +1223,15 @@ export class CodexAppServer implements ChatDriver {
         const update = SettingsUpdated.safeParse(params)
         if (!update.success) return
         const { approvalPolicy, sandboxPolicy, model, effort, collaborationMode } = update.data.threadSettings
-        if (approvalPolicy !== undefined) this.approvalPolicy = approvalPolicy
-        this.sandbox = sandboxName(sandboxPolicy?.type) ?? this.sandbox
+        if (collaborationMode) this.threadPlanning = collaborationMode.mode === PLAN_MODE
+        // Late reports about the preceding turn must not overwrite a selection for the next one.
+        if (!this.permissionPending) {
+          if (approvalPolicy !== undefined) this.approvalPolicy = approvalPolicy
+          this.sandbox = sandboxName(sandboxPolicy?.type) ?? this.sandbox
+          if (collaborationMode) this.planning = collaborationMode.mode === PLAN_MODE
+        }
         if (model) this.model = model
         if (effort !== undefined) this.effort = effort
-        if (collaborationMode) this.planning = collaborationMode.mode === PLAN_MODE
         return
       }
       case 'account/rateLimits/updated': {
@@ -1680,7 +1700,11 @@ export class CodexAppServer implements ChatDriver {
   // carries the plan out, and the conversation goes on in that mode. Read off the frame, so a
   // stage rebuilt from its log comes out the same.
   private turnMode(params: z.infer<typeof TurnParams>, at: number): void {
-    if (params.collaborationMode) this.planning = params.collaborationMode.mode === PLAN_MODE
+    if (params.collaborationMode) {
+      this.threadPlanning = params.collaborationMode.mode === PLAN_MODE
+      this.planning = this.threadPlanning
+    }
+    this.permissionPending = false
     const plans = [...this.pending].filter(([, pending]) => pending.kind === 'plan').map(([requestId]) => requestId)
     if (plans.length === 0) return
     const mode = this.planning ? PLAN_MODE : codexMode(params.approvalPolicy, sandboxName(params.sandboxPolicy?.type))

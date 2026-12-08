@@ -394,6 +394,42 @@ describe('TaskService', () => {
     expect(projects.recent()).toContain(dir)
   })
 
+  it('creates once for a retried task creation id, including concurrent requests', async () => {
+    const dependency = service.create({ title: 'Dependency' })
+    const creationId = randomUUID()
+    const input = {
+      title: 'Refactor', details: 'Acceptance criteria', repos: [dir, dir],
+      dependsOn: [dependency.id.slice(0, 8)], agent: 'codex' as const,
+      launch: { model: 'gpt-test', effort: 'high' }, creationId
+    }
+    events = []
+    const [first, retry] = await Promise.all([service.createTask(input), service.createTask(input)])
+    expect(first.id).toBe(creationId)
+    expect(retry).toEqual(first)
+    expect(events).toHaveLength(1)
+    expect(await service.createTask({ ...input, repos: [dir], dependsOn: [dependency.id] })).toEqual(first)
+    expect(service.list()).toHaveLength(2)
+    for (const mismatched of [{ ...input, title: 'Other' }, { ...input, details: 'Other' },
+      { ...input, repos: [] }, { ...input, agent: 'claude' as const }, { ...input, dependsOn: [] },
+      { ...input, launch: { model: 'other' } }]) {
+      await expect(service.createTask(mismatched)).rejects.toMatchObject({ reason: 'task-create-conflict' })
+    }
+    expect(service.get(creationId)).toEqual(first)
+  })
+
+  it('does not reuse source-linked tasks through a task creation id', async () => {
+    const creationId = randomUUID()
+    const input = { title: 'Import', repos: [dir], agent: 'codex' as const }
+    await service.createLinkedTask({
+      title: input.title, details: '', agent: input.agent, squadId: null,
+      repos: [{ path: dir, worktreePath: null, branch: null, startRef: null, start: null }],
+      source: { provider: 'demo', instance: 'default', key: 'D-1', name: 'Demo', url: 'https://demo.test/D-1' }
+    }, { id: creationId, write() {} })
+    await expect(service.createTask({ ...input, creationId })).rejects.toMatchObject({ reason: 'task-create-conflict' })
+    expect(service.list()).toHaveLength(1)
+    expect(service.get(creationId).source?.key).toBe('D-1')
+  })
+
   it('creates nothing when a field is invalid', () => {
     expect(() => service.create({ title: 'Bad', repos: ['relative/path'] })).toThrow(/absolute/)
     expect(() => service.create({ title: 'Bad', dependsOn: ['ffffffff'] })).toThrow(/no task/)
@@ -833,6 +869,40 @@ describe('TaskService', () => {
     expect(noted).toEqual(['review->done'])
   })
 
+  it('keeps cancelling exclusive against other task transitions while asynchronous teardown runs', async () => {
+    const review = readyTask('Cancel review', [initRepo('cancel-review')])
+    store.update(review.id, { status: 'review' })
+    let finish!: () => void
+    vi.spyOn(conversations, 'stopForTask').mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    const cancelling = service.cancel(review.id, 'No longer needed')
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    expect(() => service.move(review.id, 'done')).toThrow(expect.objectContaining({ reason: 'run-in-progress' }))
+    expect(() => service.acceptFinished(review.id)).toThrow(expect.objectContaining({ reason: 'run-in-progress' }))
+    await expect(service.redo(review.id, undefined)).rejects.toMatchObject({ reason: 'run-in-progress' })
+    await expect(service.cancel(review.id, undefined)).rejects.toMatchObject({ reason: 'run-in-progress' })
+    finish()
+    await expect(cancelling).resolves.toMatchObject({ status: 'abandoned', abandonReason: 'No longer needed' })
+    expect(service.isLaunching(review.id)).toBe(false)
+
+    const pending = readyTask('Cancel pending', [initRepo('cancel-pending')])
+    let complete!: () => void
+    vi.spyOn(conversations, 'stopForTask').mockImplementationOnce(() => new Promise<void>((resolve) => { complete = resolve }))
+    const givingUp = service.cancel(pending.id, undefined)
+    await vi.waitFor(() => expect(complete).toBeTypeOf('function'))
+    await expect(service.start(pending.id)).rejects.toMatchObject({ reason: 'run-in-progress' })
+    complete()
+    await expect(givingUp).resolves.toMatchObject({ status: 'abandoned' })
+  })
+
+  it('releases the cancellation lock if teardown fails and permits another attempt', async () => {
+    const task = readyTask('Cancel again', [initRepo('cancel-retry')])
+    vi.spyOn(conversations, 'stopForTask').mockRejectedValueOnce(new Error('synthetic teardown failure'))
+    await expect(service.cancel(task.id, undefined)).rejects.toThrow('synthetic teardown failure')
+    expect(service.isLaunching(task.id)).toBe(false)
+    expect(service.get(task.id).status).toBe('pending')
+    await expect(service.cancel(task.id, undefined)).resolves.toMatchObject({ status: 'abandoned' })
+  })
+
   it('cancels a task any time before it is accepted, and reopens it where its work stands', async () => {
     const idle = readyTask('Never mind', [initRepo('api')])
     expect(await service.cancel(idle.id, '不需要了')).toMatchObject({ status: 'abandoned', abandonReason: '不需要了' })
@@ -1233,6 +1303,55 @@ describe('TaskService', () => {
     const handed = await handing
     expect(conversations.get(handed.conversationId ?? '')).toMatchObject({ agent: 'codex', modelProvider: null, route: null })
     expect(Object.values(daemon.spawns.at(-1)?.env ?? {})).not.toContain('sk-task-key')
+  })
+
+  it.each([false, true])('routes a redone task to a different agent on its own account or explicit provider (%s)', async (useProvider) => {
+    const credentials = new CredentialStore(path.join(dir, 'redo-credentials.json'))
+    await credentials.load()
+    const providers = new ModelProviderStore(path.join(dir, 'redo-model-providers.json'), credentials)
+    await providers.load()
+    conversations.setModelProviders(providers)
+    const old = await providers.save({
+      id: null, name: 'Old synthetic provider', preset: 'custom', agents: ['claude'], apiKey: 'synthetic-old-task-key',
+      anthropic: { baseUrl: 'http://127.0.0.1:4000', auth: 'auth_token', env: {} }, openai: null,
+      models: [{ id: 'old-synthetic', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'old-synthetic', smallModel: 'old-synthetic'
+    })
+    const next = await providers.save({
+      id: null, name: 'New synthetic provider', preset: 'custom', agents: ['codex'], apiKey: 'synthetic-new-task-key',
+      anthropic: null, openai: { chatUrl: 'http://127.0.0.1:4001/v1', responsesUrl: 'http://127.0.0.1:4001/v1' },
+      models: [{ id: 'new-synthetic', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'new-synthetic', smallModel: 'new-synthetic'
+    })
+    const task = readyTask('Redo provider test', [initRepo('app')])
+    const first = await service.start(task.id, undefined, undefined, { modelProvider: old.id })
+    await handIn(task.id)
+    service.move(task.id, 'done')
+    const redone = await service.redo(task.id, 'Redo with another agent')
+    expect(redone).toMatchObject({ status: 'pending', conversationId: first.conversationId })
+    const changed = service.update({ id: task.id, agent: 'codex' })
+    expect(changed.launch.modelProvider).toBeUndefined()
+    // An explicitly chosen incompatible route must fail rather than silently spend the local account.
+    await expect(service.start(task.id, undefined, undefined, { modelProvider: old.id })).rejects.toMatchObject({ reason: 'model-provider-agent-unsupported' })
+    expect(service.get(task.id).status).toBe('pending')
+    const expectedProvider = useProvider ? next.id : null
+    if (useProvider) {
+      const configured = service.update({ id: task.id, launch: { modelProvider: next.id, model: 'new-synthetic' } })
+      expect(configured.launch).toMatchObject({ modelProvider: next.id, model: 'new-synthetic' })
+    }
+    // Saved target route is used by start from details even without a new RPC route parameter.
+    const codexSession = `pipe-${daemon.spawns.length + 1}`
+    const starting = service.start(task.id)
+    const asked = (method: string) => daemon.written(codexSession).some((frame) => JSON.stringify(frame).includes(`"method":"${method}"`))
+    await vi.waitFor(() => expect(asked('initialize')).toBe(true), { timeout: 3000 })
+    daemon.emit(codexSession, { id: 'antumi-init', result: {} })
+    await vi.waitFor(() => expect(asked('thread/start')).toBe(true), { timeout: 3000 })
+    daemon.emit(codexSession, { id: 'antumi-thread', result: { thread: { id: 'redo-thread' } } })
+    const started = await starting
+    expect(started).toMatchObject({ status: 'running', conversationId: first.conversationId, agent: 'codex', launch: { modelProvider: expectedProvider } })
+    expect(conversations.get(started.conversationId ?? '')).toMatchObject({ agent: 'codex', modelProvider: expectedProvider, route: useProvider ? { reason: 'served' } : null })
+    const spawn = daemon.spawns.at(-1)!
+    expect(Object.values(spawn.env ?? {})).not.toContain('synthetic-old-task-key')
+    if (useProvider) expect(spawn.env).toMatchObject({ ANTUMI_MODEL_PROVIDER: next.id, ANTUMI_MODEL_PROVIDER_KEY: 'synthetic-new-task-key' })
+    else expect(Object.values(spawn.env ?? {})).not.toContain('synthetic-new-task-key')
   })
 
   it('takes a task by the id prefix the CLI names it by', async () => {

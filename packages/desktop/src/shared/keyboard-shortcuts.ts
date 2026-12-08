@@ -15,8 +15,6 @@ const findKeys = (previous: boolean) => plain('F3', previous)
 export const SHORTCUTS = {
   'new-task': { label: 'KeyboardShortcuts.newTask', group: 'tasks', scope: 'app', defaults: primary('n'), browser: true },
   'quick-add-task': { label: 'KeyboardShortcuts.quickAddTask', group: 'tasks', scope: 'board', defaults: plain('n') },
-  'quick-add-submit': { label: 'KeyboardShortcuts.quickAddSubmit', group: 'tasks', scope: 'quick-add', defaults: plain('Enter') },
-  'quick-add-expand': { label: 'KeyboardShortcuts.quickAddExpand', group: 'tasks', scope: 'quick-add', defaults: plain('Enter', true) },
   'toggle-sidebar': { label: 'KeyboardShortcuts.sidebar', group: 'app', scope: 'app', defaults: primary('b') },
   'open-settings': { label: 'KeyboardShortcuts.openSettings', group: 'app', scope: 'app', defaults: primary(','), browser: true },
   'search': { label: 'KeyboardShortcuts.searchEverything', group: 'app', scope: 'app', defaults: primary('k'), browser: true },
@@ -49,7 +47,7 @@ export const SHORTCUT_GROUP_LABELS = {
   chat: 'KeyboardShortcuts.groupChat', files: 'KeyboardShortcuts.groupFiles', panels: 'KeyboardShortcuts.groupPanels', forms: 'KeyboardShortcuts.groupForms'
 } as const
 export const SHORTCUT_SCOPE_LABELS = {
-  app: 'KeyboardShortcuts.scopeApp', board: 'KeyboardShortcuts.scopeBoard', 'quick-add': 'KeyboardShortcuts.scopeQuickAdd',
+  app: 'KeyboardShortcuts.scopeApp', board: 'KeyboardShortcuts.scopeBoard',
   composer: 'KeyboardShortcuts.scopeComposer', content: 'KeyboardShortcuts.scopeContent', file: 'KeyboardShortcuts.scopeFile', form: 'KeyboardShortcuts.scopeForm'
 } as const
 

@@ -29,6 +29,8 @@ describe('ResetCreditList', () => {
     const html = render()
     expect(html.match(/>使用</g)).toHaveLength(2)
     expect(html.match(/Full reset \(Weekly \+ 5 hr\)/g)).toHaveLength(2)
+    expect(html).toContain('到期')
+    expect(html).not.toContain('还有')
     expect(html).not.toContain('使用一张重置卡')
     expect(html).not.toContain('在 Codex 的用量设置里使用')
   })

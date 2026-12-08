@@ -1,5 +1,5 @@
-appId: dev.antumi.desktop
-productName: Antumi
+appId: dev.antumi.lite
+productName: Antumi Lite
 directories:
   output: dist
 # Everything the renderer and main need is compiled into out/; the backend ships as plain files
@@ -10,6 +10,10 @@ files:
 # node-pty is named directly: a from under a node_modules path sidesteps the matcher's
 # built-in node_modules exclusion, which silently dropped it from backend/.
 extraResources:
+  - from: ../../NOTICE-Lite.txt
+    to: NOTICE-Lite.txt
+  - from: ../../LICENSE
+    to: LICENSE-Antumi.txt
   - from: build
     to: icons
     filter: ['icon-win.png', 'icon-win.ico']
@@ -23,6 +27,8 @@ extraResources:
   # The backend as another Linux machine runs it: a WSL distro on Windows, an SSH host anywhere
   # (docs/WSL.md, docs/REMOTE.md), packed on Linux by pack-linux-backend. A build made without it
   # simply offers neither.
+  - from: build/local-adapters
+    to: plugins
   - from: build/linux-backend
     to: linux-backend
 # All native code arrives prebuilt (node-pty via bundle-backend); nothing to rebuild.

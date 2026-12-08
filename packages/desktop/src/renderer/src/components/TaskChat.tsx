@@ -1,19 +1,16 @@
-import { useSourceUpdateSummary } from '../source-updates'
 import { useAgentCallsSupported } from '../agent-calls'
 import { getLocale, t, tr } from '../i18n'
 import { useHelperSupported } from '../helper-conversations'
 import { useEffect, useMemo, useState } from 'react'
-import { checkChatResume, shortTaskId, type AgentKind, type Squad, type Task } from '@antumi/protocol'
+import { checkChatResume, type AgentKind, type Squad, type Task } from '@antumi/protocol'
 import { usePlans, type PlanItem } from '../chat-state'
 import { loadConversation, perform, setTaskStarting, showBrowserPanel, showInspectorFile, showTaskChanges, showTaskPlan, useChatOptionsSupported, useCore, useWireLogShown } from '../core-store'
 import { insideProjects, locateInspectorFile } from '../inspector-file'
 import { agentLabel, reasonText, STATUS_LABEL } from '../labels'
 import { waitingOn } from '../task-waiting'
 import { confirmQuota } from './AgentQuota'
-import { BranchStatus } from './BranchStatus'
 import type { ChatSurface } from './chat-surface'
 import { ConversationChat } from './ConversationChat'
-import { primaryProjectName } from './ProjectPicker'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { SourceLink } from './SourceLink'
 import { StatusIcon } from './StatusIcon'
@@ -22,7 +19,6 @@ import { TaskInspector } from './TaskInspector'
 import { TaskAlerts } from './TaskAlerts'
 import { TaskToolbar } from './TaskActions'
 import { Spinner } from './Spinner'
-import { BoardCrumb } from './TaskBoard'
 import { useTaskHandoff } from './TaskHandoff'
 import { useTodosShown } from '../conversation-todos'
 import { WorkingSummary } from './WorkingSummary'
@@ -68,7 +64,7 @@ function taskSurface(task: Task, dependencies: readonly Task[], planOnly: boolea
       return Boolean(await perform((rpc) => rpc.call('tasks.resumeChat', { id: task.id, ...allowBypass })))
     },
     sendBlocker: blocker && reasonText(blocker, blocker),
-    handoffPlan: !task.squadId && useCore.getState().rpc?.features.includes('squads') ? (item) => useCore.setState({ taskLaunchId: task.id, squadPlan: { stageId: item.stageId, requestId: item.requestId } }) : undefined,
+    handoffPlan: !task.squadId && useCore.getState().rpc?.features.includes('squads') ? (item) => useCore.setState({ taskLaunchId: task.id, taskLaunchDirect: false, squadPlan: { stageId: item.stageId, requestId: item.requestId } }) : undefined,
     // The squad's own leader planned it: approving starts the squad on the plan, in the mode picked
     // when planning began, the leader going on from there.
     squadStart: squad && task.status === 'pending' && planOnly && dependencies.every((dependency) => dependency.status === 'done')
@@ -122,7 +118,6 @@ export function TaskChat({ taskId }: { taskId: string }) {
   const wire = useWireLogShown() && conversationId !== null
   const todosShown = useTodosShown() && conversationId !== null
   const handoff = useTaskHandoff(task)
-  const sourceUpdates = useSourceUpdateSummary(task?.source ? { kind: 'task', id: taskId } : null)
   const { open: openHandoff } = handoff
   const handoffNow = handoff.available && handoff.blocker === null
 
@@ -150,67 +145,58 @@ export function TaskChat({ taskId }: { taskId: string }) {
     return null
   }
   const worktree = task.repos.some((repo) => repo.worktreePath !== null)
-  const showInspector = inspectorOpen && (delegationSupported || helperSupported || worktree || runs.length > 0 || plans.length > 0 || wire || todosShown || sourceUpdates)
+  const showInspector = inspectorOpen && (delegationSupported || helperSupported || worktree || runs.length > 0 || plans.length > 0 || wire || todosShown)
 
   return (
-    <section className="detail terminal-view" aria-label={t('TaskChat.chat', { value1: task.title })}>
-      <header className="detail-header task-terminal-header">
-        <BoardCrumb />
-        <StatusIcon status={task.status} waiting={waitingOn(task, tasks)} decorative />
-        <div className="header-meta">
-          <span className="terminal-view-title" title={task.title}>
-            {task.title}
-          </span>
-          {task.agent && <span className="muted">{agentLabel(task.agent)}</span>}
-          {task.repos.length > 0 && (
-            <span className="muted" title={task.repos.map((repo) => repo.path).join('\n')}>
-              {primaryProjectName(task.repos.map((repo) => repo.path))}
-            </span>
-          )}
-          <BranchStatus target={{ kind: 'task', id: task.id }} updatedAt={task.updatedAt} />
-          <span className="status-pill" data-status={task.status}>
-            {STATUS_LABEL[task.status]}
-          </span>
-          <TaskAlerts task={task} />
-          <span className="muted mono">{shortTaskId(task.id)}</span>
-          <SourceLink source={task.source} />
-          {conversation?.planOnly && <span className="task-tag task-tag-refining">{task.squadId ? t('TaskChat.leaderIsPlanning') : t('TaskChat.readOnlyPlanning')}</span>}
-        </div>
-        {task.squadId && activity && (
-          <button type="button" className="working-chip" title={t('TaskChat.viewSquadInInspector')} onClick={() => useCore.setState({ inspectorOpen: true, taskInspectorTab: 'squad' })}>
-            <WorkingSummary activity={activity} detail={false} />
-          </button>
-        )}
-        <TaskToolbar task={task} view="chat" />
-      </header>
-      {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button><span>{memberConversation?.title ?? t('TaskChat.loadingMemberConversation')}</span></div>}
-      <div className="terminal-body">
-        {memberChatId ? (
-          memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
-        ) : conversation ? (
-          <ConversationChat conversation={conversation} surface={surface} />
-        ) : starting ? (
-          // Before core has the chat: it is getting the code and the agent ready, which can take a while.
-          <div className="task-chat-starting" role="status">
-            <Spinner />
-            <span>{tr('TaskChat.startingSyncingCodeAndPreparingWorkspaceThisMay', { value1: task.agent ? agentLabel(task.agent) : 'Agent' })}</span>
+    <div className="conversation-split">
+      <section className="detail terminal-view task-chat-view conversation-view" aria-label={t('TaskChat.chat', { value1: task.title })}>
+        <header className="detail-header conversation-header task-terminal-header">
+          <div className="header-meta">
+            <div className="conversation-heading">
+              <StatusIcon status={task.status} waiting={waitingOn(task, tasks)} decorative />
+              <span className="terminal-view-title" title={task.title}>{task.title}</span>
+            </div>
+            <span className="status-pill" data-status={task.status}>{STATUS_LABEL[task.status]}</span>
+            <TaskAlerts task={task} />
+            <SourceLink source={task.source} />
+            {conversation?.planOnly && <span className="task-tag task-tag-refining">{task.squadId ? t('TaskChat.leaderIsPlanning') : t('TaskChat.readOnlyPlanning')}</span>}
           </div>
-        ) : (
-          <p className="terminal-view-empty muted">{t('TaskChat.loadingChatHistory')}</p>
-        )}
-        {showInspector && (
-          <TaskInspector
-            task={task}
-            squadRuns={runs}
-            onMemberConversation={setMemberChatId}
-            widthRatio={sidePanelRatio}
-            onWidthRatioChange={setSidePanelRatio}
-            plans={plans}
-            planNote={(item) => planNote(task, item)}
-            wire={wire}
-          />
-        )}
-      </div>
-    </section>
+          {task.squadId && activity && (
+            <button type="button" className="working-chip" title={t('TaskChat.viewSquadInInspector')} onClick={() => useCore.setState({ inspectorOpen: true, taskInspectorTab: 'squad' })}>
+              <WorkingSummary activity={activity} detail={false} />
+            </button>
+          )}
+          <TaskToolbar task={task} view="chat" />
+        </header>
+        {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button><span>{memberConversation?.title ?? t('TaskChat.loadingMemberConversation')}</span></div>}
+        <div className="terminal-body">
+          {memberChatId ? (
+            memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
+          ) : conversation ? (
+            <ConversationChat conversation={conversation} surface={surface} />
+          ) : starting ? (
+            // Before core has the chat: it is getting the code and the agent ready, which can take a while.
+            <div className="task-chat-starting" role="status">
+              <Spinner />
+              <span>{tr('TaskChat.startingSyncingCodeAndPreparingWorkspaceThisMay', { value1: task.agent ? agentLabel(task.agent) : 'Agent' })}</span>
+            </div>
+          ) : (
+            <p className="terminal-view-empty muted">{t('TaskChat.loadingChatHistory')}</p>
+          )}
+        </div>
+      </section>
+      {showInspector && (
+        <TaskInspector
+          task={task}
+          squadRuns={runs}
+          onMemberConversation={setMemberChatId}
+          widthRatio={sidePanelRatio}
+          onWidthRatioChange={setSidePanelRatio}
+          plans={plans}
+          planNote={(item) => planNote(task, item)}
+          wire={wire}
+        />
+      )}
+    </div>
   )
 }

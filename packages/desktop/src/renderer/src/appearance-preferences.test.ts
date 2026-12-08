@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { DEFAULT_PREFERENCES } from './preferences'
-import { changedAppearancePreferences, withAppearanceDefaults } from './appearance-preferences'
+import { afterEach, describe, expect, it } from 'vitest'
+import { DEFAULT_PREFERENCES, parsePreferences, usePreferences } from './preferences'
+import { activeColorMode, appearanceStyle, visualColorVariables, changedAppearancePreferences, withAppearanceDefaults, setAppearanceColor, setAppearancePalette, resetVisualAppearance, exportVisualAppearance, importVisualAppearance, uiFontStack } from './appearance-preferences'
 
 describe('appearance group defaults', () => {
   const customized = {
@@ -11,7 +11,7 @@ describe('appearance group defaults', () => {
     chatLineHeight: 2,
     chatParagraphSpacing: 0.8,
     chatFontFamily: 'Custom family',
-    terminalFontSize: 16,
+    terminalFontSize: 18,
     language: 'en' as const,
     notifications: false
   }
@@ -20,10 +20,10 @@ describe('appearance group defaults', () => {
     const preview = withAppearanceDefaults(customized, DEFAULT_PREFERENCES, 'chat')
     expect(preview.chatFontSize).toBe(DEFAULT_PREFERENCES.chatFontSize)
     expect(preview.chatFontFamily).toBe(DEFAULT_PREFERENCES.chatFontFamily)
-    expect(preview.chatLineHeight).toBe(1.7)
+    expect(preview.chatLineHeight).toBe(1.6)
     expect(preview.chatParagraphSpacing).toBe(0.4)
     expect(preview.palette).toBe('nord')
-    expect(preview.terminalFontSize).toBe(16)
+    expect(preview.terminalFontSize).toBe(18)
     expect(preview.notifications).toBe(false)
     expect(customized.chatFontSize).toBe(18)
     expect(customized.chatFontFamily).toBe('Custom family')
@@ -83,5 +83,69 @@ describe('backdrop and glass group defaults', () => {
       expect(changedAppearancePreferences(reset, current, 'colors')).toEqual([])
       expect(reset.wallpaper).toBe(wallpaper)
     }
+  })
+})
+
+
+describe('editable visual styles', () => {
+  afterEach(() => usePreferences.setState(DEFAULT_PREFERENCES))
+
+  it('resolves both stock palettes with independently persisted custom colors', () => {
+    const parsed = parsePreferences({ appearanceColors: { light: { accent: '#336699', ink: 'invalid' }, dark: { ink: '#fffefe' } } })
+    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'light')).toEqual({ accent: '#336699', surface: '#f9f9f7', ink: '#2d2d2b' })
+    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'dark')).toEqual({ accent: '#cc785c', surface: '#262624', ink: '#fffefe' })
+    expect(activeColorMode('system', false)).toBe('light')
+    expect(activeColorMode('system', true)).toBe('dark')
+    expect(activeColorMode('light', true)).toBe('light')
+  })
+
+  it('sets only requested mode and updates related tokens when customized', () => {
+    setAppearanceColor('light', 'surface', '#fafafa')
+    setAppearanceColor('dark', 'accent', '#012345')
+    const state = usePreferences.getState()
+    expect(visualColorVariables(state, 'light')).toMatchObject({ '--palette-surface': '#fafafa', '--composer-bg': '#fafafa' })
+    expect(visualColorVariables(state, 'dark')).toMatchObject({ '--accent': '#012345', '--accent-text': '#ffffff' })
+    expect(visualColorVariables(state, 'light')['--accent']).toBeUndefined()
+    setAppearanceColor('light', 'surface', '')
+    expect(visualColorVariables(usePreferences.getState(), 'light')).toEqual({})
+    setAppearancePalette('nord')
+    expect(usePreferences.getState().appearanceColors).toEqual({ light: {}, dark: {} })
+    expect(appearanceStyle('nord', usePreferences.getState().appearanceColors, 'dark').surface).toBe('#3b4252')
+  })
+
+  it('keeps background-only changes legible and derives related chrome tokens', () => {
+    const state = parsePreferences({ appearanceColors: { light: { surface: '#101010' } } })
+    expect(appearanceStyle(state.palette, state.appearanceColors, 'light').ink).toBe('#ffffff')
+    const variables = visualColorVariables(state, 'light')
+    expect(variables).toMatchObject({ '--text': '#ffffff', '--palette-surface': '#101010', '--palette-bg': 'color-mix(in srgb, #101010 98%, #ffffff)', '--palette-border': 'color-mix(in srgb, #ffffff 10%, #101010)' })
+    expect(variables['--text-muted']).not.toEqual('#101010')
+    expect(variables['--text-3']).not.toEqual('#101010')
+    const explicit = parsePreferences({ appearanceColors: { dark: { surface: '#f9f9f9', ink: '#ababab' } } })
+    // Explicit foreground remains what the user chose, while auxiliary colors remain readable.
+    expect(appearanceStyle(explicit.palette, explicit.appearanceColors, 'dark').ink).toBe('#ababab')
+    expect(visualColorVariables(explicit, 'dark')['--palette-border']).toContain('#000000')
+  })
+
+  it('exports both modes and imports atomically without taking over unrelated preferences', () => {
+    usePreferences.setState({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, codeFontFamily: 'Consolas', notifications: false })
+    setAppearanceColor('dark', 'ink', '#e1e1e1')
+    setAppearanceColor('light', 'surface', '#f0f0f0')
+    const data = exportVisualAppearance('dark')
+    resetVisualAppearance()
+    expect(usePreferences.getState().uiFont).toBe('serif')
+    expect(usePreferences.getState().codeFontFamily).toBe(DEFAULT_PREFERENCES.codeFontFamily)
+    expect(importVisualAppearance(data, 'light')).toBe(true)
+    expect(usePreferences.getState()).toMatchObject({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, codeFontFamily: 'Consolas', notifications: false, appearanceColors: { light: { surface: '#f0f0f0' }, dark: { ink: '#e1e1e1' } } })
+    const legacy = JSON.parse(data)
+    delete legacy.codeFontFamily
+    usePreferences.setState({ codeFontFamily: 'Courier New' })
+    expect(importVisualAppearance(JSON.stringify(legacy), 'light')).toBe(true)
+    expect(usePreferences.getState().codeFontFamily).toBe('Courier New')
+    expect(importVisualAppearance('{"ink":"not-a-color"}', 'dark')).toBe(false)
+    expect(usePreferences.getState().appearanceColors.dark.ink).toBe('#e1e1e1')
+    expect(importVisualAppearance('{"accent":"#ffaabb"}', 'light')).toBe(true)
+    expect(usePreferences.getState().appearanceColors.light).toMatchObject({ surface: '#f0f0f0', accent: '#ffaabb' })
+    expect(uiFontStack('sans')).toContain('Segoe UI')
+    expect(uiFontStack('mono')).toContain('monospace')
   })
 })

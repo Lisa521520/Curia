@@ -54,7 +54,7 @@ function expiryText(expiresAt: number | null, now: number): string {
   }
   const date = new Date(expiresAt)
   const time = date.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', hour12: false })
-  return t('UsageBar.expiresLeft', { value1: date.getMonth() + 1, value2: date.getDate(), time: time, value4: formatDuration(expiresAt - now) })
+  return t('UsageBar.expiresLeft', { value1: date.getMonth() + 1, value2: date.getDate(), time: time })
 }
 
 // Spending a reset, from asking first to what came of it: the credit picked by id, or without one
@@ -236,6 +236,10 @@ export function UsageWindowRow({ window, now, display, showPace, forecast, advic
   const paceLabel = paceText(pace, now)
   // Said only where the window runs out before it resets: that it lasts, the bar already shows.
   const runsOut = showPace && window.usedPercent < 100 ? forecastRunsOut(forecast, usage ? resetAt : undefined) : null
+  const hasCredit = advice.some((item) => item.kind === 'reset-option' && item.recovery?.kind === 'credit')
+  const forecastText = runsOut ? t('UsageBar.runsOutAt', { value1: formatClock(runsOut.at, now) }) : ''
+  const forecastDetail = runsOut ? spacedText(`${forecastText}${resetAt === null ? '' : t(planned?.kind === 'reset' ? 'quotaAdviceText.beforeExpectedReset' : 'quotaAdviceText.beforeReset', { value1: formatDuration(resetAt - runsOut.at) })} · ${runsOut.basis}${hasCredit ? ' · ' + t('UsageBar.creditManual') : ''}`) : ''
+  const visibleAdvice = advice.filter((item) => !(runsOut && item.kind === 'reset-option' && item.recovery?.kind === 'credit'))
   return (
     <div className="usage-card-row" data-level={usageLevel(window.usedPercent)}>
       <span className="usage-card-label">{windowLabel(window)}</span>
@@ -251,20 +255,18 @@ export function UsageWindowRow({ window, now, display, showPace, forecast, advic
       {(paceLabel || window.resetsAt !== null) && (
         <span className="usage-card-reset">
           {paceLabel && pace && <span className="usage-card-pace" data-pace={pace.pace} title={paceLabel.detail}>{paceLabel.label}</span>}
-          {resetText(window, now)}
+          {window.resetsAt !== null && <span title={resetText(window, now)}>{window.resetsAt <= now ? t('UsageBar.resettingSoon') : t('UsageBar.resetInShort', { value1: formatDuration(window.resetsAt - now) })}</span>}
         </span>
       )}
       {runsOut && (
-        <span className="usage-card-forecast" title={runsOut.basis}>
+        <span className="usage-card-forecast" title={forecastDetail}>
           <WarningIcon />
-          {spacedText(`${t('UsageBar.runsOutAt', { value1: formatClock(runsOut.at, now) })}${resetAt === null ? '' : t(planned?.kind === 'reset' ? 'quotaAdviceText.beforeExpectedReset' : 'quotaAdviceText.beforeReset', { value1: formatDuration(resetAt - runsOut.at) })}`)}
+          {forecastText}
         </span>
       )}
-      {advice.map((item) => (
+      {visibleAdvice.map((item) => (
         <div key={item.kind} className="usage-card-advice-line" data-kind={item.kind}>
-          <span className="usage-card-advice-label">{t('UsageBar.advice')}</span>
-          {/* The row above already says when it runs out: only what to do about it is left. */}
-          {item.kind === 'slow-down' && runsOut ? lighterWorkStep(alternative) : adviceText(item, now, alternative)}
+          {item.kind === 'reset-option' && item.recovery?.kind === 'credit' ? t('UsageBar.creditManual') : item.kind === 'slow-down' && runsOut ? lighterWorkStep(alternative) : adviceText(item, now, alternative)}
         </div>
       ))}
     </div>
@@ -582,6 +584,8 @@ export function UsageBar() {
   const usage = useCore((s) => s.usage)
   const visible = usePreferences((s) => s.showUsage)
   const hidden = usePreferences((s) => s.hiddenUsageAgents)
+  const disabled = usePreferences((s) => s.disabledAgents)
+  const environment = useCore((s) => s.environment)
   const now = useNow(60_000)
 
   // An older core has no usage methods: show nothing rather than a dead segment.
@@ -589,7 +593,10 @@ export function UsageBar() {
     return null
   }
   const known = AGENT_KINDS.map((agent) => usage[agent]).filter((entry) => entry !== undefined)
-  const selected = known.filter((entry) => !hidden.includes(entry.agent))
+  // A CLI that is not installed or is explicitly disabled has no usable local quota.
+  // Keep unknown agents on older cores, but don't show stale error indicators for known absences.
+  const selected = known.filter((entry) => !hidden.includes(entry.agent) && !disabled.includes(entry.agent)
+    && !environment?.checks.some((check) => check.tool === entry.agent && check.status === 'missing'))
   if (known.length > 0 && selected.length === 0) return null
   const shown = selected.filter((entry) => entry.status !== 'signed-out')
 

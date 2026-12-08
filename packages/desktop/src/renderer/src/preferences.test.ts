@@ -206,10 +206,21 @@ describe('windows sharing preferences', () => {
   })
 
   it('keeps preferences a newer version saved', async () => {
-    storage.set('antumi.preferences', JSON.stringify({ palette: 'nord', laterSetting: 'kept' }))
+    storage.set('antumi.preferences', JSON.stringify({ liteAppearanceVersion: 1, palette: 'nord', laterSetting: 'kept' }))
     const { setPreference } = await import('./preferences')
     setPreference('theme', 'dark')
     expect(JSON.parse(storage.get('antumi.preferences') ?? '{}')).toMatchObject({ palette: 'nord', laterSetting: 'kept', theme: 'dark' })
+  })
+
+  it('preserves independent swatch edits across windows and restarts', async () => {
+    const main = await import('./appearance-preferences')
+    vi.resetModules()
+    const card = await import('./appearance-preferences')
+    main.setAppearanceColor('light', 'accent', '#aabbcc')
+    card.setAppearanceColor('dark', 'surface', '#222222')
+    vi.resetModules()
+    const { usePreferences } = await import('./preferences')
+    expect(usePreferences.getState().appearanceColors).toEqual({ light: { accent: '#aabbcc' }, dark: { surface: '#222222' } })
   })
 
   it('stores what was carried over, so a later change is not undone', async () => {
@@ -259,7 +270,7 @@ describe('backdrop preferences', () => {
     expect(parsePreferences(saved)).not.toHaveProperty('backdrop')
   })
   it('persists the migration once so a later choice survives restarting', async () => {
-    storage.set('antumi.preferences', JSON.stringify({ backdrop: 'sea-glass' }))
+    storage.set('antumi.preferences', JSON.stringify({ liteAppearanceVersion: 1, backdrop: 'sea-glass' }))
     const { setPreference, usePreferences } = await import('./preferences')
     expect(usePreferences.getState().backdropMode).toBe('preset')
     expect(JSON.parse(storage.get('antumi.preferences') ?? '{}')).not.toHaveProperty('backdrop')
@@ -272,4 +283,21 @@ describe('backdrop preferences', () => {
     const { parsePreferences } = await import('./preferences')
     expect(parsePreferences({ backdrop: 'funky-fresh', translateModels: { codex: 'small' }, requestPopup: false, sidebarDiscussions: false, showArchivedDiscussions: true, sidebarHidden: true, sidebarWidth: 400 })).toMatchObject({ backdropMode: 'preset', backdropPreset: 'funky-fresh', quickModels: { codex: 'small' }, island: 'off', conversationKinds: 'conversations', showArchivedConversations: true, sidebarMenuCollapsed: true, conversationListWidth: 344 })
   })
+})
+
+it('sets the updated display once while preserving existing theme and independent preferences', async () => {
+  storage.set('antumi.preferences', JSON.stringify({
+    theme: 'system', palette: 'terracotta', chatFontSize: 12, backdropMode: 'preset',
+    codeFontFamily: 'Previous Font', notifications: false
+  }))
+  const { usePreferences, setPreference } = await import('./preferences')
+  expect(usePreferences.getState()).toMatchObject({
+    theme: 'light', palette: 'work', chatFontSize: 16, backdropMode: 'none',
+    codeFontFamily: 'JetBrainsMono NFM', terminalFontSize: 16, notifications: false
+  })
+  setPreference('theme', 'system')
+  setPreference('chatFontSize', 18)
+  vi.resetModules()
+  const restarted = await import('./preferences')
+  expect(restarted.usePreferences.getState()).toMatchObject({ theme: 'system', chatFontSize: 18 })
 })

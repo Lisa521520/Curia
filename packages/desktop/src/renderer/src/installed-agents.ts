@@ -1,6 +1,6 @@
-import { getLocale } from './i18n'
+import { getLocale, t } from './i18n'
 import { useMemo } from 'react'
-import { AGENT_KINDS, type AgentKind, type Environment } from '@antumi/protocol'
+import { AGENT_KINDS, type AgentKind, type Environment, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
 import { usePreferences } from './preferences'
 
@@ -32,21 +32,69 @@ export function otherInstalledAgent(agent: AgentKind, installed: readonly AgentK
   return installed.find((kind) => kind !== agent) ?? null
 }
 
-// Core delegates to no agent turned off here, so it keeps the list too (ChatSettings.disabledAgents):
-// sent on connecting and on each change, where it differs. A send that fails is not retried until
-// the list or the connection changes.
-export function startDisabledAgentsMirror(): void {
-  let sent: { rpc: unknown; key: string } | null = null
+// Core must keep the user's disabled agent list. Serialize writes on each connection, retry a
+// transient rejection, and ignore the acknowledgement of a connection that has been replaced.
+export function startDisabledAgentsMirror(): () => void {
+  type Route = { rpc: RpcConnection; key: string }
+  let pending: Route | null = null
+  let failed: (Route & { attempts: number }) | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let stopped = false
+  const clearRetry = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+    failed = null
+  }
   const mirror = () => {
+    if (stopped) return
     const { rpc, chatSettings } = useCore.getState()
     const wanted = [...usePreferences.getState().disabledAgents].sort()
     const key = wanted.join(',')
-    if (!rpc || !chatSettings?.disabledAgents || key === [...chatSettings.disabledAgents].sort().join(',') || (sent?.rpc === rpc && sent.key === key)) return
-    sent = { rpc, key }
-    rpc.call('system.setChatSettings', { disabledAgents: wanted }).then((settings) => useCore.setState({ chatSettings: settings }), () => {})
+    if (failed && (failed.rpc !== rpc || failed.key !== key)) clearRetry()
+    if (!rpc || !chatSettings?.disabledAgents || key === [...chatSettings.disabledAgents].sort().join(',')) {
+      clearRetry()
+      return
+    }
+    if (pending?.rpc === rpc || timer || (failed?.attempts ?? 0) >= 3) return
+    const request = { rpc, key }
+    pending = request
+    const rejected = () => {
+      if (stopped || pending !== request) return
+      pending = null
+      const current = useCore.getState()
+      if (current.rpc !== rpc || [...usePreferences.getState().disabledAgents].sort().join(',') !== key) {
+        clearRetry()
+        mirror()
+        return
+      }
+      const attempts = (failed?.attempts ?? 0) + 1
+      failed = { ...request, attempts }
+      if (attempts >= 3) {
+        useCore.setState({ error: t('AgentSettings.syncFailed') })
+        return
+      }
+      timer = setTimeout(() => { timer = null; mirror() }, 1000 * 2 ** (attempts - 1))
+    }
+    void rpc.call('system.setChatSettings', { disabledAgents: wanted }).then((settings) => {
+      if (stopped || pending !== request) return
+      // An acknowledged but un-applied configuration must not loop synchronously.
+      if (!settings.disabledAgents || [...settings.disabledAgents].sort().join(',') !== key) {
+        rejected()
+        return
+      }
+      pending = null
+      clearRetry()
+      const current = useCore.getState()
+      if (current.rpc === rpc && current.chatSettings) {
+        useCore.setState({ chatSettings: { ...current.chatSettings, disabledAgents: settings.disabledAgents } })
+      }
+      mirror()
+    }, rejected)
   }
-  useCore.subscribe(mirror)
-  usePreferences.subscribe(mirror)
+  const offCore = useCore.subscribe(mirror)
+  const offPreferences = usePreferences.subscribe(mirror)
+  mirror()
+  return () => { stopped = true; clearRetry(); offCore(); offPreferences() }
 }
 
 export function useInstalledAgents(): readonly AgentKind[] {

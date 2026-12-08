@@ -297,6 +297,7 @@ export class AcpDriver implements ChatDriver {
     else if (record.dir === 'item') this.items.restore(record.item)
     else if (record.dir === 'exit') {
       this.exited = true
+      if (this.dialect.idPrefix === 'dsh') this.items.settleTools('interrupted', record.at)
       this.antumi.cancelAll(record.at)
       this.cancelPending(record.at)
       for (const id of [...this.steering.keys()]) this.steered(id, `${this.name} 进程已退出`, record.at)
@@ -366,7 +367,8 @@ export class AcpDriver implements ChatDriver {
   sessionLost(): boolean { return this.lost }
   activeTurnRef(): string | null { return this.turn?.ref ?? null }
 
-  activity(): ChatTurnActivity { return this.pending.size || this.antumi.pending || (!this.turn && this.plans.size) ? 'awaiting' : this.turn || this.changing() ? 'running' : 'idle' }
+  activity(): ChatTurnActivity { return this.pending.size || this.antumi.pending || (!this.turn && this.plans.size) ? 'awaiting' : this.turn || this.changing() || (this.dialect.idPrefix === 'dsh' && this.items.list().some((item) => item.kind === 'tool' && item.background && item.status === 'running')) ? 'running' : 'idle' }
+  betweenTurns(): boolean { return this.dialect.idPrefix === 'dsh' && !this.turn && !this.changing() && this.activity() === 'running' }
   waitingPlans(): string[] { return this.turn ? [] : [...this.plans.keys()] }
   providerSessionId(): string | null { return this.session }
   canSteer(): boolean { return Boolean(this.steerBy && this.session && this.turn && !this.stopping && !(this.steerBy.mode === 'takeover' && this.pending.size > 0)) }
@@ -1142,6 +1144,21 @@ export class AcpDriver implements ChatDriver {
       if (compaction && this.setup) this.compacted(compaction, at)
       return
     }
+    // Native DSH background job snapshots are independent of model rounds.
+    if (update.sessionUpdate === '_antumi_job_snapshot' && this.dialect.idPrefix === 'dsh') {
+      const snapshot = z.object({ callId: z.string(), status: z.enum(['running', 'done', 'failed', 'interrupted']), output: z.string() }).safeParse(update)
+      if (snapshot.success) {
+        const item = this.items.get(`tool:${snapshot.data.callId}`)
+        // The observer provides the tail of the native log. The generic tool clip
+        // retains the head, which would discard final results in a long job's tail.
+        // Keep a separate bounded tail in case a provider supplies a larger snapshot.
+        const output = snapshot.data.output
+        const limit = 48_000
+        const retained = output.length <= limit ? output : `[…]\n${output.slice(-(limit - 4))}`
+        if (item?.kind === 'tool') this.items.put({ ...item, background: true, status: snapshot.data.status, output: retained }, at)
+      }
+      return
+    }
     // session/load can replay the entire provider history before its response.
     if (!this.turn) return
     const parent = this.dialect.subagentOf?.(update)
@@ -1462,7 +1479,7 @@ export class AcpDriver implements ChatDriver {
     if (state !== 'completed') this.execution = null
     this.cancelPending(at)
     for (const item of this.items.list()) if ((item.kind === 'assistant' || item.kind === 'reasoning') && item.streaming) this.items.put({ ...item, streaming: false }, at)
-    this.items.settleTools(state === 'failed' ? 'failed' : 'interrupted', at)
+    this.items.settleTools(state === 'failed' ? 'failed' : 'interrupted', at, this.dialect.idPrefix === 'dsh' && !this.exited)
     this.items.put({ id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: at - turn.began, ...used }, at)
     const limit = state === 'failed' && error ? this.dialect.usageLimit?.(error) ?? null : null
     if (limit) this.items.usageLimit(`turn:${turn.ref}`, { message: error, resetsAt: limit.resetsAt }, at)

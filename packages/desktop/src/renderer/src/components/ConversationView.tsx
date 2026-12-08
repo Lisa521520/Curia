@@ -1,17 +1,14 @@
-import { useSourceUpdateSummary } from '../source-updates'
+import { maskedCredentialTitle } from '../credential-display'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t, tr } from '../i18n'
 import { RouteBadge } from './RouteBadge'
 import { useHelper, useHelperSupported } from '../helper-conversations'
 import { useCallback, useEffect, useState, type DragEvent } from 'react'
 import { usePlans } from '../chat-state'
-import { markRoutineRunSeen, openBeside, openOverview, selectConversation, selectDiscussion, setConversationInspectorOpen, setRoutinesOpen, useCore, useWireLogShown } from '../core-store'
-import { conversationState } from '../conversation-state'
-import { agentLabel } from '../labels'
-import { primaryProjectName } from './ProjectPicker'
+import { markRoutineRunSeen, openBeside, openOverview, selectConversation, selectDiscussion, setConversationInspectorOpen, useCore, useWireLogShown } from '../core-store'
+import { conversationGlyph, conversationState } from '../conversation-state'
 import { BranchStatus } from './BranchStatus'
 import { SourceLink } from './SourceLink'
-import { SourceTaskDraftButton } from './SourceTaskDraftButton'
 import { ConversationChat } from './ConversationChat'
 import { ConversationInspector } from './ConversationInspector'
 import { ConversationStatus } from './ConversationStatus'
@@ -31,7 +28,7 @@ function ForkOrigin({ id }: { id: string }) {
   return (
     <span className="muted conversation-origin">
       {source
-        ? <>{tr('ConversationView.forkedFrom', { value1: <button type="button" className="link-button" onClick={() => selectConversation(id)}>{source.title}</button> })}</>
+        ? <>{tr('ConversationView.forkedFrom', { value1: <button type="button" className="link-button" onClick={() => selectConversation(id)}>{maskedCredentialTitle(source.title)}</button> })}</>
         : t('ConversationView.forkedFromADeletedConversation')}
     </span>
   )
@@ -48,11 +45,10 @@ export function useConversationPanel(conversation: Conversation | undefined) {
   const wire = useWireLogShown()
   const todosShown = useTodosShown()
   const todoLeft = useOpenTodoCount(todosShown && conversation ? id : null)
-  const sourceUpdates = useSourceUpdateSummary(conversation?.source ? { kind: 'conversation', id } : null)
   // A managed workspace is Antumi's own scratch folder: nothing of the user's to compare, but the
   // inspector still shows the agent's plans.
   const inspectable = (conversation?.projectPaths.length ?? 0) > 0
-  const hasPanel = Boolean(calls?.length || helper || inspectable || plans.length > 0 || wire || todosShown || sourceUpdates)
+  const hasPanel = Boolean(calls?.length || helper || inspectable || plans.length > 0 || wire || todosShown)
   const hint = todoLeft > 0 ? t('ConversationView.inspectorToDos', { todoLeft: todoLeft }) : inspectable ? t('ConversationView.viewChanges') : plans.length > 0 ? t('ConversationView.viewPlan') : wire ? t('ConversationView.viewRawData') : t('chatTools.listToDos')
   return { hasPanel, wire, todoLeft, hint }
 }
@@ -94,6 +90,10 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
   // The agent starts with the next message and goes when idle: no continue or stop to press.
   const state = conversationState(conversation)
   const archived = conversation.archivedAt != null
+  const groupMember = Boolean(conversation.discussionId)
+  const memberName = discussion?.members.find((member) => member.conversationId === id)?.name
+    ?? discussion?.formerMembers.find((member) => member.conversationId === id)?.name
+    ?? conversation.title
   const action = async (run: () => Promise<unknown>) => {
     if (busy) return
     setBusy(true)
@@ -122,8 +122,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     }
   }
   const view = <section
-    className="detail terminal-view conversation-view"
-    aria-label={pane ? t('ConversationView.pane', { value1: pane.index + 1, value2: conversation.title }) : t('ConversationView.conversation', { value1: conversation.title })}
+    className={`detail terminal-view conversation-view${groupMember ? ' group-member-view' : ''}`}
+    aria-label={pane ? t('ConversationView.pane', { value1: pane.index + 1, value2: maskedCredentialTitle(conversation.title) }) : t('ConversationView.conversation', { value1: maskedCredentialTitle(conversation.title) })}
     data-split-pane={pane ? pane.index + 1 : undefined}
     data-pane-active={pane ? pane.active : undefined}
     // Working anywhere in a column brings it to the front, the click or key going on as it was.
@@ -131,34 +131,31 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     onFocusCapture={pane && !pane.active ? pane.focus : undefined}
     {...dropProps}
   >
-    <header className="detail-header conversation-header">
+    <header className="detail-header conversation-header" data-group-member={groupMember || undefined}>
       {pane && <button type="button" className="pane-chip" data-active={pane.active} aria-label={[t('ConversationView.paneLabel', { number: pane.index + 1, active: pane.active ? t('ConversationView.active') : '' }), paneKey].filter(Boolean).join(' · ')} data-tooltip={paneKey || undefined} onClick={pane.focus}>{pane.index + 1}</button>}
+      {groupMember && (
+        <button type="button" className="link-button group-member-back" title={discussion?.title} onClick={() => conversation.discussionId && selectDiscussion(conversation.discussionId)}>{t('ConversationView.backToGroupChat')}</button>
+      )}
       <div className="header-meta">
         <div className="conversation-heading">
           <ConversationStatus conversation={conversation} />
-          {renaming
+          {groupMember ? <span className="terminal-view-title" title={maskedCredentialTitle(conversation.title)}>{maskedCredentialTitle(memberName)}</span> : renaming
             ? <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={rename} onDone={() => setRenaming(false)} />
-            : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: conversation.title })} disabled={busy} onClick={() => setRenaming(true)}>{conversation.title}</button>}
+            : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(conversation.title) })} disabled={busy} onClick={() => setRenaming(true)}>{maskedCredentialTitle(conversation.title)}</button>}
         </div>
-        <span className="muted">{agentLabel(conversation.agent)}</span>
-        <RouteBadge conversation={conversation} />
-        <span className="muted" title={conversation.projectPaths.join('\n') || conversation.workspacePath}>{primaryProjectName(conversation.projectPaths)}</span>
-        <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} />
-        <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>
+        {conversation.route && conversation.route.reason !== 'served' && <RouteBadge conversation={conversation} />}
+        {(groupMember ? state.label !== t('SquadWorkPanel.idle') : state.failed || conversationGlyph(conversation, false) === 'awaiting' || Boolean(conversation.chat?.request?.async)) && <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>}
         {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
         {conversation.parentConversationId && <button type="button" className="link-button" onClick={() => selectConversation(conversation.parentConversationId ?? null)}>{t('AgentProfiles.parent')}</button>}
         {conversation.profile && <span className="muted">{conversation.profile.name}</span>}
         {conversation.forkedFromId && <ForkOrigin id={conversation.forkedFromId} />}
         {conversation.source && <span className="muted conversation-origin">{tr('ConversationView.investigate', { value1: conversation.source.name, value2: <SourceLink source={conversation.source} /> })}</span>}
-        {conversation.autoInvestigationId && conversation.source && !archived && <SourceTaskDraftButton key={id} id={id} source={conversation.source} />}
         {conversation.routineId && (
-          <span className="muted conversation-origin">{tr('ConversationView.fromRoutine', { value1: routine ? `「${routine.title}」` : '', value2: <button type="button" className="link-button" onClick={() => setRoutinesOpen(true, 'routines')}>{t('ConversationView.backToRoutine')}</button> })}</span>
-        )}
-        {conversation.discussionId && (
-          <span className="muted conversation-origin" title={t('ConversationView.messagesSentHereGoOnlyToThisMember')}>{tr('ConversationView.memberOfGroupChat', { value1: discussion ? `「${discussion.title}」` : '', value2: <button type="button" className="link-button" onClick={() => conversation.discussionId && selectDiscussion(conversation.discussionId)}>{t('ConversationView.backToGroupChat')}</button> })}</span>
+          <span className="muted conversation-origin">{tr('ConversationView.fromRoutine', { value1: routine ? `「${routine.title}」` : '', value2: null })}</span>
         )}
       </div>
       <div className="toolbar">
+        {!groupMember && conversation.projectPaths.length > 0 && <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} compact />}
         {reuseSupported && canReuseConversation(conversation) && <button type="button" className="tool-button" aria-label={t('ConversationActions.newWithSameConfiguration')} data-tooltip={t('ConversationView.startABlankConversationWithTheCurrentConfiguration')} disabled={busy} onClick={() => void action(() => newConversationFrom(conversation))}><CopyIcon /></button>}
         {hasPanel && (
           <button

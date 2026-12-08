@@ -7,13 +7,15 @@ export function DraftModeSwitch({ mode, carry, blocked = null, disabled = false 
   const supported = useDiscussionsSupported()
   if (!supported) return null
   const choose = (next: DraftMode) => {
-    if (next === mode || disabled || (next === 'group' && blocked)) return
+    if (next === mode || disabled || (next !== 'single' && blocked)) return
     switchDraftMode(next, carry())
   }
   return (
-    <div className="segmented chat-draft-mode" role="radiogroup" aria-label={t('DraftModeSwitch.label')}>
-      <button type="button" role="radio" aria-checked={mode === 'single'} disabled={disabled} onClick={() => choose('single')}>{t('DraftModeSwitch.single')}</button>
-      <button type="button" role="radio" aria-checked={mode === 'group'} aria-disabled={Boolean(blocked) || undefined} disabled={disabled} data-tooltip={blocked ?? t('DraftModeSwitch.groupHint')} onClick={() => choose('group')}>{t('DraftModeSwitch.group')}</button>
+    <div className="chat-draft-mode-bar">
+      <div className="segmented chat-draft-mode" role="radiogroup" aria-label={t('DraftModeSwitch.label')}>
+        <button type="button" role="radio" aria-checked={mode === 'single'} disabled={disabled} onClick={() => choose('single')}>{t('DraftModeSwitch.single')}</button>
+        {supported && <button type="button" role="radio" aria-checked={mode === 'group'} aria-disabled={Boolean(blocked) || undefined} disabled={disabled} data-tooltip={blocked ?? undefined} onClick={() => choose('group')}>{t('DraftModeSwitch.group')}</button>}
+      </div>
     </div>
   )
 }

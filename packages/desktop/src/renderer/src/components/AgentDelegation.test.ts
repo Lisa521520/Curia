@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { AgentCall, AgentMemory, createRpcClient, Task, type Conversation, type RpcConnection } from '@antumi/protocol'
-import { isAgentCallResult, showAgentCalls, useAgentCalls } from '../agent-calls'
+import { AgentCall, AgentMemory, createRpcClient, ModelProvider, Task, type Conversation, type RpcConnection } from '@antumi/protocol'
+import { isAgentCallResult, revealAgentCall, showAgentCalls, useAgentCalls } from '../agent-calls'
 import { useCore } from '../core-store'
 import { useChat } from '../chat-state'
 import { setOpened } from '../chat-disclosure'
@@ -69,6 +69,93 @@ describe('delegation surfaces', () => {
     // No date, no second history link, nothing that opens inside the card and makes it taller.
     for (const text of ['委派记录', '取消委派', '主会话', 'aria-expanded', '<time']) expect(html).not.toContain(text)
     expect(renderCard({ state: 'failed', error: 'Agent exited unexpectedly' })).toContain('Agent exited unexpectedly')
+  })
+
+  it('labels the frozen DSH selection, independently of the instruction, in the card and history', () => {
+    const models = [
+      { id: 'custom-af317f', name: 'DSH - Kimi', model: 'kimi-k3.1-pro' },
+      { id: 'custom-123456', name: 'DSH - DeepSeek', model: 'deepseek-flash' }
+    ]
+    useCore.setState({ modelProviders: models.map((each) => ModelProvider.parse({
+      id: each.id, name: each.name, preset: 'custom', anthropic: null, openai: null,
+      models: [{ id: each.model, label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: each.model, smallModel: each.model, agents: ['dsh'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0
+    })) })
+    const calls = models.map((each, index): AgentCall => ({
+      ...call, id: index ? parent.id : call.id, state: 'completed',
+      instruction: '你是一个审查员',
+      profile: { ...call.profile, name: 'DeepSeek Harness', agent: 'dsh', model: JSON.stringify(['antumi-' + each.id, each.model]), modelProvider: each.id }
+    }))
+    vi.mocked(useAgentCalls).mockReturnValue({ calls, error: null })
+    useCore.setState({ conversationInspectorTab: 'delegation' })
+    const card = renderCard(calls[0]!)
+    const history = renderToStaticMarkup(createElement(ConversationInspector, { conversation: parent, widthRatio: 0.35, onWidthRatioChange() {} }))
+    for (const text of ['选用模型：kimi-k3.1-pro', '服务商：DSH - Kimi', 'DeepSeek Harness']) {
+      expect(card).toContain(text)
+      expect(history).toContain(text)
+    }
+    expect(history).toContain('选用模型：deepseek-flash')
+    expect(history).toContain('服务商：DSH - DeepSeek')
+    for (const html of [card, history]) expect(html).not.toContain('antumi-custom-af317f')
+    const item = { id: `u:agent-result:${calls[0]!.id},${calls[1]!.id}`, stageId: 'stage', revision: 1, at: 0, kind: 'user' as const, text: '智能体委派结果', images: [] }
+    const returned = renderToStaticMarkup(createElement(ChatSurfaceContext.Provider, { value: conversationSurface(parent) }, createElement(AgentDelegationResult, { conversationId: parent.id, item })))
+    expect(returned).toContain('选用模型：kimi-k3.1-pro')
+    expect(returned).toContain('选用模型：deepseek-flash')
+  })
+
+  it('identifies a delegated team member by its frozen team and seat, without hiding its actual model', () => {
+    const html = renderCard({
+      teamMember: { squadId: parent.id, memberId: call.id, teamName: '网站团队', memberName: '审查', role: '检查代码' },
+      profile: { ...call.profile, name: '审查', agent: 'dsh', model: '["antumi-team-kimi","kimi-k3.1-pro"]', modelProvider: 'team-kimi' },
+      reportedModel: 'kimi-k3.1-pro', state: 'completed'
+    })
+    expect(html).toContain('网站团队/审查')
+    expect(html).toContain('运行模型：kimi-k3.1-pro')
+    expect(html).toContain('data-model-brand="moonshot"')
+  })
+
+  it('keeps roles, old route IDs and an unspecified model honest', () => {
+    const old = renderCard({ profile: { ...call.profile, agent: 'dsh', model: '["antumi-gone","sample-model"]' } })
+    expect(old).toContain('选用模型：sample-model')
+    expect(old).toContain('服务商：gone')
+    expect(old).toContain('角色：审查员')
+    const defaults = renderCard({ instruction: '你是 Kimi' })
+    expect(defaults).toContain('选用模型：未指定（默认）')
+    expect(defaults).toContain('Codex')
+    expect(defaults).not.toContain('选用模型：Kimi')
+    const raw = renderCard({ profile: { ...call.profile, model: 'gpt-example' } })
+    expect(raw).toContain('选用模型：gpt-example')
+  })
+
+  it('prefers the runner report and retains a differing selected model in card and history', () => {
+    const selected = { ...call.profile, name: '审查员', agent: 'dsh' as const, model: '["antumi-configured","configured-model"]', modelProvider: 'configured' }
+    const returned: AgentCall = { ...call, state: 'completed', profile: selected, reportedModel: '["antumi-runtime","reported-model"]' }
+    vi.mocked(useAgentCalls).mockReturnValue({ calls: [returned], error: null })
+    useCore.setState({ conversationInspectorTab: 'delegation' })
+    const card = renderCard(returned)
+    const history = renderToStaticMarkup(createElement(ConversationInspector, { conversation: parent, widthRatio: 0.35, onWidthRatioChange() {} }))
+    for (const html of [card, history]) {
+      expect(html).toContain('运行模型：reported-model')
+      expect(html).toContain('选用模型：configured-model')
+      expect(html).toContain('运行器报告')
+      expect(html).toContain('选用服务商：configured')
+      expect(html).toContain('运行路由：runtime')
+      expect(html).not.toContain('antumi-runtime')
+    }
+    const same = renderCard({ profile: selected, reportedModel: '["antumi-configured","configured-model"]' })
+    expect(same).toContain('运行模型：configured-model')
+    expect(same).not.toContain('选用模型：configured-model')
+    expect(same).not.toContain('运行路由：')
+    const reportedDefault = renderCard({ reportedModel: 'gpt-reported' })
+    expect(reportedDefault).toContain('运行模型：gpt-reported')
+    expect(reportedDefault).toContain('选用模型：未指定（默认）')
+    vi.mocked(useAgentCalls).mockReturnValue({ calls: [{ ...call, reportedModel: 'gpt-reported' }], error: null })
+    const item = { id: `u:agent-result:${call.id}`, stageId: 'stage', revision: 1, at: 0, kind: 'user' as const, text: '智能体委派结果', images: [] }
+    const delivery = renderToStaticMarkup(createElement(ChatSurfaceContext.Provider, { value: conversationSurface(parent) }, createElement(AgentDelegationResult, { conversationId: parent.id, item })))
+    expect(delivery).toContain('运行模型：gpt-reported')
+    const legacy = renderCard({ reportedModel: null, profile: selected })
+    expect(legacy).toContain('选用模型：configured-model')
+    expect(legacy).not.toContain('运行模型：')
   })
 
   it('opens the inspector on the very call a card names, and marks that card', () => {
@@ -142,7 +229,7 @@ describe('delegation surfaces', () => {
     const render = (item: ReturnType<typeof message>) => renderToStaticMarkup(createElement(ChatSurfaceContext.Provider, { value: conversationSurface(parent) }, createElement(AgentDelegationResult, { conversationId: parent.id, item })))
     const one = message([call.id], { callId: call.id, name: '审查员', state: 'completed', result: '**没有问题**', error: null })
     // Named from the message itself, before the calls load.
-    expect(render(one)).toContain('收到委派结果')
+    expect(render(one)).toContain('委派结果')
     expect(render(one)).toContain('审查员 <span class="delegation-delivery-state" data-state="completed">已完成</span>')
     expect(render(one)).not.toContain('没有问题')
     const both = message([call.id, other.id], [
@@ -150,7 +237,7 @@ describe('delegation surfaces', () => {
       { callId: other.id, name: '测试员', state: 'failed', error: '测试超时' }
     ])
     expect(render(both).match(/class="chat-tool-row"/g)).toHaveLength(1)
-    expect(render(both)).toContain('收到 2 个委派结果')
+    expect(render(both)).toContain('2 个委派结果')
     expect(render(both)).toContain('data-state="failed">失败</span>')
     // Opened, each section says what the main agent was given, with the agent's mark once the calls load.
     vi.mocked(useAgentCalls).mockReturnValue({ calls: [{ ...call, state: 'completed', delivered: true }, { ...other, state: 'failed', delivered: true }], error: null })
@@ -225,4 +312,27 @@ describe('a delegation and its agent\'s memory', () => {
     expect(html).toContain('记住了 1 条')
     expect(html).toContain('给它留一条记忆')
   })
+})
+
+
+it('consumes the explicit agent reveal without erasing the highlight, and allows selecting the same record again', () => {
+  const scrollIntoView = vi.fn()
+  const record = { querySelectorAll: () => [], closest: () => null, scrollIntoView } as unknown as HTMLElement
+  showAgentCalls('conversation', call.id)
+  const first = useCore.getState().agentCallReveal!
+  revealAgentCall(first, record)
+  expect(scrollIntoView).toHaveBeenCalledTimes(1)
+  expect(useCore.getState()).toMatchObject({ agentCallFocus: call.id, agentCallReveal: null })
+  revealAgentCall(first, record)
+  expect(scrollIntoView).toHaveBeenCalledTimes(1)
+
+  showAgentCalls('conversation', call.id)
+  const again = useCore.getState().agentCallReveal!
+  expect(again).not.toBe(first)
+  // A stale effect cannot consume a newer navigation request.
+  revealAgentCall(first, record)
+  expect(useCore.getState().agentCallReveal).toBe(again)
+  revealAgentCall(again, record)
+  expect(scrollIntoView).toHaveBeenCalledTimes(2)
+  expect(useCore.getState().agentCallReveal).toBeNull()
 })

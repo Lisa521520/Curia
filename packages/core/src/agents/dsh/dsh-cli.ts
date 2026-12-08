@@ -124,13 +124,13 @@ export async function prepareDshProfile(command: string, bundle = bundledDsh(), 
   const pending = prepares.get(key)
   if (pending) return pending
   const preparation = (async () => {
-    const profile = path.join(home, 'profiles', 'antumi')
+    const profile = path.join(home, 'profiles', 'antumi-lite')
     const marker = path.join(profile, '.antumi-runtime')
     const installed = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime', 'package.json')
     if ((await readFile(marker, 'utf8').catch(() => '')) === hash && existsSync(installed)) return
     const run = async (...args: string[]) => {
       await refreshActiveAgentProxy()
-      return launchOutput(launchFile(command, ['plugin', '--profile', 'antumi', ...args], buildActiveAgentChildEnv('dsh', { DSH_HOME: home })), 180_000)
+      return launchOutput(launchFile(command, ['plugin', '--profile', 'antumi-lite', ...args], buildActiveAgentChildEnv('dsh', { DSH_HOME: home })), 180_000)
     }
     // Some pnpm releases keep the tarball they already resolved at this path, so drop the old plugin first.
     if (existsSync(installed)) await run('remove', '@antumi/dsh-runtime').catch(() => {})

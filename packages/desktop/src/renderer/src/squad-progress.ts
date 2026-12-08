@@ -43,15 +43,15 @@ export function memberProgress(run: SquadRun, conversations: Readonly<Record<str
   const live = run.state === 'running' || run.state === 'paused'
   return run.squad.members.map((member): MemberProgress => {
     const leader = member.id === run.squad.leaderId
-    if (leader) {
+    const works = run.works.filter((work) => work.memberId === member.id)
+    const active = works.findLast(squadWorkActive)
+    const queued = works.filter((work) => work.state === 'queued')
+    if (leader && !active && !(live && queued.length)) {
       const conversationId = run.leaderConversationId
       const seen = live ? fromConversation(conversationId ? conversations[conversationId] : undefined) : null
       const waitingOnMembers = run.works.some(squadWorkOpen)
       return { member, leader, state: seen?.state ?? 'idle', detail: seen?.detail ?? (live && waitingOnMembers ? t('squadProgress.waitingForMemberDelivery') : null), conversationId, since: null }
     }
-    const works = run.works.filter((work) => work.memberId === member.id)
-    const active = works.findLast(squadWorkActive)
-    const queued = works.filter((work) => work.state === 'queued')
     const latest = works.at(-1)
     const conversationId = active?.conversationId ?? latest?.conversationId ?? null
     if (active) {

@@ -35,6 +35,7 @@ export function AgentPicker({
   return (
     <ChatPicker
       label="Agent"
+      hideHeading
       value={agent ?? ''}
       placeholder={t('AgentPicker.chooseAgent')}
       options={[

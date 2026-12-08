@@ -8,6 +8,7 @@ import { ShortcutAction, type ShortcutSettings } from '../../shared/keyboard-sho
 import { BackendAccess, BackendLocationState, type BackendLocation } from '../../shared/backend-location'
 import { askServerFolder } from './server-folder-dialog'
 import type { PanelBrowserContext, PanelCommand, PanelDockPayload, PanelHandoff, PanelKind } from '../../shared/panel-window'
+import type { WslFolderRequest, WslFolderResponse } from '../../shared/wsl-folder-browser'
 
 // What the Electron preload exposes; absent when the UI runs in a plain browser.
 declare global {
@@ -19,10 +20,15 @@ declare global {
       onCloseBehaviorChanged?(listener: (behavior: unknown) => void): () => void
       onCloseConfirmRequest?(listener: () => void): () => void
       platform: string
+      captionState?(): Promise<unknown>
+      captionAction?(action: 'minimize' | 'maximize' | 'close'): void
+      onCaptionState?(listener: (state: unknown) => void): () => void
       onFullScreenChange(listener: (fullScreen: boolean) => void): () => void
       getCoreEndpoint(): Promise<unknown>
       // Absent from a main older than the renderer.
       appVersion?(): Promise<unknown>
+      devRunnerAvailable?(): Promise<boolean>
+      devRunnerRequest?(target: string, method: string, body?: string): Promise<{ status: number; body: string }>
       wallpaperGet?(): Promise<unknown>
       wallpaperPick?(): Promise<unknown>
       wallpaperSetFile?(path: string): Promise<unknown>
@@ -38,13 +44,15 @@ declare global {
       pickPlugin?(kind: 'directory' | 'zip'): Promise<unknown>
       // title: the dialog's, where it is not a code repository being picked; a main older than the
       // renderer ignores it.
-      pickFolder(defaultPath?: string, title?: string): Promise<unknown>
+      pickFolder(defaultPath?: string, title?: string, source?: ProjectFolderSource): Promise<unknown>
+      wslFolderBrowse?(request: WslFolderRequest): Promise<WslFolderResponse>
       setTheme(theme: string): Promise<unknown>
       setLanguage?(locale: string): Promise<unknown>
       // Absent from a main older than the renderer.
       revealFile?(candidates: string[]): Promise<unknown>
       openFile?(path: string): Promise<unknown>
       pathForFile?(file: File): string
+      previewDocument?(path: string, revision?: string): Promise<unknown>
       openWithApps?(): Promise<unknown>
       openWith?(path: string, app: string): Promise<unknown>
       notify?(notice: unknown): Promise<unknown>
@@ -184,11 +192,27 @@ export function canPickFolder(): boolean {
   return window.antumi !== undefined
 }
 
+export type ProjectFolderSource = 'windows' | 'wsl'
+
+// Local Windows can browse both Windows drives and WSL shares. Remote and WSL backends already
+// translate the native dialog paths, so they retain the existing single entry.
+export function canPickLocalWindowsFolder(): boolean {
+  return window.antumi?.platform === 'win32' && knownAccess.where === null && knownAccess.filesHere
+}
+
 // The system's folder dialog where core reads this machine's files (or WSL's, which Windows
 // reaches), the server's folders listed through core where it runs on one. Paths are core's.
-export async function pickFolder(defaultPath?: string, title?: string): Promise<string | null> {
-  if (!(await backendAccess()).filesHere) return askServerFolder({ ...(title ? { title } : {}), ...(defaultPath ? { start: defaultPath } : {}) })
-  const picked = await window.antumi?.pickFolder(defaultPath, title)
+export async function pickFolder(defaultPath?: string, title?: string, source?: ProjectFolderSource): Promise<string | null> {
+  const access = await backendAccess()
+  if (!access.filesHere) return askServerFolder({ ...(title ? { title } : {}), ...(defaultPath ? { start: defaultPath } : {}) })
+  const browse = window.antumi?.wslFolderBrowse
+  if (source === 'wsl' && access.where === null && window.antumi?.platform === 'win32' && browse) {
+    const { openDshWslFolder } = await import('./local-adapters/dsh-wsl-folder-browser')
+    return openDshWslFolder(browse, defaultPath)
+  }
+  const picked = source && access.where === null
+    ? await window.antumi?.pickFolder(defaultPath, title, source)
+    : await window.antumi?.pickFolder(defaultPath, title)
   return typeof picked === 'string' && picked !== '' ? picked : null
 }
 
@@ -216,7 +240,7 @@ export async function openFile(path: string): Promise<string | null> {
   return typeof error === 'string' ? error || null : t('desktopBridge.thisClientCannotOpenFilesWithTheSystem')
 }
 
-const OpenWithApp = z.object({ id: z.string(), name: z.string(), kind: z.enum(['editor', 'terminal']), icon: z.string().nullable() })
+const OpenWithApp = z.object({ id: z.string(), name: z.string(), kind: z.enum(['editor', 'terminal', 'viewer']), icon: z.string().nullable(), extensions: z.array(z.string()).optional() })
 export type OpenWithApp = z.infer<typeof OpenWithApp>
 
 export function canOpenWith(): boolean {

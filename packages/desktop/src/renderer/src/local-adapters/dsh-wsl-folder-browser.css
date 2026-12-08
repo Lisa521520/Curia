@@ -1,0 +1,77 @@
+/*! MIT License
+
+Copyright (c) 2026 lvyuxin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. */
+/* Adapted from dsh-wsl-folder 1.1.1 (MIT; see dsh-wsl-folder.LICENSE.txt).
+   Keep original browser layout, using Antumi's theme and native modal top layer. */
+.dwf-dialog{--dwf-detail-size:max(10px,calc(var(--ui-font-size,16px) * .8125));--dwf-detail-line:max(15px,calc(var(--ui-font-size,16px) * 1.25));--dwf-button-line:max(16px,calc(var(--ui-font-size,16px) * 1.375));font-family:var(--ui-font-family,var(--font));box-sizing:border-box;position:relative;z-index:1;display:flex;flex-direction:column;gap:0;width:min(680px,calc(100vw - 32px));padding:0;overflow:hidden;border:0;border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-float);}
+.dwf-dialog:focus{outline:none}
+.dwf-title{flex:1;min-width:0;margin:0;font-size:var(--ui-font-size,16px);line-height:1.5;font-weight:510;color:var(--text)}
+.dwf-iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--radius-sm);background:transparent;cursor:pointer;color:var(--text-muted)}
+.dwf-iconbtn:hover:not(:disabled){background:var(--fill-2)}
+.dwf-iconbtn:disabled{opacity:.4;cursor:not-allowed}
+.dwf-iconbtn:focus-visible,.dwf-item:focus-visible,.dwf-row:focus-visible,.dwf-crumb:focus-visible,.dwf-btn:focus-visible,.dwf-select:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.dwf-error{padding:4px 8px;font-size:var(--ui-secondary-size,12px);line-height:1.5;color:var(--danger);word-break:break-word}
+.dwf-browser{width:min(680px,calc(100vw - 32px));height:min(500px,calc(100dvh - 32px))}
+.dwf-bhead{border-bottom:.5px solid var(--border);display:flex;flex-direction:column;flex:none;gap:8px;padding:16px 14px 8px 24px}
+.dwf-titlerow{display:flex;align-items:center;gap:8px;min-height:28px}
+.dwf-titlerow .dwf-iconbtn{margin-left:-8px}
+.dwf-select{box-sizing:border-box;height:max(28px,calc(var(--ui-secondary-size,12px) * 1.5 + 10px));max-width:220px;padding:0 8px;border:.5px solid var(--border);border-radius:var(--radius-sm);background:transparent;color:var(--text);font-size:var(--ui-secondary-size,12px);line-height:1.5;cursor:pointer;outline:none}
+.dwf-select option{background:var(--surface);color:var(--text)}
+.dwf-crumbbar{box-sizing:border-box;border-radius:var(--radius-sm);border:1px solid transparent;display:flex;align-items:center;gap:4px;min-height:max(24px,calc(var(--dwf-detail-line) + 4px));margin-left:-9px;padding:0 8px}
+.dwf-crumbbar:has(.dwf-editzone:enabled:hover),.dwf-crumbbar:has(.dwf-editzone:focus-visible),.dwf-crumbbar:has(.dwf-pathinput){border-color:var(--border-2)}
+.dwf-trail{scrollbar-width:none;flex:0 1 auto;display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto}
+.dwf-crumbseat{flex:none;display:inline-flex;align-items:center;gap:4px;min-width:0}
+.dwf-crumb{text-overflow:ellipsis;white-space:nowrap;max-width:160px;color:var(--text-muted);cursor:pointer;background:none;border:none;padding:0;font-size:var(--dwf-detail-size);font-weight:500;line-height:var(--dwf-detail-line);overflow:hidden}
+.dwf-crumb:hover{color:var(--text)}
+.dwf-crumb-last{color:var(--text)}
+.dwf-chev{color:var(--text-muted);flex:none}
+.dwf-editzone{cursor:text;background:none;border:none;outline:none;flex:1 0 34px;display:flex;justify-content:flex-end;align-items:center;min-width:34px;height:max(22px,calc(var(--dwf-detail-line) + 2px));padding:0;color:var(--text-muted)}
+.dwf-editzone:enabled:hover,.dwf-editzone:focus-visible{color:var(--text)}
+.dwf-editzone:disabled{cursor:default;color:var(--text-3)}
+.dwf-pathinput{box-sizing:border-box;flex:1 1 0;min-width:0;height:max(22px,calc(var(--dwf-detail-line) + 2px));padding:0;border:none;outline:none;background:none;color:var(--text);font-size:var(--dwf-detail-size);line-height:var(--dwf-detail-line)}
+.dwf-content{display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding:16px 16px 16px 24px;position:relative}
+.dwf-column{display:flex;flex-direction:column;flex:1 1 0;gap:2px;min-height:0;padding-right:8px;overflow-y:auto}
+.dwf-row{border-radius:var(--radius-sm);text-align:left;cursor:pointer;background:none;border:none;flex:none;display:flex;align-items:center;gap:4px;width:100%;height:max(28px,calc(var(--dwf-detail-line) + 8px));padding:4px}
+.dwf-row:hover{background:var(--fill-2)}
+.dwf-row:disabled{cursor:default}
+.dwf-row-icon{color:var(--text-muted);flex:none}
+.dwf-row-name{text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 0;color:var(--text);font-size:var(--dwf-detail-size);font-weight:500;line-height:var(--dwf-detail-line);overflow:hidden}
+.dwf-row-hidden .dwf-row-name{color:var(--text-muted)}
+.dwf-status{padding:4px;font-size:var(--ui-secondary-size,12px);line-height:1.5;color:var(--text-muted)}
+.dwf-content .dwf-error{padding:4px}
+.dwf-float{position:absolute;bottom:8px;right:16px;padding:2px 8px;background:var(--surface);font-size:var(--ui-secondary-size,12px);line-height:1.5;color:var(--text-muted)}
+.dwf-foot{border-top:.5px solid var(--border);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:16px 24px}
+.dwf-toggle{display:inline-flex;align-items:center;gap:4px;padding:0;border:none;background:none;cursor:pointer;white-space:nowrap;color:var(--text-muted);font-size:var(--dwf-detail-size);font-weight:500;line-height:var(--dwf-detail-line)}
+.dwf-toggle:hover{color:var(--text)}
+.dwf-toggle[aria-pressed=true]{color:var(--text)}
+.dwf-gap{flex:1 1 0}
+.dwf-unc{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--ui-secondary-size,12px);line-height:1.5;color:var(--text-muted)}
+.dwf-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:max(36px,calc(var(--dwf-button-line) + 14px));min-width:72px;padding:0 14px;border:none;border-radius:var(--radius);cursor:pointer;font-size:var(--ui-control-size,14px);line-height:var(--dwf-button-line);color:var(--text);background:transparent}
+.dwf-btn:disabled{cursor:not-allowed;opacity:.4}
+.dwf-btn-primary{background:var(--accent);color:var(--accent-text)}
+.dwf-btn-primary:hover:not(:disabled){background:var(--accent)}
+.dwf-btn-outline{border:.5px solid var(--border)}
+.dwf-btn-outline:hover:not(:disabled){background:var(--fill-2)}
+
+dialog.dwf-dialog:not([open]){display:none}
+dialog.dwf-dialog{max-width:none;max-height:calc(100dvh - 32px);margin:auto;color:var(--text);border:1px solid var(--border);-webkit-app-region:no-drag}
+dialog.dwf-dialog::backdrop{background:rgb(0 0 0 / 38%)}
+.dwf-dialog button,.dwf-dialog input,.dwf-dialog select{-webkit-app-region:no-drag;font-family:inherit}

@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 
 contextBridge.exposeInMainWorld('antumi', {
   platform: process.platform,
+  captionState: (): Promise<unknown> => ipcRenderer.invoke('antumi:caption-state'),
+  captionAction: (action: 'minimize' | 'maximize' | 'close'): void => ipcRenderer.send('antumi:caption-action', action),
+  onCaptionState: (listener: (state: unknown) => void): (() => void) => {
+    const handler = (_event: IpcRendererEvent, state: unknown) => listener(state)
+    ipcRenderer.on('antumi:caption-state', handler)
+    return () => ipcRenderer.removeListener('antumi:caption-state', handler)
+  },
   onFullScreenChange: (listener: (fullScreen: boolean) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, fullScreen: unknown) => listener(fullScreen === true)
     ipcRenderer.on('antumi:full-screen', handler)
@@ -18,10 +25,10 @@ contextBridge.exposeInMainWorld('antumi', {
   agentPreviewCreate: (reference: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:agent-preview-create', reference),
   agentPreviewRemove: (host: string): Promise<unknown> => ipcRenderer.invoke('antumi:agent-preview-remove', host),
   visualizationRemove: (url: string): Promise<unknown> => ipcRenderer.invoke('antumi:visualization-remove', url),
-  pluginPageCreate: (files: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:plugin-page-create', files),
-  pluginPageRemove: (url: string): Promise<unknown> => ipcRenderer.invoke('antumi:plugin-page-remove', url),
-  pickPlugin: (kind: 'directory' | 'zip'): Promise<unknown> => ipcRenderer.invoke('antumi:pick-plugin', kind),
-  pickFolder: (defaultPath?: string, title?: string): Promise<unknown> => ipcRenderer.invoke('antumi:pick-folder', defaultPath, title),
+  devRunnerAvailable: (): Promise<unknown> => ipcRenderer.invoke('antumi:dev-runner-available'),
+  devRunnerRequest: (target: string, method: string, body?: string): Promise<unknown> => ipcRenderer.invoke('antumi:dev-runner-request', target, method, body),
+  pickFolder: (defaultPath?: string, title?: string, source?: 'windows' | 'wsl'): Promise<unknown> => ipcRenderer.invoke('antumi:pick-folder', defaultPath, title, source),
+  wslFolderBrowse: (request: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:wsl-folder-browse', request),
   getCloseBehavior: (): Promise<unknown> => ipcRenderer.invoke('antumi:close-behavior-get'),
   setCloseBehavior: (behavior: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:close-behavior-set', behavior),
   respondCloseConfirm: (response: unknown): Promise<unknown> => ipcRenderer.invoke('antumi:close-confirm-response', response),
@@ -39,6 +46,7 @@ contextBridge.exposeInMainWorld('antumi', {
   setTheme: (theme: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-theme', theme),
   revealFile: (candidates: string[]): Promise<unknown> => ipcRenderer.invoke('antumi:reveal-file', candidates),
   openFile: (path: string): Promise<unknown> => ipcRenderer.invoke('antumi:open-file', path),
+  previewDocument: (path: string, revision?: string): Promise<unknown> => ipcRenderer.invoke('antumi:preview-document', path, revision),
   // Where a file dropped on the window is on disk; empty for one that is not a file there.
   // As core names it: a backend in a WSL distro reads this machine's files under /mnt, and main
   // knows which backend this is.
@@ -99,17 +107,6 @@ contextBridge.exposeInMainWorld('antumi', {
     const handler = (_event: IpcRendererEvent, payload: unknown) => listener(payload)
     ipcRenderer.on('antumi:browser-focused', handler)
     return () => ipcRenderer.removeListener('antumi:browser-focused', handler)
-  },
-  updateState: (): Promise<unknown> => ipcRenderer.invoke('antumi:update-state'),
-  checkForUpdate: (): Promise<unknown> => ipcRenderer.invoke('antumi:update-check'),
-  installUpdate: (): Promise<unknown> => ipcRenderer.invoke('antumi:update-install'),
-  skipUpdate: (version: string | null): Promise<unknown> => ipcRenderer.invoke('antumi:update-skip', version),
-  setUpdateAutomatic: (automatic: boolean): Promise<unknown> => ipcRenderer.invoke('antumi:update-automatic', automatic),
-  setUpdatePrerelease: (prerelease: boolean): Promise<unknown> => ipcRenderer.invoke('antumi:update-prerelease', prerelease),
-  onUpdate: (listener: (state: unknown) => void): (() => void) => {
-    const handler = (_event: IpcRendererEvent, state: unknown) => listener(state)
-    ipcRenderer.on('antumi:update', handler)
-    return () => ipcRenderer.removeListener('antumi:update', handler)
   },
   onBrowserShortcut: (listener: (event: unknown) => void): (() => void) => {
     const handler = (_event: IpcRendererEvent, payload: unknown) => listener(payload)

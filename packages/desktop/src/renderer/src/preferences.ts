@@ -20,6 +20,14 @@ export const CONVERSATION_SORTS = ['recent', 'created', 'title'] as const
 export const CONVERSATION_DENSITIES = ['comfortable', 'compact'] as const
 export const CONVERSATION_KINDS = ['all', 'conversations', 'discussions', 'tasks'] as const
 export const TASK_SORTS = ['recent', 'created', 'title'] as const
+export const UI_FONTS = ['serif', 'sans', 'mono'] as const
+export const AppearanceColor = z.string().regex(/^#[0-9a-f]{6}$/i)
+const OptionalColor = AppearanceColor.optional().catch(undefined)
+export const AppearanceColors = z.object({
+  light: z.object({ accent: OptionalColor, surface: OptionalColor, ink: OptionalColor }).catch({}),
+  dark: z.object({ accent: OptionalColor, surface: OptionalColor, ink: OptionalColor }).catch({})
+}).catch({ light: {}, dark: {} })
+export type AppearanceColors = z.infer<typeof AppearanceColors>
 
 const IslandPreference = z.enum(['off', 'requests', 'always'])
 let defaultIsland: z.infer<typeof IslandPreference> = 'requests'
@@ -31,9 +39,13 @@ const Preferences = z.object({
   ignoredAgentUpdates: z.record(z.string(), z.partialRecord(AgentKind, z.string().min(1))).catch({}),
   panelShortcuts: ShortcutSettings.catch({ version: 1 }),
   language: LanguagePreference.catch('system'),
-  theme: z.enum(['system', 'light', 'dark']).catch('system'),
+  theme: z.enum(['system', 'light', 'dark']).catch('light'),
+  uiMotion: z.enum(['system', 'on', 'off']).catch('system'),
   // The set of colours the interface is drawn in; each has a light and a dark side.
-  palette: z.enum(PALETTES).catch('terracotta'),
+  palette: z.enum(PALETTES).catch('work'),
+  appearanceColors: AppearanceColors,
+  uiFont: z.enum(UI_FONTS).catch('serif'),
+  uiFontSize: z.number().int().min(10).max(22).catch(16),
   projectColors: z.record(z.string(), z.enum(PROJECT_COLORS)).catch({}),
   // Names the user gave projects, by projectColorKey, in place of their folder's.
   projectNames: z.record(z.string(), z.string().max(MAX_PROJECT_NAME)).catch({}),
@@ -51,20 +63,20 @@ const Preferences = z.object({
   petStyle: PetStylePreference,
   petLevel: PetLevelPreference,
   petSize: PetSizePreference,
-  terminalFontSize: z.number().int().min(10).max(20).catch(12),
+  terminalFontSize: z.number().int().min(10).max(20).catch(16),
   // How far apart the terminal's lines are, as a multiple of the font's own line: Geist Mono's is
   // already a third taller than its size, enough as it is.
   terminalLineHeight: z.number().min(1).max(2).catch(1),
   // On, a new terminal's zsh gets a prompt in colour where the user never set one (core's ShellPrompt).
   colorPrompt: z.boolean().catch(true),
   // The family code and the terminal are set in, as the user picked it; empty, the bundled one.
-  codeFontFamily: z.string().max(200).catch(''),
+  codeFontFamily: z.string().max(200).catch('JetBrainsMono NFM'),
   // The family Chinese in code and the terminal is set in, where the code font has none; empty,
   // the platform's own.
   codeCjkFontFamily: z.string().max(200).catch(''),
-  chatFontSize: z.number().int().min(10).max(20).catch(14),
+  chatFontSize: z.number().int().min(10).max(20).catch(16),
   // Shared by replies, plans and Markdown files; themes never own reading preferences.
-  chatLineHeight: z.number().min(1.4).max(2.4).catch(1.7),
+  chatLineHeight: z.number().min(1.4).max(2.4).catch(1.6),
   chatParagraphSpacing: z.number().min(0.2).max(1.6).catch(0.4),
   // What the chat is set in: the system's font, a serif for the prose, or a family the user
   // picked from those installed (chatFontFamily). A preset since dropped reads as the system's.
@@ -99,6 +111,8 @@ const Preferences = z.object({
   investigationModes: z.partialRecord(AgentKind, ChatPermissionMode).catch({}),
   // What each agent last started with on the new conversation page, on its own account.
   defaultProviders: z.partialRecord(AgentKind, ModelProviderId.nullable()).catch({}),
+  // Legacy saved draft modes are retained for compatibility; new conversations start in ask mode.
+  draftPermissionModes: z.record(z.string(), ChatPermissionMode).catch({}),
   draftChoices: z.partialRecord(AgentKind, z.object({
     mode: ChatPermissionMode.optional().catch(undefined),
     model: z.string().max(200).optional().catch(undefined),
@@ -127,6 +141,7 @@ const Preferences = z.object({
   fileTreeWidth: z.number().int().min(MIN_FILE_TREE_WIDTH).max(MAX_FILE_TREE_WIDTH).catch(DEFAULT_FILE_TREE_WIDTH),
   // The app the file panel's open button uses, by its id; empty until one is picked.
   openWithApp: z.string().max(100).catch(''),
+  openWithByType: z.record(z.string(), z.string().max(100)).catch({}),
   // The two conversations side by side, left then right; empty, one conversation at a time. The
   // last pair is the one put away last, which ⌘\ brings back as it was; the ratio is the right
   // column's share.
@@ -220,6 +235,25 @@ export function parsePreferences(saved: unknown): Preferences {
   return parsed.success ? parsed.data : Preferences.parse({})
 }
 
+// Apply the new appearance once to this edition's existing installation. A later theme or
+// type-size choice remains the user's; other preferences and custom assets survive migration.
+function migrateLiteAppearance(saved: unknown): unknown {
+  if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return saved
+  if ('liteAppearanceVersion' in saved && typeof saved.liteAppearanceVersion === 'number') {
+    if (saved.liteAppearanceVersion >= 2) return saved
+    return { ...saved, liteAppearanceVersion: 2, ...('chatLineHeight' in saved && saved.chatLineHeight === 1.7 ? { chatLineHeight: 1.6 } : {}) }
+  }
+  return {
+    ...saved,
+    liteAppearanceVersion: 2, chatLineHeight: 1.6,
+    theme: 'theme' in saved && saved.theme === 'dark' ? 'dark' : 'light',
+    palette: 'work', backdropMode: 'none', markdownTheme: 'default',
+    chatFont: 'system', chatFontFamily: '', chatCjkFontFamily: '',
+    chatFontSize: 16, terminalFontSize: 16,
+    codeFontFamily: 'JetBrainsMono NFM', codeCjkFontFamily: ''
+  }
+}
+
 // Each field falls back on its own, so one bad or outdated value never resets the rest.
 function load(): Preferences {
   let saved: unknown = {}
@@ -229,7 +263,7 @@ function load(): Preferences {
     // Unreadable storage: start from defaults.
   }
   const original = saved
-  saved = migratePreferencesRecord(saved)
+  saved = migrateLiteAppearance(migratePreferencesRecord(saved))
   // Windows write only what they change, so what was carried over is stored now, or the carrying
   // over would run again on old fields and undo a later change.
   if (saved !== original) {
@@ -285,4 +319,18 @@ usePreferences.subscribe((preferences, previous) => {
 export function setPreference<K extends keyof Preferences>(key: K, value: Preferences[K]): void {
   if (key === 'island') islandChosen = true
   usePreferences.setState({ [key]: value })
+}
+
+
+// A color edit is a single swatch change. If another window edited a different swatch
+// before its storage event arrived here, merge with the current persisted color record.
+export function updateAppearanceColors(update: (previous: AppearanceColors) => AppearanceColors): void {
+  let previous = usePreferences.getState().appearanceColors
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    if (stored && typeof stored === 'object' && 'appearanceColors' in stored) previous = AppearanceColors.parse(stored.appearanceColors)
+  } catch {
+    // If storage is unavailable, the current window's choices still apply.
+  }
+  setPreference('appearanceColors', update(previous))
 }

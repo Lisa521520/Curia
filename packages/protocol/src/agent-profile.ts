@@ -48,12 +48,19 @@ export const DelegationQuota = z.object({
   state: z.enum(['ok', 'tight', 'exhausted', 'unknown', 'provider']), window: UsageWindow.nullable(), stale: z.boolean()
 })
 export type DelegationQuota = z.infer<typeof DelegationQuota>
+// A saved team seat uses its own stable reference, never a copied personal profile.
+export const TeamMemberRef = z.object({ squadId: z.string().uuid(), memberId: z.string().uuid() })
+export type TeamMemberRef = z.infer<typeof TeamMemberRef>
+export const TeamMemberIdentity = TeamMemberRef.extend({ teamName: z.string(), memberName: z.string(), role: z.string() })
+export type TeamMemberIdentity = z.infer<typeof TeamMemberIdentity>
+
 // Whom a conversation can delegate to: a saved profile, or (profileId null) an agent ready on this
 // machine called as it is. capability: the profile's, null where the caller picks it. readOnly:
 // whether it can work with its folders read-only.
 export const DelegationTarget = z.object({
   profileId: z.string().uuid().nullable(), name: z.string(), description: z.string(), agent: AgentKind,
   capability: z.enum(['readOnly', 'develop']).nullable(), readOnly: z.boolean(), quota: DelegationQuota,
+  teamMember: TeamMemberIdentity.optional(), model: z.string().nullable().optional(), effort: z.string().nullable().optional(),
   // The provider an agent called as it is would run on, whose models a caller picks from; null
   // on its own account. Older cores leave it out.
   modelProvider: ModelProviderId.nullable().optional()
@@ -101,7 +108,9 @@ export type AgentCallWorktree = z.infer<typeof AgentCallWorktree>
 
 export const AgentCall = z.object({
   id: z.string().uuid(), parentId: z.string().uuid(), conversationId: z.string().uuid(),
-  profile: AgentProfile, instruction: z.string().trim().min(1).max(20000),
+  profile: AgentProfile, teamMember: TeamMemberIdentity.optional(), instruction: z.string().trim().min(1).max(20000),
+  // Model recorded for this attempt's turn by the runner; it is not a provider attestation.
+  reportedModel: z.string().nullable().optional(),
   ref: z.string().nullable().default(null),
   permissionMode: z.string(), readOnly: z.boolean(),
   // Older cores leave both out: shared, with no worktree.

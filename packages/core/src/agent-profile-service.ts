@@ -1,7 +1,7 @@
 import type { DelegationResultSource } from './delegation-delivery-service'
 import { randomUUID } from 'node:crypto'
 import { adapterOf } from './agents'
-import { AGENT_CALL_NOT_STARTED, AGENT_KINDS, agentCallOpen, agentDescriptor, agentSupportsReadOnly, forChannels, allowsChannels, canDelegate, callerReadOnly, checkRedirectAgentCall, checkResumeAgentCall, type AgentCallRedirectBlocker, type AgentCallResumeCheck, agentReadiness, AgentCall, AgentProfile, quotaVerdict, type AgentCallWorkspace, type AgentCallWorktree, type AgentKind, type AgentProfileFields, type AgentUsage, type ChatItem, type Conversation, type DelegationQuota, type DelegationTarget, type DirectAgentCall, type Environment, type ModelProvider } from '@antumi/protocol'
+import { AGENT_CALL_NOT_STARTED, AGENT_KINDS, agentCallOpen, agentDescriptor, agentSupportsReadOnly, forChannels, allowsChannels, canDelegate, callerReadOnly, checkRedirectAgentCall, checkResumeAgentCall, type AgentCallRedirectBlocker, type AgentCallResumeCheck, agentReadiness, AgentCall, AgentProfile, quotaVerdict, resolveLinkedSquadMember, type AgentCallWorkspace, type AgentCallWorktree, type AgentKind, type AgentProfileFields, type AgentUsage, type ChatItem, type Conversation, type DelegationQuota, type DelegationTarget, type DirectAgentCall, type Environment, type ModelProvider, type Squad, type SquadMember, type TeamMemberRef, type TeamMemberIdentity } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import { AgentProfileStore } from './agent-profile-store'
 import { delegationScopeNote, overlapping, resolveDelegationScope, sameScope } from './delegation-scope'
@@ -32,7 +32,10 @@ export function readyAgents(environment: Environment | null, providers: readonly
 
 // What delegating asks of the machine: the agents ready to be called as they are, those the user
 // turned off, and each agent's quota as what runs on it next sees it.
-export type DelegationSources = { ready(): readonly ReadyAgent[]; disabled(): readonly AgentKind[]; usage(): readonly AgentUsage[] }
+export type DelegationSources = {
+  ready(): readonly ReadyAgent[]; disabled(): readonly AgentKind[]; usage(): readonly AgentUsage[]
+  reportedModel?(conversationId: string, stageId: string, itemId: string): string | null
+}
 const NO_SOURCES: DelegationSources = { ready: () => [], disabled: () => [], usage: () => [] }
 const resetClock = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -51,6 +54,7 @@ const busy = (conversation: Conversation) => conversation.starting || conversati
 const failure = (error: unknown) => error instanceof Error ? error.message : String(error)
 // A call with a member at work, or about to be.
 const underway = (call: Pick<AgentCall, 'state'>) => ['starting', 'running', 'awaiting'].includes(call.state)
+const callName = (call: Pick<AgentCall, 'profile' | 'teamMember'>) => call.teamMember ? `${call.teamMember.teamName}/${call.teamMember.memberName}` : call.profile.name
 const conversationRoots = (conversation: Conversation) => conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]
 // What laying a member's worktree out takes: where Antumi keeps worktrees, and the project's setup.
 export type DelegationWorkspaces = { root: WorktreeRootsInput; setup: Pick<WorktreeSetup, 'requireTrusted' | 'setUp'> | null }
@@ -83,6 +87,8 @@ export class AgentProfileService {
   setChannelGuard(onChannel: (id: string) => boolean): void { this.onChannel = onChannel }
   setWorkspaces(workspaces: DelegationWorkspaces): void { this.workspaces = workspaces }
   setGitLock(lock: GitLock): void { this.gitLock = lock }
+  private squads: () => readonly Squad[] = () => []
+  setSquads(list: () => readonly Squad[]): void { this.squads = list }
   list(): AgentProfile[] { return this.store.list() }
   // The profile as saved, archived or not; null for an id nothing was saved under: what a direct
   // call runs as has an id too, made up for that call.
@@ -164,10 +170,14 @@ export class AgentProfileService {
   deliverySource(): DelegationResultSource {
     return {
       name: 'agent', parents: () => [...new Set(this.store.calls().filter((call) => agentCallOpen(call) || !call.delivered).map((call) => call.parentId))],
-      pending: (id) => this.store.calls(id).filter((call) => !agentCallOpen(call) && !call.delivered).map((call) => ({
-        source: 'agent', key: call.id, version: call.attempt,
-        body: { kind: 'agent', callId: call.id, name: call.profile.name, state: call.state, result: call.result?.slice(0, 20000) ?? null, error: call.error, ...resumedNote(call), ...worktreeNote(call) }
-      })),
+      pending: (id) => this.store.calls(id).filter((call) => !agentCallOpen(call) && !call.delivered).map((saved) => {
+        const call = this.withReportedModel(saved)
+        return {
+          source: 'agent', key: call.id, version: call.attempt,
+          body: { kind: 'agent', callId: call.id, name: callName(call), ...(call.teamMember ? { teamMember: call.teamMember } : {}), state: call.state, result: call.result?.slice(0, 20000) ?? null, error: call.error,
+            ...(call.reportedModel ? { reportedModel: call.reportedModel } : {}), ...resumedNote(call), ...worktreeNote(call) }
+        }
+      }),
       acknowledge: (entries) => { for (const entry of entries) { const call = this.store.call(entry.key); if (call.attempt === entry.version && !call.delivered) this.patch(call.id, { delivered: true }) } },
       active: (id) => this.store.calls(id).some((call) => ['queued', 'starting', 'running'].includes(call.state)),
       // A member in the scope the caller set it lets results through, with the note (guard).
@@ -194,15 +204,24 @@ export class AgentProfileService {
     const parent = this.chats.get(id)
     return this.canDelegate(parent) && !parent.profile ? [...this.sources.ready()] : []
   }
-  delegates(id: string): boolean { return this.available(id).length > 0 || this.agents(id).length > 0 }
-  // Everyone it can delegate to, profiles first, each with what it has left.
-  targets(id: string): DelegationTarget[] {
-    return this.describeTargets(this.available(id), this.agents(id))
+  delegates(id: string): boolean {
+    if (this.closed) return false
+    const parent = this.chats.get(id)
+    return this.available(id).length > 0 || this.agents(id).length > 0
+      || (this.canDelegate(parent) && !parent.profile && this.teamTargets().length > 0)
   }
-  draftTargets(profileId?: string): DelegationTarget[] {
+  // Everyone it can delegate to, profiles first, each with what it has left.
+  targets(id: string, includeTeamMembers = false): DelegationTarget[] {
+    if (this.closed) return []
+    const parent = this.chats.get(id)
+    const regular = this.describeTargets(this.available(id), this.agents(id))
+    return includeTeamMembers && this.canDelegate(parent) && !parent.profile ? [...regular, ...this.teamTargets()] : regular
+  }
+  draftTargets(profileId?: string, includeTeamMembers = false): DelegationTarget[] {
     if (this.closed) return []
     const profile = profileId ? this.get(profileId) : null
-    return this.describeTargets(this.availableTo(profile), profile ? [] : this.sources.ready())
+    const regular = this.describeTargets(this.availableTo(profile), profile ? [] : this.sources.ready())
+    return includeTeamMembers && !profile ? [...regular, ...this.teamTargets()] : regular
   }
   private describeTargets(profiles: readonly AgentProfile[], agents: readonly ReadyAgent[]): DelegationTarget[] {
     return [
@@ -212,23 +231,90 @@ export class AgentProfileService {
         capability: null, readOnly: agentSupportsReadOnly(agent), quota: this.quota(agent, null, modelProvider), modelProvider }))
     ]
   }
+  private teamProfile(member: SquadMember): { member: SquadMember; profile: AgentProfile } | null {
+    const linked = member.profileId ? this.get(member.profileId) : null
+    const at = Date.now()
+    const profile = linked ?? AgentProfile.parse({ id: randomUUID(), name: member.name, agent: member.agent, model: member.model, effort: member.effort,
+      modelProvider: member.modelProvider ?? null, capability: member.capability, archivedAt: null, createdAt: at, updatedAt: at })
+    if (this.sources.disabled().includes(profile.agent)) return null
+    return { member: linked ? resolveLinkedSquadMember(member, linked) : member, profile }
+  }
+  private availableTeamMembers(squad: Squad): { member: SquadMember; profile: AgentProfile }[] {
+    const entries = squad.members.flatMap((member) => {
+      try {
+        const entry = this.teamProfile(member)
+        return entry ? [entry] : []
+      } catch (error) {
+        // An unavailable linked profile cannot be used as a stale independent member.
+        if (error instanceof Rejection) return []
+        throw error
+      }
+    })
+    const counts = new Map<string, number>()
+    for (const { member } of entries) {
+      const name = member.name.toLowerCase()
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return entries.filter(({ member }) => counts.get(member.name.toLowerCase()) === 1)
+  }
+  private teamIdentity(squad: Squad, member: SquadMember): TeamMemberIdentity {
+    return { squadId: squad.id, memberId: member.id, teamName: squad.name, memberName: member.name, role: member.role }
+  }
+  private teamTargets(): DelegationTarget[] {
+    return this.squads().filter((squad) => squad.archivedAt === null).flatMap((squad) => this.availableTeamMembers(squad).flatMap(({ member, profile }) => {
+      if (profile.capability === 'readOnly' && !agentSupportsReadOnly(profile.agent)) return []
+      return [{ profileId: null, teamMember: this.teamIdentity(squad, member), name: `${squad.name}/${member.name}`,
+        description: member.role, agent: profile.agent, capability: profile.capability, readOnly: agentSupportsReadOnly(profile.agent),
+        model: profile.model, effort: profile.effort, modelProvider: profile.modelProvider, quota: this.quota(profile.agent, profile.model, profile.modelProvider) }]
+    }))
+  }
+  private resolveTeamMember(parent: Conversation, target: TeamMemberRef): { profile: AgentProfile; identity: TeamMemberIdentity } | null {
+    // A profile-bound caller must not gain access to individual team seats through this new route.
+    if (parent.profile || !this.canDelegate(parent)) return null
+    const squad = this.squads().find((each) => each.id === target.squadId && each.archivedAt === null)
+    const member = squad?.members.find((each) => each.id === target.memberId)
+    if (!squad || !member) return null
+    // Keep the precise error for an unavailable requested profile, while rejecting collisions.
+    const entry = this.teamProfile(member)
+    if (!entry || !this.availableTeamMembers(squad).some(({ member }) => member.id === entry.member.id)) return null
+    return { profile: entry.profile, identity: this.teamIdentity(squad, entry.member) }
+  }
   private quota(agent: AgentKind, model: string | null, modelProvider: string | null): DelegationQuota {
     if (modelProvider) return { state: 'provider', window: null, stale: false }
     return quotaVerdict(this.sources.usage().find((entry) => entry.agent === agent), Date.now(), model)
   }
-  calls(id: string): AgentCall[] { this.chats.get(id); return this.store.calls(id) }
+  calls(id: string): AgentCall[] { this.chats.get(id); return this.store.calls(id).map((call) => this.withReportedModel(call)) }
+
+  private turnModel(call: AgentCall, turn: ChatItem): string | null {
+    return turn.kind === 'turn' ? this.sources.reportedModel?.(call.conversationId, turn.stageId, turn.id) ?? null : null
+  }
+
+  // Older records may predate the snapshot. Recover only from the attempt's own recorded turn,
+  // never from the child's current configuration or a later run through this conversation.
+  private withReportedModel(call: AgentCall): AgentCall {
+    if (call.reportedModel || !this.sources.reportedModel || !call.endedAt || !this.lookup(call.conversationId)
+      || !['completed', 'failed'].includes(call.state)) return call
+    const items = this.chats.chatPage(call.conversationId).items
+    const at = items.findIndex((item) => item.id === `u:${refOf(call)}`)
+    if (at < 0) return call
+    const end = items.slice(at + 1).findIndex((item) => item.kind === 'user' && !item.steer)
+    const attempt = items.slice(at + 1, end < 0 ? undefined : at + 1 + end)
+    const turn = attempt.findLast((item) => item.kind === 'turn' && item.at <= call.endedAt!)
+    const model = turn ? this.turnModel(call, turn) : null
+    return model ? { ...call, reportedModel: model } : call
+  }
   // The calls as the caller's own status tool reads them: a finished result it sees there counts as
   // returned, so it is not sent again, with a turn of the caller's for it.
   read(id: string): Promise<AgentCall[]> {
     return this.serially(async () => {
       for (const call of this.calls(id)) if (!agentCallOpen(call) && !call.delivered) this.patch(call.id, { delivered: true })
-      return this.store.calls(id)
+      return this.calls(id)
     })
   }
   // target: a saved profile's id, or an agent called as it is. workspace: where a developing
   // member works; a worktree of its own needs the caller's one writable project committed.
   // scope: the directories a shared developing member may edit, see AgentCall.scope.
-  async dispatch(id: string, target: string | DirectAgentCall, instruction: string, ref?: string, workspace: AgentCallWorkspace = 'shared', scope?: readonly string[]): Promise<AgentCall> {
+  async dispatch(id: string, target: string | DirectAgentCall | TeamMemberRef, instruction: string, ref?: string, workspace: AgentCallWorkspace = 'shared', scope?: readonly string[]): Promise<AgentCall> {
     return this.serially(async () => {
       const parent = this.chats.get(id)
       if (!this.canDelegate(parent)) throw new Rejection('agent-call-unavailable', '当前会话不能委派子任务')
@@ -236,12 +322,16 @@ export class AgentProfileService {
       const scoped = scope ? await resolveDelegationScope(scope, this.callerWritable(parent), parent.referencePaths ?? []) : null
       const existing = ref ? this.store.calls(id).find((call) => call.ref === ref) : null
       if (existing) {
-        const same = typeof target === 'string' ? existing.profile.id === target
-          : existing.profile.agent === target.agent && !this.list().some((profile) => profile.id === existing.profile.id)
+        const same = typeof target !== 'string' && 'squadId' in target
+          ? !parent.profile && existing.teamMember?.squadId === target.squadId && existing.teamMember.memberId === target.memberId
+          : !existing.teamMember && (typeof target === 'string' ? existing.profile.id === target
+            : existing.profile.agent === target.agent && !this.list().some((profile) => profile.id === existing.profile.id))
         if (!same || existing.instruction !== instruction.trim() || existing.workspace !== workspace || !sameScope(existing.scope, scoped)) throw new Rejection('invalid-params', '委派引用已经用于其他工作')
         return existing
       }
-      const profile = typeof target === 'string' ? this.available(id).find((each) => each.id === target) : this.direct(id, target)
+      const team = typeof target !== 'string' && 'squadId' in target ? this.resolveTeamMember(parent, target) : null
+      const profile = typeof target === 'string' ? this.available(id).find((each) => each.id === target)
+        : 'squadId' in target ? team?.profile : this.direct(id, target)
       if (!profile) throw new Rejection('agent-call-forbidden', '此会话不能调用这个智能体')
       const quota = this.quota(profile.agent, profile.model, profile.modelProvider)
       if (quota.state === 'exhausted') {
@@ -265,7 +355,7 @@ export class AgentProfileService {
       await this.chats.validateStartOptions(profile.agent, { permissionMode, model: profile.model, effort: profile.effort }, profile.modelProvider ?? undefined)
       if (workspace === 'worktree') await this.checkWorktreeSource(parent, readOnly)
       const at = Date.now()
-      const call = AgentCall.parse({ id: randomUUID(), parentId: id, conversationId: randomUUID(), profile, instruction, workspace, worktree: null,
+      const call = AgentCall.parse({ id: randomUUID(), parentId: id, conversationId: randomUUID(), profile, ...(team ? { teamMember: team.identity } : {}), instruction, workspace, worktree: null,
         permissionMode, readOnly, ref: ref ?? null, scope: scoped, state: 'queued', result: null, error: null, delivered: false, createdAt: at, updatedAt: at })
       this.announce(this.store.saveCall(call))
       this.tick()
@@ -323,7 +413,7 @@ export class AgentProfileService {
     }
     const writers = this.writersOver(conversation)
     if (!writers.length) return null
-    const where = writers.map(({ call, roots }) => `${call.profile.name} 在 ${roots.join('、')}`)
+    const where = writers.map(({ call, roots }) => `${callName(call)} 在 ${roots.join('、')}`)
     const scopedByIt = writers.every(({ call }) => call.parentId === conversation.id && call.scope)
     if (!byUser && !scopedByIt) throw new Rejection('agent-call-writing', `委派的成员正在修改文件（${where.join('；')}），完成后才能继续当前会话`)
     return where
@@ -363,7 +453,8 @@ export class AgentProfileService {
     // The user's own turns since it stopped; a delivery of results is Antumi's, not theirs.
     const turnsSince = parent ? this.chats.messages(parent.id).filter((message) => message.role === 'user' && message.createdAt > since && !message.eventKey.includes('agent-result:')).length : 0
     const redoneBy = this.store.calls(parentId).find((other) => other.id !== call.id && other.createdAt > since && other.state === 'completed'
-      && other.profile.agent === call.profile.agent && other.profile.id === call.profile.id && other.instruction === call.instruction)?.id ?? null
+      && (call.teamMember ? other.teamMember?.squadId === call.teamMember.squadId && other.teamMember.memberId === call.teamMember.memberId
+        : !other.teamMember && other.profile.agent === call.profile.agent && other.profile.id === call.profile.id) && other.instruction === call.instruction)?.id ?? null
     return { blocker: this.resumeBlocker(call, parent), turnsSince, redoneBy }
   }
 
@@ -385,7 +476,7 @@ export class AgentProfileService {
       if (check.blocker) throw new Rejection(`agent-call-resume-${check.blocker}`, RESUME_BLOCKED[check.blocker])
       const state = call.state === 'cancelled' ? 'cancelled' : 'failed'
       const resumed = this.patch(call.id, {
-        state: 'queued', attempt: call.attempt + 1, result: null, error: null, delivered: false, waiting: null, endedAt: null,
+        state: 'queued', attempt: call.attempt + 1, reportedModel: null, result: null, error: null, delivered: false, waiting: null, endedAt: null,
         resumedFrom: { state, error: call.error, endedAt: call.endedAt, turnsSince: check.turnsSince, note: note?.trim() || null }
       })
       this.tick()
@@ -421,7 +512,7 @@ export class AgentProfileService {
       if (blocker) throw new Rejection(`agent-call-redirect-${blocker}`, REDIRECT_BLOCKED[blocker])
       await this.stopChild(call)
       const redirected = this.patch(call.id, {
-        state: 'queued', attempt: call.attempt + 1, redirects: (call.redirects ?? 0) + 1, result: null, error: null, delivered: false, waiting: null, endedAt: null,
+        state: 'queued', attempt: call.attempt + 1, redirects: (call.redirects ?? 0) + 1, reportedModel: null, result: null, error: null, delivered: false, waiting: null, endedAt: null,
         resumedFrom: { state: 'cancelled', error: null, endedAt: Date.now(), turnsSince: 0, note: note.trim(), redirected: true }
       })
       this.tick()
@@ -510,6 +601,7 @@ export class AgentProfileService {
         await this.stopChild(call)
         const stopped = left.length ? `\n\n（委派结束时，已停止成员留在后台的命令：${left.join('；')}）` : ''
         const finished = await this.end(call.id, { state: ended.state === 'completed' && result.trim() ? 'completed' : 'failed', result: result.trim() ? `${result.trim()}${stopped}` : null,
+          reportedModel: this.turnModel(call, ended),
           error: ended.state === 'completed' ? (result.trim() ? null : '没有返回结果') : ended.error ?? ended.state })
         const { worktree } = finished
         if (finished.result && worktree?.outcome) this.patch(call.id, { result: `${finished.result}\n\n${describeWorktreeOutcome(worktree.branch, worktree.outcome)}` })
@@ -675,7 +767,8 @@ export class AgentProfileService {
       ? `\n\n其他会话还有这些命令留在后台运行（端口、数据库这类资源是共用的），不要停止或重启：\n${listed}`
       : `\n\n这些目录里还有其他会话留在后台运行的命令，修改文件时留意它们，不要停止或重启：\n${listed}`
     const where = isolated ? `\n\n${worktreeMemberNote(isolated, isolated.setupFailures)}` : call.scope ? `\n\n${delegationScopeNote(call.scope, conversationRoots(parent)[0] ?? parent.workspacePath)}` : ''
-    const task = `这是一个由主会话委派的子任务。仅完成以下工作，返回具体结果、证据和验证情况。需要用户批准的操作仍通过正常审批处理。不要继续委派，也不要把后续事项记进用户待办；交给主会话汇总。${note}${where}\n\n${call.instruction}`
+    const role = call.teamMember?.role ? `\n\n你的团队成员职责：${call.teamMember.teamName}/${call.teamMember.memberName}：${call.teamMember.role}` : ''
+    const task = `这是一个由主会话委派的子任务。仅完成以下工作，返回具体结果、证据和验证情况。需要用户批准的操作仍通过正常审批处理。不要继续委派，也不要把后续事项记进用户待办；交给主会话汇总。${note}${where}${role}\n\n${call.instruction}`
     return call.attempt > 0 && call.resumedFrom ? resumePrompt(call.resumedFrom, task) : task
   }
   // On a turn, waiting on the user or starting. A command or subagent left running in the background
@@ -691,7 +784,11 @@ export class AgentProfileService {
     const ends = patch.state !== undefined && !agentCallOpen({ state: patch.state }) && agentCallOpen(this.store.call(id))
     return this.announce(this.store.patchCall(id, { ...(patch.state && patch.state !== 'queued' ? { waiting: null } : {}), ...(ends ? { endedAt: Date.now() } : {}), ...patch }))
   }
-  private announce(call: AgentCall): AgentCall { this.events.call(call); return call }
+  private announce(saved: AgentCall): AgentCall {
+    const call = this.withReportedModel(saved)
+    this.events.call(call)
+    return call
+  }
   private serially<T>(action: () => Promise<T>): Promise<T> {
     const next = this.chain.catch(() => {}).then(action)
     this.chain = next

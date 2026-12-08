@@ -6,6 +6,7 @@ type Entry = { url: Promise<string | null>; refs: number; used: number; failed: 
 export class ImageCache {
   private readonly entries = new Map<string, Entry>()
   private clock = 0
+  private retired = false
 
   constructor(
     private readonly load: (id: string) => Promise<string | null>,
@@ -21,6 +22,8 @@ export class ImageCache {
         .catch(() => null)
         .then((url) => {
           created.failed = url === null
+          // A viewer can release its reference before a failed load finishes.
+          if (created.failed && created.refs === 0 && this.entries.get(id) === created) this.entries.delete(id)
           return url
         })
       this.entries.set(id, created)
@@ -48,10 +51,17 @@ export class ImageCache {
     return this.entries.size
   }
 
+  // The backend connection changed. Idle URLs are no longer reusable; active
+  // references stay valid until their viewers finish rendering and release them.
+  retire(): void {
+    this.retired = true
+    this.trim()
+  }
+
   private trim(): void {
     const idle = [...this.entries].filter(([, entry]) => entry.refs === 0).sort(([, a], [, b]) => a.used - b.used)
     // A failed load is not worth keeping: the next viewer should try again.
-    const excess = idle.length - this.keep
+    const excess = this.retired ? idle.length : idle.length - this.keep
     idle.forEach(([id, entry], index) => {
       if (index < excess || entry.failed) {
         this.entries.delete(id)

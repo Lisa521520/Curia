@@ -1,16 +1,11 @@
-import { SourceUpdatesPanel } from './SourceUpdatesPanel'
-import { SourceWritebackPanel } from './SourceWritebackPanel'
 import { localized, t, tr } from '../i18n'
 import { useState } from 'react'
-import { checkChangePrimary, checkEditProjects, shortTaskId, type Task } from '@antumi/protocol'
+import { checkChangePrimary, checkEditProjects, type Task } from '@antumi/protocol'
 import { selectConversation, selectTask, updateTask, useCore, useTaskCancelSupported } from '../core-store'
 import { dayAndTime } from '../labels'
 import { saveTaskText, unsavedTaskText, useTaskSaveState, type SaveState } from '../unsaved-edits'
 import { MarkdownEditor } from './MarkdownEditor'
 import { SourceLink } from './SourceLink'
-import { SourceSnapshotCard } from './SourceSnapshotCard'
-import { ConversationSourceFix } from './SourceFixStatus'
-import { TaskChannelSourceCard } from './TaskChannelSourceCard'
 import { BoardCrumb } from './TaskBoard'
 import { TaskAlerts } from './TaskAlerts'
 import { TaskPlanCard } from './TaskPlanCard'
@@ -102,7 +97,6 @@ function TaskDetailBody({ task }: { task: Task }) {
     <section className="detail task-detail" aria-label={t('NewTaskDialog.taskDetails')} {...images.handlers}>
       <header className="detail-header">
         <BoardCrumb />
-        <span className="muted mono">{shortTaskId(task.id)}</span>
         <TaskAlerts task={task} />
         <SourceLink source={task.source} />
         <SaveIndicator taskId={task.id} />
@@ -121,7 +115,6 @@ function TaskDetailBody({ task }: { task: Task }) {
               </button>
             )}
           </div>
-          {!task.conversationId && task.sourceInvestigationConversationId && <ConversationSourceFix id={task.sourceInvestigationConversationId} showTaskLink={false} />}
         </div>
 
         <aside className="task-detail-side" aria-label={t('TaskDetail.taskProperties')}>
@@ -132,6 +125,7 @@ function TaskDetailBody({ task }: { task: Task }) {
             <dt>{t('ChatMentionMenu.project')}</dt>
             <dd>
               <ProjectPicker
+                summary
                 projects={task.repos}
                 locked={checkEditProjects(task) !== null}
                 primaryLocked={checkChangePrimary(task) !== null}
@@ -165,10 +159,6 @@ function TaskDetailBody({ task }: { task: Task }) {
         </aside>
 
         <div className="task-detail-main">
-          <SourceSnapshotCard task={task} />
-          <TaskChannelSourceCard taskId={task.id} status={task.status} source={task.channelSource} />
-          {task.source && <SourceUpdatesPanel target={{ kind: 'task', id: task.id }} />}
-          {task.source && <SourceWritebackPanel target={{ kind: 'task', id: task.id }} />}
           <TaskPlanCard task={task} />
 
           <MarkdownEditor

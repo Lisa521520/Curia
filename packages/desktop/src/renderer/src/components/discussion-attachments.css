@@ -1,0 +1,9 @@
+.discussion-file-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.chat-input-card .discussion-file-strip { padding: 10px 12px 0; }
+.discussion-file-item { display: inline-flex; align-items: center; gap: 0; min-width: 0; max-width: 100%; }
+.discussion-file-item > .chat-reference { top: 0; margin: 0; }
+.discussion-file-remove { display: grid; place-items: center; width: 22px; height: 22px; flex-shrink: 0; padding: 0; margin-left: 2px; border: 0; border-radius: var(--radius-xs); color: var(--text-muted); background: transparent; cursor: pointer; }
+.discussion-file-remove:hover { color: var(--danger); background: var(--fill-2); }
+.discussion-file-remove:focus-visible { outline: 2px solid var(--focus); }
+.discussion-file-remove svg { width: 14px; height: 14px; }
+.discussion-bubble > .chat-images, .discussion-bubble > .discussion-file-strip { margin-bottom: 6px; }

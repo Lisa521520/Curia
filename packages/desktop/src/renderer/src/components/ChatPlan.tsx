@@ -10,34 +10,12 @@ import { ChatMarkdown } from './ChatMarkdown'
 import { TranslateButton, useTranslated } from './TranslateButton'
 import { useResponder } from './ChatRequestCards'
 import { ChatPicker } from './ChatPicker'
-import { SchedulePicker } from './SchedulePicker'
-import { perform, useCore, usePlanModesSupported, useSchedulesSupported } from '../core-store'
+import { perform, useCore, usePlanModesSupported } from '../core-store'
 import { setPreference, usePreferences, type Preferences } from '../preferences'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon } from './icons'
-import { createSchedule } from '../schedules'
-import { modeLabel } from './ChatOptionsBar'
+import { permissionLabel } from './ChatOptionsBar'
 import { agentDescriptor, type AgentKind } from '@antumi/protocol'
-
-// Approving later, once the quota is back: an empty scheduled message approves the plan waiting.
-function SchedulePlanButton({ conversationId }: { conversationId: string }) {
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
-  return (
-    <span className="menu-anchor chat-plan-schedule">
-      <button type="button" className="link-button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>{t('ChatPlan.scheduleApproval')}</button>
-      {open && (
-        <SchedulePicker
-          align="end"
-          title={t('ChatPlan.scheduleApprovalOfThisPlan')}
-          note={t('ChatPlan.approveAndStartWhenDueWithoutWaitingFor')}
-          onSchedule={async (notBefore) => (await createSchedule({ kind: 'conversation', conversationId, text: '' }, notBefore)) !== null}
-          onClose={close}
-        />
-      )}
-    </span>
-  )
-}
 
 // A plan Claude proposes from plan mode reads beside the conversation, in the inspector; the
 // list and the dock only point to it, and the dock takes the answer.
@@ -55,9 +33,9 @@ type RunMode = Preferences['planRunMode']
 const RUN_MODES: readonly RunMode[] = ['auto', 'acceptEdits', 'ask', 'bypass']
 const RUN_MODE: Record<RunMode, { label: string; hint: string }> = localized(() => ({
   auto: { label: t('ChatPlan.automaticMode'), hint: t('ChatPlan.runSafeActionsDirectlyAskBeforeRiskyOnes') },
-  acceptEdits: { label: t('ChatPlan.acceptEditsAutomatically'), hint: t('ChatPlan.editFilesDirectlyAskBeforeRunningCommands') },
-  ask: { label: t('ChatPlan.askEachTime'), hint: t('ChatPlan.askBeforeEditingFilesOrRunningCommands') },
-  bypass: { label: t('ChatPlan.allowEverything'), hint: t('ChatPlan.askNothingUseOnlyWhenYouTrustThis') }
+  acceptEdits: { label: t('PermissionPicker.automatic'), hint: t('ChatPlan.editFilesDirectlyAskBeforeRunningCommands') },
+  ask: { label: t('PermissionPicker.ask'), hint: t('ChatPlan.askBeforeEditingFilesOrRunningCommands') },
+  bypass: { label: t('PermissionPicker.fullAccess'), hint: t('ChatPlan.askNothingUseOnlyWhenYouTrustThis') }
 }))
 
 function isRunMode(mode: string): mode is RunMode {
@@ -80,7 +58,7 @@ function RunModeButton({ modes, mode, disabled, onRun, agent }: { modes: readonl
   const close = useCallback(() => setAt(null), [])
   return (
     <span className="plan-run">
-      <button type="button" className="button primary plan-run-main" disabled={disabled} onClick={onRun}>{tr('ChatPlan.run', { value1: agentDescriptor(agent, getLocale()).nativePlanRun ? modeLabel(agent, mode) : RUN_MODE[mode].label, value2: <kbd>↵</kbd> })}</button>
+      <button type="button" className="button primary plan-run-main" disabled={disabled} onClick={onRun}>{tr('ChatPlan.run', { value1: agentDescriptor(agent, getLocale()).nativePlanRun ? permissionLabel(agent, mode) : RUN_MODE[mode].label, value2: <kbd>↵</kbd> })}</button>
       <button
         ref={arrow}
         type="button"
@@ -112,7 +90,7 @@ function RunModeButton({ modes, mode, disabled, onRun, agent }: { modes: readonl
               }}
             >
               <span className="plan-run-mode-text">
-                <span className="menu-item-title">{agentDescriptor(agent, getLocale()).nativePlanRun ? modeLabel(agent, each) : RUN_MODE[each].label}</span>
+                <span className="menu-item-title">{agentDescriptor(agent, getLocale()).nativePlanRun ? permissionLabel(agent, each) : RUN_MODE[each].label}</span>
                 <span className="menu-item-path">{agentDescriptor(agent, getLocale()).nativePlanRun?.hint ?? RUN_MODE[each].hint}</span>
               </span>
               {each === mode && <span className="menu-check"><CheckIcon /></span>}
@@ -158,10 +136,7 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
   const [saving, setSaving] = useState(false)
   const [open, setOpen] = useState(false)
   const { savePlan, squadStart } = surface
-  // Not in a routine's chat, whose follow-ups nobody is told of (ChatComposer).
-  const routine = useCore((s) => Boolean(s.conversations[conversationId]?.routineId || s.conversations[conversationId]?.helperOf))
   const agent = useCore((s) => s.conversations[conversationId]?.agent ?? 'claude')
-  const schedulable = useSchedulesSupported() && agentDescriptor(agent).capabilities.unattended && !savePlan && !routine
   const runModes = RUN_MODES.filter((mode) => (item.runModes ?? modes).includes(mode))
   const picked = usePreferences((s) => s.planRunMode)
   const runMode: RunMode = runModes.includes(picked) ? picked : runModes.includes('auto') ? 'auto' : runModes[0] ?? 'ask'
@@ -244,7 +219,7 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
     <div className="chat-request chat-plan" data-waiting onKeyDown={onKeyDown}>
       <div className="chat-request-title">{tr('ChatPlan.planAwaitingYourApproval', { value1: inView
           ? <span className="chat-plan-aside">{t('ChatPlan.fullPlanOnTheRight')}</span>
-          : <button type="button" className="link-button" onClick={() => surface.showPlan(key)}>{t('ChatPlan.viewFullPlanInInspector')}</button>, value2: surface.handoffPlan && <button type="button" className="link-button" disabled={busy || saving} onClick={() => surface.handoffPlan?.(item)}>{t('ChatPlan.assignToSquad')}</button>, value3: schedulable && <SchedulePlanButton conversationId={conversationId} />, value4: !inView && translated.foreign && <TranslateButton translated={translated} what={t('ChatPlan.thisPlan')} /> })}</div>
+          : <button type="button" className="link-button" onClick={() => surface.showPlan(key)}>{t('ChatPlan.viewFullPlanInInspector')}</button>, value2: surface.handoffPlan && <button type="button" className="link-button" disabled={busy || saving} onClick={() => surface.handoffPlan?.(item)}>{t('ChatPlan.assignToSquad')}</button>, value3: null, value4: !inView && translated.foreign && <TranslateButton translated={translated} what={t('ChatPlan.thisPlan')} /> })}</div>
       {squadStart
         ? <p className="chat-request-detail muted">{tr('ChatPlan.afterApprovalTheLeaderAssignsWorkToMembers', { value1: squadStart.name })}</p>
         : savePlan && <p className="chat-request-detail muted">{t('ChatPlan.dependenciesAreUnfinishedSaveThePlanNowThen')}</p>}

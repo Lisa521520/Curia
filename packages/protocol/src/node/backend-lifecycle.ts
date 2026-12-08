@@ -77,15 +77,6 @@ function daemonCall(method: 'info' | 'retire', home?: string): Promise<Record<st
   })
 }
 
-function daemonReachable(home?: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect(antumiPaths(home).daemonSocket)
-    socket.setTimeout(800, () => { socket.destroy(); resolve(false) })
-    socket.once('connect', () => { socket.destroy(); resolve(true) })
-    socket.once('error', () => resolve(false))
-  })
-}
-
 // A daemon from another build is replaced only when it runs nothing (an agent, a terminal shell):
 // it decides that itself, so nothing starts between asking and leaving. One that still runs
 // something stays, and is asked again later (replaceOldDaemon); one from before info and retire
@@ -103,8 +94,11 @@ export async function retireOldDaemon(version: string, home?: string, rule: Repl
   }
   console.log(`[antumi] daemon ${String(info.version)} is older than this app (${version}); replacing it`)
   const until = Date.now() + 10_000
-  while (Date.now() < until && (await daemonReachable(home))) await sleep(200)
-  return true
+  while (Date.now() < until) {
+    if (await daemonPresence(home) === 'gone') return true
+    await sleep(200)
+  }
+  return await daemonPresence(home) === 'gone'
 }
 
 // Asks an older core to leave, and waits for it to: it closes its server and removes its endpoint
@@ -149,8 +143,13 @@ export async function backendToStart(version: string, home?: string, rule: Repla
   // A core of this build stays, and a newer one where the rule keeps it: it reconnects to a new
   // daemon by itself.
   if (running !== null && !replaces(running.version, version, rule)) return daemon ? ['daemon'] : []
-  if (running) await retireCore(running, version)
-  return ['daemon', 'core']
+  if (running && !await retireCore(running, version)) {
+    console.warn('[antumi] previous core did not stop; keeping it rather than starting a duplicate')
+    return daemon ? ['daemon'] : []
+  }
+  // The core can restart independently of a live daemon (which may still have user terminals).
+  // Recheck after retiring the core: do not launch a competing daemon for this home.
+  return await daemonPresence(home) === 'gone' ? ['daemon', 'core'] : ['core']
 }
 
 // Whether a daemon serves the socket. Only a refused connection or no socket at all proves none

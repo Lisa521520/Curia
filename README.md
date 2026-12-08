@@ -1,3 +1,13 @@
+# Antumi Lite（Windows 精简版）
+
+基于 flyhero/antumi v0.22.3。保留本机会话、智能体、团队委派、任务与设置。精简版使用独立的 `%USERPROFILE%\.antumi-lite` 数据目录，Windows 本机的 Codex 和 DSH CLI 继续提供模型接入。
+
+在 Windows x64 安装 Node.js 和项目指定的 pnpm 后，运行 `pnpm install --frozen-lockfile` 和 `pnpm dist:win` 构建本版本。原项目许可证见 LICENSE。
+
+---
+
+以下为上游版本说明。
+
 <div align="center">
 
 # Antumi（安图米）

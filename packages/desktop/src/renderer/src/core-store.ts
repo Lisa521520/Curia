@@ -1,8 +1,9 @@
+import { forgetComposerDraft } from './composer-drafts'
 import type { AgentProfile, AutoInvestigationRun, WorkFailureNotice } from '@antumi/protocol'
 import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLocale, t } from './i18n'
-import { accountsSupported, activeAccount, forChannels, isHelper, sourceRunStop, usageAccount, type AccountKey, type AgentAccounts } from '@antumi/protocol'
+import { accountsSupported, activeAccount, forChannels, isHelper, usageAccount, type AccountKey, type AgentAccounts } from '@antumi/protocol'
 import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
 import {
@@ -11,6 +12,7 @@ import {
   USAGE_WINDOW_KINDS,
   connectRpc,
   coreUrl,
+  type ChatImage,
   type AgentCliStatus,
   type AgentKind,
   type AgentProxyStatus,
@@ -62,9 +64,7 @@ import { forgetDiscussionPosts, receiveDiscussionPosts } from './discussions'
 import { fileScopeKey, forgetFileTabs, type FileScope } from './file-tabs'
 import { usePreferences } from './preferences'
 import { closePane, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
-import { activeInboxes, inboxKey } from './source-inboxes'
-import { expiredQuestion } from './source-run-stop'
-import { reworkNotice } from './source-automation'
+import { activeInboxes } from './source-inboxes'
 import type { BrowserStatus } from '@antumi/protocol'
 import { focusBrowserConversation, focusBrowserTab, receiveBrowserTabs } from './browser-state'
 import type { InspectorTab } from './components/Inspector'
@@ -170,6 +170,8 @@ export type CoreState = {
   conversationInspectorTab: InspectorTab
   // The delegation a card's 详情 named, picked out on the inspector's 委派 page; null for none.
   agentCallFocus: string | null
+  // One explicit detail navigation; the inspector consumes it when that record is mounted.
+  agentCallReveal: { id: string } | null
   // The plan its plan tab shows, by item key; null for the newest.
   conversationPlan: string | null
   gitRevision: number
@@ -188,6 +190,7 @@ export type CoreState = {
   // What the new task dialog starts from when it opens on a task already begun, as the board's quick add hands over.
   newTaskDraft: NewTaskDraft | null
   taskLaunchId: string | null
+  taskLaunchDirect: boolean
   // Tasks whose start this window is waiting on: their chat shows that it is coming.
   startingTasks: readonly string[]
   settingsOpen: boolean
@@ -286,7 +289,7 @@ export const useCore = create<CoreState>()(() => ({
   tasks: {},
   conversations: {},
   unseen: {},
-  section: 'tasks',
+  section: 'conversations',
   selectedConversationId: null,
   conversationDraft: false,
   conversationDraftProjects: null,
@@ -319,6 +322,7 @@ export const useCore = create<CoreState>()(() => ({
   conversationInspectorOpen: false,
   conversationInspectorTab: 'changes',
   agentCallFocus: null,
+  agentCallReveal: null,
   conversationPlan: null,
   gitRevision: 0,
   inspectorFile: null,
@@ -331,6 +335,7 @@ export const useCore = create<CoreState>()(() => ({
   newTaskOpen: false,
   newTaskDraft: null,
   taskLaunchId: null,
+  taskLaunchDirect: false,
   startingTasks: [],
   settingsOpen: false,
   settingsSection: null,
@@ -342,7 +347,7 @@ export const useCore = create<CoreState>()(() => ({
   worktreesOpen: false,
   routinesOpen: false,
   routinesTab: 'routines',
-  overviewOpen: true,
+  overviewOpen: false,
   guideOpen: false,
   overviewView: 'now',
   overviewFilter: null,
@@ -399,6 +404,34 @@ function nonChatPage(s: CoreState): string | null {
   if (s.section === 'discussions') return s.selectedDiscussionId ? null : 'discussions'
   if (s.section === 'conversations') return s.selectedConversationId || s.conversationDraft ? null : 'conversations'
   return s.selectedId && s.view === 'chat' ? null : s.selectedId ? 'task-detail' : 'tasks'
+}
+
+// A real dispatch announces its new queued record before any subsequent state transitions. The
+// inspector is shown only for the chat the user is looking at, never for a list reply or a later
+// status notification. Opening history is intentionally not a detail-navigation request.
+export function watchNewDelegations(rpc: Pick<RpcConnection, 'on'>, ready: () => boolean = () => true): () => void {
+  const seen = new Set<string>()
+  const announce = (kind: string, call: { id: string; parentId: string; state: string; createdAt: number; updatedAt: number }, firstAttempt: boolean) => {
+    const key = `${kind}:${call.id}`
+    if (seen.has(key)) return
+    seen.add(key)
+    // Both dispatch services save and emit an initial queued record with the same creation and
+    // update timestamp (attempt/version zero). Resuming an older call is not a new dispatch.
+    if (!ready() || !firstAttempt || call.state !== 'queued' || call.createdAt !== call.updatedAt) return
+    const s = useCore.getState()
+    if (nonChatPage(s) !== null) return
+    if (s.section === 'conversations' && !s.conversationDraft && s.selectedConversationId === call.parentId) {
+      if (s.conversationInspectorOpen && s.conversationInspectorTab === 'delegation') return
+      useCore.setState({ conversationInspectorOpen: true, conversationInspectorTab: 'delegation', agentCallFocus: null, agentCallReveal: null })
+    } else if (s.section === 'tasks' && s.view === 'chat' && !s.taskMemberConversationId && s.selectedId &&
+      s.tasks[s.selectedId]?.conversationId === call.parentId) {
+      if (s.inspectorOpen && s.taskInspectorTab === 'delegation') return
+      useCore.setState({ inspectorOpen: true, taskInspectorTab: 'delegation', agentCallFocus: null, agentCallReveal: null })
+    }
+  }
+  const offAgent = rpc.on('agentCalls.changed', ({ call }) => announce('agent', call, call.attempt === 0))
+  const offTeam = rpc.on('squadCalls.changed', ({ call }) => announce('team', call, call.version === 0))
+  return () => { offAgent(); offTeam() }
 }
 
 // One side of the room beside the content at a time: the terminal, ports or files panel, or an inspector.
@@ -933,7 +966,7 @@ export function conversationDraftKey(draftProfileId: string | null, from: CoreSt
 
 export type DraftMode = 'single' | 'group'
 // format: the group chat format the page is to start set to, where one is asked for.
-export type DraftCarry = { text: string; projects: readonly string[]; agent: AgentKind | null; modelProvider?: string | null; model: string | null; format?: DiscussionFormat }
+export type DraftCarry = { text: string; projects: readonly string[]; agent: AgentKind | null; modelProvider?: string | null; model: string | null; format?: DiscussionFormat; squadId?: string; images?: readonly ChatImage[]; files?: readonly string[]; sourceDraftId?: string | null; sourceDiscussionDraftKey?: string }
 
 // The new page switching between one agent and a group chat, taking along what was written.
 export function switchDraftMode(mode: DraftMode, carry: DraftCarry): void {
@@ -1018,6 +1051,10 @@ export function useDiscussionProjectsSupported(): boolean {
 
 export function useDiscussionRequirementsSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('discussion-requirements') ?? false)
+}
+
+export function useDiscussionAttachmentsSupported(): boolean {
+  return useCore((s) => s.rpc?.features.includes('discussion-attachments') ?? false)
 }
 
 export function useDiscussionModelProvidersSupported(): boolean {
@@ -1120,7 +1157,7 @@ export async function openChatWhileStarting(taskId: string, start: () => Promise
   }
 }
 
-export type NewTaskDraft = { title: string; repos: readonly string[]; agent: AgentKind | null; squadId?: string | null; sourceDraft?: { conversationId: string; source: TaskSource; draft: SourceTaskDraft } }
+export type NewTaskDraft = { title: string; details?: string; repos: readonly string[]; agent: AgentKind | null; squadId?: string | null; sourceDraft?: { conversationId: string; source: TaskSource; draft: SourceTaskDraft } }
 
 export function setNewTaskOpen(open: boolean, draft: NewTaskDraft | null = null): void {
   useCore.setState({ newTaskOpen: open, newTaskDraft: open ? draft : null })
@@ -1182,7 +1219,7 @@ export function useSchedulesOpen(): boolean {
 // The overview has no close of its own: it is what every other page leaves behind when it closes,
 // but a task, which goes back to the task board.
 const OVERVIEW = {
-  overviewOpen: true, guideOpen: false, section: 'tasks', selectedId: null, selectedConversationId: null, conversationDraft: false,
+  overviewOpen: false, guideOpen: false, section: 'conversations', selectedId: null, selectedConversationId: null, conversationDraft: false,
   squadDraft: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, settingsOpen: false
 } as const
 
@@ -1191,7 +1228,7 @@ export function openOverview(): void {
 }
 
 export function openGuide(): void {
-  useCore.setState({ ...OVERVIEW, guideOpen: true })
+  openOverview()
 }
 
 export function useActionableItems(): ActionableItem[] {
@@ -1760,7 +1797,6 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('agentMemories.changed', ({ profileId }) => {
           if (memoryListings.get(rpc)?.has(profileId)) void loadAgentMemories(rpc, profileId)
         })
-        let sourceUpdateChanges: SourceUpdateSummary[] | null = null
         const discussionChanges = new Map<string, Discussion | null>()
         useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null, agentCli: {} })
         rpc.on('squads.changed', ({ squad }) => {
@@ -1771,6 +1807,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           if (!initialized) runChanges.set(run.id, run)
           useCore.setState((state) => ({ squadRuns: { ...state.squadRuns, [run.id]: run } }))
         })
+        if (full) watchNewDelegations(rpc, () => initialized)
         rpc.on('git.changed', () => useCore.setState((s) => ({ gitRevision: s.gitRevision + 1 })))
         rpc.on('tasks.changed', ({ task }) => {
           if (!initialized) taskChanges.set(task.id, task)
@@ -1796,6 +1833,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           }
         })
         rpc.on('conversations.deleted', ({ id }) => {
+          forgetComposerDraft(id)
           forgetFileTabs(fileScopeKey({ conversationId: id, roots: [] }))
           // A column whose conversation went leaves the other on its own, in front where it was.
           const panes = savedPanes()
@@ -1831,11 +1869,6 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           const other = useCore.getState().accounts?.accounts.find((each) => each.agent === agent && each.id === same)
           showError(t('AgentAccounts.duplicate', { value1: other ? accountName(other) : same, value2: agentLabel(agent) }))
         })
-        rpc.on('sources.listChanged', ({ sources }) => useCore.setState({ sources }))
-        rpc.on('sources.autoInvestigationChanged', ({ provider, instance, info, run }) => useCore.setState((s) => ({
-          sources: s.sources?.map((source) => source.provider === provider ? { ...source, instances: source.instances.map((entry) => entry.instance === instance ? { ...entry, autoInvestigation: info } : entry) } : source) ?? null,
-          ...(run && (sourceRunStop(run) || expiredQuestion(run) || reworkNotice(run)) ? { sourceRunStopped: run } : {})
-        })))
         // The last shell exiting puts the panel away, as closing the last tab would.
         rpc.on('terminals.changed', ({ terminals }) =>
           useCore.setState((s) => ({
@@ -1876,16 +1909,6 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('discussions.posts', ({ discussionId, posts }) => receiveDiscussionPosts(discussionId, posts))
         rpc.on('todos.changed', ({ conversationId, groups }) => receiveTodos(conversationId, groups))
         rpc.on('pullRequests.changed', ({ taskId, links }) => useCore.setState((s) => ({ pullRequests: { ...s.pullRequests, [taskId]: links } })))
-        rpc.on('sources.updatesChanged', ({ summaries }) => { sourceUpdateChanges = summaries; useCore.setState({ sourceUpdates: Object.fromEntries(summaries.map((summary) => [`${summary.target.kind}:${summary.target.id}`, summary])) }) })
-        rpc.on('sources.writebackChanged', ({ writeback }) => useCore.setState((s) => ({ sourceWriteback: { ...s.sourceWriteback, [`${writeback.target.kind}:${writeback.target.id}`]: writeback } })))
-        rpc.on('sources.inboxChanged', ({ inbox }) =>
-          useCore.setState((s) => ({ inboxes: { ...s.inboxes, [inboxKey(inbox)]: inbox } }))
-        )
-        rpc.on('sources.loginPrompt', ({ flowId, promptId, prompt }) => patchLogin(flowId, () => ({ prompt: { promptId, prompt } })))
-        rpc.on('sources.loginNotice', ({ flowId, notice }) => patchLogin(flowId, (login) => ({ notices: [...login.notices, notice] })))
-        rpc.on('sources.loginFinished', ({ flowId, account, problem }) =>
-          patchLogin(flowId, () => ({ prompt: null, result: { account, problem } }))
-        )
         const tasks = await rpc.call('tasks.list', {})
         let conversations: Record<string, Conversation> | null = null
         let summaryError: string | null = null
@@ -1895,10 +1918,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           summaryError = error instanceof Error ? error.message : String(error)
         }
         const usage = full ? await rpc.call('usage.list', { windowKinds: [...USAGE_WINDOW_KINDS] }).catch(() => null) : null
-        const sources = full ? await rpc.call('sources.list', {}) : []
         const modelProviders = full && rpc.features.includes('model-providers') ? await rpc.call('modelProviders.list', {}) : []
-        const sourceUpdates = full && rpc.features.includes('source-comments-v1') ? await rpc.call('sources.updateSummaries', {}) : []
-        const inboxes = full ? await rpc.call('sources.inbox', {}) : []
         const pullRequestLinks = full && rpc.features.includes('pull-requests') ? await rpc.call('pullRequests.listAll', {}).catch(() => []) : []
         const pullRequests: Record<string, PullRequestLink[]> = {}
         for (const link of pullRequestLinks) (pullRequests[link.taskId] ??= []).push(link)
@@ -1940,15 +1960,14 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           attentionSummaryError: summaryError,
           accounts,
           ...(usage ? withUsage(usage, accounts) : { usage: null, accountUsage: [] }),
-          sources,
+          sources: [],
           pullRequests,
           modelProviders,
-          sourceUpdates: Object.fromEntries((sourceUpdateChanges ?? sourceUpdates).map((summary) => [`${summary.target.kind}:${summary.target.id}`, summary])),
-          inboxes: Object.fromEntries(inboxes.map((inbox) => [inboxKey(inbox), inbox])),
+          sourceUpdates: {},
+          inboxes: {},
           terminals,
           activeTerminalId: activeAmong(s.activeTerminalId, terminals),
           terminalCommands,
-          ...(s.inboxOpen && !inboxes.some((inbox) => inbox.active) ? OVERVIEW : {}),
           ...(rpc.features.includes('plugins') ? {} : { plugins: null }),
           // A core without pages (an older one, after a restart) has none to show.
           ...(s.section === 'plugin' && !rpc.features.includes('plugin-pages') ? { section: 'conversations' as const, pluginPage: null } : {})

@@ -32,7 +32,7 @@ import { UsageLimitResumes } from './usage-limit-resume'
 import { CredentialStore } from './credential-store'
 import { ModelProviderStore } from './model-providers'
 import type { ModelProviderInput } from '@antumi/protocol'
-import { agentDescriptor, AgentProfile, ALLOW_SITE_ALWAYS, branchSwitchMessage, parseProcessOwner, PROCESS_OWNER_ENV } from '@antumi/protocol'
+import { agentDescriptor, AgentProfile, ALLOW_SITE_ALWAYS, branchSwitchMessage, parseProcessOwner, PROCESS_OWNER_ENV, PROTOCOL_VERSION } from '@antumi/protocol'
 import * as chatCatalog from './chat-catalog'
 import { codex } from './agents/codex/codex-adapter'
 import { launchDir } from './stage-launch'
@@ -68,12 +68,12 @@ describe('ConversationService', () => {
     notify() {}, onClose: () => () => {}
   }
 
-  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService) {
+  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService, slim = false) {
     const worktreesRoot = path.join(root, 'worktrees')
     const attachments = attachmentsAt(root)
     const taskService = new TaskService(tasks, projects, worktreesRoot, () => {}, attachments)
     const worktrees = new WorktreeService(worktreesRoot, taskService, () => {})
-    const sources = new SourceService([], undefined!, undefined!, undefined!, taskService, tasks, attachments, undefined!)
+    const sources = slim ? undefined : new SourceService([], undefined!, undefined!, undefined!, taskService, tasks, attachments, undefined!)
     return createRpcHandlers(taskService, service, projects, favorites,
       daemon, undefined!, sources, { store: attachments, uploads: undefined! }, undefined!, worktrees,
       undefined!, undefined!, undefined!, limits, undefined!, undefined!, undefined!, undefined!, undefined!,
@@ -615,6 +615,15 @@ describe('ConversationService', () => {
     return child
   }
 
+  it('exports the selected conversation and recursive descendants without unrelated conversations', async () => {
+    const parent = await service.create('claude', [root], false, { deferStart: true })
+    const child = await delegateOf(parent.id)
+    const grandchild = await delegateOf(child.id)
+    await service.create('claude', [root], false, { deferStart: true })
+    const ids = service.exportSnapshot(parent.id).map((record) => record.conversation.id)
+    expect(ids).toEqual([parent.id, child.id, grandchild.id])
+  })
+
   it('puts delegated members away and takes them out with their caller', async () => {
     const parent = await service.create('claude', [root], false, { deferStart: true })
     const child = await delegateOf(parent.id)
@@ -675,6 +684,28 @@ describe('ConversationService', () => {
     expect(daemon.written(next.sessionId!).at(-1)).toMatchObject({ type: 'user', message: { content: 'next' } })
     expect(service.chatPage(first.id).items.filter((item) => item.id === 'u:next-ref')).toHaveLength(1)
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'surviving-queue', held: true }] })
+  })
+
+  it('does not advertise or start removed services in the slim desktop', async () => {
+    await withLimits(async (limits) => {
+      const rpc = chatRpc(limits, undefined, true)
+      const hello = await rpc['system.hello']({ protocolVersion: PROTOCOL_VERSION }, connection)
+      expect(hello.features).toEqual(expect.arrayContaining(['usage-limit', 'worktrees']))
+      expect(hello.features?.some((feature) => /^(source-|mobile-|channel-|plugin-)/.test(feature))).toBe(false)
+      for (const feature of ['mobile', 'channels', 'wechat-remote', 'plugins', 'pets', 'dashboard', 'schedules', 'routines', 'task-auto-run']) {
+        expect(hello.features).not.toContain(feature)
+      }
+      expect(await rpc['sources.list']({}, connection)).toEqual([])
+      expect(await rpc['schedules.list']({}, connection)).toEqual([])
+      expect(await rpc['routines.list']({}, connection)).toEqual([])
+      expect(() => rpc['sources.refresh']({ provider: 'test', instance: 'default' }, connection)).toThrow(expect.objectContaining({ reason: 'sources-unavailable' }))
+      expect(() => rpc['schedules.create']({ target: { kind: 'task', taskId: 'legacy' }, notBefore: null }, connection)).toThrow(expect.objectContaining({ reason: 'schedules-unavailable' }))
+      expect(() => rpc['tasks.update']({ id: 'legacy', autoRun: true }, connection)).toThrow(expect.objectContaining({ reason: 'schedules-unavailable' }))
+      expect(() => rpc['plugins.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'plugins-unavailable' }))
+      expect(() => rpc['pets.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'pets-unavailable' }))
+      expect(() => rpc['mobile.status']({}, connection)).toThrow(expect.objectContaining({ reason: 'mobile-unavailable' }))
+      expect(() => rpc['channels.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'channels-unavailable' }))
+    })
   })
 
   it('reconciles a particular send attempt by ref across stages and paginated history', async () => {

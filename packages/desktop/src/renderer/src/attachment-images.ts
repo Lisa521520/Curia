@@ -1,16 +1,12 @@
 import { t } from './i18n'
 import { useEffect, useState } from 'react'
-import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@antumi/protocol'
+import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type RpcConnection, type TaskImage } from '@antumi/protocol'
 import { base64ToBytes, bytesToBase64 } from './base64'
 import { perform, useCore } from './core-store'
 import { ImageCache } from './image-cache'
 
 // Images come from core in chunks and are shown through object URLs; nothing loads from the web.
-async function loadImage(id: string): Promise<string | null> {
-  const { rpc } = useCore.getState()
-  if (!rpc) {
-    return null
-  }
+async function loadImage(rpc: RpcConnection, id: string): Promise<string> {
   const info = await rpc.call('attachments.stat', { id })
   const parts: Uint8Array<ArrayBuffer>[] = []
   for (let offset = 0; offset < info.size; offset += ATTACHMENT_CHUNK_BYTES) {
@@ -20,29 +16,54 @@ async function loadImage(id: string): Promise<string | null> {
   return URL.createObjectURL(new Blob(parts, { type: info.mime }))
 }
 
-const cache = new ImageCache(loadImage, (url) => URL.revokeObjectURL(url))
+let connectionCache: { rpc: RpcConnection; cache: ImageCache } | null = null
+let watchingConnection = false
+
+function cacheFor(rpc: RpcConnection): ImageCache {
+  // Start watching only when the first connected viewer actually needs a
+  // cache (uploadImageFiles also imports this module without using the cache).
+  if (!watchingConnection) {
+    watchingConnection = true
+    useCore.subscribe((state, previous) => {
+      if (state.rpc !== previous.rpc) {
+        connectionCache?.cache.retire()
+        connectionCache = null
+      }
+    })
+  }
+  // Leaving a connection retires idle URLs, and the last release revokes
+  // any images that were still mounted or whose loads finish late.
+  if (connectionCache?.rpc !== rpc) {
+    connectionCache?.cache.retire()
+    connectionCache = { rpc, cache: new ImageCache((id) => loadImage(rpc, id), (url) => URL.revokeObjectURL(url)) }
+  }
+  return connectionCache.cache
+}
 
 export function useImageUrl(id: string): string | null {
-  const [url, setUrl] = useState<string | null>(null)
+  const rpc = useCore((state) => state.rpc)
+  const [loaded, setLoaded] = useState<{ id: string; rpc: RpcConnection; url: string | null } | null>(null)
   useEffect(() => {
     // No id: the image comes from elsewhere (a file a reply names), not from core.
-    if (!id) {
-      setUrl(null)
+    if (!id || !rpc || useCore.getState().rpc !== rpc) {
+      setLoaded(null)
       return
     }
-    const handle = cache.acquire(id)
+    const handle = cacheFor(rpc).acquire(id)
     let live = true
-    void handle.url.then((loaded) => {
-      if (live) {
-        setUrl(loaded)
+    void handle.url.then((url) => {
+      if (live && useCore.getState().rpc === rpc) {
+        setLoaded({ id, rpc, url })
       }
     })
     return () => {
       live = false
       handle.release()
     }
-  }, [id])
-  return url
+  }, [id, rpc])
+  // A viewer may switch to another image before its request has completed.
+  // The previous source must never be shown under the new image's name.
+  return loaded?.id === id && loaded.rpc === rpc ? loaded.url : null
 }
 
 async function clipboardPng(url: string): Promise<Blob> {
@@ -84,7 +105,13 @@ export async function uploadImageFiles(files: readonly File[]): Promise<TaskImag
       useCore.setState({ error: t('attachmentImages.exceeds10mbAndWasNotAdded', { value1: file.name }) })
       continue
     }
-    const bytes = new Uint8Array(await file.arrayBuffer())
+    let bytes: Uint8Array<ArrayBuffer>
+    try {
+      bytes = new Uint8Array(await file.arrayBuffer())
+    } catch {
+      useCore.setState({ error: t('DiscussionAttachments.cannotAttachFile') })
+      continue
+    }
     const info = await perform(async (rpc) => {
       const { uploadId } = await rpc.call('attachments.begin', { size: bytes.byteLength })
       for (let offset = 0; offset < bytes.byteLength; offset += ATTACHMENT_CHUNK_BYTES) {

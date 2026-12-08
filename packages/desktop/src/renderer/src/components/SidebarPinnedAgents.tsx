@@ -1,3 +1,4 @@
+import { maskedCredentialTitle } from '../credential-display'
 import { useState, type MouseEvent } from 'react'
 import { useCore } from '../core-store'
 import { conversationGlyph, conversationState } from '../conversation-state'
@@ -34,7 +35,7 @@ export function SidebarPinnedAgents() {
         const active = conversation?.id === current || draft === profile.id
         const glyph = conversation ? conversationGlyph(conversation, Boolean(unseen[conversation.id])) : 'idle'
         const status = conversation ? conversationState(conversation) : null
-        const hint = conversation ? `${profile.name} · ${conversation.title}` : profile.name
+        const hint = conversation ? `${profile.name} · ${maskedCredentialTitle(conversation.title)}` : profile.name
         return <li key={profile.id} className="sidebar-pinned-agent" data-menu-open={menu?.id === profile.id || undefined} onContextMenu={(event) => openMenu(profile.id, event)}>
           <button type="button" className="sidebar-pinned-agent-open" aria-label={profile.name} aria-current={active || undefined} title={hint} onClick={() => openPinnedAgent(profile.id)}>
             <span className="agent-status-mark" data-glyph={glyph} role="img" aria-label={glyph === 'unseen' ? t('ConversationStatus.newActivity') : status?.label ?? profile.name} title={status?.detail ?? status?.label}>

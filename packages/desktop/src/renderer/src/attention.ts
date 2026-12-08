@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { conversationAlert, conversationAsking, conversationCrashed, conversationWaiting, conversationWorking, isHelper, plainTeamMentions } from '@antumi/protocol'
-import { isScheduleOpen, limitOf, PLAN_TOOLS, type AgentKind, type Conversation, type ConversationRequest, type Routine, type ScheduledRun, type SquadRun, type Task } from '@antumi/protocol'
+import { isScheduleOpen, limitOf, PLAN_TOOLS, type ConversationAlert, type AgentKind, type Conversation, type ConversationRequest, type Routine, type ScheduledRun, type SquadRun, type Task } from '@antumi/protocol'
 
 // What waits on the user: a task or a conversation.
 export type ActionableTarget = { kind: 'task' | 'conversation'; id: string }
@@ -178,14 +178,14 @@ export function named(conversation: Conversation, tasks: Snapshot['tasks'], runs
 
 // Team delivery follows the task entering review. The request card can replace waiting notices,
 // and the island can replace notices for ordinary turn completions.
-export function noticesBetween(prev: Snapshot, next: Snapshot, tellWaiting = true, tellFinished = true): Notice[] {
+export function noticesBetween(prev: Snapshot, next: Snapshot, tellWaiting = true, tellFinished = true, omitConversation?: (conversation: Conversation, alert: ConversationAlert) => boolean): Notice[] {
   const notices: Notice[] = []
   const runs = Object.values(next.squadRuns ?? {})
   if (prev.conversations !== next.conversations) {
     for (const conversation of Object.values(next.conversations)) {
       const before = prev.conversations[conversation.id]
       const alert = conversationAlert(before, conversation, (taskId) => Boolean(next.tasks[taskId]?.squadId))
-      if (!alert) continue
+      if (!alert || omitConversation?.(conversation, alert)) continue
       const { title: rawTitle, target } = named(conversation, next.tasks, next.squadRuns)
       const title = plainTeamMentions(rawTitle)
       if (alert === 'crashed') {

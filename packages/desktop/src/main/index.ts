@@ -1,12 +1,11 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { spawn } from 'node:child_process'
-import { basename, dirname, extname, isAbsolute, join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type WebContents } from 'electron'
+import { basename, extname, isAbsolute, join } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type WebContents } from 'electron'
 import { z } from 'zod'
-import { AgentPreviewRef, connectRpc, coreUrl, PLUGIN_PAGE_SCHEME, PluginPageFiles, resolveUiLocale, UiLocale } from '@antumi/protocol'
+import { AgentPreviewRef, connectRpc, coreUrl, resolveUiLocale, UiLocale } from '@antumi/protocol'
 import { AGENT_PREVIEW_SCHEME } from '../shared/agent-preview'
 import { CloseBehavior, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR, supportsSystemTray } from '../shared/close-behavior'
 import { readCloseBehavior, writeCloseBehavior } from './close-behavior-store'
@@ -14,8 +13,10 @@ import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-
 import { applicationMenu } from './application-menu'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
 import { ShortcutAction, ShortcutSettings } from '../shared/keyboard-shortcuts'
-import { ensureBackend, stopBackendForInstall } from './backend'
 import { AppBackend } from './app-backend'
+import { localWindowsFolderStart } from './wsl/wsl-folder-picker'
+import { browseWslFolder } from './wsl/wsl-folder-browser'
+import { DevRunner, validDevRunnerRequest } from './dev-runner'
 import { BackendLocation } from '../shared/backend-location'
 import { popupWindowOptions, RequestPopup } from './request-popup'
 import { defaultIslandMode, islandDisplay } from './popup-placement'
@@ -27,16 +28,22 @@ import { WindowSlot } from './browser/window-slot'
 import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPlaces } from './browser/bookmark-import'
 import { defaultBrowserHomepage } from './browser/browser-homepage'
 import { installedApps, openWith, type InstalledApp } from './open-with'
-import { AppUpdater, InstallBlocked } from './app-update'
-import { bundleOf, leftovers, stageFromDmg, swapBlocked, swapInto } from './app-bundle-swap'
-import { appImageBlocked, replaceAppImage } from './app-image-swap'
 import { VisualizationPages } from './visualization-pages'
 import { AgentPreviewPages } from './agent-preview-pages'
-import { PluginPageBundles } from './plugin-page-bundles'
 import { WallpaperStore } from './wallpaper-store'
 import { WALLPAPER_DIALOG_EXTENSIONS, WALLPAPER_SCHEME, MAX_WALLPAPER_BYTES } from '../shared/wallpaper'
 import { VISUALIZATION_SCHEME } from '../shared/visualization-policy'
 import { previewHtml } from './preview-html'
+import { boundedDocumentRead, DOCUMENT_MAX_BYTES, documentFormat, previewDocument, type PreviewDocumentResult } from './document-preview'
+
+// Give this edition its own Chromium profile, database, daemon pipe and browser host.
+// Match the gray antialiasing used by the Windows reference window on warm surfaces.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-lcd-text')
+app.setName('Antumi Lite')
+const liteUserData = join(app.getPath('appData'), 'Antumi Lite')
+mkdirSync(liteUserData, { recursive: true })
+app.setPath('userData', liteUserData)
+process.env.ANTUMI_HOME ??= join(homedir(), '.antumi-lite')
 
 // The built-in browser: its tabs live here, in main, so a window closing or its renderer going
 // never touches a page an agent is on. The slot puts the one on show into the window that asked.
@@ -100,7 +107,7 @@ const closeController = new WindowCloseController({
   fallbackNativeConfirm: async () => {
     const options = {
       type: 'question' as const,
-      title: 'Antumi',
+      title: 'Antumi Lite',
       message: uiText('What should happen when you close the window?', '关闭窗口时要执行什么操作？'),
       buttons: [uiText('Minimize to tray', '最小化到系统托盘'), uiText('Quit', '退出'), uiText('Cancel', '取消')],
       checkboxLabel: uiText('Remember my choice', '记住我的选择'),
@@ -134,7 +141,7 @@ function createSystemTray(): void {
       icon.addRepresentation({ scaleFactor: size / 16, buffer: image.resize({ width: size, height: size, quality: 'best' }).toPNG() })
     }
     tray = new Tray(icon)
-    tray.setToolTip('Antumi')
+    tray.setToolTip('Antumi Lite')
     refreshTrayMenu()
     tray.on('click', () => revealMainWindow())
     tray.on('double-click', () => revealMainWindow())
@@ -168,12 +175,10 @@ protocol.registerSchemesAsPrivileged([
   { scheme: PREVIEW_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   { scheme: AGENT_PREVIEW_SCHEME, privileges: { standard: true, secure: true, stream: true } },
   { scheme: VISUALIZATION_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: PLUGIN_PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: WALLPAPER_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ])
 const visualizationPages = new VisualizationPages()
 const agentPreviewPages = new AgentPreviewPages()
-const pluginPages = new PluginPageBundles()
 const wallpaperStore = new WallpaperStore(join(app.getPath('userData'), 'wallpaper'))
 
 const PREVIEW_TYPES: Record<string, string> = {
@@ -238,17 +243,17 @@ function createWindow(): void {
   // On macOS the sidebar and pane headers take the title bar's place; the renderer
   // mirrors this check (desktop-bridge applyTitleBar) to lay out around the lights.
   const insetTitleBar = process.platform === 'darwin'
+  const customCaption = process.platform === 'win32'
   const win = new BrowserWindow({
     icon: windowIcon(),
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    title: 'Antumi',
-    titleBarStyle: insetTitleBar ? 'hidden' : 'default',
+    title: 'Antumi Lite',
+    titleBarStyle: insetTitleBar || customCaption ? 'hidden' : 'default',
     trafficLightPosition: insetTitleBar ? TRAFFIC_LIGHTS : undefined,
-    // Elsewhere the frame stays the system's, without Electron's stock menu bar: Antumi has no menu
-    // of its own, and Alt still shows that one.
+    // Preserve the system frame's resize behavior; Windows draws an app-local caption with larger controls.
     autoHideMenuBar: !insetTitleBar,
     show: false,
     webPreferences: {
@@ -279,6 +284,18 @@ function createWindow(): void {
     win.on('leave-full-screen', sendFullScreen)
     win.webContents.on('did-finish-load', sendFullScreen)
   }
+  if (customCaption) {
+    const sendCaptionState = () => {
+      if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+        win.webContents.send('antumi:caption-state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen() })
+      }
+    }
+    win.on('maximize', sendCaptionState)
+    win.on('unmaximize', sendCaptionState)
+    win.on('enter-full-screen', sendCaptionState)
+    win.on('leave-full-screen', sendCaptionState)
+    win.webContents.on('did-finish-load', sendCaptionState)
+  }
   // Back in the window, the user sees what waits in its chat; the card has done its job.
   win.on('focus', () => requestPopup.want(false))
   // The card is the window's: it goes with it, so a closed window leaves nothing on screen.
@@ -298,12 +315,12 @@ function loadRenderer(win: BrowserWindow, hash?: string): void {
   const owner = win.webContents.id
   // A visualization or a plugin page may run scripts, but cannot replace its sandbox with a remote
   // page, nor with another of its kind: only the renderer points a frame at one.
-  const framed = [PREVIEW_SCHEME, AGENT_PREVIEW_SCHEME, VISUALIZATION_SCHEME, PLUGIN_PAGE_SCHEME].map((scheme) => `${scheme}:`)
+  const framed = [PREVIEW_SCHEME, AGENT_PREVIEW_SCHEME, VISUALIZATION_SCHEME].map((scheme) => `${scheme}:`)
   win.webContents.on('will-frame-navigate', (event) => {
     const from = event.frame?.url ?? ''
-    if (!event.isMainFrame && (from.startsWith(`${AGENT_PREVIEW_SCHEME}:`) || from.startsWith(`${VISUALIZATION_SCHEME}:`) || from.startsWith(`${PLUGIN_PAGE_SCHEME}:`) || !framed.some((scheme) => event.url.startsWith(scheme)) && event.url !== 'about:blank')) event.preventDefault()
+    if (!event.isMainFrame && (from.startsWith(`${AGENT_PREVIEW_SCHEME}:`) || from.startsWith(`${VISUALIZATION_SCHEME}:`) || !framed.some((scheme) => event.url.startsWith(scheme)) && event.url !== 'about:blank')) event.preventDefault()
   })
-  const release = () => { visualizationPages.remove(owner); agentPreviewPages.remove(owner); pluginPages.removeOwner(owner) }
+  const release = () => { visualizationPages.remove(owner); agentPreviewPages.remove(owner) }
   win.webContents.on('destroyed', release)
   win.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) release() })
   // A file dropped outside a drop target would otherwise replace the app with that file.
@@ -391,6 +408,30 @@ const panelWindows = new PanelWindows(createPanelWindow, (message) => {
 function fromMain(sender: WebContents): boolean {
   return sender === mainWindow?.webContents
 }
+
+// The installed DSH developer runner is reachable only from the main renderer frame.
+const devRunner = new DevRunner(join(process.resourcesPath, 'plugins', 'dsh-dev-runner', 'host.mjs'))
+app.on('will-quit', () => devRunner.close())
+ipcMain.handle('antumi:dev-runner-available', (event) => fromMain(event.sender) && event.senderFrame === event.sender.mainFrame && devRunner.available())
+ipcMain.handle('antumi:dev-runner-request', (event, target: unknown, method: unknown, body: unknown) => {
+  if (!fromMain(event.sender) || event.senderFrame !== event.sender.mainFrame ||
+      !event.senderFrame?.url.startsWith('file:') || !validDevRunnerRequest(target, method, body)) throw Error('Invalid developer runner request')
+  return devRunner.request(target, String(method), typeof body === 'string' ? body : undefined)
+})
+
+ipcMain.handle('antumi:caption-state', (event) => {
+  if (!fromMain(event.sender) || process.platform !== 'win32' || !mainWindow) return null
+  return { maximized: mainWindow.isMaximized(), fullscreen: mainWindow.isFullScreen() }
+})
+ipcMain.on('antumi:caption-action', (event, action: unknown) => {
+  const win = mainWindow
+  if (!win || !fromMain(event.sender) || process.platform !== 'win32') return
+  if (action === 'minimize') win.minimize()
+  else if (action === 'maximize') {
+    if (win.isMaximized()) win.unmaximize()
+    else win.maximize()
+  } else if (action === 'close') win.close()
+})
 
 // The browser panel's say over the tab on show: which one, where it sits, whether something is
 // over it. Bounds arrive as the renderer's CSS pixels; the window's zoom turns them into points.
@@ -513,15 +554,6 @@ ipcMain.handle('antumi:agent-preview-create', (event, reference: unknown) => {
 ipcMain.handle('antumi:agent-preview-remove', (event, host: unknown) => {
   if (event.senderFrame === event.sender.mainFrame && typeof host === 'string') agentPreviewPages.remove(event.sender.id, host)
 })
-ipcMain.handle('antumi:plugin-page-create', (event, files: unknown) => {
-  if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid plugin page owner')
-  return pluginPages.create(event.sender.id, PluginPageFiles.parse(files))
-})
-ipcMain.handle('antumi:plugin-page-remove', (event, url: unknown) => {
-  if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid plugin page owner')
-  if (typeof url === 'string') pluginPages.remove(event.sender.id, url)
-})
-
 const validWallpaperSender = (event: Electron.IpcMainInvokeEvent) => event.senderFrame === event.sender.mainFrame && !requestPopup.owns(event.sender)
 ipcMain.handle('antumi:wallpaper-get', (event) => validWallpaperSender(event) ? wallpaperStore.getState() : null)
 ipcMain.handle('antumi:wallpaper-pick', async (event) => {
@@ -633,24 +665,44 @@ function confirmLeavePage(): boolean {
   return (window && !window.isDestroyed() ? dialog.showMessageBoxSync(window, options) : dialog.showMessageBoxSync(options)) === 0
 }
 
-ipcMain.handle('antumi:pick-plugin', async (event, kind: unknown) => {
-  if (kind !== 'directory' && kind !== 'zip') return null
-  const options: OpenDialogOptions = kind === 'directory'
-    ? { title: uiText('Choose plugin directory', '选择插件目录'), properties: ['openDirectory'] }
-    : { title: uiText('Choose plugin ZIP', '选择插件 ZIP'), properties: ['openFile'], filters: [{ name: uiText('Plugin ZIP', '插件 ZIP'), extensions: ['zip'] }] }
-  const window = BrowserWindow.fromWebContents(event.sender)
-  const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
-  return result.canceled ? null : picked(window, result.filePaths[0])
+// The local directory picker belongs to the main renderer and the trusted detached Git panel.
+ipcMain.handle('antumi:wsl-folder-browse', async (event, request: unknown) => {
+  const access = backend.access()
+  const pickerWindow = fromMain(event.sender) || panelWindows.owns(event.sender) === 'git'
+  if (!pickerWindow || event.senderFrame !== event.sender.mainFrame ||
+      !event.senderFrame?.url.startsWith('file:') || process.platform !== 'win32' || access.where !== null || !access.filesHere) {
+    return { kind: 'error', code: 'unavailable' }
+  }
+  const result = await browseWslFolder(request)
+  if (result.kind !== 'pick') return result
+  // A backend change while the directory was being checked must not return the old location.
+  const current = backend.access()
+  if (current.where !== null || !current.filesHere) return { kind: 'error', code: 'unavailable' }
+  const target = backend.toBackendPath(result.target)
+  return target ? { kind: 'pick', target } : { kind: 'error', code: 'unavailable' }
 })
 
-ipcMain.handle('antumi:pick-folder', async (event, defaultPath: unknown, title: unknown) => {
+ipcMain.handle('antumi:pick-folder', async (event, defaultPath: unknown, title: unknown, source: unknown) => {
+  const window = BrowserWindow.fromWebContents(event.sender)
+  // The renderer names a place as core does. A browse origin applies only to a local Windows
+  // backend; other backends retain their own folder dialog/path mapping.
+  const previous = typeof defaultPath === 'string' ? backend.fromBackendPath(defaultPath) : null
+  let start = previous ?? backend.dialogStart()
+  if (process.platform === 'win32' && backend.access().where === null && (source === 'windows' || source === 'wsl')) {
+    const folder = await localWindowsFolderStart(source, previous, homedir())
+    if (folder === null) {
+      const message = uiText('No WSL folder available', '没有可用的 WSL 文件夹')
+      if (window && !window.isDestroyed()) dialog.showMessageBoxSync(window, { type: 'warning', message })
+      else dialog.showMessageBoxSync({ type: 'warning', message })
+      return null
+    }
+    start = folder
+  }
   const options: OpenDialogOptions = {
     title: typeof title === 'string' && title ? title : uiText('Choose code repository', '选择代码仓库'),
     properties: ['openDirectory'],
-    // The renderer names a place as core does.
-    defaultPath: (typeof defaultPath === 'string' ? backend.fromBackendPath(defaultPath) : null) ?? backend.dialogStart()
+    defaultPath: start
   }
-  const window = BrowserWindow.fromWebContents(event.sender)
   const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options)
   return result.canceled ? null : picked(window, result.filePaths[0])
 })
@@ -735,6 +787,26 @@ ipcMain.handle('antumi:open-file', async (_event, named: unknown) => {
   }
 })
 
+// User-selected document preview. Like image preview, reads backend paths through the active
+// backend, but accepts only supported document types and returns bounded bytes, never executable HTML.
+ipcMain.handle('antumi:preview-document', async (_event, named: unknown, known: unknown): Promise<PreviewDocumentResult> => {
+  const format = typeof named === 'string' && !named.includes('\0') ? documentFormat(named) : null
+  if (!format || typeof named !== 'string') return { kind: 'error', reason: 'unavailable' }
+  const revision = typeof known === 'string' && /^[0-9a-f]{64}$/.test(known) ? known : undefined
+  try {
+    const remote = backend.files()?.read(named, DOCUMENT_MAX_BYTES)
+    if (remote) {
+      const found = await remote
+      if (found.kind !== 'file') return { kind: 'error', reason: found.kind === 'too-large' ? 'too-large' : 'unavailable' }
+      return previewDocument(format, found.bytes, process.env.LOCALAPPDATA, revision)
+    }
+    const file = backend.fromBackendPath(named)
+    if (!file || !isAbsolute(file)) return { kind: 'error', reason: 'unavailable' }
+    const bytes = await boundedDocumentRead(await realpath(file))
+    return bytes === null ? { kind: 'error', reason: 'too-large' } : previewDocument(format, bytes, process.env.LOCALAPPDATA, revision)
+  } catch { return { kind: 'error', reason: 'unavailable' } }
+})
+
 // The editors and terminals installed here, looked for once a run: apps come and go rarely, and a
 // new one shows after a restart.
 let apps: Promise<InstalledApp[]> | null = null
@@ -745,7 +817,7 @@ const foundApps = () => (apps ??= installedApps(process.platform, homedir(), exi
 // Finder shows it: getFileIcon goes by the extension on macOS, so every .app gets the same one.
 // Where this machine has no path to the backend's files, only those that open them there themselves.
 ipcMain.handle('antumi:open-with-apps', async () => Promise.all((await foundApps()).filter((entry) => backend.files()?.editors.includes(entry.id) ?? true).map(async ({ path, ...entry }) => {
-  const icon = await nativeImage.createThumbnailFromPath(path, { width: 64, height: 64 }).then((image) => image.toDataURL(), () => null)
+  const icon = await (process.platform === 'win32' ? app.getFileIcon(path, { size: 'normal' }) : nativeImage.createThumbnailFromPath(path, { width: 64, height: 64 })).then((image) => image.toDataURL(), () => null)
   return { ...entry, icon }
 })))
 
@@ -834,100 +906,6 @@ ipcMain.handle('antumi:request-popup-open', (event, target: unknown) => {
   revealMainWindow(target)
 })
 
-// Newer Antumi releases on GitHub. Only a packaged app looks, unless ANTUMI_UPDATE_API points it at
-// a stand-in for GitHub's API (to try an update by hand). On macOS the app replaces its own bundle;
-// elsewhere the user downloads the installer.
-const updateApi = process.env.ANTUMI_UPDATE_API
-const updater = app.isPackaged || updateApi ? new AppUpdater({
-  current: app.getVersion(),
-  platform: process.platform,
-  arch: process.arch,
-  linuxPackage: process.env.APPIMAGE ? 'AppImage' : 'deb',
-  api: updateApi ?? 'https://api.github.com',
-  preferencesFile: join(app.getPath('userData'), 'update.json'),
-  downloads: join(app.getPath('userData'), 'updates'),
-  // Chromium's network stack, so the system proxy applies as in the browser.
-  fetch: (url, init) => net.fetch(url, init),
-  installBlocked: async () => {
-    if (!app.isPackaged) return 'not-packaged'
-    if (process.platform === 'darwin') return swapBlocked(bundleOf(app.getPath('exe')))
-    // Only an app the NSIS installer put there can be updated by running the next one.
-    if (process.platform === 'win32') return (await exists(join(dirname(app.getPath('exe')), 'Uninstall Antumi.exe'))) ? null : 'not-installed'
-    if (process.platform === 'linux') return appImageBlocked(process.env.APPIMAGE)
-    return 'unsupported'
-  },
-  install: async (installer, version) => {
-    if (process.platform === 'win32') return installOnWindows(installer)
-    if (process.platform === 'linux') return installAppImage(installer)
-    const bundle = bundleOf(app.getPath('exe'))
-    if (!bundle) throw new Error('not-a-bundle')
-    const staged = await stageFromDmg(installer, bundle, version)
-    await swapInto(bundle, staged)
-    // The daemon and core outlive the app (backend.ts): agents keep running, and the new version
-    // takes core over when it starts.
-    app.relaunch()
-    app.quit()
-  },
-  publish: (state) => mainWindow?.webContents.send('antumi:update', state)
-}) : null
-
-// Windows will not overwrite an exe that runs, and daemon and core run as Antumi.exe from the
-// install folder; so they go first, which the daemon allows only while no agent or terminal runs.
-// The installer then runs silently into the same folder (--updated keeps it an update) and starts
-// the new version when done (--force-run).
-async function installOnWindows(installer: string): Promise<void> {
-  const backend = await stopBackendForInstall()
-  if (!backend.stopped) {
-    if (backend.blockers) throw new InstallBlocked(backend.blockers)
-    // Part of it may have gone before the rest would not: bring back what is missing.
-    void ensureBackend()
-    throw new Error('backend-unresponsive')
-  }
-  const child = spawn(installer, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore', windowsHide: true })
-  try {
-    await new Promise<void>((resolve, reject) => {
-      child.once('spawn', resolve)
-      child.once('error', reject)
-    })
-  } catch (error) {
-    // Nothing replaced the app: bring back what was stopped for it.
-    void ensureBackend()
-    throw error
-  }
-  child.unref()
-  app.quit()
-}
-
-// The executable this runs from lives in the AppImage's mount, gone once it quits: the relaunch
-// goes through the AppImage, by then the new version. Daemon and core outlive the app, as on macOS.
-async function installAppImage(installer: string): Promise<void> {
-  const appImage = process.env.APPIMAGE
-  if (!appImage) throw new Error('not-appimage')
-  await replaceAppImage(appImage, installer)
-  app.relaunch({ execPath: appImage, args: process.argv.slice(1) })
-  app.quit()
-}
-
-// The bundles an update put aside, gone once the new version runs.
-async function removeUpdateLeftovers(): Promise<void> {
-  const bundle = process.platform === 'darwin' && app.isPackaged ? bundleOf(app.getPath('exe')) : null
-  if (!bundle) return
-  for (const path of await leftovers(bundle)) await shell.trashItem(path).catch(() => {})
-}
-
-ipcMain.handle('antumi:update-state', () => updater?.current() ?? null)
-ipcMain.handle('antumi:update-check', () => updater?.check())
-ipcMain.handle('antumi:update-install', (event) => {
-  if (event.sender !== mainWindow?.webContents) return
-  return updater?.install()
-})
-ipcMain.handle('antumi:update-skip', (_event, version: unknown) => updater?.skip(typeof version === 'string' ? version : null))
-ipcMain.handle('antumi:update-automatic', (event, automatic: unknown) => {
-  if (event.sender !== mainWindow?.webContents || typeof automatic !== 'boolean') return
-  return updater?.setAutomatic(automatic)
-})
-ipcMain.handle('antumi:update-prerelease', (_event, prerelease: unknown) => updater?.setPrerelease(prerelease === true))
-
 // How often a daemon an update left running, busy at launch, is asked again whether it can go,
 // and a daemon that is gone is started again.
 const OLD_DAEMON_CHECK_MS = 5 * 60_000
@@ -956,20 +934,16 @@ void app.whenReady().then(async () => {
     }
   }))
   protocol.handle(VISUALIZATION_SCHEME, (request) => visualizationPages.serve(request))
-  protocol.handle(PLUGIN_PAGE_SCHEME, (request) => pluginPages.serve(request))
   protocol.handle(WALLPAPER_SCHEME, (request) => wallpaperStore.serve(request))
   // Windows names a notification's sender by this id, the installer's shortcut carries the same.
-  if (process.platform === 'win32') app.setAppUserModelId('dev.antumi.desktop')
+  if (process.platform === 'win32') app.setAppUserModelId('dev.antumi.lite')
   uiLocale = resolveUiLocale('system', app.getPreferredSystemLanguages())
   Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform)))
-  // Apply a previously verified download before opening a window or starting the backend.
-  if (await updater?.start()) return
   closeBehavior = await readCloseBehavior(closeBehaviorFile)
   if (appQuitting) return
   createSystemTray()
   mainWindowInitialized = true
   createWindow()
-  void removeUpdateLeftovers()
   // After the backend: ensureBackend may move the home, and the host file belongs in the one core reads.
   // Elsewhere, tabs go out through the backend's machine where it can, and downloads are put where
   // the agent reads them where this machine has no path to its files.
@@ -1009,7 +983,6 @@ app.on('before-quit', (event) => {
   // relaunch could otherwise start on the choice made just before it.
   session.defaultSession.flushStorageData()
   panelWindows.beginQuit()
-  updater?.stop()
   backend.stop()
   if (browserShuttingDown || !browserHost) return
   event.preventDefault()

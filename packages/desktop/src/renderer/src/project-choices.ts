@@ -16,13 +16,20 @@ export function sourceProjects(choices: readonly ProjectChoice[]): ProjectChoice
   return [...sources.values()]
 }
 
+// Ad-hoc sessions have their own temporary workspace. They are not user-selected project
+// suggestions; an explicitly chosen directory (including a folder named workspace) still works.
+export function internalWorkspace(path: string): boolean {
+  return /(?:^|\/)\.antumi(?:-lite)?\/sessions\/[0-9a-f-]{36}\/workspace\/?$/i.test(path.replace(/\\/g, '/'))
+}
+
 export function availableProjects(choices: readonly ProjectChoice[], selected: readonly string[]): {
   sources: ProjectChoice[]
   copies: ProjectChoice[]
 } {
+  const visible = choices.filter((choice) => !internalWorkspace(choice.path) && !(choice.source && internalWorkspace(choice.source)))
   return {
-    sources: sourceProjects(choices).filter((choice) => !selected.includes(choice.path)),
-    copies: choices.filter((choice) => choice.worktree && !selected.includes(choice.path))
+    sources: sourceProjects(visible).filter((choice) => !selected.includes(choice.path)),
+    copies: visible.filter((choice) => choice.worktree && !selected.includes(choice.path))
   }
 }
 

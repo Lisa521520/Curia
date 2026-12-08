@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { comparePetVersions, PetCatalog, PetManifest, type PetCatalogEntry } from '@antumi/protocol'
-import rawManifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
+import rawManifest from '../../../test/fixtures/pets/clay-manifest.json'
 import catalog from '../../protocol/src/pet-catalog.json'
 import { PetLibrary } from './pet-library'
 import { petDigest, unpackPet, webpSize } from './pet-package'
@@ -31,7 +31,7 @@ describe('downloadable pet packages', () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'antumi-pets-'))
     const manifest = PetManifest.parse({ ...rawManifest, id: 'moss', rig: { ...rawManifest.rig, typing: undefined }, assets: { 'poses.webp': rawManifest.assets['poses.webp'], 'walk.webp': rawManifest.assets['walk.webp'], 'face.webp': rawManifest.assets['face.webp'] } })
     files = [['manifest.json', Buffer.from(JSON.stringify(manifest))]]
-    for (const [name, source] of [['poses.webp', 'clay.webp'], ['walk.webp', 'clay-walk.webp'], ['face.webp', 'face-textures.webp']] as const) files.push([name, await readFile(new URL(`../../desktop/src/renderer/src/assets/pets/${source}`, import.meta.url))])
+    for (const [name, source] of [['poses.webp', 'clay.webp'], ['walk.webp', 'clay-walk.webp'], ['face.webp', 'face-textures.webp']] as const) files.push([name, await readFile(new URL(`../../../test/fixtures/pets/${source}`, import.meta.url))])
     bytes = archive(files)
     entry = { ...manifest, size: bytes.length, sha256: petDigest(bytes), url: 'https://github.com/flyhero/antumi-pets/releases/download/pets-v1.0.0/moss-1.0.0.zip', preview: catalog.pets[0]?.preview ?? '' }
     fetcher = vi.fn<typeof fetch>(async (url) => String(url).endsWith('catalog-v2.json') ? new Response(JSON.stringify({ format: 1, pets: [entry] })) : new Response(new Uint8Array(bytes)))
@@ -96,7 +96,7 @@ describe('downloadable pet packages', () => {
   async function typingPackage() {
     const manifest = PetManifest.parse({ ...rawManifest, id: 'moss', version: '1.1.0' })
     const entries: [string, Buffer][] = [['manifest.json', Buffer.from(JSON.stringify(manifest))], ...files.slice(1)]
-    for (const [name, source] of [['typing.webp', 'clay-typing.webp'], ['typing-base.webp', 'clay-typing-base.webp']] as const) entries.push([name, await readFile(new URL(`../../desktop/src/renderer/src/assets/pets/${source}`, import.meta.url))])
+    for (const [name, source] of [['typing.webp', 'clay-typing.webp'], ['typing-base.webp', 'clay-typing-base.webp']] as const) entries.push([name, await readFile(new URL(`../../../test/fixtures/pets/${source}`, import.meta.url))])
     const data = archive(entries)
     return { manifest, entries, data, metadata: { ...entry, version: manifest.version, size: data.length, sha256: petDigest(data) } }
   }

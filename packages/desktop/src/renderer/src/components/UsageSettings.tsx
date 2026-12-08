@@ -5,7 +5,6 @@ import { refreshUsage, setChatSettings, setSettingsOpen, useAccountsSupported, u
 import { setPreference, usePreferences } from '../preferences'
 import { agentLabel } from '../labels'
 import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
-import { UsageAutomationSettings } from './UsageAutomationSettings'
 import { SettingsQuotaReadout } from './SettingsQuotaReadout'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { AgentIcon, GaugeIcon, RefreshIcon, SlidersIcon } from './icons'
@@ -31,7 +30,6 @@ export function UsageSettings() {
   const usage = useCore((s) => s.usage)
   const connected = useCore((s) => s.connection === 'connected')
   const accountsSupported = useAccountsSupported()
-  const automation = useCore((s) => s.rpc?.features.includes('usage-analytics') ?? false)
   const [refreshing, setRefreshing] = useState(false)
   const refresh = async () => { setRefreshing(true); try { await refreshUsage() } finally { setRefreshing(false) } }
   const agents = AGENT_KINDS.filter((agent) => usage?.[agent] !== undefined)
@@ -91,7 +89,6 @@ export function UsageSettings() {
         />
       )}
       </details>
-      {automation && <details className="settings-disclosure"><summary>{t('UsageAnalytics.automation')}</summary><UsageAutomationSettings embedded /></details>}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Conversation, createRpcClient, RpcRequest, type ProjectChoice, type RpcConnection } from '@antumi/protocol'
 import { ChatProjects } from './ChatProjects'
+import { canPickLocalWindowsFolder, pickFolder } from '../desktop-bridge'
 
 const hooks = vi.hoisted(() => {
   const effects = new Map<number, { deps?: readonly unknown[]; cleanup?: () => void }>()
@@ -47,7 +48,7 @@ vi.mock('../core-store', () => ({
     return action(hooks.state.rpc)
   }
 }))
-vi.mock('../desktop-bridge', () => ({ canPickFolder: () => true, pickFolder: vi.fn() }))
+vi.mock('../desktop-bridge', () => ({ canPickFolder: () => true, canPickLocalWindowsFolder: vi.fn(() => false), pickFolder: vi.fn() }))
 vi.mock('../project-choices', async (load) => {
   const actual = await load<typeof import('../project-choices')>()
   return { ...actual, useProjectDescriptions: (paths: readonly string[]) => paths.map(actual.plainProject) }
@@ -78,6 +79,8 @@ beforeEach(() => {
   hooks.effects.clear()
   hooks.values.clear()
   hooks.pending.length = 0
+  vi.mocked(canPickLocalWindowsFolder).mockReturnValue(false)
+  vi.mocked(pickFolder).mockReset()
 })
 
 it('shows recent sources while copies are still loading and keeps picks through the refresh', async () => {
@@ -107,4 +110,24 @@ it('shows recent sources while copies are still loading and keeps picks through 
   expect(find(updated, (row) => row.role === 'menuitemcheckbox' && nodes(row.children).some((child) => child.choice?.path === source.path))['aria-checked']).toBe(true)
   find(updated, (row) => typeof row.onClose === 'function').onClose?.()
   expect(sent.find((request) => request.method === 'conversations.setAdditionalProjects')).toMatchObject({ params: { id: conversation.id, projectPaths: [source.path] } })
+})
+
+it('opens the WSL native picker and applies the selected path to an existing project', async () => {
+  const sent: ReturnType<typeof RpcRequest.parse>[] = []
+  const client = createRpcClient((wire) => sent.push(RpcRequest.parse(JSON.parse(wire))))
+  hooks.state.rpc = { ...client, features: ['conversation-projects'], close() {}, closed: new Promise(() => {}) }
+  vi.mocked(canPickLocalWindowsFolder).mockReturnValue(true)
+  const wsl = String.raw`\\wsl.localhost\Ubuntu-24.04\home\dev\second`
+  vi.mocked(pickFolder).mockResolvedValue(wsl)
+  const button = find(render(), (row) => row.className === 'chat-projects')
+  if (!button.ref) throw new Error('missing trigger ref')
+  button.ref.current = { getBoundingClientRect: () => ({ left: 0, top: 100 }) }
+  button.onClick?.()
+  const menu = render()
+  expect(menu.some((row) => row.role === 'menuitem' && row.children === 'Windows 文件夹')).toBe(true)
+  find(menu, (row) => row.role === 'menuitem' && row.children === 'WSL 文件夹').onClick?.()
+  await vi.waitFor(() => expect(sent.find((request) => request.method === 'conversations.setAdditionalProjects')).toMatchObject({
+    params: { id: conversation.id, projectPaths: [wsl] }
+  }))
+  expect(pickFolder).toHaveBeenCalledWith('/code', '选择 WSL 文件夹', 'wsl')
 })

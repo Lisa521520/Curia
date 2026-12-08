@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { installedApps } from './open-with'
+import { installedApps, supportsOpenWith } from './open-with'
 
 describe('installedApps', () => {
   const home = '/Users/me'
@@ -19,7 +19,17 @@ describe('installedApps', () => {
     ])
   })
 
-  it('offers none off macOS', async () => {
-    expect(await installedApps('win32', home, async () => true)).toEqual([])
+  it('finds installed Office and Windows apps at fixed executable paths', async () => {
+    const root = 'C:\\Program Files'
+    const word = root + '\\Microsoft Office\\root\\Office16\\WINWORD.EXE'
+    const notepad = 'C:\\Windows\\System32\\notepad.exe'
+    const apps = await installedApps('win32', 'C:\\Users\\me', on(word, notepad), { ProgramFiles: root, SystemRoot: 'C:\\Windows' })
+    expect(apps.map(({ id, path }) => ({ id, path }))).toEqual([{ id: 'notepad', path: notepad }, { id: 'word', path: word }])
+    expect(supportsOpenWith(apps[1]!, 'C:\\a.docx')).toBe(true)
+    expect(supportsOpenWith(apps[1]!, 'C:\\a.csv')).toBe(false)
+    expect(supportsOpenWith(apps[0]!, 'C:\\a.docx')).toBe(false)
+  })
+  it('offers none on linux without a known catalog', async () => {
+    expect(await installedApps('linux', home, async () => true)).toEqual([])
   })
 })

@@ -104,14 +104,14 @@ async function fixture(failOnce = false, failRemove = false) {
   await writeFile(command, `#!/usr/bin/env node
 const fs = require('node:fs')
 const path = require('node:path')
-const profile = path.join(process.env.DSH_HOME, 'profiles', 'antumi')
+const profile = path.join(process.env.DSH_HOME, 'profiles', 'antumi-lite')
 fs.mkdirSync(profile, {recursive:true})
 const argv = process.argv.slice(2)
 const verb = argv[3]
 fs.appendFileSync(path.join(profile, 'calls'), verb + '\\n')
 const install = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime')
 const head = argv.slice(0, 3).join('|')
-if (head !== 'plugin|--profile|antumi') process.exit(2)
+if (head !== 'plugin|--profile|antumi-lite') process.exit(2)
 if (verb === 'remove' && argv.slice(4).join('|') === '@antumi/dsh-runtime') {
   if (${failRemove}) process.exit(1)
   fs.rmSync(install, {recursive:true, force:true})
@@ -125,7 +125,7 @@ fs.mkdirSync(install, {recursive:true})
 fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({name:'@antumi/dsh-runtime'}))
 fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(${JSON.stringify(bundle)}))
 `, { mode: 0o700 })
-  return { root, home, command, bundle, profile: path.join(home, 'profiles', 'antumi') }
+  return { root, home, command, bundle, profile: path.join(home, 'profiles', 'antumi-lite') }
 }
 
 const callsTo = async (profile: string, verb: string) =>

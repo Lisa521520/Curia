@@ -15,7 +15,7 @@ import { conversationSurface } from './chat-surface'
 import { ProviderPicker } from './ProviderPicker'
 import { HelperModePicker, HelperModelPicker, helperMode, helperModes, useHelperCatalog } from './HelperModelPicker'
 import { sendsMessage } from './ChatComposer'
-import { EnterIcon } from './icons'
+import { SendIcon } from './icons'
 import { composerDraft, saveComposerDraft, EMPTY_DRAFT } from '../composer-drafts'
 import { askConfirm } from '../confirm-dialog'
 
@@ -58,7 +58,7 @@ function HelperDraft({ parent }: { parent: Conversation }) {
         <ProviderPicker agent={parent.agent} value={helperProvider(parent) ?? null} disabled onChange={() => {}} />
         <HelperModelPicker catalog={catalog} model={model} effort={effort} disabled={busy} onModel={(model) => setChoice({ model, effort: null })} onEffort={(effort) => setChoice({ model, effort })} />
         <button type="button" className="chat-input-button" data-tooltip-side="top-end" aria-label={sendLabel} data-tooltip={busy ? t('HelperPanel.startingHelper') : sendLabel} disabled={busy || !text.trim() || catalog === undefined} onClick={() => void send()}>
-          <EnterIcon />
+          <SendIcon />
         </button>
       </div>
     </div></div>

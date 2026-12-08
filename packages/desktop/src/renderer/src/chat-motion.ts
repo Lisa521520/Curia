@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // How long a "just finished" mark stays, long enough for its animation to play out.
 const FINISHED_MS = 1200
@@ -41,4 +41,31 @@ export function useTick(value: number | null): number | null {
 export function freshKeys(seen: ReadonlySet<string> | null, keys: readonly string[], olderLoaded: boolean): ReadonlySet<string> {
   if (!seen || olderLoaded) return new Set()
   return new Set(keys.filter((key) => !seen.has(key)))
+}
+
+
+// Keep a fresh mark only while its arrival can still be moving. A streamed update uses the
+// same key, and changing the motion preference later cannot replay a settled message.
+const ARRIVAL_MS = 900
+export function useFreshEntries(scope: string, keys: readonly string[], ready: boolean, olderLoaded = false): ReadonlySet<string> {
+  const history = useRef<{ scope: string; seen: Set<string> | null; arrivals: Map<string, number> }>({ scope, seen: null, arrivals: new Map() })
+  const [, repaint] = useState(0)
+  const current = history.current.scope === scope ? history.current : { scope, seen: null, arrivals: new Map<string, number>() }
+  const now = Date.now()
+  const fresh = ready ? freshKeys(current.seen, keys, olderLoaded) : new Set<string>()
+  const entering = new Set([...current.arrivals].filter(([, until]) => until > now).map(([key]) => key))
+  for (const key of fresh) entering.add(key)
+
+  useLayoutEffect(() => {
+    history.current = current
+    if (!ready) return
+    current.seen = new Set([...(current.seen ?? []), ...keys])
+    for (const [key, until] of current.arrivals) if (until <= now) current.arrivals.delete(key)
+    for (const key of fresh) current.arrivals.set(key, now + ARRIVAL_MS)
+    if (!current.arrivals.size) return
+    const earliest = Math.min(...current.arrivals.values())
+    const timer = setTimeout(() => repaint((value) => value + 1), Math.max(0, earliest - Date.now()))
+    return () => clearTimeout(timer)
+  })
+  return entering
 }

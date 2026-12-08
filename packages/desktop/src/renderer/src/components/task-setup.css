@@ -1,0 +1,21 @@
+/* Common setup dialogs: the selected executor, permission and start controls remain visible. */
+.task-launch-dialog .modal-body { gap: 12px; min-height: 0; max-height: calc(100dvh - 34px); overflow-y: auto; }
+.task-launch-dialog .modal-body > * { flex-shrink: 0; }
+.task-launch-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.task-launch-summary .task-launch-name { flex: 1; min-width: 0; font-size: var(--ui-control-size); }
+.task-launch-summary > .link-button { flex: 0 0 auto; font-size: var(--ui-control-size); }
+.task-launch-dialog .task-launch-fields { gap: 8px; }
+.task-launch-dialog .squad-launch-ways { display: flex; flex-direction: row; gap: 8px; flex-wrap: wrap; }
+.task-launch-dialog .squad-launch-ways label {
+  flex: 1 1 auto; align-items: center; padding: 7px 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); color: var(--text-muted); font-size: var(--ui-control-size);
+}
+.task-launch-dialog .squad-launch-ways label:has(input:checked) { color: var(--text); background: var(--fill); border-color: var(--border-2); }
+.task-launch-dialog .squad-launch-ways label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.task-launch-dialog .squad-launch-ways input { margin: 0; }
+.task-launch-dialog .task-launch-description { font-size: var(--ui-secondary-size); }
+.new-task-dialog .new-task-batch-setting { align-self: flex-start; }
+.new-task-dialog .new-task-property-chip[data-batch] { color: var(--accent); background: var(--fill); }
+@media (max-width: 480px) {
+  .task-launch-summary { flex-wrap: wrap; }
+}

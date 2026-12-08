@@ -4,7 +4,7 @@ import { helperAllowsMode, type AgentKind, type ChatCatalog, type ChatPermission
 import { perform, useCore } from '../core-store'
 import { helperProvider } from '../helper-conversations'
 import { ChatModelPicker, ChatPicker } from './ChatPicker'
-import { effortLabel, modeOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
+import { effortLabel, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 
 // providerId: the model provider the helper runs on (helperProvider), whose models it picks from.
 export function useHelperCatalog(agent: AgentKind, providerId?: string): ChatCatalog | null | undefined {
@@ -58,7 +58,7 @@ export function HelperModePicker({ agent, offered, mode, disabled = false, onMod
   disabled?: boolean
   onMode: (mode: string) => void
 }) {
-  return <ChatPicker label={t('ChatHandoff.permissionMode')} value={mode} placeholder={t('ChatHandoff.permissionMode')} options={modeOptions(agent, offered)} tone={modeTone(mode)} disabled={disabled} onChange={onMode} />
+  return <ChatPicker label={t('ChatHandoff.permissionMode')} hideHeading value={mode} placeholder={t('ChatHandoff.permissionMode')} options={permissionOptions(agent, offered)} tone={modeTone(mode)} disabled={disabled} onChange={onMode} />
 }
 
 export function HelperStartOptions({ conversation }: { conversation: Conversation }) {

@@ -1,4 +1,5 @@
-import { accessSync, constants, readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { accessSync, constants, readFileSync, readlinkSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 // What a launch reads of the machine; tests stand in a Windows one on any OS.
@@ -7,6 +8,11 @@ export type LaunchHost = {
   isFile(file: string): boolean
   isExecutable(file: string): boolean
   read(file: string): string | null
+  codexMsix?: {
+    localAppData: string
+    readLink(file: string): string | null
+    registeredLocation(): string | null
+  }
 }
 
 function isFile(file: string): boolean {
@@ -17,8 +23,48 @@ function isFile(file: string): boolean {
   }
 }
 
+const CODEX_PACKAGE_FAMILY = 'OpenAI.Codex_2p2nqsd0c76g0'
+// Only the registered official desktop package, not an arbitrary similarly named folder.
+const CODEX_PACKAGE_DIR = /^[a-z]:\\(?:[^\\]+\\)*WindowsApps\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_(?:x64|arm64|x86)__2p2nqsd0c76g0$/i
+
+function registeredCodexLocation(): string | null {
+  if (process.platform !== 'win32' || !process.env.SystemRoot) return null
+  try {
+    const shell = path.win32.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
+      `Get-AppxPackage -Name OpenAI.Codex | Where-Object { $_.PackageFamilyName -eq '${CODEX_PACKAGE_FAMILY}' } | Sort-Object Version -Descending | Select-Object -First 1 -ExpandProperty InstallLocation`
+    ], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 16 * 1024 }).trim()
+  } catch {
+    return null
+  }
+}
+
+function resolveStaleCodexLink(file: string, host: LaunchHost): string | null {
+  const msix = host.codexMsix
+  if (!msix?.localAppData || !path.win32.isAbsolute(msix.localAppData)) return null
+  const knownLink = path.win32.join(msix.localAppData, 'Microsoft', 'WinGet', 'Links', 'codex.exe')
+  if (path.win32.normalize(file).toLowerCase() !== knownLink.toLowerCase()) return null
+  const old = msix.readLink(file)
+  if (!old) return null
+  const resources = path.win32.dirname(old)
+  const packageDir = path.win32.dirname(path.win32.dirname(resources))
+  if (path.win32.join(packageDir, 'app', 'resources', 'codex.exe').toLowerCase() !== old.toLowerCase() ||
+    !CODEX_PACKAGE_DIR.test(packageDir) || host.isExecutable(old)) return null
+  const registered = msix.registeredLocation()
+  if (!registered || !CODEX_PACKAGE_DIR.test(registered)) return null
+  const executable = path.win32.join(registered, 'app', 'resources', 'codex.exe')
+  return host.isExecutable(executable) ? executable : null
+}
+
 export const nodeLaunchHost: LaunchHost = {
   platform: process.platform,
+  ...(process.platform === 'win32' && process.env.LOCALAPPDATA ? {
+    codexMsix: {
+      localAppData: process.env.LOCALAPPDATA,
+      readLink(file: string) { try { return readlinkSync(file) } catch { return null } },
+      registeredLocation: registeredCodexLocation
+    }
+  } : {}),
   isFile,
   isExecutable(file) {
     if (!isFile(file)) return false
@@ -73,6 +119,14 @@ export function resolveCommand(command: string, cwd: string, env: NodeJS.Process
     for (const spelling of spellings) {
       const file = paths.join(dir, spelling)
       if (host.isExecutable(file)) return file
+    }
+  }
+  // A Windows desktop update can leave the user's WinGet link dangling. Prefer every regular
+  // PATH candidate; only recover the verified official package link, never a different command.
+  if (windows && /^(?:codex|codex\.exe)$/i.test(command) && spellings.some((name) => name.toLowerCase() === 'codex.exe')) {
+    for (const dir of dirs) {
+      const recovered = resolveStaleCodexLink(paths.join(dir, 'codex.exe'), host)
+      if (recovered) return recovered
     }
   }
   return null

@@ -13,6 +13,7 @@ import { ALLOW_SITE_ALWAYS, MEMORY_NOTE_TOOL, canReuseConversation, forChannels,
 import { channelPrompt } from './channel-prompt'
 import type { RunMeasure } from './agent-run-store'
 import type { AttachmentStore } from './attachment-store'
+import { prepareDiscussionFiles, removeDiscussionAttachmentCopies, type PreparedDiscussionFile } from './discussion-attachments'
 import { isLiteralSlashPrompt, NO_FILES_TO_REWIND, WHOLE_SESSION_FORK, type ChatAnswer, type StageMessage } from './chat-driver'
 import { catalogOf, probeChatCatalog, probeChatCommands } from './chat-catalog'
 import { ChatHost, type ChatStage } from './chat-host'
@@ -560,6 +561,31 @@ export class ConversationService {
     return directory
   }
   messages(id: string): ConversationMessage[] { this.get(id); return this.store.messages(id) }
+
+  // An explicit desktop export takes the whole normalized chat history, not just the
+  // currently loaded page. Only linked descendants and an explicitly associated squad run
+  // are part of the archive; never follow arbitrary conversation links in a message.
+  exportSnapshot(id: string, related: readonly string[] = []): import('./conversation-export').ExportConversationRecord[] {
+    this.get(id)
+    const records: import('./conversation-export').ExportConversationRecord[] = []
+    const visited = new Set<string>()
+    const queue = [id, ...related]
+    for (let at = 0; at < queue.length; at++) {
+      const next = queue[at]!
+      if (visited.has(next)) continue
+      visited.add(next)
+      const stored = this.store.get(next)
+      if (!stored) continue
+      const conversation = this.withChat(stored)
+      const stages = this.store.stages(next)
+      const items = stages.flatMap((stage) => this.chats.items(this.chatStage(conversation, stage)))
+      records.push({ conversation, stages, messages: this.store.messages(next), items })
+      queue.push(...this.store.children(next).map((child) => child.id))
+      const helper = this.store.helper(next)
+      if (helper) queue.push(helper.id)
+    }
+    return records
+  }
 
   // What the agent answered to the message sent with this ref: its final reply as recorded; failing
   // that, what the chat shows it saying before the turn ended. Empty when it said nothing.
@@ -2018,7 +2044,7 @@ export class ConversationService {
       try {
         if (!(await this.daemon.request('attach', { sessionId })).exited) return
       } catch (error) {
-        if (error instanceof Rejection && error.reason === 'session-not-found') this.discardFailedLaunch(stage, sessionId)
+        if (error instanceof Rejection && error.reason === 'session-not-found') this.discardFailedLaunch(stage, sessionId, false)
         return
       }
     }
@@ -2048,7 +2074,7 @@ export class ConversationService {
     console.error(`[antumi-core] recovering pending launch of ${id} failed`, error)
   }
 
-  private discardFailedLaunch(stage: ConversationStage, sessionId = stage.sessionId): void {
+  private discardFailedLaunch(stage: ConversationStage, sessionId = stage.sessionId, exitConfirmed = true): void {
     const id = stage.conversationId
     if (this.store.pendingLaunch(id)?.stage.id !== stage.id) return
     // If core stops between writes, the stage still identifies the process on restart.
@@ -2058,12 +2084,16 @@ export class ConversationService {
     void rm(ChatLog.of(this.sessionsRoot, id, stage.id).file, { force: true }).catch((error: unknown) =>
       console.error(`[antumi-core] removing failed launch log ${stage.id} failed`, error))
     const ref = { sessionsRoot: this.sessionsRoot, conversationId: id, stageId: stage.id }
-    if (!sessionId || !this.launches.has(sessionId)) {
+    if (!exitConfirmed) {
+      // A missing daemon record does not prove the process has exited. Leave its folder to the sweep.
+      if (sessionId) this.launches.delete(sessionId)
+      this.scheduleLaunchSweep()
+    } else if (!sessionId || !this.launches.has(sessionId)) {
       void removeLaunch(ref).catch((error: unknown) => this.launchStuck(ref, error))
     }
     if (!sessionId) return
     this.chats.forget(sessionId, stage.id)
-    this.releaseLaunch(sessionId)
+    if (exitConfirmed) this.releaseLaunch(sessionId)
     if (conversation) this.changed(conversation)
     this.exitWaiters.get(sessionId)?.()
     this.capacityReleased?.()
@@ -2093,7 +2123,7 @@ export class ConversationService {
         sessions.find((each) => !each.exited && each.owner === legacyOwner &&
           !this.store.stages(id).some((prior) => prior.sessionId === each.sessionId))
     if (!info) {
-      this.discardFailedLaunch(stage, sessionId)
+      this.discardFailedLaunch(stage, sessionId, false)
       return
     }
     if (info.exited) return this.releaseFailedLaunch(stage, info.sessionId)
@@ -2125,8 +2155,8 @@ export class ConversationService {
     const profile = conversation.profile
     const notes = [profile ? `你是用户配置的智能体「${profile.name}」。\n${profile.instructions}` : '']
     if (!this.automaticInvestigation?.owns(conversation.id) && this.delegationAvailable?.(conversation.id) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isHelper(conversation)) {
-      notes.push(`用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Antumi 的 antumi_agent_list 查找可调用的智能体（用户配置的，以及本机可直接调用的外部智能体），再用 antumi_agent_dispatch 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。这是独立子会话，不自动继承聊天历史。只读委派和 workspace: worktree 的开发委派派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Antumi 会自动继续当前会话，所以派完没有别的事就结束回合。用 antumi_agent_status 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${this.agentMemory ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${MEMORY_NOTE_TOOL} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。`)
-      notes.push('用户 @团队（含 antumi://squad/<id> 引用）时，用 antumi_team_list 查找准确团队，再用 antumi_team_dispatch 交给该团队，不代替团队完成。指令须带必要背景、项目范围和验收标准。团队在独立任务工作区开发，按当前授权直接执行。派出后结束回合，结果会自动交回；收到有效提交后检查主工作区并在当前授权内合并、解决冲突和重新验证，不自动 push 或接受任务。')
+      notes.push(`用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Antumi 的 antumi_agent_list 查找可调用的智能体（用户配置的智能体、已保存的团队成员，以及本机可直接调用的外部智能体），再用 antumi_agent_dispatch 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。用户指定团队名/成员名时，按列表返回的 teamMember 对象直接委派，沿用团队中已保存的配置，不另选模型或服务商。这是独立子会话，不自动继承聊天历史。只读委派和 workspace: worktree 的开发委派派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Antumi 会自动继续当前会话，所以派完没有别的事就结束回合。用 antumi_agent_status 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${this.agentMemory ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${MEMORY_NOTE_TOOL} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。`)
+      notes.push('用户 @团队（含 antumi://squad/<id> 引用）时，先用 antumi_team_list 确认准确团队。若当前为计划模式或只读模式，使用 antumi_agent_list 查找该团队 squadId 对应且支持只读的成员，按实际需求用 antumi_agent_dispatch 的 teamMember 对象派发只读分析；沿用成员实际配置，不传 scope，不创建 worktree，不调用 antumi_team_dispatch 启动开发任务，不让成员修改文件。结果自动回传后再整理计划。若当前有开发权限，才可用 antumi_team_dispatch 交给该团队开发，指令带背景、范围和验收要求。派出后结束本轮；回传后按已有授权验证成果，不自动 push 或接受任务。')
     }
     if (memory) notes.push(memory)
     return notes.filter(Boolean).join('\n\n')
@@ -2790,6 +2820,32 @@ export class ConversationService {
       .map((stage) => ({ conversationId: conversation.id, taskId: conversation.taskId ?? null, stageId: stage.id, agent: stage.agent, ended: stage.endedAt !== null })))
   }
 
+  prepareDiscussionFiles(id: string, files: readonly string[]): Promise<PreparedDiscussionFile[]> {
+    return prepareDiscussionFiles(this.sessionsRoot, this.get(id), files)
+  }
+
+  // A configured provider tells us when a model accepts image input. In particular DSH and ZCode
+  // register models as text-only unless their provider declares image input. Other adapters may
+  // determine their own native image support and reject it before dispatch.
+  discussionModelAcceptsImages(id: string): boolean | undefined {
+    const conversation = this.get(id)
+    const decision = this.routeFor(conversation, conversation.agent)
+    if (decision.kind !== 'provider') return undefined
+    const route = this.store.latestStage(conversation.id, conversation.agent)
+    const provider = providerLaunch(route?.endedAt === null && route.route ? route.route : decision.route, decision.apiKey)
+    const adapter = adapterOf(conversation.agent)
+    const chosen = conversation.chatOptions?.model
+    // DSH and ZCode's provider IDs are one-to-one encodings of the raw model id. Other runners
+    // may normalize/merge aliases (Claude's 1m context suffix, for example); only an exact raw
+    // model id is adequate evidence for those, never an index into the adapter's merged list.
+    const encoded = conversation.agent === 'dsh' || conversation.agent === 'zcode'
+    const model = provider.models.find((candidate) => !chosen ? candidate.id === provider.defaultModel
+      : encoded ? adapter.providerModels?.({ ...provider, models: [candidate] }).some((row) => row.id === chosen)
+      : candidate.id === chosen)
+    if (!model) return undefined
+    return model.images ?? (encoded ? false : undefined)
+  }
+
   // Each image once, checked to be in the store before the agent is asked to look at it.
   private async chatImages(ids: readonly string[]): Promise<ChatImage[]> {
     const images: ChatImage[] = []
@@ -3275,6 +3331,7 @@ export class ConversationService {
       // Read before the logs go: what else still refers to these is for the sweep to say.
       const mentioned = await this.sweeper?.mentionedBy(id).catch(() => null)
       const directory = path.join(this.sessionsRoot, id)
+      await removeDiscussionAttachmentCopies(this.sessionsRoot, current)
       await rm(path.join(directory, 'handoffs'), { recursive: true, force: true })
       await rm(this.previewRoot(id).path, { recursive: true, force: true })
       await rm(path.join(directory, 'stages'), { recursive: true, force: true })
@@ -3444,6 +3501,15 @@ export class ConversationService {
     if (!this.doubtTimer) void this.settleLaunches().catch((failure: unknown) => console.error('[antumi-core] settling launch files failed', failure))
   }
 
+  private scheduleLaunchSweep(): void {
+    if (this.doubtTimer) return
+    this.doubtTimer = setTimeout(() => {
+      this.doubtTimer = null
+      void this.settleLaunches().catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
+    }, LAUNCH_SWEEP_GRACE_MS)
+    this.doubtTimer.unref()
+  }
+
   // Every stage folder no session here accounts for (one a stage running or starting here holds is
   // left alone) goes once it is shown no process uses it: none names it in its environment, where
   // the platform shows that (macOS, Linux). Where it cannot (Windows), one goes a grace after it was
@@ -3486,13 +3552,7 @@ export class ConversationService {
       throw error
     } finally {
       for (const dir of this.doubtful.keys()) if (!kept.has(dir) && !failed) this.doubtful.delete(dir)
-      if (kept.size || failed) {
-        this.doubtTimer = setTimeout(() => {
-          this.doubtTimer = null
-          void this.settleLaunches().catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
-        }, LAUNCH_SWEEP_GRACE_MS)
-        this.doubtTimer.unref()
-      }
+      if (kept.size || failed) this.scheduleLaunchSweep()
     }
   }
 

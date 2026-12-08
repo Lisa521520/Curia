@@ -6,7 +6,7 @@ describe('Markdown theme preferences', () => {
   it('restores a valid library and skips malformed imported items independently', async () => {
     vi.resetModules()
     const pack = { format: 'antumi-markdown-theme', version: 1, id: '5dde10ce-045e-42d5-b2d7-3510edf38fc1', name: 'Shared', css: 'h2 { font-weight: 700; }' }
-    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ markdownTheme: `user:${pack.id}`, markdownThemePacks: [pack, { ...pack, source: 'invalid-url' }], palette: 'nord' }), setItem: vi.fn() })
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ liteAppearanceVersion: 2, markdownTheme: `user:${pack.id}`, markdownThemePacks: [pack, { ...pack, source: 'invalid-url' }], palette: 'nord' }), setItem: vi.fn() })
     const { usePreferences } = await import('./preferences')
     expect(usePreferences.getState().markdownThemePacks).toHaveLength(1)
     expect(usePreferences.getState().markdownTheme).toBe(`user:${pack.id}`)
@@ -14,7 +14,7 @@ describe('Markdown theme preferences', () => {
   })
   it.each([undefined, 'removed-theme', 'minimal'])('falls back for missing or outdated theme %s without resetting other preferences', async (markdownTheme) => {
     vi.resetModules()
-    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ markdownTheme, palette: 'nord' }), setItem: vi.fn() })
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ liteAppearanceVersion: 2, markdownTheme, palette: 'nord' }), setItem: vi.fn() })
     const { usePreferences } = await import('./preferences')
     expect(usePreferences.getState().markdownTheme).toBe('default')
     expect(usePreferences.getState().palette).toBe('nord')

@@ -1,0 +1,34 @@
+/* Keep the layout still while popovers and native views measure their anchors. */
+:root[data-ui-motion='on'] {
+  --work-ease-out: cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-ui-motion='on'] :is(.settings-inner, .agents-page, .task-board, .chat-draft-start) {
+  animation: work-page-in 200ms var(--work-ease-out);
+}
+:root[data-ui-motion='on'] :is(.settings-section-header h2, .worktrees-heading h2, .conversation-heading, .task-board > header h2) {
+  animation: work-heading-in 210ms var(--work-ease-out);
+}
+:root[data-ui-motion='on'] :is(.context-menu, .menu-lifted):popover-open {
+  animation: work-menu-in 145ms var(--work-ease-out);
+}
+:root[data-ui-motion='on'] :is(.settings-nav-item, .inbox-entry, .task-row) {
+  transition: background-color 130ms ease-out, color 100ms ease-out, border-color 130ms ease-out;
+}
+:root[data-ui-motion='on'] .button.primary:not([aria-haspopup]) {
+  transition: background-color 120ms ease-out, scale 100ms var(--work-ease-out);
+}
+:root[data-ui-motion='on'] .button.primary:not([aria-haspopup]):active:enabled {
+  scale: .98;
+}
+@keyframes work-page-in {
+  from { opacity: .35; }
+  to { opacity: 1; }
+}
+@keyframes work-heading-in {
+  from { opacity: .65; }
+  to { opacity: 1; }
+}
+@keyframes work-menu-in {
+  from { opacity: .15; }
+  to { opacity: 1; }
+}

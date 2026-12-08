@@ -1,9 +1,9 @@
 import { localized, t, tr } from '../i18n'
-import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import type { FileRead, ResolvedFile } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
-import { isImagePath, isMarkdownPath } from '../file-links'
+import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath } from '../file-links'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
@@ -19,6 +19,8 @@ import { Segmented } from './SettingsControls'
 import { ChatIcon, CheckIcon, CloseIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
 import { askConfirm } from '../confirm-dialog'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
+
+const DocumentPreview = lazy(() => import('./DocumentPreview').then(({ DocumentPreview }) => ({ default: DocumentPreview })))
 
 const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], string> = localized(() => ({
   'not-found': t('FileEditor.fileDoesNotExistItMayHaveBeen'),
@@ -116,8 +118,10 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const markdown = active && isMarkdownPath(active.file.path)
   const svg = active && /\.svg$/i.test(active.file.path)
   const image = active && isImagePath(active.file.path)
-  const text = active && (!image || svg)
-  const preview = Boolean((markdown || svg) && active.preview)
+  const document = active && isDocumentPath(active.file.path)
+  const tableText = active && isTableTextPath(active.file.path)
+  const text = active && (!image || svg) && (!document || tableText)
+  const preview = Boolean((markdown || svg || tableText) && active.preview)
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
   const expanded = expandedFolders(state, roots)
@@ -187,13 +191,15 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
             {markdown && preview && <MarkdownThemePicker compact />}
-            {(markdown || svg) && <div className="file-editor-mode">
-              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : 'Markdown' })}</span>
+            {(markdown || svg || tableText) && <div className="file-editor-mode">
+              <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : tableText ? active.file.path.split('.').at(-1)?.toUpperCase() : 'Markdown' })}</span>
               <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
+            : document && (!tableText || preview)
+              ? <Suspense fallback={<p className="inspector-empty muted" role="status">{t('DocumentPreview.loading')}</p>}><DocumentPreview key={active.file.path} path={active.file.path} refresh={refresh} /></Suspense>
+              : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

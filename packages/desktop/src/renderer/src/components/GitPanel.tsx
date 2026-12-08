@@ -1,9 +1,9 @@
 import { SupportActions } from './ContactAuthor'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { GitProject } from '@antumi/protocol'
+import { RpcError, type GitProject } from '@antumi/protocol'
 import { t } from '../i18n'
 import { selectConversation, selectTask, setGitLocation, setGitMaximized, toggleGitPanel, useCore } from '../core-store'
-import { canPickFolder, pickFolder } from '../desktop-bridge'
+import { canPickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatPicker } from './ChatPicker'
 import { GitRepository } from './GitRepository'
@@ -12,7 +12,14 @@ import { GitIcon, CloseIcon, FolderIcon, MaximizeIcon, RefreshIcon, RestoreIcon 
 import { PanelWindowButton } from './PanelWindowButton'
 import { dockThisPanel, hideThisPanel } from '../panel-window-page'
 import { ProjectIcon } from './ProjectIcon'
-import { projectName } from './ProjectPicker'
+import { pickProjectFolder, projectName, useProjectFolderOptions } from './ProjectPicker'
+import { Popover } from './Popover'
+
+// A non-Git folder is a normal selection mistake, not a product issue.
+export function gitPanelFailure(failure: unknown): { message: string; reportable: boolean } {
+  const reason = failure instanceof RpcError ? failure.reason : null
+  return { message: failure instanceof Error ? failure.message : String(failure), reportable: reason !== 'repo-not-git' }
+}
 
 // The last project each path read as, shown while it is read again: reopening the panel or switching
 // back to a project should not blank it.
@@ -29,9 +36,12 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const focus = useFocusCount()
   const [recent, setRecent] = useState<string[]>([])
   const [data, setData] = useState<{ path: string; project: GitProject } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; reportable: boolean } | null>(null)
   const [retry, setRetry] = useState(0)
   const [path, setPath] = useState('')
+  const [browseOpen, setBrowseOpen] = useState(false)
+  const folderOptions = useProjectFolderOptions(t('GitPage.openProject'))
+  const chooseSource = folderOptions.length > 1
   const request = useRef(0)
   const selected = location?.project || lastProject || recent[0] || ''
   const workspace = location?.workspace || selected
@@ -53,13 +63,14 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
       if ((!latest || latest.project === selected && latest.workspace === selected) && project.directory !== selected) setGitLocation(selected, project.directory)
       setPreference('gitLastProject', selected)
     }, (failure: unknown) => {
-      if (sequence === request.current) setError(failure instanceof Error ? failure.message : String(failure))
+      if (sequence === request.current) setError(gitPanelFailure(failure))
     })
     return () => { request.current++ }
   }, [rpc, selected, revision, focus, retry])
   const choose = (project: string) => { setGitLocation(project, project) }
-  const browse = async () => {
-    const folder = await pickFolder(selected || undefined)
+  const browse = async (source?: ProjectFolderSource) => {
+    setBrowseOpen(false)
+    const folder = await pickProjectFolder(selected || undefined, source)
     if (folder) choose(folder)
   }
   const submit = (event: FormEvent) => { event.preventDefault(); if (path.trim()) choose(path.trim()) }
@@ -88,13 +99,20 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
         {!owner && chat && <button className="button ghost" onClick={() => { selectConversation(chat.id); if (windowed) dockThisPanel() }}>{t('WorktreeManager.openConversation')}</button>}
       </>}
       <span className="git-page-actions">
-        {canPickFolder() ? <button className="button" onClick={() => void browse()}><FolderIcon />{t('GitPage.openProject')}</button>
+        {canPickFolder() ? <span className="menu-anchor">
+          <button type="button" className="button" aria-haspopup={chooseSource ? 'dialog' : undefined}
+            aria-expanded={chooseSource ? browseOpen : undefined}
+            onClick={() => chooseSource ? setBrowseOpen((open) => !open) : void browse(folderOptions[0]?.source)}><FolderIcon />{t('GitPage.openProject')}</button>
+          {chooseSource && browseOpen && <Popover label={t('GitPage.openProject')} align="end" onClose={() => setBrowseOpen(false)}>
+            {folderOptions.map((choice) => <button key={choice.source ?? choice.label} type="button" className="menu-item" onClick={() => void browse(choice.source)}>{choice.label}</button>)}
+          </Popover>}
+        </span>
           : <form className="git-path-form" onSubmit={submit}><input className="input mono" aria-label={t('ProjectPicker.projectPath')} placeholder={t('ProjectPicker.absoluteProjectPathEGIdeaprojectsApp')} value={path} onChange={(event) => setPath(event.target.value)} /><button className="button" disabled={!path.trim()}>{t('GitPage.openProject')}</button></form>}
         <button className="tool-button" aria-label={t('GitPage.refresh')} disabled={!selected} onClick={() => setRetry((value) => value + 1)}><RefreshIcon /></button>
       </span>
     </div>
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}
-    {error && <p className="git-message" role="alert">{error}<SupportActions error={error} /> <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
+    {error && <p className="git-message" role="alert">{error.message}{error.reportable && <SupportActions error={error.message} />} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
     {!rpc?.features.includes('git-projects') ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
       : !selected ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
         : !project && !error ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>

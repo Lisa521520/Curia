@@ -250,11 +250,11 @@ describe.skipIf(process.platform === 'win32')('backend lifecycle', () => {
       expect(await gone(core.proc)).toBe(false)
     })
 
-    it('retires an older core and starts both', async () => {
+    it('retires only an older core when its daemon is current', async () => {
       const core = await child()
       await fakeDaemon({ version: APP, pid: 204 })
       await fakeCore(OLD, core.pid)
-      expect(await backendToStart(APP, home)).toEqual(['daemon', 'core'])
+      expect(await backendToStart(APP, home)).toEqual(['core'])
       expect(await gone(core.proc)).toBe(true)
     })
 
@@ -271,8 +271,15 @@ describe.skipIf(process.platform === 'win32')('backend lifecycle', () => {
       const core = await child()
       await fakeDaemon({ version: APP, pid: 206 })
       await fakeCore(OLD, core.pid)
-      expect(await backendToStart(APP, home, { keepNewer: true })).toEqual(['daemon', 'core'])
+      expect(await backendToStart(APP, home, { keepNewer: true })).toEqual(['core'])
       expect(await gone(core.proc)).toBe(true)
+    })
+
+    it('starts only core when an older daemon still owns a running session', async () => {
+      const daemon = await fakeDaemon({ version: OLD, pid: 207, live: 1 })
+      expect(await backendToStart(APP, home)).toEqual(['core'])
+      expect(daemon.asked).toEqual(['info', 'retire'])
+      expect(await daemonPresence(home)).toBe('there')
     })
 
     it('takes an unversioned core for an older one', async () => {

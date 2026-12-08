@@ -338,10 +338,28 @@ export class TaskService {
     return this.named(this.changed(task))
   }
 
-  create({ title, details, repos, dependsOn, agent, squadId, launch }: RpcParsedParams<'tasks.create'>, images?: TaskImage[], draft?: TaskDraftSource): Task {
+  create({ title, details, repos, dependsOn, agent, squadId, launch, creationId }: RpcParsedParams<'tasks.create'>, images?: TaskImage[], draft?: TaskDraftSource): Task {
     // Validate before the row exists, so a bad repo path or id leaves nothing behind.
     const repoPaths = repos && [...new Set(repos.map(normalizeRepoPath))]
     const dependencyIds = dependsOn && this.resolveIds(dependsOn)
+    // A chat draft can retry a create whose reply was lost. The durable task id and matching
+    // request fields avoid a second task, even across a core restart. Never reuse source-linked work.
+    if (creationId) {
+      if (draft) throw new Rejection('task-create-conflict', '此创建请求不能用于来源任务')
+      const prior = this.store.get(creationId)
+      if (prior) {
+        const requestedLaunch = Object.fromEntries(Object.entries(launch ?? {}).filter(([, value]) => value !== undefined))
+        const matches = !prior.source && !prior.channelSource && !prior.sourceInvestigationConversationId && !prior.derivedFrom
+          && prior.title === title && prior.details === (details ?? '')
+          && (prior.squadId ?? null) === (squadId ?? null) && (Boolean(squadId) || prior.agent === (agent ?? null))
+          && isDeepStrictEqual(prior.repos.map((repo) => repo.path), repoPaths ?? [])
+          && isDeepStrictEqual(prior.dependsOn, dependencyIds ?? [])
+          && isDeepStrictEqual(prior.images, images ?? [])
+          && (Boolean(squadId) || isDeepStrictEqual(prior.launch, requestedLaunch))
+        if (!matches) throw new Rejection('task-create-conflict', '创建请求对应的任务已存在或已修改，请打开原任务')
+        return prior
+      }
+    }
     const squadAgent = squadId ? this.requireSquads().agent(squadId) : undefined
     const repoOptions = new Map(draft?.repos.map((repo) => [normalizeRepoPath(repo.path), repo]))
     const projects = repoPaths && withKnownWorktrees([], repoPaths).map((repo, index) => {
@@ -354,7 +372,7 @@ export class TaskService {
     const existing = draft?.link.investigationId ? this.store.taskForInvestigation(draft.link.investigationId) : null
     const task = existing?.sourceInvestigationOnly && draft
       ? this.configureInvestigation(existing, { title, ...fields }, draft.link)
-      : this.store.create(title, fields, draft?.link)
+      : this.store.create(title, fields, creationId ? { id: creationId, write() {} } : draft?.link)
     if (repoPaths) this.projects.remember(repoPaths)
     return this.named(this.changed(task))
   }
@@ -464,8 +482,15 @@ export class TaskService {
     if (title !== undefined && title !== task.title) patch.slug = null
     // Another agent has models and modes of its own, so what was picked for the last one goes.
     if (agent !== undefined && agent !== task.agent && launch === undefined) patch.launch = {}
-    // Once the task has a conversation, its provider is the conversation's, whatever a launch says.
-    if (patch.launch && task.conversationId) patch.launch = { ...patch.launch, modelProvider: this.requireChats().get(task.conversationId).modelProvider ?? null }
+    // A task's route is fixed while keeping the same agent. On a pending redo with another
+    // agent, keep the target's explicit route (or its own account), not the old agent's route.
+    if (patch.launch && task.conversationId) {
+      const conversation = this.requireChats().get(task.conversationId)
+      const nextAgent = patch.agent === undefined ? task.agent : patch.agent
+      if (task.status !== 'pending' || conversation.agent === nextAgent) {
+        patch.launch = { ...patch.launch, modelProvider: conversation.modelProvider ?? null }
+      }
+    }
     if (repos !== undefined) {
       const blocker = checkEditProjects(task, this.isLaunching(task.id))
       if (blocker) throw new Rejection(blocker)
@@ -514,7 +539,8 @@ export class TaskService {
   private nameBranch(task: Task): Promise<void> {
     const { id, title, slug, agent } = task
     if (!this.namer || !agent || slug !== null || !needsSlug(title)) return Promise.resolve()
-    const modelProvider = (task.conversationId ? this.chats?.get(task.conversationId).modelProvider : task.launch.modelProvider) ?? null
+    const conversation = task.conversationId ? this.chats?.get(task.conversationId) : undefined
+    const modelProvider = (conversation && conversation.agent === agent ? conversation.modelProvider : task.launch.modelProvider) ?? null
     const key = `${id}\n${agent}\n${title}\n${modelProvider ?? ''}`
     const known = this.naming.get(key)
     if (known) return known
@@ -667,11 +693,18 @@ export class TaskService {
       throw new Rejection(blocker)
     }
     if (this.isLaunching(task.id)) throw new Rejection('run-in-progress')
-    await this.squads?.cancel(task.id)
-    await this.chats?.stopForTask(task.id)
-    // A planning checkout only ever served a start, which will not come.
-    await this.removePlanning(task.id)
-    return this.changed(this.save(task.id, { status: 'abandoned', abandonReason: reason || null, awaitingInput: false }))
+    // Keep the state transition exclusive until async chat/team/worktree teardown ends.
+    // Unlike starting a task, cancelling must not wait for an unrelated Git operation.
+    this.launching.add(task.id)
+    try {
+      await this.squads?.cancel(task.id)
+      await this.chats?.stopForTask(task.id)
+      // A planning checkout only ever served a start, which will not come.
+      await this.removePlanning(task.id)
+      return this.changed(this.save(task.id, { status: 'abandoned', abandonReason: reason || null, awaitingInput: false }))
+    } finally {
+      this.launching.delete(task.id)
+    }
   }
 
   // A cancelled task comes back where its work stands: under review with a worktree, else pending.
@@ -718,9 +751,20 @@ export class TaskService {
     if (initial) this.checkSourceInitial(task, initial, unattended !== undefined)
     if (!chats.capacityAvailable(agent, initial?.id ?? task.conversationId)) throw new Rejection('agent-capacity')
     return this.launchChat(task, async () => {
-      const launch = { ...task.launch, ...options, ...(task.conversationId && !initial ? { modelProvider: chats.get(task.conversationId).modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
+      const previousConversation = task.conversationId && !initial ? chats.get(task.conversationId) : null
+      const rerouted = previousConversation !== null && previousConversation.agent !== agent
+      const launch = { ...task.launch, ...options, ...(previousConversation && !rerouted ? { modelProvider: previousConversation.modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
+      // A redo with a different agent names the target route deliberately. Missing choice
+      // means that agent's own account, never the incompatible previous conversation provider.
+      const provider = rerouted ? chats.pickedProvider(agent, launch.modelProvider ?? null) : initial ? launch.modelProvider ?? undefined : this.providerOf(task, launch)
+      if (rerouted) {
+        launch.modelProvider = provider ?? null
+        // The new stage must not inherit model/effort kept for a former route of this agent.
+        launch.model ??= null
+        launch.effort ??= null
+      }
+      const chatLaunch: TaskLaunchOptions & Pick<TaskChatLaunch, 'handoffProvider'> = rerouted ? { ...launch, modelProvider: undefined, handoffProvider: provider ?? null } : launch
       // Unattended: the agent's own mode for how far the run may go, as its model takes it.
-      const provider = initial ? launch.modelProvider ?? undefined : this.providerOf(task, launch)
       const permissionMode = unattended ? await chats.unattendedStartMode(agent, unattended, launch.model, provider) : launch.permissionMode ?? 'plan'
       const modeBlocker = checkStartMode(dependencies, permissionMode)
       if (modeBlocker) throw new Rejection(modeBlocker)
@@ -737,7 +781,7 @@ export class TaskService {
         const workspace = await prepareRefineWorkspace(task, dependencies, await this.taskRoot(task))
         const { conversation, handoff } = await this.startTaskChat(task, agent, {
           cwd: workspace.cwd, extraDirs: workspace.dirs.filter((dir) => dir !== workspace.cwd && !workspace.references.has(dir)), referenceDirs: [...workspace.references], planOnly: true, session: 'new',
-          readable: images.readable, allowBypass, ...launch, permissionMode
+          readable: images.readable, allowBypass, ...chatLaunch, permissionMode
         }, initial)
         await this.sendInitial(task, conversation.id, chatPlanPrompt(task, workspace, dependencies, this.previousAttempt(task), images.prompt), imageIds, handoff)
         return this.changed(this.get(task.id))
@@ -752,7 +796,7 @@ export class TaskService {
       }
       checkDependenciesNow()
       // The worktrees are kept before the agent starts, so a failed start is retried in the same trees.
-      const workspace = await prepareWorkspace(await this.withSlug(task), dependencies, await this.taskRoot(task), Date.now(), this.workspaceStarts(task.id))
+      const workspace = await prepareWorkspace(await this.withSlug(this.get(task.id)), dependencies, await this.taskRoot(task), Date.now(), this.workspaceStarts(task.id))
       checkDependenciesNow()
       this.store.update(task.id, { repos: workspace.repos })
       const setupWorktrees = workspace.entries.filter((entry) => entry.created && entry.topLevel).map((entry) => entry.dir)
@@ -786,7 +830,7 @@ export class TaskService {
       }
       const started = await this.startTaskChat(task, agent, {
         cwd: workspace.cwd, extraDirs: workspace.extraDirs, referenceDirs: workspace.referenceDirs, planOnly: false, session: coordinator && resume ? 'resume' : 'new', readable: images.readable,
-        allowBypass: coordinator ? false : unattended === 'bypass' || allowBypass, ...launch,
+        allowBypass: coordinator ? false : unattended === 'bypass' || allowBypass, ...chatLaunch,
         permissionMode: coordinator ? agentDescriptor(agent).readOnlyMode : permissionMode, workspaceReadOnly: Boolean(coordinator), profile,
         // A leader going on from its planning reads its brief first, in a handoff if it moved.
         deferOpening: Boolean(coordinator && (resume || initial)),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rememberedPick } from './draft-choices'
+import { draftModeKey, rememberedPick } from './draft-choices'
 
 const models = [{ id: 'opus', efforts: ['high', 'max'] }, { id: 'sonnet', efforts: [] }]
 
@@ -16,5 +16,16 @@ describe('rememberedPick', () => {
   it('waits for the catalog', () => {
     expect(rememberedPick({ model: 'opus' }, undefined)).toEqual({})
     expect(rememberedPick(undefined, models)).toEqual({})
+  })
+})
+
+
+describe('draftModeKey', () => {
+  it('keeps explicit choices in the current draft separate by runner and provider', () => {
+    expect(draftModeKey('codex', null)).toBe(draftModeKey('codex', undefined))
+    expect(new Set([
+      draftModeKey('codex', null), draftModeKey('codex', 'provider-a'),
+      draftModeKey('dsh', 'provider-a'), draftModeKey('dsh', 'provider-b')
+    ]).size).toBe(4)
   })
 })

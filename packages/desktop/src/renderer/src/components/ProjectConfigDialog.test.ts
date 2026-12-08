@@ -22,12 +22,12 @@ describe('the project config form', () => {
     const suggestion = { config: { copy: ['.env'], setup: 'pnpm install', check: 'pnpm test' }, from: ['pnpm'] }
     const result = fillFromSuggestion({ copy: '', setup: 'make deps', check: '' }, suggestion)
     expect(result.draft).toEqual({ copy: '.env', setup: 'make deps', check: 'pnpm test' })
-    expect(result.note).toBe('按 pnpm 填入了复制的文件、check，保存前看一眼命令对不对。')
+    expect(result.note).toBe('按 pnpm 填入复制的文件、check。保存前请检查命令。')
   })
 
   it('changes nothing it has no word for, and says why', () => {
     const draft = { copy: '', setup: 'make deps', check: 'make test' }
-    expect(fillFromSuggestion(draft, { config: {}, from: [] })).toEqual({ draft, note: '没认出项目类型，可以参考输入框里的示例自己填。' })
-    expect(fillFromSuggestion(draft, { config: { setup: 'go mod download' }, from: ['Go'] }).note).toContain('都已有内容')
+    expect(fillFromSuggestion(draft, { config: {}, from: [] })).toEqual({ draft, note: '未识别项目类型，请手动填写。' })
+    expect(fillFromSuggestion(draft, { config: { setup: 'go mod download' }, from: ['Go'] }).note).toContain('可自动填写的字段已有内容')
   })
 })

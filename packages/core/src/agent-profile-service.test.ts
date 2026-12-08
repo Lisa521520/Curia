@@ -6,9 +6,10 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CredentialStore } from './credential-store'
 import { ModelProviderStore } from './model-providers'
-import { delegationWritingMessage, ModelProvider, withoutDelegationWritingNote, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
+import { delegationWritingMessage, ModelProvider, Squad, withoutDelegationWritingNote, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
 import { AgentProfileService, delegatedMode, readyAgents, type ReadyAgent } from './agent-profile-service'
 import { AgentProfileStore } from './agent-profile-store'
+import { ChatTurnStore } from './chat-turn-store'
 import { TaskStore } from './task-store'
 import { ConversationStore } from './conversation-store'
 import { ConversationService } from './conversation-service'
@@ -26,6 +27,7 @@ describe('reusable agent roles and delegated work', () => {
   let daemon: ReturnType<typeof fakeChatDaemon>
   let chats: ConversationService
   let store: AgentProfileStore
+  let turns: ChatTurnStore
   let profiles: AgentProfileService
   let delivery: DelegationDeliveryService
   const bindDelivery = () => {
@@ -59,12 +61,18 @@ describe('reusable agent roles and delegated work', () => {
     tasks = new TaskStore(db); conversations = new ConversationStore(db); projects = new ProjectRegistry(db)
     daemon = fakeChatDaemon(); daemon.reply = () => {}
     chats = new ConversationService(conversations, daemon, path.join(root, 'sessions'), (event) => {
+      if (event.type === 'chatItems') turns.observe(event.conversationId, event.items)
       if (event.type === 'changed' || event.type === 'chatItems') { profiles.tick(); delivery?.tick() }
     }, projects, new AttachmentStore(path.join(root, 'attachments')))
     store = new AgentProfileStore(db)
+    turns = new ChatTurnStore(db, {
+      facts: (id, stageId) => chats.stageFacts(id, stageId),
+      stages: () => chats.chatStageRefs(),
+      items: (id, stageId) => chats.stageChatItems(id, stageId)
+    })
     ready = []; disabled = []; usage = []
     profiles = new AgentProfileService(store, chats, { profile: () => {}, call: () => delivery?.tick() }, undefined, undefined,
-      { ready: () => ready, disabled: () => disabled, usage: () => usage })
+      { ready: () => ready, disabled: () => disabled, usage: () => usage, reportedModel: (id, stageId, itemId) => turns.reportedModel(id, stageId, itemId) })
     bindDelivery()
     chats.setSquadGuard((conversation, byUser) => profiles.guard(conversation, byUser))
     chats.setCallCleanup((id) => profiles.cancelForParent(id))
@@ -79,7 +87,7 @@ describe('reusable agent roles and delegated work', () => {
     parentId = (await chats.create('claude', [repo], false, { permissionMode: 'ask' })).id
   })
   afterEach(async () => {
-    await delivery.close(); await profiles.close(); projects.close(); conversations.close(); tasks.close()
+    await delivery.close(); await profiles.close(); turns.close(); projects.close(); conversations.close(); tasks.close()
     rmSync(root, { recursive: true, force: true })
   })
   it('sets an agent that answers from chat platforms apart from the user\'s own work', () => {
@@ -186,6 +194,25 @@ describe('reusable agent roles and delegated work', () => {
     expect(chats.messages(parentId).filter((message) => message.text.includes('Found a missing timeout'))).toHaveLength(1)
     expect(await profiles.dispatch(parentId, reviewer.id, 'Review the changed files', 'review-1')).toMatchObject({ id: call.id })
   })
+  it('returns the model recorded for the specific delegated turn, even when the role changes or an old call is read', async () => {
+    const call = await profiles.dispatch(parentId, reviewer.id, 'Inspect as a reviewer')
+    await waitFor(() => store.call(call.id).state === 'running')
+    expect(profiles.calls(parentId)[0]?.reportedModel).toBeUndefined()
+    const child = chats.get(call.conversationId)
+    daemon.emit(child.sessionId!, { type: 'system', subtype: 'init', model: 'runner-reported-test' })
+    complete(child.sessionId!, 'Checked')
+    await waitFor(() => store.call(call.id).delivered)
+    expect(store.call(call.id).reportedModel).toBe('runner-reported-test')
+    const message = chats.messages(parentId).findLast((item) => item.text.includes('Checked'))?.text
+    expect(message).toContain('"reportedModel":"runner-reported-test"')
+
+    // Pretend this is a completed call saved by an older core, then edit the reusable role.
+    store.patchCall(call.id, { reportedModel: undefined })
+    profiles.save({ ...reviewer, model: 'some-other-configured-model' }, reviewer.id)
+    expect(profiles.calls(parentId)[0]?.reportedModel).toBe('runner-reported-test')
+    expect((await profiles.read(parentId))[0]?.reportedModel).toBe('runner-reported-test')
+  })
+
   it('limits role callers, refuses nested dispatch and caps a planning caller to read-only', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
     conversations.setWorkspaceReadOnly(parentId, true)
@@ -218,6 +245,130 @@ describe('reusable agent roles and delegated work', () => {
     conversations.setProfile(parentId, profiles.save({ name: 'Restricted', agent: 'claude', callableProfiles: [] }))
     expect(profiles.targets(parentId).filter((target) => target.profileId === null)).toEqual([])
     await expect(profiles.dispatch(parentId, { agent: 'claude' }, 'Not allowed')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
+  const teamRef = { squadId: '00000050-0000-4000-8000-000000000000', memberId: '00000051-0000-4000-8000-000000000000' }
+  const teamSeat = (fields: object = {}) => Squad.parse({
+    id: teamRef.squadId, name: 'Engineering', archivedAt: null, createdAt: 1, updatedAt: 1, leaderId: teamRef.memberId,
+    members: [{ id: teamRef.memberId, name: 'Developer seat', agent: 'claude', capability: 'develop', role: 'Review queue discipline', ...fields },
+      { id: '00000052-0000-4000-8000-000000000000', name: 'Other developer', agent: 'claude', capability: 'develop' }]
+  })
+  it('lists team seats only on opt-in and freezes their actual provider/model/role without creating a profile', async () => {
+    const credentials = new CredentialStore(path.join(root, 'credentials.json'))
+    await credentials.load()
+    const providers = new ModelProviderStore(path.join(root, 'model-providers.json'), credentials)
+    await providers.load()
+    chats.setModelProviders(providers)
+    const provider = await providers.save({
+      id: null, name: 'Team gateway', preset: 'custom', agents: ['claude'], apiKey: 'test-team-key',
+      anthropic: { baseUrl: 'http://127.0.0.1:4000', auth: 'auth_token', env: {} }, openai: null,
+      models: [{ id: 'team-model', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: 'team-model', smallModel: 'team-model'
+    })
+    let team = teamSeat({ model: 'team-model', modelProvider: provider.id })
+    profiles.setSquads(() => [team])
+    const identity = { ...teamRef, teamName: 'Engineering', memberName: 'Developer seat', role: 'Review queue discipline' }
+    expect(profiles.targets(parentId)).toEqual(profiles.draftTargets())
+    expect(profiles.targets(parentId).some((target) => target.teamMember)).toBe(false)
+    expect(profiles.targets(parentId, true)).toEqual(profiles.draftTargets(undefined, true))
+    expect(profiles.targets(parentId, true)).toContainEqual(expect.objectContaining({
+      profileId: null, teamMember: identity, name: 'Engineering/Developer seat',
+      model: 'team-model', modelProvider: provider.id, capability: 'develop', quota: { state: 'provider', window: null, stale: false }
+    }))
+    conversations.setWorkspaceReadOnly(parentId, true)
+    const call = await profiles.dispatch(parentId, teamRef, 'Check the calculation', 'seat-1')
+    expect(call).toMatchObject({ teamMember: identity, readOnly: true, profile: { name: 'Developer seat', model: 'team-model', modelProvider: provider.id, capability: 'develop' } })
+    expect(profiles.list()).toEqual([reviewer])
+    // A queued dispatch or retry uses its own recorded configuration, even after editing the team.
+    team = teamSeat({ model: 'team-model', modelProvider: provider.id, role: 'Changed role', name: 'Changed seat' })
+    expect(await profiles.dispatch(parentId, teamRef, 'Check the calculation', 'seat-1')).toMatchObject({ id: call.id, teamMember: identity, profile: call.profile })
+    await expect(profiles.dispatch(parentId, { ...teamRef, memberId: team.members[1]!.id }, 'Check the calculation', 'seat-1')).rejects.toMatchObject({ reason: 'invalid-params' })
+    await expect(profiles.dispatch(parentId, { agent: 'claude' }, 'Check the calculation', 'seat-1')).rejects.toMatchObject({ reason: 'invalid-params' })
+    await waitFor(() => store.call(call.id).state === 'running')
+    const child = chats.get(call.conversationId)
+    expect(child).toMatchObject({ modelProvider: provider.id, parentConversationId: parentId, workspaceReadOnly: true, profile: { model: 'team-model' } })
+    expect(sent(child.sessionId!).at(-1)).toContain('Engineering/Developer seat：Review queue discipline')
+    expect(sent(child.sessionId!).at(-1)).not.toContain('Changed role')
+    expect(daemon.spawns.at(-1)?.env?.ANTHROPIC_AUTH_TOKEN).toBe('test-team-key')
+    await profiles.cancelForParent(parentId)
+    const again = await profiles.dispatch(parentId, teamRef, 'Check again', 'seat-2')
+    expect(again.teamMember).toMatchObject({ memberName: 'Changed seat', role: 'Changed role' })
+    await profiles.cancelForParent(parentId)
+    team = { ...team, archivedAt: 2 }
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'Check new work')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
+  it('honors the current linked profile rather than copied seat settings and denies restricted or invalid members', async () => {
+    const bound = profiles.save({ name: 'Saved developer', agent: 'claude', capability: 'develop', instructions: 'Preserve unrelated files', skills: [{ repo: 'r', skill: 's' }], mcpServers: ['mine'] })
+    let team = teamSeat({ profileId: bound.id, capability: 'readOnly' })
+    profiles.setSquads(() => [team])
+    const call = await profiles.dispatch(parentId, teamRef, 'Review')
+    expect(call).toMatchObject({ readOnly: false, profile: { id: bound.id, name: 'Saved developer', capability: 'develop', instructions: bound.instructions, skills: bound.skills, mcpServers: bound.mcpServers },
+      teamMember: { memberName: 'Saved developer', role: bound.description } })
+    const updated = profiles.save({ ...bound, name: 'Updated reader', description: 'Updated role', capability: 'readOnly', instructions: 'Updated instruction' }, bound.id)
+    expect(profiles.targets(parentId, true).find((target) => target.teamMember?.memberId === teamRef.memberId)).toMatchObject({
+      name: 'Engineering/Updated reader', capability: 'readOnly', description: 'Updated role' })
+    const next = await profiles.dispatch(parentId, teamRef, 'Read only')
+    expect(next).toMatchObject({ readOnly: true, profile: updated, teamMember: { memberName: updated.name, role: 'Updated role' } })
+    expect(store.call(call.id).profile).toEqual(call.profile)
+    await profiles.cancelForParent(parentId)
+    expect(profiles.list()).toHaveLength(2)
+    await expect(profiles.dispatch(parentId, { ...teamRef, memberId: '00000099-0000-4000-8000-000000000000' }, 'Missing')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+    disabled = ['claude']
+    expect(profiles.targets(parentId, true)).toEqual([])
+    await expect(profiles.dispatch(parentId, teamRef, 'Disabled')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+    disabled = []
+    team = teamSeat({ profileId: reviewer.id, capability: 'develop' })
+    expect(profiles.targets(parentId, true).find((target) => target.teamMember?.memberId === teamRef.memberId)).toMatchObject({ capability: 'readOnly' })
+    const readerCall = await profiles.dispatch(parentId, teamRef, 'Read only despite old develop seat')
+    expect(readerCall).toMatchObject({ readOnly: true, profile: { id: reviewer.id, capability: 'readOnly' } })
+    await profiles.cancelForParent(parentId)
+    team = teamSeat({ profileId: bound.id, capability: 'readOnly' })
+    profiles.archive(bound.id, true)
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember?.memberId === teamRef.memberId)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'Archived')).rejects.toMatchObject({ reason: 'profile-archived' })
+    profiles.archive(bound.id, false)
+    profiles.save({ ...bound, audience: 'channels' }, bound.id)
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember?.memberId === teamRef.memberId)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'Channel only')).rejects.toMatchObject({ reason: 'profile-for-channels' })
+    team = teamSeat({ agent: 'gemini', capability: 'readOnly' })
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember?.memberId === teamRef.memberId)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'Legacy read-only member')).rejects.toMatchObject({ reason: 'agent-read-only-unsupported' })
+    team = teamSeat()
+    const caller = profiles.save({ name: 'Restricted', agent: 'claude', callableProfiles: [reviewer.id], callableSquads: [team.id] })
+    conversations.setProfile(parentId, caller)
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember)).toBe(false)
+    expect(profiles.draftTargets(caller.id, true).some((target) => target.teamMember)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'No bypass')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
+  it('resolves changed team member provider defaults and rejects duplicate effective seat names', async () => {
+    const saved = profiles.save({ name: 'Linked developer', agent: 'claude', capability: 'develop', model: 'old-model', effort: 'high' })
+    const team = teamSeat({ profileId: saved.id, capability: 'readOnly' })
+    profiles.setSquads(() => [team])
+    const changed = profiles.save({ ...saved, name: 'New linked role', description: 'New responsibility',
+      agent: 'dsh', modelProvider: 'custom-updated', model: null, effort: null }, saved.id)
+    expect(profiles.targets(parentId, true).find((target) => target.teamMember?.memberId === teamRef.memberId)).toMatchObject({
+      name: 'Engineering/New linked role', description: 'New responsibility', agent: 'dsh', capability: 'develop',
+      modelProvider: 'custom-updated', model: null, effort: null, teamMember: { memberName: changed.name, role: changed.description } })
+    profiles.save({ ...changed, name: 'Other developer' }, changed.id)
+    expect(profiles.targets(parentId, true).some((target) => target.teamMember)).toBe(false)
+    await expect(profiles.dispatch(parentId, teamRef, 'Ambiguous name')).rejects.toMatchObject({ reason: 'agent-call-forbidden' })
+  })
+  it('recognizes a later successful call for the same team seat, despite its temporary profile id', async () => {
+    let team = teamSeat({ capability: 'readOnly' })
+    profiles.setSquads(() => [team])
+    const first = await profiles.dispatch(parentId, teamRef, 'Review seat', 'first-seat')
+    await waitFor(() => store.call(first.id).state === 'running')
+    complete(chats.get(first.conversationId).sessionId!, 'interrupted', true)
+    await waitFor(() => store.call(first.id).delivered)
+    complete(chats.get(parentId).sessionId!, 'will retry')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    team = teamSeat({ capability: 'readOnly', role: 'Fresh role' })
+    const again = await profiles.dispatch(parentId, teamRef, 'Review seat', 'again-seat')
+    expect(again.profile.id).not.toBe(first.profile.id)
+    await waitFor(() => store.call(again.id).state === 'running')
+    complete(chats.get(again.conversationId).sessionId!, 'reviewed')
+    await waitFor(() => store.call(again.id).state === 'completed')
+    expect(profiles.resumeCheck(parentId, first.id).redoneBy).toBe(again.id)
   })
   it('asks for develop from an agent that cannot work read-only', async () => {
     ready = [{ agent: 'gemini', modelProvider: null }]
@@ -900,9 +1051,10 @@ describe('reusable agent roles and delegated work', () => {
     it('goes on in its own conversation, telling it what changed since and the caller what came back', async () => {
       const call = await profiles.dispatch(parentId, reviewer.id, 'Review the reminder change')
       await waitFor(() => store.call(call.id).state === 'running')
+      daemon.emit(chats.get(call.conversationId).sessionId!, { type: 'system', subtype: 'init', model: 'first-attempt-model' })
       complete(chats.get(call.conversationId).sessionId!, 'the run broke', true)
       await waitFor(() => store.call(call.id).delivered)
-      expect(store.call(call.id)).toMatchObject({ state: 'failed', attempt: 0 })
+      expect(store.call(call.id)).toMatchObject({ state: 'failed', attempt: 0, reportedModel: 'first-attempt-model' })
       expect(store.call(call.id).endedAt).not.toBeNull()
       // The caller goes on with the user for a turn before anyone comes back to the call.
       complete(chats.get(parentId).sessionId!, 'noted the failure')
@@ -912,7 +1064,7 @@ describe('reusable agent roles and delegated work', () => {
       expect(profiles.resumeCheck(parentId, call.id)).toEqual({ blocker: null, turnsSince: 1, redoneBy: null })
 
       const resumed = await profiles.resume(parentId, call.id, '接口改名了，按新名字看')
-      expect(resumed).toMatchObject({ state: 'queued', attempt: 1, delivered: false, resumedFrom: { state: 'failed', error: 'the run broke', turnsSince: 1, note: '接口改名了，按新名字看' } })
+      expect(resumed).toMatchObject({ state: 'queued', attempt: 1, reportedModel: null, delivered: false, resumedFrom: { state: 'failed', error: 'the run broke', turnsSince: 1, note: '接口改名了，按新名字看' } })
       await waitFor(() => store.call(call.id).state === 'running')
       const child = chats.get(call.conversationId)
       expect(child.id).toBe(call.conversationId)
@@ -921,9 +1073,12 @@ describe('reusable agent roles and delegated work', () => {
       expect(told).toContain('用户补充：接口改名了，按新名字看')
       expect(told).toContain('Review the reminder change')
 
+      daemon.emit(child.sessionId!, { type: 'system', subtype: 'init', model: 'second-attempt-model' })
       complete(child.sessionId!, 'Found the overlap at midnight')
       await waitFor(() => store.call(call.id).delivered)
-      expect(store.call(call.id)).toMatchObject({ state: 'completed', result: 'Found the overlap at midnight' })
+      expect(store.call(call.id)).toMatchObject({ state: 'completed', result: 'Found the overlap at midnight', reportedModel: 'second-attempt-model' })
+      store.patchCall(call.id, { reportedModel: undefined })
+      expect(profiles.calls(parentId)[0]?.reportedModel).toBe('second-attempt-model')
       await waitFor(() => chats.messages(parentId).some((message) => message.text.includes('Found the overlap at midnight')))
       const back = chats.messages(parentId).findLast((message) => message.text.includes('Found the overlap at midnight'))?.text ?? ''
       expect(back).toContain('"resumed"')

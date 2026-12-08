@@ -1,14 +1,12 @@
 import { t } from '../i18n'
 import { tasksWaitingOnUser } from '../attention'
-import { selectTask, setNewTaskOpen, useActionableItems, useTaskBoardOpen } from '../core-store'
-import { useShortcutLabel } from '../keyboard-shortcuts'
+import { selectTask, useActionableItems, useTaskBoardOpen } from '../core-store'
 import { CountBadge } from './CountBadge'
-import { BoardIcon, PlusIcon } from './icons'
+import { BoardIcon } from './icons'
 
 // The sidebar's way to the task board, which holds every task: the entry counts only the ones held
-// up on the user, as the board shows the rest, and its ＋ starts a new one from anywhere.
+// up on the user; new tasks are created from the board.
 export function SidebarTasks() {
-  const shortcut = useShortcutLabel('new-task')
   const open = useTaskBoardOpen()
   const waiting = tasksWaitingOnUser(useActionableItems())
   return (
@@ -18,15 +16,6 @@ export function SidebarTasks() {
           <BoardIcon />
           <span className="sidebar-navigation-label">{t('sidebar.tasks')}</span>
           <CountBadge count={waiting} title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />
-        </button>
-        <button
-          type="button"
-          className="icon-button sidebar-tasks-add sidebar-add"
-          aria-label={t('SettingsPage.newTask')}
-          data-tooltip={[t('SettingsPage.newTask'), shortcut].filter(Boolean).join(' · ')}
-          onClick={() => setNewTaskOpen(true)}
-        >
-          <PlusIcon />
         </button>
       </div>
     </nav>

@@ -1,0 +1,16 @@
+.project-picker-summary {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.project-picker-summary > .chat-projects {
+  max-width: min(260px, 100%);
+}
+.project-picker-selected-row > .icon-button {
+  visibility: visible;
+  flex: 0 0 auto;
+}
+.project-picker-selected-row > .icon-button > svg {
+  width: 14px;
+  height: 14px;
+}

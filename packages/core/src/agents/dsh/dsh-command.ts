@@ -44,7 +44,7 @@ export function dshRuntimeConfig(launch: AgentLaunch): DshRuntimeConfig {
 
 export function dshCommand(launch: AgentLaunch): AgentCommand {
   return {
-    command: 'dsh', args: ['--profile', 'antumi'],
+    command: 'dsh', args: ['--profile', 'antumi-lite'],
     env: {
       [DSH_CONFIG_ENV]: JSON.stringify(dshRuntimeConfig(launch)),
       ...(launch.provider ? {

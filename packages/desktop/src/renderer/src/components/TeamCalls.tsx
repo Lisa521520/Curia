@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { squadCallOpen, type SquadCall } from '@antumi/protocol'
 import { perform, selectTask, useCore } from '../core-store'
 import { useTeamCalls } from '../team-calls'
+import { revealAgentCall } from '../agent-calls'
 import { t } from '../i18n'
 import { SquadIcon } from './icons'
 import { Spinner } from './Spinner'
@@ -17,8 +18,9 @@ const STATE = {
 export function TeamCallCard({ call, detail = false }: { call: SquadCall; detail?: boolean }) {
   const [cancelling, setCancelling] = useState(false)
   const focused = useCore((state) => state.agentCallFocus === call.id)
+  const reveal = useCore((state) => state.agentCallReveal?.id === call.id ? state.agentCallReveal : null)
   const record = useRef<HTMLElement>(null)
-  useEffect(() => { if (detail && focused) record.current?.scrollIntoView({ block: 'nearest' }) }, [detail, focused])
+  useEffect(() => { if (detail && reveal && record.current) revealAgentCall(reveal, record.current) }, [detail, reveal])
   const taskExists = useCore((state) => Boolean(state.tasks[call.taskId]))
   const cancel = async () => {
     setCancelling(true)

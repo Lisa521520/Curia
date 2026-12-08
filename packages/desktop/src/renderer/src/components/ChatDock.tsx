@@ -1,11 +1,11 @@
 import { t, tr } from '../i18n'
 import { useContext, useState, type ReactNode } from 'react'
-import { focusPaneInput, selectConversation, setSchedulesOpen, useCore } from '../core-store'
+import { focusPaneInput, selectConversation, useCore } from '../core-store'
 import { composerDraft } from '../composer-drafts'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { approvesPlan, cancelSchedule, openRunsForConversation, runAction, scheduleState } from '../schedules'
 import { helperAllowsMode, isHelper, isPlanApproval, type ChatItem, type Conversation, type ScheduledRun } from '@antumi/protocol'
-import { itemKey } from '../chat-state'
+import { itemKey, type ChatPage } from '../chat-state'
 import { toolLabel } from '../chat-tools'
 import { useChatSurface } from './chat-surface'
 import { ArchivedBar } from './ArchivedBar'
@@ -13,7 +13,8 @@ import { ChatComposer } from './ChatComposer'
 import { ManagedComposer } from './ManagedComposer'
 import { managedInput } from '../managed-input'
 import { archiveConversation } from './ConversationActions'
-import { ChatMessageList, type SentMessage } from './ChatMessageList'
+import type { SentMessage } from './ChatMessageList'
+import { ChatHistoryPanels } from './ChatHistoryPanels'
 import { ChatPinnedCommands } from './ChatPinnedCommands'
 import { ChatPlanCard } from './ChatPlan'
 import { ChatProjects } from './ChatProjects'
@@ -21,9 +22,8 @@ import { ChatApprovalCard, ChatQuestionCard, type RequestItem } from './ChatRequ
 import { ChatPaths } from './ChatToolCard'
 import { ChatTodosChip } from './ChatTodos'
 import { useConversationPane, type ConversationPane } from './conversation-pane'
-import { ArrowUpIcon, ClockIcon, CloseIcon } from './icons'
+import { ArrowUpIcon, CloseIcon } from './icons'
 import { changeLineTotals, useChangedFiles } from './Inspector'
-import { SourceUpdatesButton } from './SourceUpdatesPanel'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type StateItem = Extract<ChatItem, { kind: 'state' }>
@@ -113,7 +113,6 @@ function ChatSchedules({ runs, planWaiting }: { runs: readonly ScheduledRun[]; p
             {planWaiting && approvesPlan(run) && (
               <button type="button" className="link-button" title={t('ChatDock.handlePlanNowHint')} onClick={() => void cancelSchedule(run.id)}>{t('ChatDock.handlePlanNow')}</button>
             )}
-            <button type="button" className="chat-queued-action" aria-label={t('ChatDock.manageSchedule')} data-tooltip={t('ChatDock.manageSchedule')} data-tooltip-side="top-end" onClick={() => setSchedulesOpen(true)}><ClockIcon /></button>
             <button type="button" className="chat-queued-action" aria-label={t('ChatDock.cancelSchedule')} data-tooltip={t('ChatDock.cancelSchedule')} data-tooltip-side="top-end" onClick={() => void cancelSchedule(run.id)}><CloseIcon /></button>
           </span>
         </div>
@@ -136,7 +135,7 @@ function PaneReply({ conversationId, pane }: { conversationId: string; pane: Con
 }
 
 // Everything that waits on the user sits here, above the composer, so it cannot scroll out of view.
-export function ChatDock({ conversation, state, pending, tools, finishedCalls, onPrevious, sent, onJump, onSendNow, compact = false, waiting: others = null }: {
+export function ChatDock({ conversation, state, pending, tools, finishedCalls, onPrevious, sent, historyItems, historyBefore, readHistoryPage, onJump, onSendNow, compact = false, waiting: others = null }: {
   compact?: boolean
   // What agents working for this chat wait on, answered here (AgentRequests).
   waiting?: ReactNode
@@ -148,6 +147,9 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   finishedCalls: number
   onPrevious: () => void
   sent: readonly SentMessage[]
+  historyItems: readonly ChatItem[]
+  historyBefore: string | null
+  readHistoryPage: (before: string) => Promise<ChatPage | null>
   onJump: (key: string) => void
   onSendNow: () => void
 }) {
@@ -173,8 +175,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
         {running && state && <ChatTodosChip todos={state.todos} />}
         {inspectable && <ChangesChip conversation={conversation} finishedCalls={finishedCalls} />}
         <ChatPinnedCommands conversation={conversation} shown={!waiting && !archived && !resting && !conversation.parentConversationId} />
-        {surface.sourceUpdates && <SourceUpdatesButton target={surface.sourceUpdates} />}
-        <ChatMessageList messages={sent} onJump={onJump} />
+        <ChatHistoryPanels key={conversation.id} readPage={readHistoryPage} before={historyBefore} items={historyItems} sent={sent} onJump={onJump} />
         <button type="button" className="tool-button" aria-label={t('ChatDock.previousMessage')} data-tooltip={t('ChatDock.previousMessage')} onClick={onPrevious}>
           <ArrowUpIcon />
         </button>

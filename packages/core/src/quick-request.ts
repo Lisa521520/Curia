@@ -1,7 +1,7 @@
 import { refreshActiveAgentProxy, buildActiveAgentChildEnv } from './agent-proxy'
 import { agentCliAccess } from './agent-cli-access'
 import { spawn } from 'node:child_process'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { agentDescriptor, quickModel, type AgentKind, type ChatCatalog, type CostBaseline, type ModelMetering, type ProviderEndpoint } from '@antumi/protocol'
@@ -12,6 +12,7 @@ import { Rejection } from './rejection'
 import type { SmallModelStore } from './small-model-store'
 import { askProvider } from './provider-request'
 import { removeScratchDir } from './scratch-dir'
+import { codexDefaultHome } from './agents/codex/codex-account'
 
 const TIMEOUT_MS = 120_000
 // Opening an old conversation with translation on asks for many at once; a few run, the rest wait.
@@ -36,7 +37,7 @@ export type QuickDeps = {
   accounting?: SmallModelStore
   // The variables pointing the agent at its active account, where that is not the user's own.
   accountEnv?(agent: AgentKind): Promise<Record<string, string> | null>
-  account?(agent: AgentKind): Promise<{ id: string; env: Record<string, string> | null; identity: string | null } | null>
+  account?(agent: AgentKind, picked?: string): Promise<{ id: string; env: Record<string, string> | null; identity: string | null } | null>
   observe?(facts: { id?: string; endedAt?: number; agent: AgentKind; account: string | null; identity: string | null; startedAt: number; metering: ModelMetering; unpriced: boolean }): void
 }
 
@@ -54,13 +55,20 @@ export class QuickRequests {
     return this.queued(() => (provider ? this.requestProvider(agent, prompt, provider, tracking) : this.request(agent, prompt, picked, tracking)))
   }
 
+  // Predictions are optional text-only jobs. Never queue one ahead of other small jobs.
+  askPrediction(agent: AgentKind, prompt: string, picked?: string, provider?: QuickProvider, account?: string): Promise<{ text: string; model: string | null }> {
+    if (!provider && agent !== 'codex') return Promise.reject(new Rejection('quick-unsupported'))
+    if (this.running >= AT_ONCE || this.waiting.length) return Promise.reject(new Rejection('quick-busy'))
+    return this.queued(() => provider ? this.requestProvider(agent, prompt, provider, undefined, true) : this.request(agent, prompt, picked, undefined, { account }))
+  }
+
   // One request straight to the provider, as testing it does: no agent CLI, which would need the
   // provider set up for it all over again.
-  private async requestProvider(agent: AgentKind, prompt: string, provider: QuickProvider, tracking?: QuickTracking): Promise<{ text: string; model: string | null }> {
+  private async requestProvider(agent: AgentKind, prompt: string, provider: QuickProvider, tracking?: QuickTracking, prediction = false): Promise<{ text: string; model: string | null }> {
     const startedAt = Date.now()
     const accounting = this.deps.accounting
     const job = tracking && accounting ? accounting.begin({ kind: tracking.kind, agent, model: provider.model, conversationId: tracking.conversationId, baseline: tracking.baseline(), unpriced: true }) : undefined
-    const reply = await askProvider(provider, prompt, { maxTokens: PROVIDER_MAX_TOKENS, timeoutMs: TIMEOUT_MS, ...(this.deps.fetch ? { fetchImpl: this.deps.fetch } : {}) })
+    const reply = await askProvider(provider, prompt, { maxTokens: prediction ? 220 : PROVIDER_MAX_TOKENS, timeoutMs: prediction ? 25_000 : TIMEOUT_MS, ...(this.deps.fetch ? { fetchImpl: this.deps.fetch } : {}) })
     const text = reply.ok ? reply.text.trim() : ''
     const metering: ModelMetering | undefined = reply.ok && reply.usage ? {
       models: [{ model: provider.model, input: reply.usage.input, output: reply.usage.output, cacheRead: null, cacheWrite: null, cacheWrite1h: null, costUsd: null }],
@@ -73,7 +81,7 @@ export class QuickRequests {
     return { text, model: provider.model }
   }
 
-  private async request(agent: AgentKind, prompt: string, picked: string | undefined, tracking?: QuickTracking): Promise<{ text: string; model: string | null }> {
+  private async request(agent: AgentKind, prompt: string, picked: string | undefined, tracking?: QuickTracking, prediction?: { account?: string }): Promise<{ text: string; model: string | null }> {
     const quick = adapterOf(agent).quick
     if (!quick) throw new Rejection('quick-unsupported', `${agent} takes no one-off requests`)
     const catalog = await this.deps.catalog(agent).catch(() => null)
@@ -86,11 +94,12 @@ export class QuickRequests {
     let job: string | undefined
     try {
       const outputFile = path.join(dir, 'answer.md')
-      const account = await this.deps.account?.(agent)
+      const account = await this.deps.account?.(agent, prediction?.account)
       const startedAt = Date.now()
       const env = account?.env ?? await this.deps.accountEnv?.(agent)
       const base = await quick.command(prompt, model, outputFile)
-      const command = { ...base, env: { ...base.env, ...env } }
+      const standard = { ...base, env: { ...base.env, ...env } }
+      const command = prediction ? await textOnlyCodexPrediction(standard, dir) : standard
       if (tracking && accounting) job = accounting.begin({ kind: tracking.kind, agent, model, conversationId: tracking.conversationId, baseline: tracking.baseline() })
       const output = await agentCliAccess.use(agent, () => this.deps.run ? this.deps.run(command, dir) : runQuick(agent, command, dir))
       const printed = typeof output === 'string' ? output : output.stdout
@@ -121,6 +130,23 @@ export class QuickRequests {
       this.waiting.shift()?.()
     }
   }
+}
+
+// A private, short-lived home prevents configured tools, project instructions and history from
+// entering this one-off. Copy only the selected account's credentials, never its config or logs.
+export async function textOnlyCodexPrediction(command: QuickCommand, scratch: string): Promise<QuickCommand> {
+  const home = path.join(scratch, 'prediction-home')
+  await mkdir(home, { mode: 0o700 })
+  const auth = path.join(home, 'auth.json')
+  await copyFile(path.join(codexDefaultHome({ ...process.env, ...command.env }), 'auth.json'), auth)
+    .then(() => chmod(auth, 0o600))
+    .catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error })
+  const disabled = ['shell_tool', 'unified_exec', 'shell_snapshot', 'apps', 'plugins', 'remote_plugin', 'hooks', 'multi_agent', 'multi_agent_v2', 'browser_use', 'computer_use', 'image_generation', 'view_image', 'memories', 'skill_search', 'skill_mcp_dependency_install', 'goals', 'code_mode', 'sleep_tool', 'tool_suggest', 'recommended_plugins', 'request_permissions_tool']
+  const overrides = [...disabled.flatMap((name) => ['-c', `features.${name}=false`]), '-c', 'features.skip_host_skill_discovery=true',
+    '-c', 'web_search="disabled"', '-c', 'mcp_servers={}', '-c', 'project_doc_max_bytes=0',
+    '-c', 'cli_auth_credentials_store="file"', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-c', 'developer_instructions=""']
+  return { ...command, args: [command.args[0]!, '--strict-config', ...overrides, ...command.args.slice(1)],
+    env: { ...command.env, CODEX_HOME: home, HOME: home, ...(process.platform === 'win32' ? { USERPROFILE: home } : {}) } }
 }
 
 async function runQuick(agent: AgentKind, command: QuickCommand, cwd: string): Promise<QuickOutput> {

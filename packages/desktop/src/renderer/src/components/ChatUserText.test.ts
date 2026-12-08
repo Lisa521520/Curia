@@ -26,6 +26,38 @@ const conversation: Conversation = {
 afterEach(() => useCore.setState({ conversations: original }))
 
 describe('conversation reference display', () => {
+  it('masks credentials in user messages without keeping plaintext in the DOM or href', () => {
+    const value = 'sk-demofake0123456789012345'
+    const text = `key ${value}, https://user:fakepass123@localhost/demo`
+    const html = renderToStaticMarkup(createElement(ChatUserText, { text }))
+    expect(html).toContain('credential-toggle')
+    expect(html).toContain('sk-demof')
+    expect(html).not.toContain(value)
+    expect(html).not.toContain('fakepass123')
+    expect(html).not.toContain('href=')
+  })
+
+  it('masks a conversation reference title while retaining its navigation chip', () => {
+    const value = 'sk-QAEXAMPLE1234567890NOTAREALKEY'
+    const target = { ...conversation, title: value }
+    useCore.setState({ conversations: { [target.id]: target } })
+    const reference = conversationReference(target.id, target.title)
+    const html = renderToStaticMarkup(createElement(ChatUserText, { text: reference }))
+    expect(html).toContain(`data-conversation-id="${target.id}"`)
+    expect(html).not.toContain(value)
+    expect(html).toContain('sk-QAEXA')
+    const explicit = renderToStaticMarkup(createElement(ChatUserText, { text: '@picked', references: [{ start: 0, end: 7, target: { kind: 'conversation', id: target.id, title: target.title } }] }))
+    expect(explicit).toContain(`data-conversation-id="${target.id}"`)
+    expect(explicit).not.toContain(value)
+  })
+  it('keeps a credential URL out of clickable link markup rather than opening a truncated address', () => {
+    const value = 'sk-QAEXAMPLE1234567890NOTAREALKEY'
+    const html = renderToStaticMarkup(createElement(ChatUserText, { text: `https://example.org/api?key=${value}` }))
+    expect(html).not.toContain(value)
+    expect(html).not.toContain('data-reference-kind="link"')
+    expect(html).toContain('credential-toggle')
+  })
+
   it('draws only explicitly picked files and agents as short reference marks', () => {
     const text = '**参考** @src/SupportSettings.tsx @代码审查员 https://example.com'
     const references: ChatReference[] = [

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { getLocale, localized, t } from '../i18n'
-import { agentDescriptor, agentModeText, helperAllowsMode, isHelper, startModes, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type ChatPermissionMode, type Conversation } from '@antumi/protocol'
+import { agentDescriptor, agentModeText, helperAllowsMode, isHelper, startModes, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type Conversation } from '@antumi/protocol'
 import { perform, setConversationAccount, useCore } from '../core-store'
 import { useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
@@ -25,6 +25,44 @@ export function modeOptions(agent: AgentKind, modes: readonly string[], offered:
     description: agentModeText(agent, mode, getLocale())?.description ?? null,
     disabled: !offered.includes(mode)
   }))
+}
+
+// Concise labels for the common approval settings. Keep the runner's actual mode values and
+// semantics; unsupported or distinct runner modes remain separate.
+export function permissionOptions(agent: AgentKind, modes: readonly string[], offered: readonly string[] = modes): PickerOption[] {
+  return modeOptions(agent, modes, offered).map((option) => {
+    if (option.value === 'plan') return { ...option, label: t('PermissionPicker.plan'), description: t('PermissionPicker.planDescription') }
+    if (agent !== 'codex' && agent !== 'dsh') return option
+    switch (option.value) {
+      case 'ask': return { ...option, label: t('PermissionPicker.ask'), description: t(agent === 'codex' ? 'PermissionPicker.askEach' : 'PermissionPicker.askOutside') }
+      case 'acceptEdits': return { ...option, label: t('PermissionPicker.automatic'), description: t(agent === 'codex' ? 'PermissionPicker.autoConfirm' : 'PermissionPicker.autoRefuse') }
+      case 'bypass': return { ...option, label: t('PermissionPicker.fullAccess'), description: t('PermissionPicker.fullAccessDescription') }
+      case 'readOnly': return { ...option, description: t('PermissionPicker.readOnlyDescription') }
+      default: return option
+    }
+  }).map((option) => ({ ...option, tone: modeTone(option.value) }))
+}
+
+export function permissionLabel(agent: AgentKind, mode: string): string {
+  return permissionOptions(agent, [mode])[0]?.label ?? mode
+}
+
+export function PermissionPicker({ options, value, onChange, disabled, title, tone }: {
+  options: readonly PickerOption[]; value: string | null; onChange(value: string): void; disabled?: boolean; title?: string; tone?: string
+}) {
+  // Read-only stays valid for old and managed conversations, but is not an extra selectable
+  // mode in the ordinary approval menu. Keep a read-only-only control renderable.
+  const selectable = options.filter((option) => option.value !== 'readOnly')
+  const order = ['plan', 'ask', 'acceptEdits', 'auto', 'bypass']
+  const visible = [...(selectable.length ? selectable : options)].sort((a, b) => {
+    const rank = (mode: string) => order.includes(mode) ? order.indexOf(mode) : order.length
+    return rank(a.value) - rank(b.value)
+  }).map((option) => ({ ...option, tone: modeTone(option.value) }))
+  const label = t('ChatHandoff.permissionMode')
+  // Existing read-only sessions keep their actual current mode until the user changes it.
+  const current = options.find((option) => option.value === value)?.label ?? label
+  return <ChatPicker label={label} hideHeading value={value} placeholder={current} options={visible}
+    disabled={disabled} title={title} tone={tone} onChange={onChange} />
 }
 
 // Only the modes worth a second look stand out: planning, and running with nothing asked.
@@ -99,13 +137,13 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
   // Work the agent left in the background runs on between turns, which take a new model as well.
   const idle = !running || conversation.chat?.turn === 'idle' || Boolean(conversation.chat?.betweenTurns)
   const set = (option: ChatOption, value: string) => {
-    if (option !== 'permissionMode' || !running) {
+    if (option !== 'permissionMode') {
       void perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
       return
     }
-    beginPermissionSwitch(id, value)
+    if (running) beginPermissionSwitch(id, value)
     void perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
-      .finally(() => endPermissionSwitch(id))
+      .finally(() => { if (running) endPermissionSwitch(id) })
   }
   const permissionMode = (running ? state?.permissionMode : next?.permissionMode ?? state?.permissionMode) ?? null
   const modelId = (conversation.providerChangePending ? next?.model : running ? state?.model : next?.model ?? state?.model) ?? null
@@ -125,11 +163,9 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
   return (
     <>
       {modes.length > 0 && (
-        <ChatPicker
-          label={t('ChatHandoff.permissionMode')}
+        <PermissionPicker
           value={permissionMode}
-          placeholder={t('ChatHandoff.permissionMode')}
-          options={modeOptions(agent, modes, offered).map((option) => conversation.workspaceReadOnly ? { ...option, label: conversation.squadRunId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
+          options={(conversation.workspaceReadOnly ? modeOptions(agent, modes, offered) : permissionOptions(agent, modes, offered)).map((option) => conversation.workspaceReadOnly ? { ...option, label: conversation.squadRunId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
           tone={modeTone(permissionMode)}
           disabled={managed || switchingPermission || (!agentDescriptor(agent).capabilities.optionsWhileBusy && !idle)}
           title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : switchingPermission ? t('ChatOptionsBar.switchingPermission') : later ?? undefined}

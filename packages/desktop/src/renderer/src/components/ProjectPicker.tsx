@@ -2,10 +2,11 @@ import { t, tr } from '../i18n'
 import { useCallback, useState, type FormEvent } from 'react'
 import { MAX_TASK_REPOS, type TaskRepo, type ProjectChoice } from '@antumi/protocol'
 import { perform, useCore } from '../core-store'
-import { canPickFolder, pickFolder } from '../desktop-bridge'
+import { canPickFolder, canPickLocalWindowsFolder, pickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { Popover } from './Popover'
-import { ChevronDownIcon, ChevronRightIcon, FolderIcon } from './icons'
+import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon } from './icons'
+import './project-picker-summary.css'
 import { ProjectIcon } from './ProjectIcon'
 import { projectName } from '../project-names'
 import { availableProjects, useRecentProjectChoices, useProjectDescriptions } from '../project-choices'
@@ -45,6 +46,20 @@ export function useProjectLocation(): (projectPath: string) => string {
   return (projectPath) => projectLocation(projectPath, home)
 }
 
+// All project menus use the same local Windows / WSL entry points.
+export function useProjectFolderOptions(fallback: string): readonly { label: string; source?: ProjectFolderSource }[] {
+  const windowsBackend = useCore((state) => state.rpc?.home?.windows !== false)
+  return windowsBackend && canPickLocalWindowsFolder()
+    ? [{ label: t('ProjectPicker.windowsFolder'), source: 'windows' }, { label: t('ProjectPicker.wslFolder'), source: 'wsl' }]
+    : [{ label: fallback }]
+}
+
+export function pickProjectFolder(previous?: string, source?: ProjectFolderSource): Promise<string | null> {
+  return source
+    ? pickFolder(previous, t(source === 'wsl' ? 'ProjectPicker.chooseWslFolder' : 'ProjectPicker.chooseWindowsFolder'), source)
+    : pickFolder(previous)
+}
+
 // Only reachable in a plain browser, where there is no native folder dialog.
 function PathForm({ onSubmit }: { onSubmit: (projectPath: string) => void }) {
   const [draft, setDraft] = useState('')
@@ -52,6 +67,7 @@ function PathForm({ onSubmit }: { onSubmit: (projectPath: string) => void }) {
     event.preventDefault()
     if (draft.trim()) {
       onSubmit(draft.trim())
+      setDraft('')
     }
   }
   return (
@@ -76,17 +92,27 @@ function ProjectMenu({
   onBrowse,
   onForget,
   onClose,
-  above
+  above,
+  manage
 }: {
   recent: readonly ProjectChoice[]
   selected: readonly string[]
   onAdd: (projectPath: string) => void
-  onBrowse: () => void
+  onBrowse: (source?: ProjectFolderSource) => void
   onForget: (projectPath: string) => void
   onClose: () => void
   above: boolean
+  manage?: {
+    projects: readonly ProjectEntry[]
+    descriptions: readonly ProjectChoice[]
+    primaryLocked: boolean
+    full: boolean
+    onPromote: (projectPath: string) => void
+    onRemove: (projectPath: string) => void
+  }
 }) {
   const location = useProjectLocation()
+  const folderOptions = useProjectFolderOptions(t('KnowledgeBaseSettings.chooseAnotherFolder'))
   const [copiesOpen, setCopiesOpen] = useState(false)
   const { sources, copies } = availableProjects(recent, selected)
   const rows = (choices: readonly ProjectChoice[]) => choices.map((choice) => (
@@ -100,9 +126,39 @@ function ProjectMenu({
         onClick={() => onForget(choice.path)}>×</button>
     </li>
   ))
+  const selectedRow = (project: ProjectEntry, index: number) => {
+    const choice = manage?.descriptions[index]
+    if (!manage || !choice) return null
+    return (
+      <li key={project.path} className="menu-row project-picker-selected-row">
+        <div className="menu-item chat-projects-item chat-projects-primary"
+          title={[projectChoiceTitle(choice), project.worktreePath && `worktree：${project.worktreePath}`].filter(Boolean).join('\n')}>
+          <ProjectChoiceLabel choice={choice} location={location(project.path)} badge />
+        </div>
+        {index > 0 && !manage.primaryLocked && <button type="button" className="icon-button" title={t('ProjectPicker.makePrimaryProject')}
+          aria-label={[t('ProjectPicker.makePrimaryProject'), projectName(project.path)].join(' · ')} onClick={() => manage.onPromote(project.path)}><ArrowUpIcon /></button>}
+        {!(index === 0 && manage.primaryLocked) && <button type="button" className="icon-button"
+          title={t('ProjectPicker.removeProjectKeepsDirectoryAndExistingWorktrees')}
+          aria-label={t('ProjectPicker.remove', { value1: projectName(project.path) })}
+          onClick={() => manage.onRemove(project.path)}><CloseIcon /></button>}
+      </li>
+    )
+  }
+  const primary = manage?.projects[0]
+  const full = manage?.full ?? false
   return (
-    <Popover label={t('ProjectPicker.addProject')} onClose={onClose} side={above ? 'above' : 'below'}>
-      {recent.length > 0 && (
+    <Popover label={t(manage ? 'GitPage.project' : 'ProjectPicker.addProject')} onClose={onClose} side={above ? 'above' : 'below'}>
+      {primary && manage && <>
+        <div className="menu-label">{t(manage.primaryLocked ? 'ChatProjects.primaryProjectFixedAfterConversationStarts' : 'BranchStatus.primaryProject')}</div>
+        <ul className="menu-list">{selectedRow(primary, 0)}</ul>
+        {manage.projects.length > 1 && <>
+          <div className="menu-separator" />
+          <div className="menu-label">{t('ChatProjects.additionalProjects')}</div>
+          <ul className="menu-list">{manage.projects.slice(1).map((project, index) => selectedRow(project, index + 1))}</ul>
+        </>}
+        {!full && <div className="menu-separator" />}
+      </>}
+      {!full && (manage ? sources.length > 0 || copies.length > 0 : recent.length > 0) && (
         <>
           <div className="menu-label">{t('ProjectPicker.recent')}</div>
           <ul className="menu-list">{rows(sources)}</ul>
@@ -116,11 +172,13 @@ function ProjectMenu({
           <div className="menu-separator" />
         </>
       )}
-      {canPickFolder() ? (
-        <button type="button" className="menu-item" onClick={onBrowse}>{t('KnowledgeBaseSettings.chooseAnotherFolder')}</button>
+      {!full && (canPickFolder() ? (
+        folderOptions.map(({ label, source }) => (
+          <button key={source ?? 'folder'} type="button" className="menu-item" onClick={() => onBrowse(source)}>{label}</button>
+        ))
       ) : (
         <PathForm onSubmit={onAdd} />
-      )}
+      ))}
     </Popover>
   )
 }
@@ -136,6 +194,7 @@ export function ProjectPicker({
   primaryLocked = false,
   maxProjects = MAX_TASK_REPOS,
   compact = false,
+  summary = false,
   dock
 }: {
   projects: readonly ProjectEntry[]
@@ -144,10 +203,11 @@ export function ProjectPicker({
   primaryLocked?: boolean
   maxProjects?: number
   compact?: boolean
+  summary?: boolean
   dock?: { label: string; hint?: string }
 }) {
   const [open, setOpen] = useState(false)
-  if (dock && locked && open) setOpen(false)
+  if ((dock || summary) && locked && open) setOpen(false)
   const choices = useRecentProjectChoices(open)
   const [forgotten, setForgotten] = useState<readonly string[]>([])
   const recent = choices.filter((choice) => !forgotten.includes(choice.path) && (!choice.source || !forgotten.includes(choice.source)))
@@ -164,13 +224,15 @@ export function ProjectPicker({
   }
 
   const add = (projectPath: string) => {
-    setOpen(false)
+    if (summary && (paths.includes(projectPath) || paths.length >= maxProjects || locked)) return
+    if (!summary) setOpen(false)
     onChange([...paths, projectPath])
   }
 
-  const browse = async (recent: readonly ProjectChoice[]) => {
+  const browse = async (recent: readonly ProjectChoice[], source?: ProjectFolderSource) => {
     setOpen(false)
-    const picked = await pickFolder(recent[0] ? parentDir(recent[0].source ?? recent[0].path) : undefined)
+    const previous = recent[0] ? parentDir(recent[0].source ?? recent[0].path) : undefined
+    const picked = await pickProjectFolder(previous, source)
     if (picked) {
       add(picked)
     }
@@ -182,6 +244,28 @@ export function ProjectPicker({
       for (const choice of removed) await rpc.call('projects.forget', { path: choice.path })
       return true
     })) setForgotten((known) => [...known, projectPath, ...removed.map((choice) => choice.path)])
+  }
+
+  if (summary) {
+    const [primary, ...extras] = paths
+    const label = primary ? projectName(primary) : t('ProjectPicker.addProject')
+    return (
+      <span className="menu-anchor project-picker-summary">
+        <button type="button" className="chat-projects" aria-haspopup="dialog" aria-expanded={open}
+          aria-label={primary ? projectNames(paths) : label}
+          title={primary ? [t('ProjectPicker.primaryProject', { value1: primary }), ...extras].join('\n') : label}
+          disabled={locked} onClick={() => setOpen(!open)}>
+          {primary ? <ProjectIcon path={primary} /> : <FolderIcon />}
+          <span className="chat-projects-name">{label}</span>
+          {extras.length > 0 && <span className="chat-projects-count">+{extras.length}</span>}
+          <ChevronDownIcon />
+        </button>
+        {open && !locked && <ProjectMenu recent={recent} selected={paths} onAdd={add} onBrowse={(source) => void browse(recent, source)}
+          onForget={(projectPath) => void forget(projectPath)} onClose={close} above
+          manage={{ projects, descriptions, primaryLocked, full: paths.length >= maxProjects,
+            onPromote: promote, onRemove: (projectPath) => onChange(paths.filter((path) => path !== projectPath)) }} />}
+      </span>
+    )
   }
 
   return (
@@ -249,7 +333,7 @@ export function ProjectPicker({
               recent={recent}
               selected={paths}
               onAdd={add}
-              onBrowse={() => void browse(recent)}
+              onBrowse={(source) => void browse(recent, source)}
               onForget={(projectPath) => void forget(projectPath)}
               onClose={close}
               above={Boolean(dock)}

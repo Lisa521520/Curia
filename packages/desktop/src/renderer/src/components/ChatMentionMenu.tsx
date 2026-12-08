@@ -1,14 +1,16 @@
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject, type HTMLAttributes } from 'react'
 import type { EditorView } from '@codemirror/view'
-import { forChannels, canDelegate } from '@antumi/protocol'
+import { forChannels, canDelegate, callerReadOnly } from '@antumi/protocol'
 import type { AgentKind, DelegationTarget, SquadCallTarget, ProjectFileMatch, RpcParams } from '@antumi/protocol'
+import { planningTeamAvailable } from '../team-planning-mentions'
 import { useCore, useFileMentionsSupported } from '../core-store'
 import { fileTarget, insertMention, matchConversations, matchProjects, mentionQuery, placeMention, type MentionedText, type MentionTarget } from '../chat-mentions'
 import type { SetText } from './ChatMentionField'
 import { projectName } from './ProjectPicker'
 import { baseName } from '../file-tree-rows'
 import { AgentAvatar } from './AgentAvatar'
+import { ModelBrandIcon } from './ModelBrandIcon'
 import { AgentIcon, ChatIcon, FolderIcon, SquadIcon } from './icons'
 import { FileTypeIcon } from './FileTypeIcon'
 import { isDarkTheme, onThemeChange } from '../appearance'
@@ -111,6 +113,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const readHistory = useCore((s) => s.chatSettings?.readHistory === true)
   const references = Boolean(rpc?.features.includes('conversation-references') && readHistory)
   const profiles = useCore((s) => s.agentProfiles)
+  const squadConfigs = useCore((s) => s.squads)
   const conversation = useCore((s) => conversationId ? s.conversations[conversationId] : null)
   const tasks = useCore((state) => state.tasks)
   const draftSupported = Boolean(draft && rpc?.features.includes('draft-mention-targets'))
@@ -118,15 +121,18 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const delegates = Boolean(rpc?.features.includes('agent-profiles') && eligible)
   const teamsSupported = Boolean(rpc?.features.includes('squad-calls') && eligible)
   const directSupported = delegates && Boolean(rpc?.features.includes('direct-agent-calls'))
+  const teamMembersSupported = directSupported && Boolean(rpc?.features.includes('squad-member-delegation'))
   const supported = (fileMentions || references || delegates || teamsSupported) && agent !== null
   const draftProfileId = draft?.profileId
   const draftMode = draft?.permissionMode
   const draftBypass = draft?.allowBypass
-  const targetKey = JSON.stringify([conversationId, draftProfileId, draftMode, draftBypass])
-  const [targetResult, setTargetResult] = useState<{ key: string; agents: readonly DelegationTarget[]; squads: readonly SquadCallTarget[] } | null>(null)
-  const targets = targetResult?.key === targetKey ? targetResult.agents : NO_TARGETS
-  const teams = targetResult?.key === targetKey ? targetResult.squads : NO_TEAMS
+  const targetKey = JSON.stringify([conversationId, draftProfileId, draftMode, draftBypass, conversation?.chatOptions?.permissionMode, conversation?.planOnly, conversation?.workspaceReadOnly])
+  const [targetResult, setTargetResult] = useState<{ key: string; profiles: typeof profiles; squadConfigs: typeof squadConfigs; agents: readonly DelegationTarget[]; squads: readonly SquadCallTarget[] } | null>(null)
+  const resolvedTargets = targetResult?.key === targetKey && targetResult.profiles === profiles && targetResult.squadConfigs === squadConfigs ? targetResult : null
+  const targets = resolvedTargets?.agents ?? NO_TARGETS
+  const teams = resolvedTargets?.squads ?? NO_TEAMS
   const callerProfile = conversation?.profile ?? (draftProfileId ? profiles[draftProfileId] : null)
+  const readOnly = conversation ? callerReadOnly(conversation) : draftMode === 'plan' || draftMode === 'readOnly' || callerProfile?.capability === 'readOnly'
   const disabledAgents = usePreferences((s) => s.disabledAgents)
   const callable = Object.values(profiles).filter((profile) => delegates && profile.archivedAt === null && !forChannels(profile) && profile.id !== callerProfile?.id
     && !disabledAgents.includes(profile.agent) && (!callerProfile || callerProfile.callableProfiles.includes(profile.id))
@@ -137,7 +143,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const quotaOf = (target: DelegationTarget | undefined) => target ? delegationQuotaText(target.quota, display, now) : null
   // Less those the user turned off and any a profile already goes by.
   const direct = targets.filter((entry) => entry.profileId === null && !disabledAgents.includes(entry.agent)
-    && !callable.some((profile) => profile.name.toLocaleLowerCase() === entry.name.toLocaleLowerCase()))
+    && (entry.teamMember || !callable.some((profile) => profile.name.toLocaleLowerCase() === entry.name.toLocaleLowerCase())))
   const range = supported ? mentionQuery(text, Math.min(caret, text.length)) : null
   const query = range?.query ?? null
   const rootsKey = roots.join('\0')
@@ -182,12 +188,12 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     if (!asking || !rpc || (!conversationId && !draftSupported)) return
     let current = true
     const found = conversationId ? Promise.all([
-      directSupported ? rpc.call('agentCalls.targets', { id: conversationId }).catch(() => NO_TARGETS) : Promise.resolve(NO_TARGETS),
+      directSupported ? rpc.call('agentCalls.targets', { id: conversationId, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) }).catch(() => NO_TARGETS) : Promise.resolve(NO_TARGETS),
       teamsSupported ? rpc.call('squadCalls.targets', { id: conversationId }).catch(() => NO_TEAMS) : Promise.resolve(NO_TEAMS)
-    ]).then(([agents, squads]) => ({ agents, squads })) : rpc.call('conversations.mentionTargets', { profileId: draftProfileId, permissionMode: draftMode, allowBypass: draftBypass })
-    found.then((result) => { if (current) setTargetResult({ key: targetKey, ...result }) }, () => { if (current) setTargetResult({ key: targetKey, agents: [], squads: [] }) })
+    ]).then(([agents, squads]) => ({ agents, squads })) : rpc.call('conversations.mentionTargets', { profileId: draftProfileId, permissionMode: draftMode, allowBypass: draftBypass, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) })
+    found.then((result) => { if (current) setTargetResult({ key: targetKey, profiles, squadConfigs, ...result }) }, () => { if (current) setTargetResult({ key: targetKey, profiles, squadConfigs, agents: [], squads: [] }) })
     return () => { current = false }
-  }, [asking, rpc, conversationId, directSupported, teamsSupported, draftSupported, draftProfileId, draftMode, draftBypass, targetKey])
+  }, [asking, rpc, conversationId, directSupported, teamMembersSupported, teamsSupported, draftSupported, draftProfileId, draftMode, draftBypass, targetKey, profiles, squadConfigs])
 
   const entries = useMemo(() => {
     if (query === null) return { profiles: [], files: [], projects: [], conversations: [], squads: [] }
@@ -208,8 +214,8 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     }))
     // Named in the text only: the agent finds it by name among those antumi_agent_list returns.
     const directRows = direct.filter((entry) => entry.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((entry): MentionEntry => ({
-      key: `agent:${entry.agent}`, group: 'profiles', target: null, name: entry.name, detail: [t('AgentProfiles.engine'), quotaOf(entry)].filter(Boolean).join(' · '), opens: null,
-      icon: <AgentIcon agent={entry.agent} />
+      key: entry.teamMember ? `team-member:${entry.teamMember.squadId}:${entry.teamMember.memberId}` : `agent:${entry.agent}`, group: 'profiles', target: null, name: entry.name, disabled: Boolean((readOnly && !entry.readOnly) || (entry.teamMember && entry.quota.state === 'exhausted')), detail: [entry.teamMember ? entry.description || entry.teamMember.teamName : t('AgentProfiles.engine'), quotaOf(entry)].filter(Boolean).join(' · '), opens: null,
+      icon: entry.teamMember ? <ModelBrandIcon agent={entry.agent} model={entry.model} /> : <AgentIcon agent={entry.agent} />
     }))
     const conversationRows = references ? matchConversations(Object.values(conversations), query, conversationId).map((entry): MentionEntry => ({
       key: `conversation:${entry.id}`, group: 'conversations', target: { kind: 'conversation', id: entry.id, title: entry.title },
@@ -217,13 +223,18 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
       detail: [agentLabel(entry.agent), ...entry.projectPaths.map(projectName), entry.archivedAt != null ? t('ConversationList.archived') : '', entry.id.slice(0, 8)].filter(Boolean).join(' · '),
       opens: null, icon: <ChatIcon />
     })) : []
-    const squadRows = teamsSupported ? teams.filter((entry) => entry.squad.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((entry): MentionEntry => ({
-      key: `squad:${entry.squad.id}`, group: 'squads', target: { kind: 'squad', id: entry.squad.id, name: entry.squad.name },
-      name: entry.squad.name, disabled: entry.reason !== null, detail: entry.reason ?? [entry.squad.description, entry.squad.members.map((member) => [member.name, delegationQuotaText(entry.quotas.find((quota) => quota.memberId === member.id)?.quota ?? { state: 'unknown', window: null, stale: false }, display, now)].filter(Boolean).join(' ')).join(' · ')].filter(Boolean).join(' · '), opens: null, icon: <SquadIcon />
-    })) : []
+    const squadRows = teamsSupported ? teams.filter((entry) => entry.squad.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map((entry): MentionEntry => {
+      const planning = planningTeamAvailable(entry, targets, readOnly, Boolean(callerProfile), teamMembersSupported, disabledAgents)
+      return {
+        key: `squad:${entry.squad.id}`, group: 'squads', target: { kind: 'squad', id: entry.squad.id, name: entry.squad.name },
+        name: entry.squad.name, disabled: readOnly ? !planning : entry.reason !== null,
+        detail: planning ? t('ChatMentionMenu.planningTeam') : entry.reason ?? [entry.squad.description, entry.squad.members.map((member) => [member.name, delegationQuotaText(entry.quotas.find((quota) => quota.memberId === member.id)?.quota ?? { state: 'unknown', window: null, stale: false }, display, now)].filter(Boolean).join(' ')).join(' · ')].filter(Boolean).join(' · '),
+        opens: null, icon: <SquadIcon />
+      }
+    }) : []
     return { profiles: [...profileRows, ...directRows], files: fileRows, projects: projectRows, conversations: conversationRows, squads: squadRows }
-  }, [teams, teamsSupported, query, files, projects, cwd, rootsKey, roots.length, profiles, conversation, delegates, directSupported, draftSupported, callerProfile, targets, disabledAgents, display, now, conversations, conversationId, references, dark, getLocale()])
-  const targetsLoading = asking && targetResult?.key !== targetKey
+  }, [teams, teamsSupported, teamMembersSupported, readOnly, query, files, projects, cwd, rootsKey, roots.length, profiles, conversation, delegates, directSupported, draftSupported, callerProfile, targets, disabledAgents, display, now, conversations, conversationId, references, dark, getLocale()])
+  const targetsLoading = asking && !resolvedTargets
   const tabs: { id: MentionGroup; label: string; loading: boolean }[] = [
     ...(delegates ? [{ id: 'profiles' as const, label: t('AgentProfiles.title'), loading: targetsLoading && (directSupported || draftSupported) }] : []),
     ...(teamsSupported ? [{ id: 'squads' as const, label: t('TeamCalls.title'), loading: targetsLoading }] : []),
