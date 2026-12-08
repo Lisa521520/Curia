@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('browser feedback in the chat composer', () => {
   it('queues page context and its image without starting a conversation or replacing existing input', async () => {
-    useCore.setState({ section: 'conversations', selectedConversationId: conversation.id, overviewOpen: false, conversations: { [conversation.id]: conversation } })
+    useCore.setState({ section: 'conversations', selectedConversationId: conversation.id, conversations: { [conversation.id]: conversation } })
     const context = { url: tab.url, title: 'Example', text: 'Selected text', selector: '#buy', html: '<button id="buy">Buy</button>', styles: { display: 'flex' } }
     const text = browserContextText(context, tab.id)
     await sendBrowserContextToComposer(tab, text, [{ id: `${'a'.repeat(64)}.jpg`, width: 100, height: 60 }])
@@ -29,7 +29,7 @@ describe('browser feedback in the chat composer', () => {
 
   it('uses the task conversation even if it is not listed as a free conversation', () => {
     const task = Task.parse({ id: 'task', title: 'Fix checkout', details: '', status: 'running', agent: 'claude', repos: [], dependsOn: [], conversationId: 'task-conversation', createdAt: 1, updatedAt: 1 })
-    useCore.setState({ section: 'tasks', overviewOpen: false, selectedId: task.id, tasks: { [task.id]: task } })
+    useCore.setState({ section: 'tasks', selectedId: task.id, tasks: { [task.id]: task } })
     expect(browserConversationTarget(useCore.getState(), tab)).toBe('task-conversation')
     expect(browserConversationChoices(useCore.getState())).toContainEqual({ id: 'task-conversation', title: 'Fix checkout' })
   })
@@ -40,7 +40,7 @@ describe('browser feedback in the chat composer', () => {
     expect(takeComposerInsertions(null)).toEqual([{ text: 'Page feedback', images: [] }])
   })
   it('keeps context in an open new-conversation draft even if the page belongs to another chat', async () => {
-    useCore.setState({ section: 'conversations', overviewOpen: false, conversationDraft: true, conversations: { [conversation.id]: conversation } })
+    useCore.setState({ section: 'conversations', conversationDraft: true, conversations: { [conversation.id]: conversation } })
     await sendBrowserContextToComposer({ ...tab, conversationId: conversation.id }, 'Draft feedback')
     expect(takeComposerInsertions(null)).toEqual([{ text: 'Draft feedback', images: [] }])
     expect(takeComposerInsertions(conversation.id)).toEqual([])

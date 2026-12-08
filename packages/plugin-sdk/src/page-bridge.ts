@@ -68,7 +68,11 @@ function reportVisibility(visible: boolean): void {
 
 export function connect(): Promise<PageHost> {
   const token = location.hash.slice(1)
-  const send = (message: PluginPageFrameMessage) => parent.postMessage(message, '*')
+  // The host's origin is learned from the source+token-verified init, and every business message
+  // after it is addressed to that origin alone. Only the ready handshake — carrying just the token
+  // the host itself placed in the hash — goes out before the origin is known.
+  let hostOrigin: string | undefined
+  const send = (message: PluginPageFrameMessage) => parent.postMessage(message, hostOrigin ?? '*')
   return new Promise((resolve, reject) => {
     let current: { theme: PageTheme; locale: 'zh-CN' | 'en'; state: unknown } | undefined
     const listeners = new Set<(theme: PageTheme) => void>()
@@ -115,6 +119,9 @@ export function connect(): Promise<PageHost> {
       if (event.source !== parent || !hostMessage(event.data) || event.data.antumiPluginPage !== token) return
       const message = event.data
       if (message.kind === 'init' && !current) {
+        // An opaque origin ('null') cannot be targeted by postMessage; keep the wildcard there
+        // rather than silently drop every message.
+        if (event.origin && event.origin !== 'null') hostOrigin = event.origin
         applyTheme(message.theme)
         current = { theme: message.theme, locale: message.locale, state: message.state }
         clearTimeout(timer)

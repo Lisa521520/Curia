@@ -4,7 +4,7 @@ import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLocale, t } from './i18n'
 import { accountsSupported, activeAccount, forChannels, isHelper, usageAccount, type AccountKey, type AgentAccounts } from '@antumi/protocol'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import {
   RpcError,
@@ -64,7 +64,6 @@ import { forgetDiscussionPosts, receiveDiscussionPosts } from './discussions'
 import { fileScopeKey, forgetFileTabs, type FileScope } from './file-tabs'
 import { usePreferences } from './preferences'
 import { closePane, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
-import { activeInboxes } from './source-inboxes'
 import type { BrowserStatus } from '@antumi/protocol'
 import { focusBrowserConversation, focusBrowserTab, receiveBrowserTabs } from './browser-state'
 import type { InspectorTab } from './components/Inspector'
@@ -79,12 +78,7 @@ import { closePanelWindow, focusPanelWindow, sendPanelCommand } from './desktop-
 import type { PanelKind } from '../../shared/panel-window'
 import { exclusivePanels } from './side-panels'
 import { actionableItems, type ActionableItem } from './attention'
-import { overview, type Overview } from './overview'
 import { attentionSummaryMode, fetchAttentionSummaries, replaySummaryChanges, type AttentionSummaryMode } from './attention-summaries'
-
-export type OverviewFilter = null | 'mine' | 'todos' | 'running' | 'next' | 'unread'
-export type OverviewPane = 'now' | 'stats'
-export type RoutinesTab = 'routines' | 'schedules'
 
 export type ConnectionState = 'waiting-for-core' | 'connecting' | 'connected'
 
@@ -196,8 +190,6 @@ export type CoreState = {
   settingsOpen: boolean
   // Which settings section to show when settings open; null keeps the first.
   settingsSection: string | null
-  // The source inbox takes the right-hand pane instead of a task.
-  inboxOpen: boolean
   // The inbox tab last shown, as an inboxKey; the tabs appear once two sources are signed in.
   inboxTab: string | null
   // Git keeps its selected checkout while the user navigates.
@@ -206,19 +198,11 @@ export type CoreState = {
   gitLocation: { project: string; workspace: string } | null
   // Worktrees open as a page over the current content.
   worktreesOpen: boolean
-  // And the page of what runs later: its routines, or its reservations (预约).
-  routinesOpen: boolean
-  routinesTab: RoutinesTab
   // The routines as core keeps them, each with how many of its runs the user has yet to look at;
   // empty on a core without them.
   routines: Routine[]
-  overviewOpen: boolean
   // The getting-started guide stands in the overview's place until anything else is opened.
   guideOpen: boolean
-  // What the overview shows: the work now, or the stats of the days before.
-  overviewView: OverviewPane
-  overviewFilter: OverviewFilter
-  overviewScroll: number
   attentionSummaryMode: AttentionSummaryMode | null
   attentionSummaryLoading: boolean
   attentionSummaryError: string | null
@@ -339,19 +323,12 @@ export const useCore = create<CoreState>()(() => ({
   startingTasks: [],
   settingsOpen: false,
   settingsSection: null,
-  inboxOpen: false,
   inboxTab: null,
   gitPanelOpen: false,
   gitMaximized: false,
   gitLocation: null,
   worktreesOpen: false,
-  routinesOpen: false,
-  routinesTab: 'routines',
-  overviewOpen: false,
   guideOpen: false,
-  overviewView: 'now',
-  overviewFilter: null,
-  overviewScroll: 0,
   attentionSummaryMode: null,
   attentionSummaryLoading: true,
   attentionSummaryError: null,
@@ -395,10 +372,7 @@ export const useCore = create<CoreState>()(() => ({
 // explicitly, for example the terminal while installing an agent from settings.
 function nonChatPage(s: CoreState): string | null {
   if (s.settingsOpen) return 'settings'
-  if (s.overviewOpen) return 'overview'
-  if (s.inboxOpen) return 'inbox'
   if (s.worktreesOpen) return 'worktrees'
-  if (s.routinesOpen) return 'routines'
   if (s.section === 'squads') return 'agents'
   if (s.section === 'plugin') return 'plugin'
   if (s.section === 'discussions') return s.selectedDiscussionId ? null : 'discussions'
@@ -466,10 +440,7 @@ export function selectTask(id: string | null, view?: TaskView): void {
       taskMemberConversationId: null,
       inspectorFile: s.section === 'tasks' && s.selectedId === id ? s.inspectorFile : null,
       section: 'tasks',
-      inboxOpen: false,
       worktreesOpen: false,
-      routinesOpen: false,
-      overviewOpen: false,
       settingsOpen: false,
       view: chat ? 'chat' : 'detail',
       inspectorOpen: review || s.inspectorOpen
@@ -777,7 +748,7 @@ export function toggleFilesPanel(): void {
 // What the user is looking at, which the files panel follows: a key that changes when they look
 // elsewhere, and the folders it has, null where it has none (a page, or nothing selected).
 export function filesContext(s: CoreState): { key: string; scope: FileScope | null } {
-  if (s.settingsOpen || s.overviewOpen || s.inboxOpen || s.worktreesOpen || s.routinesOpen || s.section === 'plugin') return { key: 'page', scope: null }
+  if (s.settingsOpen || s.worktreesOpen || s.section === 'plugin') return { key: 'page', scope: null }
   if (s.section === 'discussions') {
     const discussion = s.selectedDiscussionId ? s.discussions[s.selectedDiscussionId] : undefined
     return { key: `discussion:${s.selectedDiscussionId ?? ''}`, scope: discussion?.projectPaths.length ? { conversationId: null, roots: discussion.projectPaths } : null }
@@ -850,7 +821,7 @@ export function selectConversation(id: string | null): void {
   setSplitPanes(panesAfterSelect(savedPanes(), current, id))
   useCore.setState((s) => {
     const { [id ?? '']: _seen, ...unseen } = s.unseen
-    return { selectedConversationId: id, section: 'conversations', inspectorFile: s.section === 'conversations' && s.selectedConversationId === id ? s.inspectorFile : null, settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: false, unseen }
+    return { selectedConversationId: id, section: 'conversations', inspectorFile: s.section === 'conversations' && s.selectedConversationId === id ? s.inspectorFile : null, settingsOpen: false, worktreesOpen: false, conversationDraft: false, unseen }
   })
   if (id) markRoutineRunSeen(id)
 }
@@ -946,7 +917,7 @@ export type DraftIssue = { provider: string; instance: string; key: string; titl
 // `projects`: what the page starts with, as from a project's group; without, it starts with none.
 // `issue`: the inbox issue the conversation is opened to look into.
 export function openConversationDraft(projects?: readonly string[], issue: DraftIssue | null = null, from: CoreState['conversationDraftFrom'] = null, profileId: string | null = null): void {
-  useCore.setState((s) => ({ selectedConversationId: null, section: 'conversations', settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false, conversationDraft: true, conversationDraftMode: 'single', conversationDraftCarry: null, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, draftProfileId: reusableAgentProfile(s.agentProfiles, profileId ?? from?.configuration.profileId, from?.configuration.agent)?.id ?? null }))
+  useCore.setState((s) => ({ selectedConversationId: null, section: 'conversations', settingsOpen: false, worktreesOpen: false, conversationDraft: true, conversationDraftMode: 'single', conversationDraftCarry: null, conversationDraftProjects: projects ? { paths: [...projects] } : null, conversationDraftIssue: issue, conversationDraftFrom: from, discussionDraftFrom: null, draftProfileId: reusableAgentProfile(s.agentProfiles, profileId ?? from?.configuration.profileId, from?.configuration.agent)?.id ?? null }))
 }
 
 export function reusableAgentProfile(profiles: Readonly<Record<string, AgentProfile>>, profileId: string | null | undefined, agent?: AgentKind): AgentProfile | null {
@@ -981,7 +952,7 @@ export function closeConversationDraft(): void {
   openOverview()
 }
 
-const PAGES_CLOSED = { settingsOpen: false, worktreesOpen: false, routinesOpen: false, overviewOpen: false, inboxOpen: false } as const
+const PAGES_CLOSED = { settingsOpen: false, worktreesOpen: false } as const
 
 export function selectSquad(id: string | null, draft = false): void {
   useCore.setState({ section: 'squads', agentProfilesTab: 'squads', selectedSquadId: id, squadDraft: draft, ...PAGES_CLOSED })
@@ -1095,26 +1066,6 @@ export function useDiscussionTopicsSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('discussion-topics') ?? false)
 }
 
-// A page of its own, as the overview is: an issue may become a task or be looked into in a
-// conversation, so the inbox belongs to neither. The sidebar entry shows a failure in place of the
-// count, so opening it then shows that failure.
-export function setInboxOpen(open: boolean): void {
-  useCore.setState((s) => open
-    ? {
-        inboxOpen: true,
-        inboxTab: activeInboxes(s.sources, s.inboxes).find((entry) => entry.inbox.problem)?.key ?? s.inboxTab,
-        section: 'tasks',
-        selectedId: null,
-        selectedConversationId: null,
-        conversationDraft: false,
-        settingsOpen: false,
-        worktreesOpen: false,
-        routinesOpen: false,
-        overviewOpen: false
-      }
-    : OVERVIEW)
-}
-
 export function setInboxTab(key: string): void {
   useCore.setState({ inboxTab: key })
 }
@@ -1164,7 +1115,7 @@ export function setNewTaskOpen(open: boolean, draft: NewTaskDraft | null = null)
 }
 
 export function setSettingsOpen(open: boolean, section: string | null = null): void {
-  useCore.setState({ settingsOpen: open, settingsSection: section, ...(open ? { overviewOpen: false } : {}) })
+  useCore.setState({ settingsOpen: open, settingsSection: section })
 }
 
 export function openGit(workspace?: string): void {
@@ -1194,33 +1145,17 @@ export function setGitLocation(project: string, workspace: string): void {
 }
 
 export function setWorktreesOpen(open: boolean): void {
-  useCore.setState(open ? { worktreesOpen: true, routinesOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false } : OVERVIEW)
+  useCore.setState(open ? { worktreesOpen: true, settingsOpen: false } : OVERVIEW)
 }
 
-// The reservations are a tab of the routines' page: what runs once, beside what runs again.
-export function setSchedulesOpen(open: boolean): void {
-  setRoutinesOpen(open, 'schedules')
-}
-
-// Without a tab, the page opens on the one it was left on.
 export function openUsageCard(agent: AgentKind | null): void {
   useCore.setState({ usageCardAgent: agent })
 }
 
-export function setRoutinesOpen(open: boolean, tab?: RoutinesTab): void {
-  if (!open) return openOverview()
-  useCore.setState({ routinesOpen: true, ...(tab ? { routinesTab: tab } : {}), worktreesOpen: false, overviewOpen: false, inboxOpen: false, settingsOpen: false })
-}
-
-export function useSchedulesOpen(): boolean {
-  return useCore((s) => s.routinesOpen && s.routinesTab === 'schedules')
-}
-
-// The overview has no close of its own: it is what every other page leaves behind when it closes,
-// but a task, which goes back to the task board.
+// What every other page leaves behind when it closes; a task goes back to the task board instead.
 const OVERVIEW = {
-  overviewOpen: false, guideOpen: false, section: 'conversations', selectedId: null, selectedConversationId: null, conversationDraft: false,
-  squadDraft: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false, settingsOpen: false
+  guideOpen: false, section: 'conversations', selectedId: null, selectedConversationId: null, conversationDraft: false,
+  squadDraft: false, worktreesOpen: false, settingsOpen: false
 } as const
 
 export function openOverview(): void {
@@ -1238,35 +1173,6 @@ export function useActionableItems(): ActionableItem[] {
   const schedules = useCore((s) => s.schedules)
   const squadRuns = useCore((state) => state.squadRuns)
   return useMemo(() => actionableItems({ tasks, conversations, schedules, squadRuns }, mode === 'complete'), [tasks, conversations, schedules, squadRuns, mode, getLocale()])
-}
-
-export function setOverviewView(view: OverviewPane): void {
-  useCore.setState({ overviewView: view, overviewScroll: 0 })
-}
-
-export function setOverviewFilter(filter: OverviewFilter): void {
-  useCore.setState({ overviewFilter: filter, overviewScroll: 0 })
-}
-
-export function setOverviewScroll(scroll: number): void {
-  useCore.setState({ overviewScroll: scroll })
-}
-
-export function useOverview(): Overview {
-  const tasks = useCore((s) => s.tasks)
-  const conversations = useCore((s) => s.conversations)
-  const unseen = useCore((s) => s.unseen)
-  const routines = useCore((s) => s.routines)
-  const schedules = useCore((s) => s.schedules)
-  const squadRuns = useCore((s) => s.squadRuns)
-  const mode = useCore((s) => s.attentionSummaryMode)
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000)
-    return () => clearInterval(timer)
-  }, [])
-  return useMemo(() => overview({ tasks, conversations, unseen, routines, schedules, squadRuns, now,
-    includeTaskSummaries: mode === 'complete' }), [tasks, conversations, unseen, routines, schedules, squadRuns, now, mode, getLocale()])
 }
 
 // Open a team member in its task, a group member in the group, and a delegated agent in its caller.
@@ -1552,8 +1458,7 @@ export function usePastedTextSupported(): boolean {
 
 // The task board stands where a task would: the tasks section with none open and no page over it.
 export function useTaskBoardOpen(): boolean {
-  return useCore((s) => s.section === 'tasks' && s.selectedId === null && !s.inboxOpen && !s.worktreesOpen
-    && !s.routinesOpen && !s.overviewOpen && !s.settingsOpen)
+  return useCore((s) => s.section === 'tasks' && s.selectedId === null && !s.worktreesOpen && !s.settingsOpen)
 }
 
 // Whether a task's chat can go to another agent (tasks.handoff).

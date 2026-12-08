@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { connect } from './page-bridge'
 
-function frame() {
+function frame(hostOrigin = 'file://') {
   const messages: unknown[] = []
-  const parent = { postMessage: (message: unknown, origin: string) => { expect(origin).toBe('*'); messages.push(message) } }
+  const origins: string[] = []
+  const parent = { postMessage: (message: unknown, origin: string) => { origins.push(origin); messages.push(message) } }
   const handlers = new Map<string, (event: never) => void>()
   const addEventListener = vi.fn((name: string, handler: (event: never) => void) => { handlers.set(name, handler) })
   const removeEventListener = vi.fn((name: string) => { handlers.delete(name) })
@@ -27,11 +28,11 @@ function frame() {
     const handler = handlers.get(name)
     if (handler) Reflect.apply(handler, undefined, [event])
   }
-  const message = (value: unknown, source: unknown = parent) => emit('message', { source, data: value })
+  const message = (value: unknown, source: unknown = parent, origin: string = hostOrigin) => emit('message', { source, data: value, origin })
   const send = (value: Record<string, unknown>) => message({ antumiPluginPage: 'raw%20token', ...value })
   const init = () => send({ kind: 'init', theme: { scheme: 'dark', variables: { '--background': '#123' } }, locale: 'zh-CN', state: { saved: true } })
   const key = (value: Record<string, unknown>) => emit('keydown', { key: 'a', code: 'KeyA', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, isComposing: false, repeat: false, preventDefault: vi.fn(), ...value })
-  return { messages, parent, message, send, init, key, style, dataset, addEventListener, removeEventListener, document }
+  return { messages, origins, parent, message, send, init, key, style, dataset, addEventListener, removeEventListener, document }
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -64,6 +65,28 @@ describe('page bridge', () => {
     unsubscribe()
     f.send({ kind: 'theme', theme: { scheme: 'dark', variables: {} } })
     expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('addresses business messages to the origin the verified init came from, not to everyone', async () => {
+    const f = frame('https://app.example.test')
+    const connected = connect()
+    // ready carries only the token the host placed in the hash; the origin is not known yet.
+    expect(f.origins).toEqual(['*'])
+    f.init()
+    const host = await connected
+    // state/open/leave share the call path's send; no call id is spent here, as the counter is
+    // shared across every connect() in the page.
+    host.setState({ text: 'saved' })
+    host.open('https://example.test/')
+    host.leave()
+    expect(f.origins.slice(1)).toEqual(Array(3).fill('https://app.example.test'))
+  })
+
+  it('keeps the wildcard only when the host origin is opaque and cannot be targeted', async () => {
+    const f = frame('null')
+    const connected = connect(); f.init(); const host = await connected
+    host.leave()
+    expect(f.origins).toEqual(['*', '*'])
   })
 
   it('reports a page the app hides as hidden, through the standard property and event', async () => {

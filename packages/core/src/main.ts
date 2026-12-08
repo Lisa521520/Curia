@@ -680,7 +680,7 @@ server = await startRpcServer({
     store: attachments,
     uploads: new AttachmentUploads(attachments),
     sweeper: attachmentSweeper
-  }, terminals, worktrees, browser, awake, terminalCommands, limits, runs, turns, chatSettings, environment, schedules, chatCommands, undefined, discussions, wire, () => { server?.broadcast('git.changed', {}); profiles.tick() }, squads, todos, undefined, skills, mcpServers, smallModels, projectConfigs, modelProviders, sessionImports, accounts, cliMaintenance, analytics, automation, undefined, undefined, profiles, bookmarks, browserHistory, undefined,
+  }, terminals, worktrees, browser, awake, terminalCommands, limits, runs, turns, chatSettings, environment, schedules, chatCommands, undefined, discussions, wire, () => { server?.broadcast('git.changed', {}); profiles.tick() }, squads, todos, undefined, skills, mcpServers, smallModels, projectConfigs, modelProviders, sessionImports, accounts, cliMaintenance, analytics, automation, undefined, profiles, bookmarks, browserHistory, undefined,
     { store: pullRequestStore, changed: (taskId, links) => server?.broadcast('pullRequests.changed', { taskId, links }), ready: (service) => { pullRequests.current = service } }, browserSites, undefined, undefined, squadCalls, undefined, agentProxy, undefined, memories)
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })

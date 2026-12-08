@@ -8,9 +8,6 @@ export function panelContext(state: CoreState): PanelContext {
     selectedId: state.selectedId,
     selectedDiscussionId: state.selectedDiscussionId,
     settingsOpen: state.settingsOpen,
-    overviewOpen: state.overviewOpen,
-    inboxOpen: state.inboxOpen,
-    worktreesOpen: state.worktreesOpen,
-    routinesOpen: state.routinesOpen
+    worktreesOpen: state.worktreesOpen
   }
 }

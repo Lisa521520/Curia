@@ -5436,14 +5436,6 @@ export const MESSAGES = {
     "zh": "都做完了",
     "en": "All done"
   },
-  "OverviewView.more_1303": {
-    "zh": "还有 {more} 项",
-    "en": "{more} more"
-  },
-  "OverviewView.unread": {
-    "zh": "未读",
-    "en": "Unread"
-  },
   "OverviewView.starting": {
     "zh": "正在开始",
     "en": "Starting"
@@ -7577,8 +7569,6 @@ export const MESSAGES = {
   "conversationState.issueNotFetched": {"zh": "问题没拉取到", "en": "Issue not fetched"},
   "labels.theIssueIsStillBeingFetched": {"zh": "还在拉取问题，拉取完 Agent 会自动开始", "en": "The issue is still being fetched; the agent starts once it is in"},
   "labels.theIssueFetchWasCutOff": {"zh": "问题没拉取完就中断了，可以重试", "en": "Fetching the issue was cut off; try again"},
-  "InvestigationPreparing.waitForTheIssue": {"zh": "等问题拉取完再发消息", "en": "Wait for the issue before sending"},
-  "InvestigationPreparing.retryFirst": {"zh": "先重试拉取问题", "en": "Retry fetching the issue first"},
   "conversationState.starting": {
     "zh": "启动中",
     "en": "Starting"
@@ -8654,69 +8644,9 @@ export const MESSAGES = {
     "zh": "缺少可核实价格或完整计价明细，金额未提供。",
     "en": "Verifiable prices or full billing details are missing; cost unavailable."
   },
-  "overview.awaitingApprovalAnswer": {
-    "zh": "等待确认／回答",
-    "en": "Awaiting approval / answer"
-  },
-  "overview.running": {
-    "zh": "{running} 名运行",
-    "en": "{running} running"
-  },
-  "overview.approvalsPending": {
-    "zh": "{approvals} 项待审批",
-    "en": "{approvals} {approvals, plural, one {approval} other {approvals}} pending"
-  },
-  "overview.awaitingAnswers": {
-    "zh": "{questions} 名等回答",
-    "en": "{questions} awaiting answers"
-  },
-  "overview.awaitingReplies": {
-    "zh": "{replies} 名等回复",
-    "en": "{replies} awaiting replies"
-  },
-  "overview.runFailed": {
-    "zh": "运行失败",
-    "en": "Run failed"
-  },
-  "overview.unreadRuns": {
-    "zh": "{value1} 次运行未读",
-    "en": "{value1} unread runs"
-  },
   "overview.next": {
     "zh": "下次 {value1}",
     "en": "Next {value1}"
-  },
-  "overview.byTime": {
-    "zh": "按时间",
-    "en": "By time"
-  },
-  "overview.running_2528": {
-    "zh": "{members} 名运行",
-    "en": "{members} running"
-  },
-  "overview.waitingForDependencies": {
-    "zh": "等 {dependencies} 个依赖",
-    "en": "Waiting for {dependencies} {dependencies, plural, one {dependency} other {dependencies}}"
-  },
-  "overview.error": {
-    "zh": "异常",
-    "en": "Error"
-  },
-  "overview.awaitingAnswer": {
-    "zh": "等回答",
-    "en": "Awaiting answer"
-  },
-  "overview.awaitingApproval": {
-    "zh": "等确认",
-    "en": "Awaiting approval"
-  },
-  "overview.awaitingReply": {
-    "zh": "等回复",
-    "en": "Awaiting reply"
-  },
-  "overview.tomorrow": {
-    "zh": "明天",
-    "en": "Tomorrow"
   },
   "palettes.work": { "zh": "工作台", "en": "Workbench" },
   "palettes.workDescription": { "zh": "柔和灰阶、衬线字体与暖色操作控件", "en": "Soft neutrals, serif type, and warm controls" },
@@ -9395,7 +9325,6 @@ export const MESSAGES = {
   "CcSwitchImport.expired": {"zh": "导入预览已过期，请重新读取 CC Switch。", "en": "The import preview has expired. Read CC Switch again."},
   "CcSwitchImport.invalidSelection": {"zh": "导入选项无效，请重新读取 CC Switch。", "en": "The import selection is invalid. Read CC Switch again."},
   "CcSwitchImport.title": {"zh": "从 CC Switch 导入", "en": "Import from CC Switch"},
-  "CcSwitchImport.entryHint": {"zh": "批量导入 CC Switch 的 API 服务商。", "en": "Already have API providers in CC Switch? Read the list and choose which to import."},
   "CcSwitchImport.back": {"zh": "返回服务商", "en": "Back to providers"},
   "CcSwitchImport.hint": {"zh": "一次性复制 Claude Code 和 Codex 的 API 服务商（含未启用项）。Key 直接存入 Antumi，预览不可见。不修改 CC Switch 或覆盖现有服务商。官方订阅和 OAuth 账号仍用「本机配置」。", "en": "Read Claude Code and Codex API providers, including inactive entries. Import makes a one-time copy, so providers can then be selected independently in Antumi. Keys are stored directly in Antumi and are never shown in the preview. CC Switch and existing providers are left unchanged. Keep official subscriptions and managed OAuth entries on “Local configuration”."},
   "CcSwitchImport.directory": {"zh": "CC Switch 数据目录（留空使用默认位置）", "en": "CC Switch data directory (leave blank for the default)"},

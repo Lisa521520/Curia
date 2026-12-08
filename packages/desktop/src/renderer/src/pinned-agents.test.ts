@@ -50,7 +50,7 @@ describe('pinned agents', () => {
     expect(agentConversation(agent.id, [older, latest], older.id)).toEqual(older)
     useCore.setState({ conversations: { [older.id]: older, [latest.id]: latest } })
     openPinnedAgent(agent.id)
-    expect(useCore.getState()).toMatchObject({ section: 'conversations', selectedConversationId: latest.id, overviewOpen: false, conversationDraft: false })
+    expect(useCore.getState()).toMatchObject({ section: 'conversations', selectedConversationId: latest.id, conversationDraft: false })
   })
 
   it('opens an agent draft when no ordinary chat exists and preserves an existing draft', () => {
@@ -69,9 +69,9 @@ describe('pinned agents', () => {
     openPinnedAgent(agent.id)
     newAgentConversation(agent.id)
     expect(useCore.getState()).toMatchObject({ draftProfileId: agent.id, conversationDraft: true, selectedConversationId: null })
-    useCore.setState({ agentProfiles: { [agent.id]: { ...agent, archivedAt: 20 } }, overviewOpen: true })
+    useCore.setState({ agentProfiles: { [agent.id]: { ...agent, archivedAt: 20 } }, worktreesOpen: true })
     openPinnedAgent(agent.id)
     openPinnedAgent(id(99))
-    expect(useCore.getState().overviewOpen).toBe(true)
+    expect(useCore.getState().worktreesOpen).toBe(true)
   })
 })

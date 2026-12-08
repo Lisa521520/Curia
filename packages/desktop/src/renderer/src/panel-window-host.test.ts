@@ -84,13 +84,13 @@ it('restores files and selection when docking into a newly created main window',
   emit([{ id: 1, action: {
     type: 'handoff', kind: 'files', docked: true,
     handoff: {
-      context: { ...panelContext(useCore.getState()), section: 'conversations', selectedConversationId: conversation.id, overviewOpen: false },
+      context: { ...panelContext(useCore.getState()), section: 'conversations', selectedConversationId: conversation.id },
       files: { tabs: {}, drafts: [{ id: '/project', path: '/project/a.ts', text: 'unsaved', base: 'disk', mtimeMs: 1 }], filesFolders: null },
       terminalId: null, browserTabId: null
     }
   } }])
   expect(fileDraft('/project', '/project/a.ts')?.text).toBe('unsaved')
-  expect(useCore.getState()).toMatchObject({ filesPanelOpen: true, section: 'conversations', selectedConversationId: conversation.id, overviewOpen: false })
+  expect(useCore.getState()).toMatchObject({ filesPanelOpen: true, section: 'conversations', selectedConversationId: conversation.id })
   expect(receipt).toHaveBeenCalledWith({ id: 1, accepted: true })
 })
 
@@ -137,7 +137,7 @@ it('opens a conflict investigation handed back by the Git window', () => {
     gitNavigation: { type: 'conversation-draft', project: '/project/feature', text: 'Resolve this merge' }
   } } }])
   expect(useCore.getState()).toMatchObject({
-    gitPanelOpen: true, conversationDraft: true, overviewOpen: false,
+    gitPanelOpen: true, conversationDraft: true,
     conversationDraftProjects: { paths: ['/project/feature'] },
     conversationDraftCarry: { text: 'Resolve this merge', projects: ['/project/feature'] }
   })

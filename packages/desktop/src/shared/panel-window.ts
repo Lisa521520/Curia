@@ -62,10 +62,7 @@ export const PanelContext = z.object({
   selectedId: z.string().nullable(),
   selectedDiscussionId: z.string().nullable(),
   settingsOpen: z.boolean(),
-  overviewOpen: z.boolean(),
-  inboxOpen: z.boolean(),
-  worktreesOpen: z.boolean(),
-  routinesOpen: z.boolean()
+  worktreesOpen: z.boolean()
 })
 export type PanelContext = z.infer<typeof PanelContext>
 

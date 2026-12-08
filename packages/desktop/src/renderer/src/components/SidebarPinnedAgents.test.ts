@@ -32,7 +32,7 @@ it('shows a named agent shortcut with its avatar and the conversation status', (
   expect(html).toContain('data-glyph="running"')
   expect(html).toContain('代码审查 · 检查改动')
   expect(html).not.toContain('aria-current="true"')
-  useCore.setState({ overviewOpen: false, section: 'conversations', selectedConversationId: conversation.id })
+  useCore.setState({ section: 'conversations', selectedConversationId: conversation.id })
   expect(renderToStaticMarkup(createElement(SidebarPinnedAgents))).toContain('aria-current="true"')
 })
 

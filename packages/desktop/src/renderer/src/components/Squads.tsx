@@ -22,12 +22,11 @@ import { ChatPicker } from './ChatPicker'
 import { Segmented } from './SettingsControls'
 import { SidebarPinnedAgents } from './SidebarPinnedAgents'
 
-// The squads live on a page of their own, opened from here like the routines; the sidebar keeps
-// no list of them.
+// The squads live on a page of their own, opened from here; the sidebar keeps no list of them.
 export function SquadsEntry() {
   const supported = useSquadsSupported()
   const profilesSupported = useCore((state) => state.rpc?.features.includes('agent-profiles') ?? false)
-  const open = useCore((state) => state.section === 'squads' && !state.routinesOpen && !state.overviewOpen && !state.worktreesOpen)
+  const open = useCore((state) => state.section === 'squads' && !state.worktreesOpen)
   if (!supported && !profilesSupported) return null
   return (
     <>

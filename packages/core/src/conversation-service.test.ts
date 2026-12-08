@@ -79,7 +79,7 @@ describe('ConversationService', () => {
       undefined!, undefined!, undefined!, limits, undefined!, undefined!, undefined!, undefined!, undefined!,
       undefined!, undefined!, undefined!, undefined!,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, profiles)
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, profiles)
   }
 
   async function withLimits(check: (limits: UsageLimitResumes, schedules: ScheduleService) => Promise<void>) {
@@ -702,7 +702,6 @@ describe('ConversationService', () => {
       expect(() => rpc['schedules.create']({ target: { kind: 'task', taskId: 'legacy' }, notBefore: null }, connection)).toThrow(expect.objectContaining({ reason: 'schedules-unavailable' }))
       expect(() => rpc['tasks.update']({ id: 'legacy', autoRun: true }, connection)).toThrow(expect.objectContaining({ reason: 'schedules-unavailable' }))
       expect(() => rpc['plugins.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'plugins-unavailable' }))
-      expect(() => rpc['pets.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'pets-unavailable' }))
       expect(() => rpc['mobile.status']({}, connection)).toThrow(expect.objectContaining({ reason: 'mobile-unavailable' }))
       expect(() => rpc['channels.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'channels-unavailable' }))
     })

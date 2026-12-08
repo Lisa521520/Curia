@@ -58,10 +58,7 @@ function apply(command: PanelCommand): void {
       selectedId: command.selectedId,
       selectedDiscussionId: command.selectedDiscussionId,
       settingsOpen: command.settingsOpen,
-      overviewOpen: command.overviewOpen,
-      inboxOpen: command.inboxOpen,
-      worktreesOpen: command.worktreesOpen,
-      routinesOpen: command.routinesOpen
+      worktreesOpen: command.worktreesOpen
     })
     return
   }

@@ -15,20 +15,20 @@ export function openSidebarConversations(): void {
   // Return without clearing the selected chat, draft or split panes.
   useCore.setState((s) => ({
     section: s.section === 'discussions' ? 'discussions' : 'conversations',
-    settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false
+    settingsOpen: false, worktreesOpen: false
   }))
 }
 
 export function useConversationsOpen(): boolean {
   return useCore((s) => (s.section === 'conversations' || s.section === 'discussions')
-    && !s.settingsOpen && !s.overviewOpen && !s.inboxOpen && !s.worktreesOpen && !s.routinesOpen)
+    && !s.settingsOpen && !s.worktreesOpen)
 }
 
 // Task detail and chat share the same conversation list as ordinary chat. The board and other
 // dedicated pages still have the full canvas, and the user's hide preference stays independent.
-export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.getState>, 'section' | 'selectedId' | 'settingsOpen' | 'overviewOpen' | 'inboxOpen' | 'worktreesOpen' | 'routinesOpen'>): boolean {
+export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.getState>, 'section' | 'selectedId' | 'settingsOpen' | 'worktreesOpen'>): boolean {
   return state.section === 'tasks' && state.selectedId !== null &&
-    !state.settingsOpen && !state.overviewOpen && !state.inboxOpen && !state.worktreesOpen && !state.routinesOpen
+    !state.settingsOpen && !state.worktreesOpen
 }
 
 export function useConversationListHidden(): boolean {

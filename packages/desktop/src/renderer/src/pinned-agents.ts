@@ -36,7 +36,7 @@ export function openPinnedAgent(id: string): void {
   const profile = state.agentProfiles[id]
   if (!profile || profile.archivedAt !== null) return
   if (state.section === 'conversations' && state.conversationDraft && state.draftProfileId === id) {
-    useCore.setState({ settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false })
+    useCore.setState({ settingsOpen: false, worktreesOpen: false })
     return
   }
   const conversation = agentConversation(id, Object.values(state.conversations), state.section === 'conversations' ? state.selectedConversationId : null)

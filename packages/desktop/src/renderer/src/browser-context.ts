@@ -8,8 +8,8 @@ import { sendPanelBrowserContext } from './desktop-bridge'
 import { panelKindFromHash } from '../../shared/panel-window'
 
 export function browserConversationTarget(state: CoreState, tab: BrowserTab): string | null {
-  if (!state.overviewOpen && state.section === 'conversations' && state.conversationDraft) return null
-  const selected = state.overviewOpen ? null : state.section === 'conversations' && !state.conversationDraft ? state.selectedConversationId
+  if (state.section === 'conversations' && state.conversationDraft) return null
+  const selected = state.section === 'conversations' && !state.conversationDraft ? state.selectedConversationId
     : state.section === 'tasks' && state.selectedId ? state.tasks[state.selectedId]?.conversationId : null
   const candidate = selected ?? tab.conversationId
   const conversation = candidate ? state.conversations[candidate] : null
@@ -76,7 +76,7 @@ export function insertBrowserContext(tab: BrowserTab, text: string, images: read
   if (target) {
     const task = Object.values(state.tasks).find((task) => task.conversationId === target)
     if (task && (state.section !== 'tasks' || state.selectedId !== task.id)) selectTask(task.id)
-    else if (!task && (state.section !== 'conversations' || state.selectedConversationId !== target || state.overviewOpen)) selectConversation(target)
+    else if (!task && (state.section !== 'conversations' || state.selectedConversationId !== target)) selectConversation(target)
     focusChatInput(target)
   }
   return true

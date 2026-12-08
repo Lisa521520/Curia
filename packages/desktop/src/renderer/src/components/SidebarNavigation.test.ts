@@ -8,7 +8,7 @@ vi.hoisted(() => {
 const { taskUsesConversationList } = await import('./SidebarNavigation')
 
 describe('task conversation list layout', () => {
-  const task = { section: 'tasks' as const, selectedId: 'task', settingsOpen: false, overviewOpen: false, inboxOpen: false, worktreesOpen: false, routinesOpen: false }
+  const task = { section: 'tasks' as const, selectedId: 'task', settingsOpen: false, worktreesOpen: false }
   it('keeps the conversation list beside a selected task', () => {
     expect(taskUsesConversationList(task)).toBe(true)
   })

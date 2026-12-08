@@ -25,7 +25,6 @@ export function SetupGuide() {
   const taskLaunchId = useCore((state) => state.taskLaunchId)
   const newTaskOpen = useCore((state) => state.newTaskOpen)
   const settingsOpen = useCore((state) => state.settingsOpen)
-  const readingGuide = useCore((state) => state.guideOpen && state.overviewOpen && !state.settingsOpen)
   const features = useCore((state) => state.rpc?.features)
   const probes = useProviderProbes((state) => state.probes)
   const [refreshing, setRefreshing] = useState(false)
@@ -33,7 +32,7 @@ export function SetupGuide() {
   // Looked for from the start, so it is there by the time the agent is.
   const sessions = useExternalSessionsWhen(progress.status === 'active')
 
-  if (progress.status !== 'active' || readingGuide) return null
+  if (progress.status !== 'active') return null
   const situation = { environment, disabled, providers, sources: [], probes, sessions }
   const agent = progress.agent ?? preferredSetupAgent(situation)
   const readiness = agent ? agentReadiness(agent, environment, disabled, providers, probes) : null

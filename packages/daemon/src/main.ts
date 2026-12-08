@@ -13,6 +13,9 @@ import packageJson from '../package.json' with { type: 'json' }
 import { claimEndpoint } from './endpoint-claim'
 import { createSessionHost } from './session-host'
 import { AwakeService } from './awake-service'
+import { timestampConsole } from './log-timestamps'
+
+timestampConsole()
 
 // Packaged, the Electron binary runs the daemon as plain Node. Sessions inherit this process's
 // environment, and the flag must not leak into them: it would turn any Electron app a shell or
