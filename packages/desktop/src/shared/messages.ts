@@ -284,7 +284,6 @@ export const MESSAGES = {
   "SearchPalette.files": {"zh": "文件", "en": "Files"},
   "SearchPalette.recent": {"zh": "最近", "en": "Recent"},
   "SearchPalette.noMatches": {"zh": "没有找到", "en": "Nothing found"},
-  "SearchPalette.hint": {"zh": "Tab 切换分类 · ↑↓ 选择 · Enter 打开", "en": "Tab to switch · ↑↓ to choose · Enter to open"},
   "KeyboardShortcuts.saveFile": {"zh": "保存当前文件", "en": "Save current file"},
   "KeyboardShortcuts.submitForm": {"zh": "提交 / 保存表单", "en": "Submit / save form"},
   "KeyboardShortcuts.groupApp": {"zh": "应用", "en": "Application"},
@@ -1273,7 +1272,6 @@ export const MESSAGES = {
   "BrowserBookmarks.deleteBookmark": {"zh":"删除收藏 {title}","en":"Delete bookmark {title}"},
   "BrowserHistory.frequentPages": {"zh":"常去页面","en":"Most visited"},
   "BrowserHistory.visits": {"zh":"{count} 次","en":"{count} visits"},
-  "BrowserHistory.searchHistory": {"zh":"搜索浏览历史，回车打开第一个","en":"Search history, Enter opens the first"},
   "BrowserHistory.noMatchingPages": {"zh":"没有匹配的页面","en":"No matching pages"},
   "BrowserHistory.noPagesYet": {"zh":"还没有访问过的页面","en":"No pages visited yet"},
   "BrowserHistory.includeAgents": {"zh":"含 Agent 打开的","en":"Include agents' pages"},
@@ -1282,7 +1280,6 @@ export const MESSAGES = {
   "BrowserHistory.confirmClear": {"zh":"确认清除","en":"Clear all"},
   "BrowserHistory.cancel": {"zh":"取消","en":"Cancel"},
   "BrowserHistory.suggestions": {"zh":"浏览历史中的页面","en":"Pages from history"},
-  "BrowserBookmarks.searchBookmarks": {"zh":"搜索收藏，回车打开第一个","en":"Search bookmarks, Enter opens the first"},
   "BrowserBookmarks.noBookmarksYet": {"zh":"暂无收藏。点地址栏星标添加，或从其他浏览器导入。","en":"No bookmarks yet. Click the star in the address bar to keep a page, or import from another browser."},
   "BrowserBookmarks.noMatchingBookmarks": {"zh":"没有匹配的收藏","en":"No matching bookmarks"},
   "BrowserBookmarks.moreBookmarks": {"zh":"还有 {count} 个，搜索可以缩小范围","en":"{count} more. Search to narrow them down."},
@@ -1499,10 +1496,6 @@ export const MESSAGES = {
   "backgroundWork.listTitle": {
     "zh": "后台运行中",
     "en": "Running in background"
-  },
-  "backgroundWork.listHint": {
-    "zh": "点一行，跳到它在对话里的位置",
-    "en": "Click a row to find it in the conversation"
   },
   "backgroundWork.stop": {
     "zh": "停止",
@@ -2294,10 +2287,6 @@ export const MESSAGES = {
     "zh": "先保存计划，稍后再交给团队",
     "en": "Save plan first; assign to team later"
   },
-  "ChatPlan.numberKeysToSelectEnterToSubmitEsc": {
-    "zh": "数字键选择 · Enter 提交 · Esc 停下",
-    "en": "Number keys to select · Enter to submit · Esc to stop"
-  },
   "ChatPlan.copyMarkdown": {
     "zh": "复制 Markdown",
     "en": "Copy Markdown"
@@ -2549,10 +2538,6 @@ export const MESSAGES = {
     "zh": "此请求无法保存规则，同类调用仍需确认；可在输入框下方调整权限。",
     "en": "No rule can be saved for this request. Similar calls will ask again. Change the permission mode below the composer to reduce prompts."
   },
-  "ChatRequestCards.numberKeysToSelectEnterToSubmit": {
-    "zh": "数字键选择 · Enter 提交",
-    "en": "Number keys to select · Enter to submit"
-  },
   "ChatRequestCards.question": {
     "zh": "问题",
     "en": "Question"
@@ -2577,10 +2562,6 @@ export const MESSAGES = {
     "zh": "补充说明",
     "en": "Additional notes"
   },
-  "ChatRequestCards.answerAllQuestionsInYourOwnWordsEnter": {
-    "zh": "用文字回答全部问题，无需选项；Enter 提交，Shift+Enter 换行",
-    "en": "Answer all questions in your own words. Enter to submit, Shift+Enter for a new line"
-  },
   "ChatRequestCards.replyDirectly_482": {
     "zh": "直接回复",
     "en": "Reply directly"
@@ -2592,10 +2573,6 @@ export const MESSAGES = {
   "ChatRequestCards.otherWriteYourOwn": {
     "zh": "其他，自己填写",
     "en": "Other, write your own"
-  },
-  "ChatRequestCards.writeYourAnswerEnterToContinue": {
-    "zh": "写下你的回答，Enter 继续",
-    "en": "Write your answer; Enter to continue"
   },
   "ChatRequestCards.otherAnswerFor": {
     "zh": "{value1} 的其他回答",
@@ -3000,10 +2977,6 @@ export const MESSAGES = {
   "ConversationBranches.conversation": {
     "zh": "会话「{title}」",
     "en": "Conversation “{title}”"
-  },
-  "ConversationBranches.searchBranchesEnterToSwitchToTheFirst": {
-    "zh": "搜索分支，回车切到第一个",
-    "en": "Search branches; Enter to switch to the first"
   },
   "ConversationBranches.searchBranches": {
     "zh": "搜索分支",
@@ -3686,10 +3659,6 @@ export const MESSAGES = {
     "zh": "添加依赖",
     "en": "Add dependency"
   },
-  "DependencyPicker.searchTitleOrIdEnterToAddThe": {
-    "zh": "搜索标题或 id，回车添加第一个",
-    "en": "Search title or ID; Enter to add the first"
-  },
   "DependencyPicker.searchTasks": {
     "zh": "搜索任务",
     "en": "Search tasks"
@@ -4241,10 +4210,6 @@ export const MESSAGES = {
     "zh": "在 {value1} 的哪个分支上工作",
     "en": "Branch to work on in {value1}"
   },
-  "DraftBranchPicker.searchBranchesEnterToSelectTheFirst": {
-    "zh": "搜索分支，回车选第一个",
-    "en": "Search branches; Enter to select the first"
-  },
   "DraftBranchPicker.current": {
     "zh": "当前",
     "en": "Current"
@@ -4524,10 +4489,6 @@ export const MESSAGES = {
   "FileSource.copyAllContent": {
     "zh": "复制全部内容",
     "en": "Copy all content"
-  },
-  "FileTree.filterOrTypeToSearchTheEntireProject": {
-    "zh": "筛选，或输入 ? 搜索整个项目",
-    "en": "Filter, or type ? to search the entire project"
   },
   "FileTree.filterFiles": {
     "zh": "筛选文件",
@@ -6969,10 +6930,6 @@ export const MESSAGES = {
     "zh": "常用命令",
     "en": "Saved commands"
   },
-  "TerminalCommandsMenu.searchSavedCommandsEnterToRunTheFirst": {
-    "zh": "搜索常用命令，回车运行第一条",
-    "en": "Search saved commands; Enter to run the first"
-  },
   "TerminalCommandsMenu.searchSavedCommands": {
     "zh": "搜索常用命令",
     "en": "Search saved commands"
@@ -7736,6 +7693,14 @@ export const MESSAGES = {
   "labels.pending": {
     "zh": "未执行",
     "en": "Pending"
+  },
+  "labels.invalidParams": {
+    "zh": "提交内容有空项或格式不符，请检查后重试。",
+    "en": "Some required input is empty or invalid. Check it and try again."
+  },
+  "labels.invalidParamsField": {
+    "zh": "提交内容有空项或格式不符（{field}），请检查后重试。",
+    "en": "Some required input is empty or invalid ({field}). Check it and try again."
   },
   "labels.notAssignedToAgentYet": {
     "zh": "待分派给 Agent",

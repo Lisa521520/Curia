@@ -2,9 +2,31 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ErrorToast, ERROR_TOAST_DURATION_MS, scheduleErrorToastDismiss } from './components/ErrorToast'
+import { humanizeRpcError, reasonText } from './labels'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const ZOD_ISSUES = '[{"origin":"string","inclusive":true,"path":["text"],"message":"Too small: expected string to have >=1 characters"}]'
+
+it('humanizes a raw zod invalid-params payload instead of showing the machine JSON', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const html = renderToStaticMarkup(createElement(ErrorToast, { message: ZOD_ISSUES }))
+  expect(html).toContain('提交内容有空项或格式不符')
+  expect(html).not.toContain('Too small')
+  expect(html).not.toContain('&quot;origin&quot;')
+  // The raw issues stay available for debugging, in the console rather than the main text.
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('zod'), ZOD_ISSUES)
+})
+
+it('reasonText turns invalid-params into human text and leaves other reasons untouched', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(reasonText('invalid-params', ZOD_ISSUES)).toContain('提交内容有空项或格式不符')
+  expect(reasonText('invalid-params', ZOD_ISSUES)).not.toContain('Too small')
+  expect(humanizeRpcError('磁盘空间不足')).toBe('磁盘空间不足')
+  expect(humanizeRpcError('[not json')).toBe('[not json')
 })
 
 it('shows private error details without an author contact or prefilled issue link', () => {

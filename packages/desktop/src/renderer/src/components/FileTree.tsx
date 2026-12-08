@@ -113,7 +113,6 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       <SearchIcon />
       <input
         value={filter}
-        placeholder={t('FileTree.filterOrTypeToSearchTheEntireProject')}
         aria-label={t('FileTree.filterFiles')}
         spellCheck={false}
         onChange={(event) => setFilter(event.target.value)}

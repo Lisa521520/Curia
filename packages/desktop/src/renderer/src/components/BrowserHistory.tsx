@@ -121,8 +121,7 @@ export function FrequentPages() {
             void openInNewTab(entries[0].url)
           }
         }}
-        placeholder={t('BrowserHistory.searchHistory')}
-        aria-label={t('BrowserHistory.searchHistory')}
+        aria-label={t('BrowserHistory.frequentPages')}
       />
       {entries.length > 0 ? (
         <ul className="browser-site-grid">

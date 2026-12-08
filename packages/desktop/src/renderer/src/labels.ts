@@ -359,10 +359,33 @@ const REASON_WITH_DETAIL: Record<string, string> = localized(() => ({
   'project-config-invalid': t('labels.invalidProjectConfigurationAntumiProjectJson')
 }))
 
+// core answers a rejected parameter set with the raw zod issues as JSON. That is for the console,
+// not for the user: say what to do instead, naming the field when one is clear. Anything that is not
+// such an issues array passes through untouched, so real error reasons are never swallowed.
+export function humanizeRpcError(message: string): string {
+  const trimmed = message.trim()
+  if (!trimmed.startsWith('[')) return message
+  let parsed: unknown
+  try { parsed = JSON.parse(trimmed) } catch { return message }
+  if (!Array.isArray(parsed) || parsed.length === 0) return message
+  const isIssue = (value: unknown): value is { message: string } =>
+    typeof value === 'object' && value !== null && typeof Reflect.get(value, 'message') === 'string'
+  if (!parsed.every(isIssue)) return message
+  console.warn('[antumi] 参数校验未通过，原始 zod issues：', trimmed)
+  const first = parsed[0]
+  const rawPath = first ? Reflect.get(first, 'path') : undefined
+  const field = Array.isArray(rawPath) ? rawPath.filter((part): part is string => typeof part === 'string').join('.') : ''
+  return field ? t('labels.invalidParamsField', { field }) : t('labels.invalidParams')
+}
+
 export function reasonText(reason: string, fallback: string): string {
+  if (reason === 'invalid-params') {
+    const human = humanizeRpcError(fallback)
+    return human === fallback ? t('labels.invalidParams') : human
+  }
   const summary = REASON_WITH_DETAIL[reason]
-  if (summary) return fallback && fallback !== reason ? `${summary}：${fallback}` : summary
-  return REASON_TEXT[reason] ?? fallback
+  if (summary) return fallback && fallback !== reason ? `${summary}：${humanizeRpcError(fallback)}` : summary
+  return REASON_TEXT[reason] ?? humanizeRpcError(fallback)
 }
 
 function clock(date: Date): string {

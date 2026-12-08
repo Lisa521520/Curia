@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { dismissError } from '../core-store'
 import { t } from '../i18n'
+import { humanizeRpcError } from '../labels'
 import { CloseIcon, WarningIcon } from './icons'
 
 export const ERROR_TOAST_DURATION_MS = 3_000
@@ -43,7 +44,7 @@ export function ErrorToast({ message }: { message: string }) {
       onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
       <span className="toast-icon" aria-hidden="true"><WarningIcon /></span>
-      <span className="toast-message">{message}</span>
+      <span className="toast-message">{humanizeRpcError(message)}</span>
       <button type="button" className="icon-button" aria-label={t('Common.close')} onClick={dismissError}><CloseIcon /></button>
     </div>
   )

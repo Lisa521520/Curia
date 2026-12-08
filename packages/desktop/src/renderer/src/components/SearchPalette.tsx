@@ -182,6 +182,5 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
       </section>)}
       {rows.length === 0 && (needle || category !== 'all') && <p className="search-palette-empty muted">{t('SearchPalette.noMatches')}</p>}
     </div>
-    <p className="search-palette-hint muted">{t('SearchPalette.hint')}</p>
   </dialog>
 }

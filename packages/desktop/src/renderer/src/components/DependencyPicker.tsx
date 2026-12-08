@@ -66,7 +66,6 @@ function DependencyMenu({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onSearchKey}
-          placeholder={t('DependencyPicker.searchTitleOrIdEnterToAddThe')}
           aria-label={t('DependencyPicker.searchTasks')}
         />
       )}

@@ -269,7 +269,6 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
         ))}
       </div>
       <div className="chat-approve-footer">
-        <span className="chat-approve-hint">{t('ChatPlan.numberKeysToSelectEnterToSubmitEsc')}</span>
         {choice === 'run'
           ? <RunModeButton modes={runModes} mode={runMode} disabled={busy || saving} onRun={() => void submit()} agent={agent} />
           : (

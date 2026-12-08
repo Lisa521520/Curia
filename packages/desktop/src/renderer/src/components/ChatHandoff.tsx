@@ -132,7 +132,6 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
         { value: from, label: agentLabel(from), icon: <ModelBrandIcon agent={from} model={model} /> },
         ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={target?.agent === agent ? target.model?.id : undefined} /> }))
       ]}
-      tone={target ? 'handoff' : undefined}
       disabled={disabled}
       onChange={(value) => {
         const agent = targets.find((each) => each === value)

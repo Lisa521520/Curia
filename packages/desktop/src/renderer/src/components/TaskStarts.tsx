@@ -71,7 +71,6 @@ function StartMenu({ repo, option, branchTasks, reference, onPick, onClose }: {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={onSearchKey}
-        placeholder={t('DraftBranchPicker.searchBranchesEnterToSelectTheFirst')}
         aria-label={t('ConversationBranches.searchBranches')}
       />
       {refs.length > 0 && (

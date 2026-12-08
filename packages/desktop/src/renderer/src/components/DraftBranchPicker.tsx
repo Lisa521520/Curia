@@ -110,7 +110,7 @@ export function DraftBranchPicker({ options, picked, worktree, locked, onOpen, o
       {open && (
         <Popover label={worktree ? t('DraftBranchPicker.chooseStartingBranch') : t('DraftBranchPicker.chooseBranch')} onClose={close}>
           <p className="menu-label">{worktree ? t('DraftBranchPicker.startingBranchForSNewWorktree', { value1: projectName(options.path) }) : t('DraftBranchPicker.branchToWorkOnIn', { value1: projectName(options.path) })}</p>
-          <input className="input menu-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} placeholder={t('DraftBranchPicker.searchBranchesEnterToSelectTheFirst')} aria-label={t('ConversationBranches.searchBranches')} />
+          <input className="input menu-search" autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKey} aria-label={t('ConversationBranches.searchBranches')} />
           <ul className="menu-list branch-action-list">
             {refs.map((ref) => {
               const holder = options.elsewhere[ref]

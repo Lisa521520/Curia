@@ -69,7 +69,7 @@ import { focusBrowserConversation, focusBrowserTab, receiveBrowserTabs } from '.
 import type { InspectorTab } from './components/Inspector'
 import type { ChatEdit, InspectorFile } from './inspector-file'
 import { resolveCoreEndpoint } from './core-endpoint'
-import { agentLabel, reasonText } from './labels'
+import { agentLabel, humanizeRpcError, reasonText } from './labels'
 import { accountName } from './agent-accounts'
 import { askProjectTrust } from './project-trust'
 import { receiveTodos } from './conversation-todos'
@@ -1610,7 +1610,7 @@ export function useTaskStartSupported(): boolean {
 }
 
 export function showError(message: string): void {
-  useCore.setState({ error: message })
+  useCore.setState({ error: humanizeRpcError(message) })
 }
 
 export function dismissError(): void {

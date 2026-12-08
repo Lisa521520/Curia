@@ -195,7 +195,6 @@ function TerminalCommandsMenu({ terminal, onClose }: { terminal: Terminal; onClo
               moveFocus(event)
             }
           }}
-          placeholder={t('TerminalCommandsMenu.searchSavedCommandsEnterToRunTheFirst')}
           aria-label={t('TerminalCommandsMenu.searchSavedCommands')}
         />
         {offered.project.length > 0 && (

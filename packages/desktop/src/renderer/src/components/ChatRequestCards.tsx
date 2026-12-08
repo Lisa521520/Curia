@@ -247,7 +247,6 @@ export function ChatApprovalCard({ conversationId, item, tool, singleApproval = 
       </div>
       {!singleApproval && remembersNothing && <p className="chat-request-detail muted">{t('ChatRequestCards.noRuleCanBeSavedForThisRequest')}</p>}
       <div className="chat-approve-footer">
-        <span className="chat-approve-hint">{t('ChatRequestCards.numberKeysToSelectEnterToSubmit')}</span>
         <button type="button" className="button primary" disabled={busy || !current} onClick={submit}>
           {current?.action ?? t('approvalChoiceText.deny')}<kbd>↵</kbd>
         </button>
@@ -422,7 +421,6 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
           rows={3}
           autoFocus
           value={reply}
-          placeholder={t('ChatRequestCards.answerAllQuestionsInYourOwnWordsEnter')}
           aria-label={t('ChatRequestCards.replyDirectly_482')}
           disabled={busy}
           onChange={(event) => setReply(event.target.value)}
@@ -476,7 +474,6 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
               className="input chat-ask-input"
               autoFocus
               value={typed[question.id] ?? ''}
-              placeholder={t('ChatRequestCards.writeYourAnswerEnterToContinue')}
               aria-label={t('ChatRequestCards.otherAnswerFor', { value1: question.question })}
               disabled={busy}
               onChange={(event) => setTyped({ ...typed, [question.id]: event.target.value })}

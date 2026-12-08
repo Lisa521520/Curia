@@ -161,8 +161,7 @@ function BookmarksMenu({ tab, onClose }: { tab: BrowserTab; onClose: () => void 
                 moveFocus(event)
               }
             }}
-            placeholder={t('BrowserBookmarks.searchBookmarks')}
-            aria-label={t('BrowserBookmarks.searchBookmarks')}
+            aria-label={t('BrowserBookmarks.bookmarks')}
             autoFocus
           />
           {found.length > 0 && (

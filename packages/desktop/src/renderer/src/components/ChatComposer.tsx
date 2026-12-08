@@ -55,6 +55,12 @@ export function steersMessage(event: KeyboardEvent<HTMLElement>): boolean {
   return !event.repeat && isShortcut('steer-message', event.nativeEvent)
 }
 
+// Whether there is anything to send: text, a quote or an image. An empty composer refuses to send,
+// so an empty request never reaches core to come back as a parameter error.
+export function composerHasContent(message: string, quoteCount: number, imageCount: number): boolean {
+  return message.trim() !== '' || quoteCount > 0 || imageCount > 0
+}
+
 function takesSuggestion(event: KeyboardEvent<HTMLElement>): boolean {
   return !event.repeat && isShortcut('accept-suggestion', event.nativeEvent)
 }
@@ -425,7 +431,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
       setText(expanded)
       return
     }
-    if (!canTake || submitting.current || (!editing && (composerPending(id).uploading || composerPending(id).pasting)) || (!message.trim() && !quotes.length && !attached.images.length) || (steer && !canSteer) || (interrupting && !canInterruptSend)) return
+    if (!canTake || submitting.current || (!editing && (composerPending(id).uploading || composerPending(id).pasting)) || !composerHasContent(message, quotes.length, attached.images.length) || (steer && !canSteer) || (interrupting && !canInterruptSend)) return
     const images = attached.images
     // Keep the edit in memory on a failed or missing reply. The ordinary draft is independent.
     if (editing) {

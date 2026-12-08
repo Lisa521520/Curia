@@ -87,7 +87,6 @@ function BackgroundList({ tools, now, onPick }: { tools: readonly ToolItem[]; no
           </div>
         )
       })}
-      <div className="background-list-hint">{t('backgroundWork.listHint')}</div>
     </div>
   )
 }

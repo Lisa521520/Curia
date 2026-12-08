@@ -117,7 +117,7 @@
   --focus: light-dark(#cc7d5e80, #cc785c80);
   --mark-mono: var(--text);
   --info: light-dark(#2b65ab, #91bdff);
-  --danger: light-dark(#b12e19, #ff805f);
+  --danger: light-dark(#b3261e, #ef6b62);
   --warning: light-dark(#946714, #deb65e);
   --status-running: light-dark(#2b65ab, #91bdff);
   --status-done: light-dark(#237648, #4ac983);
@@ -8199,7 +8199,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-activity-content > .chat-entry > .chat-tool-line > :is(.chat-memory-replaces, .chat-memory-problem) { padding-left: 4px; }
 .background-row-limit { grid-column: 3; justify-self: end; }
 .background-row-limit[data-soon] { color: var(--warning); }
-.background-list-hint { margin-top: 4px; padding: 8px 8px 2px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
 .chat-tool-line[data-flash],
 .chat-subagent-card[data-flash] { border-radius: var(--radius-sm); box-shadow: 0 0 0 2px var(--focus); }
 /* Each new count of tokens lands with a small rise. */
@@ -8958,8 +8957,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-picker[data-tone='plan'] { color: var(--status-running); }
 .chat-picker[data-tone='bypass'] { color: var(--danger); }
 .chat-picker[data-tone='warning'] { color: var(--warning); }
-/* An agent picked to hand the chat to: the next send goes to it. */
-.chat-picker[data-tone='handoff'] { color: var(--accent); font-weight: 600; }
 
 .chat-picker-heading {
   padding: 4px 8px 2px;
@@ -9409,7 +9406,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
   .chat-user-steer,
   .chat-plan-preview-more,
   .chat-changes-review,
-  .chat-approve-hint,
   .chat-approve-command-more,
   .chat-command-hint,
   .chat-command-keys,
@@ -9603,7 +9599,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 .chat-approve-reason::placeholder { color: var(--text-muted); }
 .chat-approve-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.chat-approve-hint { margin-right: auto; color: var(--text-3); font-size: var(--chat-font-small); }
 
 /* Where a task's branch starts, one line per git project on the detail page. */
 .task-starts { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; align-items: center; }

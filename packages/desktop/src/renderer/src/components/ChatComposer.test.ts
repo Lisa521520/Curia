@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
-import { ChatComposer } from './ChatComposer'
+import { ChatComposer, composerHasContent } from './ChatComposer'
 import { ChatSurfaceContext, conversationSurface } from './chat-surface'
 
 vi.hoisted(() => {
@@ -73,6 +73,16 @@ describe('commands on stopped and running chat surfaces', () => {
     const html = render(conversation)
     expect(html).toContain('/cached-review')
     expect(html).not.toContain('正在加载命令和技能')
+  })
+})
+
+describe('empty-send guard', () => {
+  it('refuses an empty composer but sends text, a quote or an image', () => {
+    expect(composerHasContent('', 0, 0)).toBe(false)
+    expect(composerHasContent('   \n ', 0, 0)).toBe(false)
+    expect(composerHasContent('hello', 0, 0)).toBe(true)
+    expect(composerHasContent('', 1, 0)).toBe(true)
+    expect(composerHasContent('', 0, 1)).toBe(true)
   })
 })
 
