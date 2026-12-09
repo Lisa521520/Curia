@@ -165,12 +165,12 @@ export function createRpcHandlers(
     if (!wechat) throw new Rejection('wechat-unavailable')
     return wechat
   }
-  const conversationExports = new ConversationExportTransfers(async (id) => {
+  const conversationExports = new ConversationExportTransfers(async (id, scope) => {
     const conversation = conversations.get(id)
     const related = conversation.taskId && squads
       ? squads.runs(conversation.taskId).filter((run) => run.leaderConversationId === id).flatMap((run) => run.works.flatMap((work) => work.conversationId ? [work.conversationId] : []))
       : []
-    return buildConversationExport(id, conversations.exportSnapshot(id, related), attachments.store)
+    return buildConversationExport(id, conversations.exportSnapshot(id, related, scope), attachments.store)
   })
   const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), features: CORE_FEATURES.filter((feature) => ((sources || !feature.startsWith('source-')) && (plugins || !feature.startsWith('plugin-')) && !feature.startsWith('mobile-') && (channels || !feature.startsWith('channel-')) && (routines || !['schedules', 'schedule-images', 'dashboard', 'routines', 'task-auto-run', 'todo-overview'].includes(feature))) && (feature !== 'agent-proxy' || Boolean(agentProxy)) && (feature !== 'agent-profiles' || Boolean(profiles)) && (feature !== 'squad-member-delegation' || Boolean(profiles && squads)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['squads', 'squad-permission-mode'].includes(feature) || Boolean(squads)) && (feature !== 'squad-calls' || Boolean(squadCalls)) && (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages'].includes(feature) || Boolean(plugins)) && (!['skills-library', 'skills-search', 'skills-activation'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (feature !== 'pull-requests' || Boolean(pullRequests)) && feature !== 'mobile' && feature !== 'mobile-push-harmony' && (feature !== 'wechat-remote' || Boolean(wechat)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
   const channelService = (): ChannelService => {
@@ -827,7 +827,7 @@ export function createRpcHandlers(
     'tasks.diff': ({ id, repo, file }) => service.diff(id, repo, file),
     'conversations.list': ({ includeTasks, includeSquads, includeDelegates }) => conversations.list(includeTasks, includeSquads, includeDelegates),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.exportBegin': ({ id }, connection) => conversationExports.begin(connection, id),
+    'conversations.exportBegin': ({ id, scope }, connection) => conversationExports.begin(connection, id, scope),
     'conversations.exportRead': ({ transferId, offset, length }, connection) => ({ data: conversationExports.read(connection, transferId, offset, length).toString('base64') }),
     'conversations.exportFinish': ({ transferId }, connection) => { conversationExports.finish(connection, transferId); return OK },
 

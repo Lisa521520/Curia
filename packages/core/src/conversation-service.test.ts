@@ -624,6 +624,18 @@ describe('ConversationService', () => {
     expect(ids).toEqual([parent.id, child.id, grandchild.id])
   })
 
+  it('exports only the current conversation or only its files and attachments when scoped', async () => {
+    const parent = await service.create('claude', [root], false, { deferStart: true })
+    await delegateOf(parent.id)
+    expect(service.exportSnapshot(parent.id, [], 'branch').map((record) => record.conversation.id)).toEqual([parent.id])
+    const deliverables = service.exportSnapshot(parent.id, [], 'deliverables')
+    expect(deliverables.map((record) => record.conversation.id)).toEqual([parent.id])
+    const first = deliverables[0]
+    if (!first) throw new Error('no deliverables record')
+    expect(first.messages).toEqual([])
+    for (const item of first.items) expect(['tool', 'user']).toContain(item.kind)
+  })
+
   it('puts delegated members away and takes them out with their caller', async () => {
     const parent = await service.create('claude', [root], false, { deferStart: true })
     const child = await delegateOf(parent.id)

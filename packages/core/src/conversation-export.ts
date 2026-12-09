@@ -171,18 +171,19 @@ export async function buildConversationExport(rootId: string, records: readonly 
 
 // Desktop's authenticated connection reads an archive in bounded frames. One export per client;
 // nothing is written on core's host or left behind after disconnect, finish, or idle expiry.
+export type ExportScope = 'full' | 'branch' | 'deliverables'
 type Owner = Pick<Connection, 'onClose'>
 type Transfer = { id: string; bytes?: Buffer; timer?: ReturnType<typeof setTimeout>; dispose: () => void }
 export class ConversationExportTransfers {
   private readonly transfers = new Map<Owner, Transfer>()
-  constructor(private readonly create: (root: string) => Promise<Buffer>) {}
-  async begin(owner: Owner, root: string): Promise<{ transferId: string; size: number }> {
+  constructor(private readonly create: (root: string, scope: ExportScope) => Promise<Buffer>) {}
+  async begin(owner: Owner, root: string, scope: ExportScope = 'full'): Promise<{ transferId: string; size: number }> {
     if (this.transfers.has(owner)) throw new Rejection('conversation-export-busy')
     const transfer: Transfer = { id: randomUUID(), dispose: () => {} }
     this.transfers.set(owner, transfer)
     transfer.dispose = owner.onClose(() => this.drop(owner))
     try {
-      const bytes = await this.create(root)
+      const bytes = await this.create(root, scope)
       if (this.transfers.get(owner) !== transfer) throw new Rejection('conversation-export-expired')
       transfer.bytes = bytes
       this.refresh(owner, transfer)

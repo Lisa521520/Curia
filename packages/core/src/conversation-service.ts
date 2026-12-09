@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, CHAT_PERMISSION_MODES, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
+import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, validChatReferences, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, CHAT_PERMISSION_MODES, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
 import type { DaemonEvent, SessionInfo } from '@antumi/protocol/node'
 import { ALLOW_SITE_ALWAYS, MEMORY_NOTE_TOOL, canReuseConversation, forChannels, DEFAULT_ACCOUNT, plainTeamMentions, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
 import { channelPrompt } from './channel-prompt'
@@ -565,7 +565,7 @@ export class ConversationService {
   // An explicit desktop export takes the whole normalized chat history, not just the
   // currently loaded page. Only linked descendants and an explicitly associated squad run
   // are part of the archive; never follow arbitrary conversation links in a message.
-  exportSnapshot(id: string, related: readonly string[] = []): import('./conversation-export').ExportConversationRecord[] {
+  exportSnapshot(id: string, related: readonly string[] = [], scope: 'full' | 'branch' | 'deliverables' = 'full'): import('./conversation-export').ExportConversationRecord[] {
     this.get(id)
     const records: import('./conversation-export').ExportConversationRecord[] = []
     const visited = new Set<string>()
@@ -584,7 +584,17 @@ export class ConversationService {
       const helper = this.store.helper(next)
       if (helper) queue.push(helper.id)
     }
-    return records
+    if (scope === 'full') return records
+    const root = records.find((record) => record.conversation.id === id)
+    if (!root) return records
+    // branch: only the root conversation, without forked children or the helper.
+    if (scope === 'branch') return [root]
+    // deliverables: the root conversation's files and attachments, without the prose transcript.
+    return [{
+      ...root,
+      messages: [],
+      items: root.items.filter((item) => item.kind === 'tool' || (item.kind === 'user' && ((item.images?.length ?? 0) > 0 || validChatReferences(item.text, item.references).length > 0)))
+    }]
   }
 
   // What the agent answered to the message sent with this ref: its final reply as recorded; failing

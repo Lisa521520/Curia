@@ -2914,6 +2914,14 @@ export const MESSAGES = {
     "zh": "导出会话",
     "en": "Export conversation"
   },
+  "ConversationActions.exportBranch": {
+    "zh": "导出（仅当前会话）",
+    "en": "Export (this conversation only)"
+  },
+  "ConversationActions.exportDeliverables": {
+    "zh": "导出（仅文件与附件）",
+    "en": "Export (files and attachments only)"
+  },
   "ConversationActions.exportSensitiveHint": {
     "zh": "归档含聊天原文，可能含敏感信息。仍要导出？",
     "en": "The archive keeps the chat verbatim and may contain sensitive information. Export anyway?"

@@ -4,8 +4,8 @@ import { perform } from './core-store'
 
 const exporting = new Set<string>()
 
-export async function loadConversationExport(rpc: Pick<RpcConnection, 'call'>, id: string): Promise<Blob> {
-  const { transferId, size } = await rpc.call('conversations.exportBegin', { id })
+export async function loadConversationExport(rpc: Pick<RpcConnection, 'call'>, id: string, scope: 'full' | 'branch' | 'deliverables' = 'full'): Promise<Blob> {
+  const { transferId, size } = await rpc.call('conversations.exportBegin', { id, scope })
   try {
     const parts: Uint8Array<ArrayBuffer>[] = []
     for (let offset = 0; offset < size; offset += ATTACHMENT_CHUNK_BYTES) {
@@ -20,16 +20,16 @@ export async function loadConversationExport(rpc: Pick<RpcConnection, 'call'>, i
   }
 }
 
-export async function exportConversation(id: string): Promise<void> {
+export async function exportConversation(id: string, scope: 'full' | 'branch' | 'deliverables' = 'full'): Promise<void> {
   if (exporting.has(id)) return
   exporting.add(id)
   try {
     await perform(async (rpc) => {
-      const blob = await loadConversationExport(rpc, id)
+      const blob = await loadConversationExport(rpc, id, scope)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = 'Antumi-' + id + '.zip'
+      link.download = 'Antumi-' + id + (scope === 'full' ? '' : '-' + scope) + '.zip'
       document.body.appendChild(link)
       link.click()
       link.remove()

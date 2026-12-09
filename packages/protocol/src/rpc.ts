@@ -529,7 +529,7 @@ export const rpcMethods = {
   'conversations.list': { params: z.object({ includeTasks: z.boolean().optional(), includeSquads: z.boolean().optional(), includeDelegates: z.boolean().optional() }), result: z.array(Conversation) },
   'conversations.get': { params: ConversationRef, result: Conversation },
   // An explicit desktop-owned archive download. Transfer ids cannot be reused across connections.
-  'conversations.exportBegin': { params: ConversationRef, result: z.object({ transferId: z.string().uuid(), size: z.number().int().positive() }) },
+  'conversations.exportBegin': { params: ConversationRef.extend({ scope: z.enum(['full', 'branch', 'deliverables']).optional() }), result: z.object({ transferId: z.string().uuid(), size: z.number().int().positive() }) },
   'conversations.exportRead': {
     params: z.object({ transferId: z.string().uuid(), offset: z.number().int().nonnegative(), length: z.number().int().min(1).max(ATTACHMENT_CHUNK_BYTES) }),
     result: z.object({ data: z.string() })
