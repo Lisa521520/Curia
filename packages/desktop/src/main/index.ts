@@ -279,6 +279,18 @@ function createWindow(): void {
   })
   mainWindow = win
   mainRendererReady = false
+  // An editable field's right-click menu keeps only the four edit actions; undo/redo stay on keys.
+  win.webContents.on('context-menu', (event, params) => {
+    if (!params.isEditable) return
+    event.preventDefault()
+    const zh = uiLocale.startsWith('zh')
+    Menu.buildFromTemplate([
+      { role: 'cut', label: zh ? '剪切' : 'Cut' },
+      { role: 'copy', label: zh ? '复制' : 'Copy' },
+      { role: 'paste', label: zh ? '粘贴' : 'Paste' },
+      { role: 'selectAll', label: zh ? '全选' : 'Select All' }
+    ]).popup({ window: win })
+  })
   win.on('close', (event) => { void closeController.handleClose(event).catch((error: unknown) => console.error('[antumi] window close failed', error)) })
   win.webContents.on('render-process-gone', (_event, details) => {
     logRenderer(`render-process-gone reason=${details.reason} exitCode=${details.exitCode}`)
