@@ -1260,7 +1260,6 @@ export const MESSAGES = {
   "BrowserActions.noNetwork": {"zh": "暂无请求记录，操作或刷新网页后查看。", "en": "No requests yet. Interact with or reload the page."},
   "BrowserActions.noConsole": {"zh": "暂无控制台输出或页面错误。", "en": "No console output or page errors."},
   "BrowserActions.diagnosticsHint": {"zh": "保留最近 100 条请求。打开时加载详情，常见密钥字段已隐藏。", "en": "Keeps the latest 100 requests. Details load on demand; common secret fields are redacted."},
-  "BrowserActions.debugging": {"zh": "开发者工具打开中，Agent 操作已暂停。", "en": "DevTools is open. Agent interaction is paused."},
   "BrowserActions.bodyUnavailable": {"zh": "响应内容已不可读取。", "en": "Response body is no longer available."},
   "BrowserActions.bodyBinary": {"zh": "二进制响应，不展示正文。", "en": "Binary response; body not displayed."},
   "BrowserActions.bodyLarge": {"zh": "响应超过 128 KiB，不展示正文。", "en": "Response exceeds 128 KiB; body not displayed."},
