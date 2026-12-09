@@ -174,6 +174,7 @@ export class AcpDriver implements ChatDriver {
   private load = false
   private canLoad = false
   private loadFallback = false
+  private newFallback = false
   private resumeMethod = 'session/load'
   private images = false
   private directories = false
@@ -876,6 +877,14 @@ export class AcpDriver implements ChatDriver {
         if (request.method === 'session/resume' && this.canLoad && !this.loadFallback && /session\/load|failed to read session/i.test(errorText)) {
           this.loadFallback = true
           this.resumeMethod = 'session/load'
+          this.sessionSent = false
+          return
+        }
+        // The workspace moved since the session was recorded: the CLI refuses a cwd mismatch on
+        // restore. Start a fresh session once instead of failing the whole turn.
+        if (RESTORING.has(request.method) && !this.newFallback && /cwd does not match|session cwd/i.test(errorText)) {
+          this.newFallback = true
+          this.options.resume = null
           this.sessionSent = false
           return
         }

@@ -47,6 +47,30 @@ describe('DeepSeek Harness ACP', () => {
     expect(items(driver, 'state').at(-1)?.models[0]?.id).toBe(model)
   })
 
+  it('starts a fresh session when the recorded workspace no longer matches', () => {
+    const driver = new AcpDriver(dshDialect, 'stage', { cwd: '/new', extraDirs: [], resume: 'persisted' })
+    const send = (frame: unknown) => driver.apply({ dir: 'out', at: 0, frame })
+    for (const frame of driver.due()) send(frame)
+    driver.apply({ dir: 'in', at: 1, frame: { id: 'dsh-init', result: initialized } })
+    const opening = driver.due().map((frame) => { send(frame); return Request.parse(frame) })
+    const open = opening[0]
+    if (!open) throw new Error('no opening frame')
+    expect(open.method).toBe('session/resume')
+    driver.apply({ dir: 'in', at: 2, frame: { id: open.id, error: { code: -32602, message: 'session/resume: Invalid params: session cwd does not match: /old' } } })
+    const retry = driver.due().map((frame) => { send(frame); return Request.parse(frame) })
+    const fresh = retry[0]
+    if (!fresh) throw new Error('no fallback frame')
+    expect(fresh.method).toBe('session/new')
+    expect((fresh.params as { cwd: string }).cwd).toBe('/new')
+    driver.apply({ dir: 'in', at: 3, frame: { id: fresh.id, result: { sessionId: 'fresh', configOptions: configs } } })
+    const query = driver.due().map((frame) => { send(frame); return Request.parse(frame) })
+    const q = query[0]
+    if (!q) throw new Error('no catalog query')
+    driver.apply({ dir: 'in', at: 4, frame: { id: q.id, result: { models: [{ value: model, name: 'Test model', configOptions: [configs[1]] }] } } })
+    for (const frame of driver.due()) send(frame)
+    expect(driver.ready()).toBe(true)
+  })
+
   it('refuses an official ACP without the Antumi extension before opening a session', () => {
     const driver = new AcpDriver(dshDialect, 'stage', { cwd: '/project', extraDirs: [], resume: null })
     for (const frame of driver.due()) driver.apply({ dir: 'out', at: 0, frame })
