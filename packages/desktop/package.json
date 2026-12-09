@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Antumi Lite",
-  "version": "0.22.3-lite.37",
+  "version": "0.22.3-lite.38",
   "private": true,
   "description": "Antumi desktop client",
   "repository": {

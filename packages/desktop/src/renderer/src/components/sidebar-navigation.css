@@ -2,7 +2,25 @@
    shown here by their icon, with names on hover. */
 .sidebar-navigation { width: var(--sidebar-navigation-width); flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 0 8px; }
 .sidebar-navigation-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0; }
-.sidebar-navigation-footer { flex-shrink: 0; padding-top: 8px; }
+.sidebar-navigation-footer { flex-shrink: 0; padding-top: 8px; display: flex; flex-direction: column; }
+/* Settings and help join the rail as one column, on the same axis and rhythm as the entries above. */
+.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) {
+  width: calc(100% - 16px);
+  min-height: var(--sidebar-entry-height, 36px);
+  margin: 0 8px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+}
+.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) svg { width: 20px; height: 20px; }
+.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help):hover { background: var(--fill); color: var(--text); }
+.sidebar-navigation-footer :is(.statusbar-settings[aria-pressed='true'], .statusbar-help[aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
+.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help)[data-tooltip]::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation .inbox-entry { position: relative; min-height: var(--sidebar-entry-height, 36px); justify-content: center; padding: 8px 8px; font-weight: 400; }
 .sidebar-navigation .inbox-entry[aria-current='true'] { color: var(--accent); background: var(--accent-bg); border-color: transparent; box-shadow: none; }
 .sidebar-navigation .inbox-entry > svg { width: 20px; height: 20px; }

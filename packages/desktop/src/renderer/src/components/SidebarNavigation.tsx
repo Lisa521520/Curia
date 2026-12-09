@@ -8,6 +8,7 @@ import { ChatIcon, ConversationListIcon } from './icons'
 import { CountBadge } from './CountBadge'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
+import { SettingsButton, HelpButton } from './StatusBar'
 import './sidebar-navigation.css'
 
 export function openSidebarConversations(): void {
@@ -72,6 +73,8 @@ export function SidebarNavigation() {
       <button type="button" className="inbox-entry" aria-label={listLabel} aria-expanded={!hidden} aria-controls="sidebar-conversation-panel" data-tooltip={listLabel} data-tooltip-side="right" onClick={() => hidden ? showConversationList() : setPreference('sidebarHidden', true)}>
         <ConversationListIcon shown={!hidden} /><span className="sidebar-navigation-label">{listLabel}</span>
       </button>
+      <SettingsButton />
+      <HelpButton />
     </div>
   </nav>
 }

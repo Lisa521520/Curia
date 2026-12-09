@@ -47,7 +47,7 @@ function ConnectionStatus() {
   )
 }
 
-function SettingsButton() {
+export function SettingsButton() {
   const shortcut = useShortcutLabel('open-settings')
   const open = useCore((s) => s.settingsOpen)
   return (
@@ -65,7 +65,7 @@ function SettingsButton() {
   )
 }
 
-function HelpButton() {
+export function HelpButton() {
   const trigger = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<MenuPoint | null>(null)
   const select = (action: () => void) => { setAt(null); action() }

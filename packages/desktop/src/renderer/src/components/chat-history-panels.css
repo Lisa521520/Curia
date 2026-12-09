@@ -1,6 +1,7 @@
 .chat-history-search { margin: 4px 8px; width: calc(100% - 16px); min-width: 0; padding: 8px; border: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; border-radius: var(--radius-sm); }
-.chat-history-turns { max-height: min(52vh, 420px); overflow: auto; overscroll-behavior: contain; }
-.chat-job-list { width: min(420px, calc(100vw - 32px)); max-height: min(60vh, 520px); overflow: auto; overscroll-behavior: contain; }
+/* The enclosing menu already scrolls; a second inner scrollbar here read as two bars. */
+.chat-history-turns { max-height: none; overflow: visible; }
+.chat-job-list { width: min(420px, calc(100vw - 32px)); max-height: none; overflow: visible; }
 .chat-job-row { display: flex; align-items: center; gap: 4px; }
 .chat-job-toggle { display: flex; align-items: center; flex: 1 1 0; min-width: 0; gap: 8px; text-align: left; border: 0; background: transparent; color: inherit; border-radius: var(--radius-sm); padding: 8px; font: inherit; cursor: pointer; }
 .chat-job-toggle:hover { background: var(--fill-2); }

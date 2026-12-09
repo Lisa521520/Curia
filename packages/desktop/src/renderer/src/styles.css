@@ -4099,6 +4099,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   height: 24px;
   margin-right: 2px;
 }
+/* With the menu collapsed to the icon rail, settings/help live in the rail column instead. */
+body:has(#sidebar[data-menu-collapsed='true']) .statusbar :is(.statusbar-settings, .statusbar-help) { display: none; }
 
 .statusbar :is(.statusbar-settings, .statusbar-help) svg {
   width: 15px;
