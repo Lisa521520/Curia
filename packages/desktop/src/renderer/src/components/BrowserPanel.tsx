@@ -61,16 +61,6 @@ export function BrowserTabStrip() {
   )
 }
 
-// What is happening on the tab, in a word, for the line under the page. Passive watching is not
-// worth a line: the strip only appears when there is a real state or a control to hand back.
-function tabState(tab: BrowserTab): string {
-  if (tab.debugging) return t('BrowserActions.debugging')
-  if (tab.userDriving) return t('BrowserPanel.youAreInControl')
-  if (tab.agentActing) return t('BrowserPanel.agentIsInControl')
-  if (tab.loading) return t('BrowserPanel.loadingPage')
-  return ''
-}
-
 // The sizes a page can be held at from the panel, besides following it. A size the agent chose
 // that is none of these is offered as it is.
 const PRESETS: ReadonlyArray<{ label: string; viewport: BrowserViewport; icon: ReactNode }> = localized(() => ([
@@ -271,14 +261,6 @@ export function BrowserPanel() {
             </div>
           </form>
           <NativeStage key={tab.id} tab={tab} />
-          {(tabState(tab) || tab.userDriving) && (
-            <div className="browser-status">
-              <span>{tabState(tab)}</span>
-              {tab.userDriving && (
-                <button type="button" className="link-button" onClick={() => void perform((rpc) => rpc.call('browser.handBack', { tabId: tab.id }))}>{t('BrowserPanel.returnControlToAgent')}</button>
-              )}
-            </div>
-          )}
         </>
       ) : (
         <div className="browser-empty">

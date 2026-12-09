@@ -1302,18 +1302,6 @@ export const MESSAGES = {
     "zh": "关闭标签页 {value1}",
     "en": "Close tab {value1}"
   },
-  "BrowserPanel.youAreInControl": {
-    "zh": "你在操作",
-    "en": "You are in control"
-  },
-  "BrowserPanel.agentIsInControl": {
-    "zh": "Agent 正在操作",
-    "en": "Agent is in control"
-  },
-  "BrowserPanel.loadingPage": {
-    "zh": "页面加载中",
-    "en": "Loading page"
-  },
   "BrowserPanel.phone390844": {
     "zh": "手机 390×844",
     "en": "Phone 390×844"
@@ -1405,10 +1393,6 @@ export const MESSAGES = {
   "BrowserPanel.saveScreenshotAsImage": {
     "zh": "截图，存为图片",
     "en": "Save screenshot as image"
-  },
-  "BrowserPanel.returnControlToAgent": {
-    "zh": "交还给 Agent",
-    "en": "Return control to Agent"
   },
   "BrowserPanel.noTabsOpenYet": {
     "zh": "还没有打开标签页。",
