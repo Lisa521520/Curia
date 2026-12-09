@@ -316,10 +316,18 @@ function sandboxName(type: string | undefined): Sandbox | null {
 }
 
 // Antumi's name for a policy and sandbox, or Codex's own words for a pairing it has no name for.
+// A pairing Antumi has no mode of its own for still reads as the nearest named one, never a wider
+// one: a read-only sandbox only reads whatever the policy asks, and a workspace sandbox that never
+// asks (or asks only when a command fails) works freely in the project, as acceptEdits does. Such
+// a pairing reaches the stage from the user's own config.toml on a resumed thread; left unnamed,
+// it would be remembered as the conversation's mode and narrow every delegation from it to ask.
 export function codexMode(approvalPolicy: unknown, sandbox: Sandbox | null): string | null {
   if (typeof approvalPolicy !== 'string' || !sandbox) return null
   const found = Object.entries(CODEX_MODES).find(([, mode]) => mode.approvalPolicy === approvalPolicy && mode.sandbox === sandbox)
-  return found ? found[0] : `${approvalPolicy} · ${sandbox}`
+  if (found) return found[0]
+  if (sandbox === 'read-only') return 'readOnly'
+  if (sandbox === 'workspace-write' && (approvalPolicy === 'never' || approvalPolicy === 'on-failure')) return 'acceptEdits'
+  return `${approvalPolicy} · ${sandbox}`
 }
 
 function sandboxPolicy(sandbox: Sandbox, writableRoots: readonly string[], network: boolean): unknown {

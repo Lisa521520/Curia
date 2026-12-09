@@ -97,6 +97,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   menu: ReactNode
   inputProps: InputProps
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean
+  openAgents: () => void
 } {
   const listId = useId()
   const { text } = value
@@ -300,6 +301,21 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const optionId = (index: number) => `${listId}-${selectedGroup}-${index}`
   const tabId = (id: MentionGroup) => `${listId}-tab-${id}`
   const chooseGroup = (id: MentionGroup) => { setGroup(id); setHighlight(0) }
+  // The ＋ menu's delegate entry opens this same picker on the agents tab: an @ goes in at the
+  // caret as typing one would, and a pick then goes in exactly as one made from the keyboard.
+  const openAgents = () => {
+    const view = input.current
+    if (!supported || !view) return
+    const at = Math.min(view.state.selection.main.head, text.length)
+    if (mentionQuery(text, at) === null) {
+      const next = insertMention(text, { start: at, end: at, query: '' }, '@', false)
+      placed.current = next.caret
+      setText(next.text, next.caret)
+    }
+    setClosedAt(null)
+    chooseGroup('profiles')
+    view.focus()
+  }
   const tabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (event.key === 'Escape') {
       event.preventDefault()
@@ -345,5 +361,5 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
       ...(shown.length ? { 'aria-activedescendant': optionId(active) } : {})
     } : {})
   }
-  return { menu, inputProps, onKeyDown }
+  return { menu, inputProps, onKeyDown, openAgents }
 }

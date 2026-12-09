@@ -350,8 +350,17 @@ export class AgentProfileService {
       }
       const adapter = adapterOf(profile.agent)
       const backend = adapter.resolveBackend ? await adapter.resolveBackend() : undefined
+      const callerAllowsBypass = this.chats.allowsBypass(id)
+      const adapterModes = adapter.permissionModesFor?.(backend) ?? adapter.permissionModes
+      // Bypass is the member's to run in when the caller allowed it and the agent can: a mode list
+      // that leaves it out does not narrow what the user allowed there. The registry keeps each
+      // adapter's list in step with its capabilities (agent-registry.test.ts), so this only guards
+      // a list that drifted; without bypass allowed, nothing is added and the caller's mode falls
+      // no wider than acceptEdits.
+      const memberModes = callerAllowsBypass && agentDescriptor(profile.agent).capabilities.bypass && !adapterModes.includes('bypass')
+        ? [...adapterModes, 'bypass'] : adapterModes
       const permissionMode = readOnly ? agentDescriptor(profile.agent).readOnlyMode
-        : delegatedMode(parent.chatOptions?.permissionMode, this.chats.allowsBypass(id), adapter.permissionModesFor?.(backend) ?? adapter.permissionModes, profile.delegationMode)
+        : delegatedMode(parent.chatOptions?.permissionMode, callerAllowsBypass, memberModes, profile.delegationMode)
       await this.chats.validateStartOptions(profile.agent, { permissionMode, model: profile.model, effort: profile.effort }, profile.modelProvider ?? undefined)
       if (workspace === 'worktree') await this.checkWorktreeSource(parent, readOnly)
       const at = Date.now()

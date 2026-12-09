@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
+import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, CHAT_PERMISSION_MODES, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
 import type { DaemonEvent, SessionInfo } from '@antumi/protocol/node'
 import { ALLOW_SITE_ALWAYS, MEMORY_NOTE_TOOL, canReuseConversation, forChannels, DEFAULT_ACCOUNT, plainTeamMentions, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
 import { channelPrompt } from './channel-prompt'
@@ -948,7 +948,10 @@ export class ConversationService {
     const adapter = adapterOf(agent)
     const backend = adapter.resolveBackend ? await adapter.resolveBackend() : undefined
     const allowedModes = adapter.permissionModesFor?.(backend) ?? adapter.permissionModes
-    if (permissionMode && !allowedModes.includes(permissionMode)) {
+    // Bypass is the agent's to run in wherever it can (its descriptor says so), even where a
+    // backend's list leaves it out: whether this conversation may start in it is settled by the
+    // bypass allowance its stage is given, not by the list.
+    if (permissionMode && !allowedModes.includes(permissionMode) && !(permissionMode === 'bypass' && agentDescriptor(agent).capabilities.bypass)) {
       throw new Rejection('chat-option-invalid', `${agent} has no permission mode ${permissionMode}`)
     }
     if (model || effort) {
@@ -2596,10 +2599,14 @@ export class ConversationService {
 
   // The mode the stage runs in, however it got there: a plan approved to carry out with edits
   // accepted leaves the conversation in acceptEdits, not in the plan mode the user picked.
+  // Only a mode Antumi names is remembered: a runner's own words for a setting it has no name for
+  // are not a mode a delegation could inherit (delegatedMode would read them as none of its modes
+  // and narrow every member to ask), so the conversation keeps the mode the user last chose.
   private rememberMode(conversationId: string, items: readonly ChatItem[]): void {
     const mode = items.findLast((item) => item.kind === 'state')
     const conversation = this.store.get(conversationId)
     if (!conversation || mode?.kind !== 'state' || !mode.permissionMode || (isHelper(conversation) && !helperAllowsMode(mode.permissionMode))) return
+    if (!(CHAT_PERMISSION_MODES as readonly string[]).includes(mode.permissionMode)) return
     if (this.store.chatOptions(conversationId).permissionMode !== mode.permissionMode) {
       this.store.setChatOptions(conversationId, { permissionMode: mode.permissionMode })
     }

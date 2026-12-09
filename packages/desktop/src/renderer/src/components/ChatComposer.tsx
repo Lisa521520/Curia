@@ -39,8 +39,6 @@ import { useInitialMessages } from '../initial-messages'
 import { usePermissionSwitching } from '../permission-switching'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { sendChatDelivery } from '../chat-delivery-send'
-import { DelegationDialog } from './AgentDelegation'
-import { showAgentCalls } from '../agent-calls'
 import { useComposerPrediction } from '../composer-predictions'
 
 export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
@@ -320,7 +318,6 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const { value, setText, setValue, attached, quotes } = input
   const { text } = value
   const [busy, setBusy] = useState(false)
-  const [delegating, setDelegating] = useState(false)
   const manualDelegation = useCore((s) => Boolean(s.rpc?.features.includes('agent-profiles') && canDelegate(conversation, Boolean(conversation.taskId && s.tasks[conversation.taskId]?.squadId)))) && !compact && !editing
   const submitting = useRef(false)
   const delivering = useChatDeliveries((messages) => messages[id]?.some((message) => message.phase === 'sending') ?? false)
@@ -683,7 +680,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
       />
       {/* Under the input, inside its box: what goes with the message, how the agent runs, and send. */}
       {!hidden && <div className="chat-options">
-        {(imagesSupported || files.picksFiles || manualDelegation) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} allowAttachments={Boolean(imagesSupported || files.picksFiles)} onDelegate={manualDelegation ? () => setDelegating(true) : undefined} />}
+        {(imagesSupported || files.picksFiles || manualDelegation) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} allowAttachments={Boolean(imagesSupported || files.picksFiles)} onDelegate={manualDelegation ? mentionMenu.openAgents : undefined} />}
         {!editing && !compact && handoff.targets.length > 0 && <HandoffAgentPicker conversationId={id} handoff={handoff} disabled={busy || starting || switchingPermission} />}
         {!compact && !handoff.target && !(optionsBar && providerSwitchable) && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} />}
         {handingOff ? (
@@ -726,7 +723,6 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
         )}
       </div>}
     </div>
-    {!hidden && delegating && manualDelegation && <DelegationDialog conversation={conversation} onClose={() => setDelegating(false)} onHistory={() => showAgentCalls(surface.inspector)} />}
     </>
   )
 }

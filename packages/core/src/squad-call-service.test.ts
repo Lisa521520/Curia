@@ -222,6 +222,28 @@ describe('a chat invoking a team', () => {
     expect(store.get(call.id)).toMatchObject({ permissionMode: 'bypass', allowBypass: true })
     expect(squads.runs(call.taskId)[0]).toMatchObject({ permissionMode: 'bypass', allowBypass: true })
   })
+  it('offers and dispatches a team in the caller\'s bypass mode', async () => {
+    const parent = await chats.create('claude', [repo], true, { permissionMode: 'bypass' })
+    expect(calls.targets(parent.id)[0]).toMatchObject({ reason: null, permissionMode: 'bypass' })
+    const call = await calls.dispatch(parent.id, squad.id, 'Implement feature', 'target-bypass')
+    expect(call).toMatchObject({ permissionMode: 'bypass', allowBypass: true })
+    await waitFor(() => store.get(call.id).state === 'running')
+    expect(squads.runs(call.taskId)[0]).toMatchObject({ permissionMode: 'bypass', allowBypass: true })
+  })
+  it('inherits the caller\'s mode for a team whose developers run on dsh, without widening', async () => {
+    const dshSquad = squads.create({ name: 'Harness', leaderId: '33333333-3333-4333-8333-333333333333', members: [
+      { id: '33333333-3333-4333-8333-333333333333', name: 'Host', agent: 'claude', capability: 'readOnly' },
+      { id: '44444444-4444-4444-8444-444444444444', name: 'Builder', agent: 'dsh', capability: 'develop' }
+    ] })
+    const bypassed = await chats.create('claude', [repo], true, { permissionMode: 'bypass' })
+    expect(calls.targets(bypassed.id).find((entry) => entry.squad.id === dshSquad.id)).toMatchObject({ reason: null, permissionMode: 'bypass' })
+    const editing = await chats.create('claude', [repo], false, { permissionMode: 'acceptEdits' })
+    expect(calls.targets(editing.id).find((entry) => entry.squad.id === dshSquad.id)).toMatchObject({ reason: null, permissionMode: 'acceptEdits' })
+    // Bypass the caller never allowed falls to acceptEdits, never to bypass.
+    const untrusted = await chats.create('claude', [repo], true, { permissionMode: 'bypass' })
+    conversationStore.setChatOptions(untrusted.id, { allowBypass: false })
+    expect(calls.targets(untrusted.id).find((entry) => entry.squad.id === dshSquad.id)).toMatchObject({ reason: null, permissionMode: 'acceptEdits' })
+  })
   it('does not keep bypass permission after the parent allowance is revoked', async () => {
     const parent = await chats.create('claude', [repo], true, { permissionMode: 'bypass' })
     chats.setCapacity({ maxConcurrentAgents: 1 }, () => calls.tick())

@@ -86,7 +86,7 @@ describe('empty-send guard', () => {
   })
 })
 
-it('exposes the existing delegation dialog entry even without file attachments, but not within group or team member chats', () => {
+it('exposes the delegation picker entry even without file attachments, but not within group or team member chats', () => {
   const rpc = useCore.getState().rpc
   if (!rpc) throw new Error('missing test connection')
   useCore.setState({ rpc: { ...rpc, features: ['agent-profiles'] } })
