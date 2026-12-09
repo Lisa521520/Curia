@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { adjustBrowserZoom } from './browser-zoom'
 import { ShortcutAction, matchesShortcut, shortcutWorksInBrowser, type ShortcutPlatform } from '../../shared/keyboard-shortcuts'
 import type { WindowSlot } from './window-slot'
 
@@ -33,6 +34,7 @@ export function bindBrowserShortcuts(contents: WebContents, tabId: string, slot:
     if (!command || input.alt) return
     if (['=', '+', '-', '0'].includes(input.key)) {
       event.preventDefault()
+      adjustBrowserZoom(contents, input.key === '0' ? 'reset' : input.key === '-' ? 'out' : 'in')
     }
   })
 }

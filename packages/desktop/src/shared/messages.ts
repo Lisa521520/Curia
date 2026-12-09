@@ -7702,6 +7702,26 @@ export const MESSAGES = {
     "zh": "提交内容有空项或格式不符（{field}），请检查后重试。",
     "en": "Some required input is empty or invalid ({field}). Check it and try again."
   },
+  "labels.pluginIncompatible": {
+    "zh": "某个插件与当前 CLI 版本不兼容，加载失败。请移除或更新该插件后重试。",
+    "en": "A plugin is incompatible with the current CLI and failed to load. Remove or update it, then retry."
+  },
+  "labels.pluginIncompatiblePkg": {
+    "zh": "插件 {pkg} 与当前 CLI 版本不兼容，加载失败。请移除或更新它后重试。",
+    "en": "Plugin {pkg} is incompatible with the current CLI and failed to load. Remove or update it, then retry."
+  },
+  "labels.workspaceMoved": {
+    "zh": "工作目录已变更，旧会话无法恢复。重试将开启新会话。",
+    "en": "The workspace moved, so the old session cannot resume. Retrying starts a new session."
+  },
+  "labels.networkFailure": {
+    "zh": "网络或代理连接失败，请检查网络/代理后重试。",
+    "en": "Network or proxy connection failed. Check your network/proxy and retry."
+  },
+  "labels.startFailedGeneric": {
+    "zh": "Agent 启动失败，请重试；若持续失败请查看日志或重新检测该 Agent。",
+    "en": "The agent failed to start. Retry; if it persists, check the log or re-detect the agent."
+  },
   "labels.notAssignedToAgentYet": {
     "zh": "待分派给 Agent",
     "en": "Not assigned to Agent yet"

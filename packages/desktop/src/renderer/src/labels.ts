@@ -364,6 +364,23 @@ const REASON_WITH_DETAIL: Record<string, string> = localized(() => ({
 // such an issues array passes through untouched, so real error reasons are never swallowed.
 export function humanizeRpcError(message: string): string {
   const trimmed = message.trim()
+  // Machine stacks and known infrastructure failures are for the console, not the user.
+  if (/does not provide an export named|failed to import/i.test(trimmed)) {
+    console.warn('[antumi] 插件加载失败，原始错误：', trimmed)
+    const pkg = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(trimmed)?.[1]
+    return pkg ? t('labels.pluginIncompatiblePkg', { pkg }) : t('labels.pluginIncompatible')
+  }
+  if (/session cwd does not match/i.test(trimmed)) return t('labels.workspaceMoved')
+  if (/ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|fetch failed|network socket|operation was aborted/i.test(trimmed)) {
+    console.warn('[antumi] 网络/代理失败，原始错误：', trimmed)
+    return t('labels.networkFailure')
+  }
+  if (/\bat (?:async )?[\w#.<]|file:\/\/\/|node:internal/.test(trimmed)) {
+    console.warn('[antumi] 原始错误栈：', trimmed)
+    const firstLine = trimmed.split(/\r?\n/)[0] ?? ''
+    const head = (firstLine.split(/\s+at\s+/)[0] ?? '').replace(/[:：]\s*$/, '').trim()
+    return head && !/file:\/\/\/|node:internal/.test(head) ? head : t('labels.startFailedGeneric')
+  }
   if (!trimmed.startsWith('[')) return message
   let parsed: unknown
   try { parsed = JSON.parse(trimmed) } catch { return message }

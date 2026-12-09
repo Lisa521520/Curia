@@ -14,6 +14,7 @@ import { chromeUserAgent, mobileClientHints, mobileRequestHeaders, mobileUserAge
 import { applyViewport, deviceOf } from './viewport'
 import type { WindowSlot } from './window-slot'
 import { bindBrowserShortcuts } from './browser-shortcuts'
+import { bindBrowserZoom } from './browser-zoom'
 import { BrowserCapture } from './browser-capture'
 import { BrowserDownloads, type DownloadMirror } from './browser-downloads'
 import { UserInputs } from './user-input'
@@ -165,6 +166,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     view.setBounds({ x: 0, y: 0, ...BROWSER_VIEWPORT })
     const contents = view.webContents
     gate.install(contents.session)
+    bindBrowserZoom(contents)
     followSiteUserAgent(contents, () => deviceOf(tabOf(contents.id)?.viewport ?? null) !== 'desktop')
     await contents.loadURL('about:blank')
     let proxy = await startTabProxy(contents)

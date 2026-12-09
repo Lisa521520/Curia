@@ -29,6 +29,17 @@ it('reasonText turns invalid-params into human text and leaves other reasons unt
   expect(humanizeRpcError('[not json')).toBe('[not json')
 })
 
+it('humanizes machine stacks and infra failures instead of dumping them on the user', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const plugin = 'Agent 没能以聊天界面启动: at async Entry.init (file:///C:/x/node_modules/@dsh-ssh/dsh-ssh/src/settings.js:9) import { settingsNamespace } does not provide an export named'
+  expect(humanizeRpcError(plugin)).toContain('@dsh-ssh/dsh-ssh')
+  expect(humanizeRpcError(plugin)).not.toContain('file:///')
+  expect(humanizeRpcError('session/resume: Invalid params: session cwd does not match: C:/old')).toContain('工作目录已变更')
+  expect(humanizeRpcError('TypeError: fetch failed: ECONNRESET')).toContain('网络或代理连接失败')
+  const stack = 'Agent 没能以聊天界面启动: at async Entry.init (file:///C:/x/a.js:1:2)\n at async Promise.all (index 99)'
+  expect(humanizeRpcError(stack)).toBe('Agent 没能以聊天界面启动')
+})
+
 it('shows private error details without an author contact or prefilled issue link', () => {
   const message = '私人项目 /repo/private 发送失败'
   const html = renderToStaticMarkup(createElement(ErrorToast, { message }))
