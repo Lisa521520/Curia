@@ -9440,8 +9440,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 2em;
   height: 2em;
   border-radius: var(--radius-sm);
-  background: var(--accent-bg);
-  color: var(--accent);
+  background: var(--fill);
+  color: var(--text-muted);
 }
 .chat-turn-head-icon :is(svg, .model-brand-mark) { width: 1.17em; height: 1.17em; }
 /* While its turn runs, a ring of light turns around the agent's icon; waiting on the user, it
