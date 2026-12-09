@@ -169,7 +169,8 @@ it('edits a message where it is: its session taken back with the files once its 
   expect(kept.get('ses_1')?.map((user) => user.text.split('\n\n').at(-1))).toEqual(['first', 'second, better'])
   expect(userTexts(source)).toEqual(['first', 'second, better'])
   expect(service.chatPage(source).items.flatMap((item) => (item.kind === 'assistant' ? [item.text.split('\n\n').at(-1)] : []))).toEqual(['first', 'second, better'])
-  expect(notices(source)).toContain('已撤回 1 个文件的改动')
+  // 撤回文件的提示在 rewind/进程停止/恢复的 fire-and-forget 结算里落地，全量并发下立即断言会过早。
+  await vi.waitFor(() => expect(notices(source)).toContain('已撤回 1 个文件的改动'))
   expect(store.list()).toHaveLength(1)
 })
 

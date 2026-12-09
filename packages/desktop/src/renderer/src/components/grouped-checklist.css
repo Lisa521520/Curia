@@ -1,6 +1,6 @@
 .grouped-checklist { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-top: 8px; }
 .grouped-checklist-picked { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.grouped-checklist-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 24px; padding: 0 2px 0 8px; border-radius: var(--radius-xs); background: var(--fill-2); font-size: 12px; }
+.grouped-checklist-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 24px; padding: 0 2px 0 8px; border-radius: var(--radius-xs); background: var(--fill-2); font-size: var(--ui-secondary-size); }
 .grouped-checklist-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grouped-checklist-chip > button { display: grid; place-items: center; flex-shrink: 0; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-muted); cursor: pointer; }
 .grouped-checklist-chip > button:hover, .grouped-checklist-chip > button:focus-visible { background: var(--fill-2); color: var(--text); }
@@ -27,7 +27,7 @@
 .grouped-checklist-item > input { flex-shrink: 0; margin: 3px 0 0; }
 .grouped-checklist-text { display: flex; flex-direction: column; min-width: 0; }
 .grouped-checklist-label { overflow-wrap: anywhere; }
-.grouped-checklist-detail { overflow: hidden; color: var(--text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.grouped-checklist-detail { overflow: hidden; color: var(--text-muted); font-size: var(--ui-secondary-size); text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .grouped-checklist-chevron { transition: none; }
 }

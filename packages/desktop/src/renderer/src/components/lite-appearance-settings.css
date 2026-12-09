@@ -118,7 +118,7 @@ button.lite-appearance-select svg { width: 16px; height: 16px; }
 .lite-appearance-expand:hover, .lite-appearance-reset:hover { color: var(--text); }
 .lite-appearance-expand svg { width: 16px; height: 16px; }
 .lite-appearance-expand[aria-expanded='true'] svg { transform: rotate(90deg); }
-.lite-theme-notice { font-size: 14px; color: var(--status-done); }
+.lite-theme-notice { font-size: var(--ui-control-size); color: var(--status-done); }
 .lite-theme-notice[data-error='true'] { color: var(--danger); }
 @media (max-width: 840px) {
   .lite-appearance-theme-actions, .lite-appearance-color-actions, .lite-mode-options { justify-content: flex-start; }

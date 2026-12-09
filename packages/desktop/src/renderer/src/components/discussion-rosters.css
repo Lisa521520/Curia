@@ -3,7 +3,7 @@
 .discussion-roster-controls > .chat-picker { width: auto; max-width: 220px; }
 .discussion-roster-controls > .button { font-size: var(--group-ui-size); white-space: nowrap; }
 .discussion-roster-controls > .discussion-draft-error { flex-basis: 100%; }
-.discussion-draft-route-warning { grid-column: 2 / -1; font-size: 12px; color: var(--danger); overflow-wrap: anywhere; }
+.discussion-draft-route-warning { grid-column: 2 / -1; font-size: var(--ui-secondary-size); color: var(--danger); overflow-wrap: anywhere; }
 
 
 .discussion-draft-start,
