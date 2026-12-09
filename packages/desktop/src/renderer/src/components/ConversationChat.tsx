@@ -62,6 +62,7 @@ import { Spinner } from './Spinner'
 import { InvestigationReference } from './InvestigationReference'
 import { TranslateButton, useTranslated } from './TranslateButton'
 import { ChatFind, useChatFindState, type ChatHistoryResult } from './ChatFind'
+import { useChatBlockWindow } from '../chat-block-window'
 import { ArrowDownIcon, ChevronDownIcon, ChevronRightIcon, EnterIcon, FileChangesIcon, ForkIcon, PencilIcon } from './icons'
 import { StopBackground } from '../background-work'
 import { activityOf } from '../chat-activity'
@@ -576,6 +577,18 @@ function userAt(block: ChatBlock): number | null {
   return userItem(block)?.at ?? null
 }
 
+// The outermost fold that holds a block key, if any, so a jump can open it first.
+function holdsKey(blocks: readonly ChatBlock[], key: string): boolean {
+  return blocks.some((block) => block.key === key || (block.kind === 'fold' && holdsKey(block.blocks, key)))
+}
+
+function foldHolding(blocks: readonly ChatBlock[], key: string): string | null {
+  for (const block of blocks) {
+    if (block.kind === 'fold' && holdsKey(block.blocks, key)) return block.key
+  }
+  return null
+}
+
 function activityStageId(block: ChatBlock): string | undefined {
   if (block.kind === 'entry') return block.entry.kind === 'item' ? block.entry.item.stageId : block.entry.stage.id
   if ('turn' in block) return block.turn.stageId
@@ -846,6 +859,11 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     return page && teamCalls?.length ? withTeamDelegations(agents, teamCalls, Boolean(page.before)) : agents
   }, [entries, foldTurns, variant, calls, teamCalls, page?.before, Boolean(page), getLocale()])
   const entered = useFreshEntries(id, blocks.map((block) => block.key), Boolean(page), olderLoaded.current)
+  // Very long chats draw only the blocks near the viewport. A jump first expands the list for one
+  // beat so the target is measured, then scrolls to its real offset; find searches the DOM and so
+  // switches the window off while it is open.
+  const [forceBlock, setForceBlock] = useState<number | null>(null)
+  const blockWindow = useChatBlockWindow({ scrollerRef: list, count: blocks.length, enabled: blocks.length >= 40 && !find.searching && forceBlock === null })
   useEffect(() => {
     if (page) olderLoaded.current = false
   }, [page, blocks])
@@ -970,12 +988,22 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const previous = () => {
     const element = list.current
     if (!element) return
-    const top = element.scrollTop
-    const above = [...element.querySelectorAll<HTMLElement>('[data-user]')].filter((entry) => entry.offsetTop < top - IN_VIEW_SLACK)
+    if (blockWindow.enabled) {
+      for (let index = blockWindow.indexAtTop(element, IN_VIEW_SLACK) - 1; index >= 0; index--) {
+        const block = blocks[index]!
+        if (userItem(block)) { jump(block.key); return }
+      }
+      return
+    }
+    const scrollTop = element.scrollTop
+    const base = element.getBoundingClientRect().top
+    const above = [...element.querySelectorAll<HTMLElement>('[data-user]')]
+      .map((entry) => ({ entry, top: scrollTop + entry.getBoundingClientRect().top - base }))
+      .filter((each) => each.top < scrollTop - IN_VIEW_SLACK)
     const target = above.at(-1)
     if (!target) return
     follow.current.pause()
-    element.scrollTo({ top: target.offsetTop - IN_VIEW_SLACK, behavior: 'smooth' })
+    element.scrollTo({ top: Math.max(0, target.top - IN_VIEW_SLACK), behavior: 'smooth' })
   }
 
   // Brings a call into view from the working line's list of background work: opens the fold that
@@ -987,6 +1015,17 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     if (fold) setOpened(id, fold, true)
     setOpened(id, `call:${key}`, true)
     follow.current.pause()
+    if (blockWindow.enabled) {
+      const at = blocks.findIndex((block) => 'tools' in block && block.tools.some((tool) => itemKey(tool) === key))
+      if (at >= 0) {
+        setForceBlock(at)
+        setTimeout(() => {
+          list.current?.querySelector<HTMLElement>(`[data-tool-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'center' })
+          setForceBlock(null)
+        }, 220)
+      }
+      return
+    }
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const element = list.current
       const target = element?.querySelector<HTMLElement>(`[data-tool-key="${CSS.escape(key)}"]`)
@@ -998,16 +1037,33 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   }, [id, foldOf])
 
   // Brings one of the user's messages into view, and marks it for a moment so the eye finds it.
-  const jumpTo = useCallback((key: string) => jump(key), [])
   const jump = (key: string) => {
     const element = list.current
-    const target = element?.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`)
-    if (!element || !target) return
+    if (!element) return
     follow.current.pause()
-    element.scrollTo({ top: target.offsetTop - IN_VIEW_SLACK, behavior: 'smooth' })
-    target.dataset.flash = ''
-    setTimeout(() => delete target.dataset.flash, 1500)
+    // Measure against the list itself: offsetTop is relative to a different ancestor.
+    const scrollTo = (target: HTMLElement) => {
+      const top = element.scrollTop + target.getBoundingClientRect().top - element.getBoundingClientRect().top
+      element.scrollTo({ top: Math.max(0, top - IN_VIEW_SLACK), behavior: 'smooth' })
+      target.dataset.flash = ''
+      setTimeout(() => delete target.dataset.flash, 1500)
+    }
+    const locate = () => element.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`)
+    const rendered = locate()
+    if (rendered) { scrollTo(rendered); return }
+    // A turn that is folded away, or outside the windowed range, needs one render first.
+    const fold = foldHolding(blocks, key)
+    if (fold) setOpened(id, fold, true)
+    const index = fold ? -1 : blocks.findIndex((block) => block.key === key)
+    if (blockWindow.enabled && index >= 0) setForceBlock(index)
+    setTimeout(() => {
+      const target = locate()
+      if (target) scrollTo(target)
+      if (blockWindow.enabled && index >= 0) setForceBlock(null)
+    }, 220)
   }
+  // Not memoised: the window it uses changes with every scroll, and a stale copy made jumps no-ops.
+  const jumpTo = (key: string) => jump(key)
 
   const historyCache = useMemo(() => new HistoryPageCache((before) => perform((connection) => connection.call('conversations.chatItems', { id, before }))), [id, rpc])
   const readHistoryPage = useCallback((before: string) => historyCache.get(before), [historyCache])
@@ -1032,22 +1088,27 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
 
   const pendingHistoryJump = useRef<string | null>(null)
   const historyJumpRunning = useRef(false)
+  // Whether the target is already in the loaded data. Asking the DOM was wrong once the list draws
+  // only a window of blocks: an older turn exists in the data long before it is rendered.
+  const hasJumpTarget = useCallback((key: string) => {
+    const loaded = useChat.getState()[id]
+    return Boolean(loaded?.items.some((item) => `item:${itemKey(item)}` === key)) || blocks.some((block) => block.key === key || holdsKey([block], key))
+  }, [id, blocks])
   const jumpHistorical = async (key: string) => {
-    if (list.current?.querySelector(`[data-entry-key="${CSS.escape(key)}"]`)) { pendingHistoryJump.current = null; jump(key); return }
     pendingHistoryJump.current = key
+    if (hasJumpTarget(key)) { pendingHistoryJump.current = null; jump(key); return }
     if (historyJumpRunning.current) return
     historyJumpRunning.current = true
     try {
       while (pendingHistoryJump.current) {
-        const target = pendingHistoryJump.current
-        if (useChat.getState()[id]?.items.some((item) => `item:${itemKey(item)}` === target)) break
+        if (hasJumpTarget(pendingHistoryJump.current)) break
         if (await loadOlder() !== 'loaded') { pendingHistoryJump.current = null; break }
       }
     } finally { historyJumpRunning.current = false }
   }
   useLayoutEffect(() => {
     const key = pendingHistoryJump.current
-    if (key && list.current?.querySelector(`[data-entry-key="${CSS.escape(key)}"]`)) {
+    if (key && hasJumpTarget(key)) {
       pendingHistoryJump.current = null
       jump(key)
     }
@@ -1094,6 +1155,30 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const fileScope = useMemo(() => ({ conversationId: id, inspector: shown.inspector, roots }), [id, shown.inspector, roots, getLocale()])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id])
+  const renderBlock = (block: ChatBlock, index: number) => {
+    const next = blocks[index + 1]
+    const message = userItem(block)
+    const sentAt = message?.at ?? null
+    const entering = entered.has(block.key)
+    // The head under the latest message is the running turn's, while it runs.
+    const live = (turn === 'running' || turn === 'awaiting') && block.key === lastUserKey ? turn : null
+    // A message's answer opens with the agent's head, under the message: as soon as it is sent
+    // and the turn runs, before the agent has said anything, and kept in place once it does.
+    const head = sentAt !== null && (next ? userAt(next) === null : live !== null)
+    const stageId = activityStageId(block)
+    const former = stageId ? formerScopes.get(stageId) : undefined
+    const activity = <ActivityBlock conversationId={id} block={block} next={next} task={Boolean(conversation.taskId)} replies={replies} fresh={entering} />
+    return (
+      <Fragment key={block.key}>
+        {former ? (
+          <ChatRunScope.Provider value={former.run}>
+            <ChatRoots.Provider value={former.roots}>{activity}</ChatRoots.Provider>
+          </ChatRunScope.Provider>
+        ) : activity}
+        {variant !== 'compact' && head && message && <div className="chat-entry" data-fresh={entering || undefined}><TurnHead at={message.at} stageId={message.stageId} live={live} /></div>}
+      </Fragment>
+    )
+  }
   return (
     <ChatVariant.Provider value={variant}>
     <InvestigationPrompt.Provider value={investigation}>
@@ -1142,30 +1227,15 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       >
         {page?.before && <button type="button" className="link-button chat-older" onClick={() => void loadOlder()}>{t('ConversationChat.loadEarlierMessages')}</button>}
         {!page && !initialMessage && deliveries.length === 0 && !conversation.preparing && <ChatSkeleton />}
-        {blocks.map((block, index) => {
-          const next = blocks[index + 1]
-          const message = userItem(block)
-          const sentAt = message?.at ?? null
-          const entering = entered.has(block.key)
-          // The head under the latest message is the running turn's, while it runs.
-          const live = (turn === 'running' || turn === 'awaiting') && block.key === lastUserKey ? turn : null
-          // A message's answer opens with the agent's head, under the message: as soon as it is sent
-          // and the turn runs, before the agent has said anything, and kept in place once it does.
-          const head = sentAt !== null && (next ? userAt(next) === null : live !== null)
-          const stageId = activityStageId(block)
-          const former = stageId ? formerScopes.get(stageId) : undefined
-          const activity = <ActivityBlock conversationId={id} block={block} next={next} task={Boolean(conversation.taskId)} replies={replies} fresh={entering} />
-          return (
-            <Fragment key={block.key}>
-              {former ? (
-                <ChatRunScope.Provider value={former.run}>
-                  <ChatRoots.Provider value={former.roots}>{activity}</ChatRoots.Provider>
-                </ChatRunScope.Provider>
-              ) : activity}
-              {variant !== 'compact' && head && message && <div className="chat-entry" data-fresh={entering || undefined}><TurnHead at={message.at} stageId={message.stageId} live={live} /></div>}
-            </Fragment>
-          )
-        })}
+        {blockWindow.enabled || forceBlock !== null ? (
+          <div className="chat-blocks">
+            {blockWindow.start > 0 && <div aria-hidden="true" style={{ height: blockWindow.offsets[blockWindow.start] }} />}
+            {blocks.slice(blockWindow.start, blockWindow.end).map((block, at) => (
+              <div key={block.key} ref={blockWindow.measure(blockWindow.start + at)} style={{ display: 'flow-root' }}>{renderBlock(block, blockWindow.start + at)}</div>
+            ))}
+            {blockWindow.end < blocks.length && <div aria-hidden="true" style={{ height: Math.max(0, blockWindow.total - (blockWindow.offsets[blockWindow.end] ?? 0)) }} />}
+          </div>
+        ) : blocks.map((block, index) => renderBlock(block, index))}
         {initialMessage && !items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}` && item.delivery === 'submitted') && (
           <InitialMessageEntry id={id} agent={conversation.agent} message={initialMessage} inHistory={items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}`)} />
         )}

@@ -889,6 +889,8 @@ describe('DiscussionService', () => {
     await conversations.reconcile((await daemon.request('list', {})).sessions)
     await discussions.reconcile()
     await until(() => state(discussion.id) === 'done')
+    // The restarted round is written fire-and-forget; wait for its prompt before reading it.
+    await until(() => (prompts(discussion, 'Bob').at(-1) ?? '').includes('## 规则'))
     const opening = discussions.posts(discussion.id).find((post) => post.memberId === bob.id)
     expect(opening).toMatchObject({ kind: 'opening', state: 'failed', error: 'agent-lost' })
     // Shown the rules again with its next round, as its first answer may never have reached it.
