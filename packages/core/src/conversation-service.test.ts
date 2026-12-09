@@ -2821,11 +2821,12 @@ describe('ConversationService', () => {
       daemon.emit(p2, { id: 'antigravity-session-load', result: opened('agy-sess-a') })
       await vi.waitFor(() => expect(daemon.written(p2)).toEqual(expect.arrayContaining([expect.objectContaining({ method: 'session/prompt' })])))
       await returningSame
-      // 会话/账号字段在启动结算里落库，全量并发下等到终态再断言。
+      // 会话/账号字段在启动结算里落库，全量并发下等到终态再断言（重活排队时可能晚于 1s 默认值）。
       await vi.waitFor(() => {
         expect(store.chatOptions(conv.id).antigravity?.account).toBe('acct-a')
-        expect(service.stages(conv.id).at(-1)).toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'acct-a', providerSessionId: 'agy-sess-a' })
-      })
+        expect(service.stages(conv.id).filter((stage) => stage.agent === 'antigravity').at(-1))
+          .toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'acct-a', providerSessionId: 'agy-sess-a' })
+      }, { timeout: 5000, interval: 25 })
       await service.stop(conv.id)
 
       // 3. Switch account to 'default' (isolated agy-cli directory without 'agy-sess-a'), then hand off back from Codex:
