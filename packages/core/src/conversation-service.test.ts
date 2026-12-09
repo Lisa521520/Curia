@@ -789,8 +789,12 @@ describe('ConversationService', () => {
       expect({ unattended: service.isUnattended(chat.id), resume: schedules.runForLimit(limit)?.status }).toEqual({ unattended: true, resume: 'waiting' })
       expect(schedules.runForLimit(limit)).toEqual(plan)
       expect(daemon.writes).toHaveLength(writes)
-      await vi.waitFor(() => expect(service.get(chat.id).chat?.request).toBeUndefined())
-      expect(daemon.writes.length).toBeGreaterThan(writes)
+      // 自动应答是 fire-and-forget（answerFor → void respond）：request 清除早于应答帧写入落地，
+      // 全量并发下只等 request 清除会过早断言写次数。等到两者都结算。
+      await vi.waitFor(() => {
+        expect(service.get(chat.id).chat?.request).toBeUndefined()
+        expect(daemon.writes.length).toBeGreaterThan(writes)
+      })
       await expect(rpc['conversations.retryTurn'](params, connection)).resolves.toEqual({ ok: true })
       expect(service.isUnattended(chat.id)).toBe(false)
       // 自动应答是 fire-and-forget：取消在 act() 结算后同步生效，全量并发下需等它落地再断言。
@@ -2805,8 +2809,11 @@ describe('ConversationService', () => {
       daemon.emit(p2, { id: 'antigravity-session-load', result: opened('agy-sess-a') })
       await vi.waitFor(() => expect(daemon.written(p2)).toEqual(expect.arrayContaining([expect.objectContaining({ method: 'session/prompt' })])))
       await returningSame
-      expect(store.chatOptions(conv.id).antigravity?.account).toBe('acct-a')
-      expect(service.stages(conv.id).at(-1)).toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'acct-a', providerSessionId: 'agy-sess-a' })
+      // 会话/账号字段在启动结算里落库，全量并发下等到终态再断言。
+      await vi.waitFor(() => {
+        expect(store.chatOptions(conv.id).antigravity?.account).toBe('acct-a')
+        expect(service.stages(conv.id).at(-1)).toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'acct-a', providerSessionId: 'agy-sess-a' })
+      })
       await service.stop(conv.id)
 
       // 3. Switch account to 'default' (isolated agy-cli directory without 'agy-sess-a'), then hand off back from Codex:
@@ -2821,7 +2828,7 @@ describe('ConversationService', () => {
       daemon.emit(p3, { id: 'antigravity-session', result: opened('agy-sess-default') })
       await vi.waitFor(() => expect(daemon.written(p3)).toEqual(expect.arrayContaining([expect.objectContaining({ method: 'session/prompt' })])))
       await returningOther
-      expect(service.stages(conv.id).at(-1)).toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'default', providerSessionId: 'agy-sess-default' })
+      await vi.waitFor(() => expect(service.stages(conv.id).at(-1)).toMatchObject({ agent: 'antigravity', backend: 'agy-cli', account: 'default', providerSessionId: 'agy-sess-default' }))
       await service.stop(conv.id)
     } finally { resolveBackend.mockRestore(); catalog.mockRestore(); prepare.mockRestore() }
   })
@@ -3704,14 +3711,17 @@ describe('ConversationService', () => {
       const stage = stageOf(source.id)
       const first = service.chatPage(source.id).items.find((item) => item.kind === 'user' && item.text === 'first')!
       await service.rewind(source.id, stage.id, first.id, 'first, better')
-      await settle()
-      expect(daemon.spawns.at(-1)!.args).toContain('--session-id')
-      expect(userTexts(source.id)).toEqual(['first, better'])
+      // 编辑后的新会话与重发消息在 fire-and-forget 的应答/结算里落地，全量并发下单次 settle 可能不够。
+      await vi.waitFor(() => {
+        expect(daemon.spawns.at(-1)!.args).toContain('--session-id')
+        expect(userTexts(source.id)).toEqual(['first, better'])
+      })
       const edited = service.chatPage(source.id).items.find((item) => item.kind === 'user' && item.text === 'first, better')!
       expect(await service.rewindCheck(source.id, stage.id, first.id).catch((error: unknown) => error)).toMatchObject({ reason: 'chat-item-not-found' })
       expect(await service.rewindCheck(source.id, stageOf(source.id).id, edited.id)).toMatchObject({ inPlace: true })
       await service.stop(source.id)
       await service.continue(source.id)
+      await vi.waitFor(() => expect(service.get(source.id).sessionId).not.toBeNull())
       expect(await service.rewindCheck(source.id, edited.stageId, edited.id)).toMatchObject({ inPlace: false, reason: '只能在原处编辑最近这段对话里的消息' })
       await expect(service.rewind(source.id, edited.stageId, edited.id, 'again')).rejects.toMatchObject({ reason: 'rewind-unsupported' })
       const reply = service.chatPage(source.id).items.find((item) => item.kind === 'assistant')!

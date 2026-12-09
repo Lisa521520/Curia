@@ -305,7 +305,8 @@ describe('CodeArts bridge', () => {
         } else {
           expect(result).toEqual([{ status: 'fulfilled', value: undefined }, { status: 'fulfilled', value: undefined }])
         }
-        expect(daemon.written(sessionId).slice(read)).toHaveLength(1)
+        // 重试的提示写入在 fire-and-forget 的 dispatch 里落地，全量并发下等到恰好一条再断言。
+        await vi.waitFor(() => expect(daemon.written(sessionId).slice(read)).toHaveLength(1))
       }
       const turn = bridge.receive(daemon.written(sessionId)[read++])
       await flush()

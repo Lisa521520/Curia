@@ -325,14 +325,16 @@ describe('TaskService', () => {
     expect(task.sourceInvestigationOnly).toBeFalsy()
 
     const started = await service.start(task.id, true, 'bypass')
-    await settle()
+    // 修复提示与移交文件经 fire-and-forget 的发送/回执落地，全量并发下单次 settle 可能不够，等到终态。
+    await vi.waitFor(() => {
+      expect(told(task.id)).toContain('Keep the return URL.')
+      expect(told(task.id)).toContain('移交文件')
+      expect(conversations.sourceDeliveryReceipt(id, 'source-fix:first', 'uncertain')).toEqual({ state: 'submitted' })
+    })
     expect(started).toMatchObject({ conversationId: id, launch: { modelProvider: providerId, model: 'repair' } })
     expect(conversations.get(id).modelProvider).toBe(providerId)
     expect(conversations.list(true).map((conversation) => conversation.id)).toEqual([id])
     expect(conversations.stages(id).map((stage) => stage.id)).toEqual([originalStage, expect.any(String)])
-    expect(told(task.id)).toContain('Keep the return URL.')
-    expect(told(task.id)).toContain('移交文件')
-    expect(conversations.sourceDeliveryReceipt(id, 'source-fix:first', 'uncertain')).toEqual({ state: 'submitted' })
     expect(daemon.spawns.at(-1)?.cwd).toBe(realpathSync(started.repos[0]!.worktreePath!))
     expect(started.repos[1]).toMatchObject({ path: reference, reference: true, worktreePath: null })
 
@@ -994,13 +996,17 @@ describe('TaskService', () => {
     const handed = await handing
     expect(handed).toMatchObject({ agent: 'codex', status: status === 'pending' ? 'pending' : 'running' })
     expect(conversations.get(handed.conversationId ?? '').agent).toBe('codex')
-    const file = /移交文件 (\S+?)，/.exec(JSON.stringify(daemon.written(codexSession)))?.[1] ?? ''
-    expect(readFileSync(file, 'utf8')).toEqual(expect.stringContaining('Check the tests'))
-    expect(readFileSync(file, 'utf8')).toEqual(expect.stringContaining('still going'))
-    expect(daemon.written(codexSession).at(-1)).toMatchObject({ method: 'turn/start', params: { input: [
-      { type: 'text', text: expect.stringContaining('Check the tests') },
-      { type: 'localImage', path: expect.stringContaining(image.id) }
-    ] } })
+    // 移交文件与首条 turn/start 在启动结算里写入，全量并发下等到终态再读。
+    await vi.waitFor(() => {
+      const file = /移交文件 (\S+?)，/.exec(JSON.stringify(daemon.written(codexSession)))?.[1] ?? ''
+      expect(file).not.toBe('')
+      expect(readFileSync(file, 'utf8')).toEqual(expect.stringContaining('Check the tests'))
+      expect(readFileSync(file, 'utf8')).toEqual(expect.stringContaining('still going'))
+      expect(daemon.written(codexSession).at(-1)).toMatchObject({ method: 'turn/start', params: { input: [
+        { type: 'text', text: expect.stringContaining('Check the tests') },
+        { type: 'localImage', path: expect.stringContaining(image.id) }
+      ] } })
+    })
     expect(conversations.chatPage(handed.conversationId ?? '').items.filter((item) => item.kind === 'user').at(-1)).toMatchObject({ images: [{ id: image.id, width: 4, height: 3 }] })
   })
 

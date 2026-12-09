@@ -10311,12 +10311,14 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .task-board-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
 .task-board-header h2 { margin: 0; font-size: calc(var(--ui-font-size, 16px) + 2px); font-weight: 600; }
 .task-board-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; row-gap: 8px; margin-left: auto; min-width: 0; flex: 0 1 auto; flex-wrap: wrap; }
-.task-board-search-wrap { display: flex; align-items: center; gap: 8px; width: clamp(110px, 22cqw, 220px); flex: 0 1 auto; min-width: 60px; height: 32px; padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); color: var(--text-muted); }
+.task-board-search-wrap { display: flex; align-items: center; gap: 8px; width: clamp(110px, 22vw, 220px); flex: 0 1 auto; min-width: 60px; height: 32px; padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); color: var(--text-muted); }
 .task-board-search-wrap:focus-within { border-color: var(--accent); }
-/* Narrow board: keep the search compact and put filter/new-task before it so they stay visible
-   even if the row is tighter than the window. */
-@container (max-width: 900px) {
-  .task-board-search-wrap { flex: 0 1 160px; width: 160px; order: 3; }
+/* Narrow window: keep the search compact and put filter/new-task before it so they stay visible.
+   Viewport-based (not container-based) so a board wider than the window cannot mis-fire it. */
+@media (max-width: 1000px) {
+  .task-board-header { flex-direction: column; align-items: stretch; gap: 8px; }
+  .task-board-tools { margin-left: 0; width: 100%; }
+  .task-board-search-wrap { flex: 1 1 120px; width: auto; order: 3; }
   .task-board-tools .menu:has(> .task-board-filter-menu) { order: 1; }
   .task-board-new { order: 2; }
 }
