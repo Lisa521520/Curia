@@ -24,7 +24,9 @@ export function inside(file: string, root: string): boolean {
 
 export function modes(config: DshRuntimeConfig): DshMode[] {
   if (config.lock) return [config.lock]
-  return ['ask', 'acceptEdits', 'plan', 'readOnly', ...(config.allowBypass && !config.noEdit.length ? ['bypass' as const] : [])]
+  // noEdit folders stay write-protected by operationPolicy even in bypass; the mode list must not
+  // hide bypass just because reference folders exist (running upgrade, confirmed).
+  return ['ask', 'acceptEdits', 'plan', 'readOnly', ...(config.allowBypass ? ['bypass' as const] : [])]
 }
 
 export function operationPolicy(policy: SandboxExecutionPolicy, target: string, config: DshRuntimeConfig, shell = false): SandboxExecutionPolicy {

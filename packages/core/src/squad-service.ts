@@ -364,16 +364,23 @@ export class SquadService {
   }
 
   // Develop work from now on runs in the new mode, and develop work under way switches to it; the
-  // leader and read-only work stay read-only.
-  async setPermissionMode(id: string, mode: ChatPermissionMode): Promise<SquadRun> {
+  // leader and read-only work stay read-only. allowBypass: the allowance to settle the run on, passed
+  // by the caller-following path as the calling conversation's current one so a mid-run upgrade to
+  // bypass is allowed exactly when the caller now allows it; a manual switch keeps the run's own.
+  async setPermissionMode(id: string, mode: ChatPermissionMode, allowBypass?: boolean): Promise<SquadRun> {
     return this.serially(id, async () => {
       const run = this.store.run(id)
       if (run.state !== 'running' && run.state !== 'paused') throw new Rejection('not-running')
-      if (!squadModes(run.squad, run.allowBypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
-      if (run.permissionMode === mode) return run
-      this.announce(this.store.patchRun(id, { permissionMode: mode }))
+      const bypass = allowBypass ?? run.allowBypass
+      // squadModes requires every develop member's agent to support bypass, so a caller's allowance
+      // alone never grants it; a caller that does not allow bypass keeps the team below it.
+      if (!squadModes(run.squad, bypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
+      const runBypass = mode === 'bypass' && bypass
+      if (run.permissionMode === mode && run.allowBypass === runBypass) return run
+      this.announce(this.store.patchRun(id, { permissionMode: mode, allowBypass: runBypass }))
       for (const work of run.works.filter((each) => each.capability === 'develop' && each.conversationId && squadWorkActive(each))) {
-        // A member whose agent refuses the switch finishes this work in the mode it had.
+        // A member whose agent refuses the switch finishes this work in the mode it had; work started
+        // after the upgrade takes the run's new allowance and mode.
         await this.chats.followSquadMode(work.conversationId!, mode).catch((error: unknown) => console.error('[antumi-core] switching squad member mode failed', error))
       }
       return this.store.run(id)

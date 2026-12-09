@@ -1,6 +1,6 @@
 {
   "name": "@antumi/daemon",
-  "version": "0.22.3-lite.47",
+  "version": "0.22.3-lite.48",
   "private": true,
   "type": "module",
   "scripts": {

@@ -235,13 +235,17 @@ export class SquadCallService {
     let parent: Conversation
     try { parent = this.chats.get(call.parentId) } catch { return }
     if (parent.archivedAt != null) return
-    const allowBypass = run.allowBypass && this.chats.allowsBypass(parent.id)
+    // The allowance is the calling conversation's current one, not the run's frozen at start: a user
+    // who switches the caller to bypass mid-run lifts the team with it (running upgrade, confirmed).
+    // squadModes still requires every develop member's agent to support bypass, and a caller that
+    // does not allow bypass never grants it, so the team never widens past what the user allowed.
+    const allowBypass = this.chats.allowsBypass(parent.id)
     const modes = squadModes(run.squad, allowBypass)
     const mode = ChatPermissionMode.parse(delegatedMode(parent.chatOptions?.permissionMode, allowBypass, modes))
     if (mode === call.permissionMode || !modes.includes(mode)) return
-    this.patch(call.id, { permissionMode: mode })
+    this.patch(call.id, { permissionMode: mode, allowBypass: mode === 'bypass' && allowBypass })
     // Not awaited: the run's chain may be busy starting a member, and calls must not wait on it.
-    void this.squads.setPermissionMode(run.id, mode).catch((error: unknown) => console.error('[antumi-core] following the calling conversation\'s mode failed', error))
+    void this.squads.setPermissionMode(run.id, mode, allowBypass).catch((error: unknown) => console.error('[antumi-core] following the calling conversation\'s mode failed', error))
   }
   private patch(id: string, fields: Partial<SquadCall>): SquadCall {
     const call = this.store.patch(id, fields); this.options.changed(call); return call

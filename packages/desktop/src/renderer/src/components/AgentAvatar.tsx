@@ -1,5 +1,5 @@
 import { createAvatar } from '@dicebear/core'
-import * as bottts from '@dicebear/bottts'
+import * as avataaars from '@dicebear/avataaars'
 import type { AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { AgentIcon } from './icons'
@@ -11,12 +11,12 @@ import { discussionModelBrand } from '../discussion-model-identity'
 const TINTS = ['fde8e0', 'fdf1d6', 'e3f1e4', 'dfeefb', 'ece6fb', 'f6e3ef']
 const drawn = new Map<string, string>()
 
-// A saved agent's face: DiceBear's bottts robot seeded by the profile's id, so a rename keeps it and
-// nothing is stored for it.
+// A saved agent's face: DiceBear's avataaars cartoon seeded by the profile's id, so a rename keeps it
+// and nothing is stored for it.
 export function avatarUri(id: string): string {
   let uri = drawn.get(id)
   if (!uri) {
-    uri = createAvatar(bottts, { seed: id, radius: 20, scale: 90, backgroundColor: TINTS, backgroundType: ['solid'] }).toDataUri()
+    uri = createAvatar(avataaars, { seed: id, backgroundColor: TINTS, backgroundType: ['solid'] }).toDataUri()
     drawn.set(id, uri)
   }
   return uri

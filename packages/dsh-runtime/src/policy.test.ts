@@ -85,7 +85,9 @@ describe('DSH policy enforcement', () => {
       expect(toolRefusal('plan', name, args, config)).toBeTruthy()
     }
     expect(modes({ ...config, lock: 'readOnly', allowBypass: true })).toEqual(['readOnly'])
-    expect(modes({ ...config, allowBypass: true, noEdit: [extra] })).not.toContain('bypass')
+    // Reference folders no longer hide bypass; they stay write-protected by operationPolicy.
+    expect(modes({ ...config, allowBypass: true, noEdit: [extra] })).toContain('bypass')
+    expect(() => operationPolicy({ mode: 'workspace-write', workspaceRoot: extra }, extra, { ...config, allowBypass: true, noEdit: [extra], mode: 'bypass' })).toThrow(/read-only folder/)
   })
 
   it('refuses execution flags and quoted executables in read-only commands, keeping normal reads', () => {

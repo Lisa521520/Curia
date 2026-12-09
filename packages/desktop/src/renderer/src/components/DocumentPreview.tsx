@@ -1,12 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationMode, getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { t } from '../i18n'
+import { t, useLocale } from '../i18n'
 import type { PreviewDocumentResult } from '../../../main/document-preview'
-import { columnName, type PreviewSheet } from '../document-preview-data'
+import { columnName, type PreviewCell, type PreviewSheet } from '../document-preview-data'
 import './document-preview.css'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+
+// New preview controls keep their labels here so the shared catalog stays untouched.
+const LABELS = {
+  outline: ['目录', 'Outline'],
+  search: ['搜索', 'Search'],
+  searchPlaceholder: ['在文档中搜索', 'Search in document'],
+  previousMatch: ['上一处', 'Previous match'],
+  nextMatch: ['下一处', 'Next match'],
+  closeSearch: ['关闭搜索', 'Close search'],
+  filter: ['筛选行', 'Filter rows'],
+  sortAscending: ['升序', 'Sort ascending'],
+  sortDescending: ['降序', 'Sort descending'],
+} as const
+function useLabels() {
+  const en = useLocale((s) => s.locale) === 'en'
+  return (key: keyof typeof LABELS) => LABELS[key][en ? 1 : 0]
+}
+
+type OutlineNode = { title: string; dest: string | any[] | null; items: OutlineNode[] }
 
 
 function Status({ label, busy = false }: { label: string; busy?: boolean }) {
@@ -14,16 +33,24 @@ function Status({ label, busy = false }: { label: string; busy?: boolean }) {
 }
 
 function PdfPreview({ bytes }: { bytes: Uint8Array }) {
+  const lab = useLabels()
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [failed, setFailed] = useState(false)
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(100)
   const [ready, setReady] = useState(false)
   const [width, setWidth] = useState(600)
+  const [outline, setOutline] = useState<OutlineNode[] | null>(null)
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [matches, setMatches] = useState<number[]>([])
+  const [matchAt, setMatchAt] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
+  const pageTexts = useRef<Map<number, string>>(new Map())
   useEffect(() => {
     let live = true
     const base = new URL('./pdf-assets/', document.baseURI)
@@ -35,6 +62,15 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
   }, [bytes])
   // A refresh keeps the page; a shorter document brings it back within range.
   useEffect(() => { if (doc) setPage((p) => Math.max(1, Math.min(p, doc.numPages))) }, [doc])
+  // Outline and search belong to one document; a new file starts them over.
+  useEffect(() => {
+    pageTexts.current = new Map()
+    setMatches([]); setMatchAt(0); setOutline(null); setOutlineOpen(false)
+    if (!doc) return
+    let live = true
+    void doc.getOutline().then((found) => { if (live) setOutline(found as OutlineNode[] | null) }, () => {})
+    return () => { live = false }
+  }, [doc])
   useEffect(() => {
     const element = frame.current
     if (!element) return
@@ -71,10 +107,62 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
     })().catch(() => { if (live) setFailed(true) })
     return () => { live = false; task?.cancel(); textLayer?.cancel() }
   }, [doc, page, zoom, width])
+  // Search every page once per pause in typing; page text is cached for the document.
+  useEffect(() => {
+    if (!doc || !searchOpen) return
+    const q = query.trim().toLowerCase()
+    if (!q) { setMatches([]); setMatchAt(0); return }
+    let live = true
+    const timer = setTimeout(() => {
+      void (async () => {
+        const found: number[] = []
+        for (let p = 1; p <= doc.numPages; p++) {
+          let full = pageTexts.current.get(p)
+          if (full === undefined) {
+            const content = await doc.getPage(p).then((pg) => pg.getTextContent())
+            if (!live) return
+            full = content.items.map((item) => ('str' in item ? item.str : '')).join('')
+            pageTexts.current.set(p, full)
+          }
+          const hay = full.toLowerCase()
+          let at = hay.indexOf(q)
+          while (at !== -1) { found.push(p); at = hay.indexOf(q, at + q.length) }
+        }
+        if (!live) return
+        setMatches(found); setMatchAt(0)
+        if (found[0]) setPage(found[0])
+      })()
+    }, 250)
+    return () => { live = false; clearTimeout(timer) }
+  }, [doc, query, searchOpen])
+  // Mark the query in the rendered text layer so matches are visible on the page.
+  useEffect(() => {
+    const layer = text.current
+    if (!layer) return
+    const q = query.trim().toLowerCase()
+    for (const span of layer.querySelectorAll('span')) {
+      span.classList.toggle('document-search-hit', searchOpen && q !== '' && (span.textContent ?? '').toLowerCase().includes(q))
+    }
+  }, [ready, query, searchOpen, page])
+  const stepMatch = (delta: number) => {
+    if (matches.length === 0) return
+    const next = (matchAt + delta + matches.length) % matches.length
+    const target = matches[next]
+    setMatchAt(next)
+    if (target !== undefined) setPage(target)
+  }
+  const goToOutline = async (dest: string | any[] | null) => {
+    if (!doc || !dest) return
+    const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest
+    if (!Array.isArray(explicit) || !explicit[0]) return
+    try { setPage((await doc.getPageIndex(explicit[0])) + 1); setOutlineOpen(false) } catch { /* a stale destination */ }
+  }
   if (failed) return <Status label={t('DocumentPreview.failed')} />
   if (!doc) return <Status label={t('DocumentPreview.loading')} busy />
   return <div className="document-preview">
     <div className="document-preview-toolbar">
+      {outline && outline.length > 0 && <button type="button" className="tool-button" aria-label={lab('outline')} aria-expanded={outlineOpen} data-tooltip={lab('outline')} onClick={() => setOutlineOpen(!outlineOpen)}>☰</button>}
+      <button type="button" className="tool-button" aria-label={lab('search')} aria-expanded={searchOpen} data-tooltip={lab('search')} onClick={() => setSearchOpen(!searchOpen)}>⌕</button>
       <button type="button" className="tool-button" aria-label={t('DocumentPreview.previousPage')} onClick={() => setPage((n) => n - 1)} disabled={page <= 1}>‹</button>
       <span>{page} / {doc.numPages}</span>
       <button type="button" className="tool-button" aria-label={t('DocumentPreview.nextPage')} onClick={() => setPage((n) => n + 1)} disabled={page >= doc.numPages}>›</button>
@@ -83,7 +171,22 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
       <button type="button" className="document-zoom" title={t('DocumentPreview.fitWidth')} onClick={() => setZoom(100)}>{zoom}%</button>
       <button type="button" className="tool-button" aria-label={t('DocumentPreview.zoomIn')} disabled={zoom >= 250} onClick={() => setZoom((n) => Math.min(250, n + 25))}>+</button>
     </div>
+    {searchOpen && <div className="document-search-bar">
+      <input className="input" value={query} placeholder={lab('searchPlaceholder')} aria-label={lab('search')} autoFocus
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); stepMatch(event.shiftKey ? -1 : 1) }
+          else if (event.key === 'Escape') setSearchOpen(false)
+        }} />
+      <span className="document-search-count">{matches.length > 0 ? `${matchAt + 1}/${matches.length}` : query.trim() ? '0/0' : ''}</span>
+      <button type="button" className="tool-button" aria-label={lab('previousMatch')} disabled={matches.length === 0} onClick={() => stepMatch(-1)}>‹</button>
+      <button type="button" className="tool-button" aria-label={lab('nextMatch')} disabled={matches.length === 0} onClick={() => stepMatch(1)}>›</button>
+      <button type="button" className="tool-button" aria-label={lab('closeSearch')} onClick={() => setSearchOpen(false)}>×</button>
+    </div>}
     <div className="document-pdf-scroll" ref={frame} aria-busy={!ready}>
+      {outlineOpen && outline && <div className="document-outline" role="navigation" aria-label={lab('outline')}>
+        <OutlineTree items={outline} onGo={(dest) => void goToOutline(dest)} />
+      </div>}
       <div className="document-pdf-paper" ref={paper}>
         <canvas ref={canvas} aria-label={t('DocumentPreview.page', { page })} />
         <div className="document-pdf-text" ref={text} />
@@ -92,13 +195,31 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
   </div>
 }
 
+function OutlineTree({ items, onGo }: { items: OutlineNode[]; onGo: (dest: string | any[] | null) => void }) {
+  return <ul className="document-outline-list">{items.map((item, index) => <li key={index}>
+    <button type="button" className="document-outline-item" title={item.title} onClick={() => onGo(item.dest)}>{item.title}</button>
+    {item.items?.length > 0 && <OutlineTree items={item.items} onGo={onGo} />}
+  </li>)}</ul>
+}
+
 const WINDOW_ROWS = 200
+type Sort = { col: number; dir: 1 | -1 } | null
+const cellSortKey = (cell: PreviewCell | undefined) => cell?.raw ?? cell?.text ?? ''
+function compareCells(a: PreviewCell | undefined, b: PreviewCell | undefined): number {
+  const ka = cellSortKey(a), kb = cellSortKey(b)
+  const na = Number(ka), nb = Number(kb)
+  if (ka !== '' && kb !== '' && Number.isFinite(na) && Number.isFinite(nb)) return na - nb
+  return ka.localeCompare(kb, undefined, { numeric: true })
+}
 function TablePreview({ bytes, format }: { bytes: Uint8Array; format: 'xlsx' | 'csv' | 'tsv' }) {
+  const lab = useLabels()
   const [sheets, setSheets] = useState<PreviewSheet[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [current, setCurrent] = useState(0)
   const [offset, setOffset] = useState(0)
   const [selected, select] = useState<{ row: number; col: number } | null>(null)
+  const [sort, setSort] = useState<Sort>(null)
+  const [filter, setFilter] = useState('')
   useEffect(() => {
     // Heavy imports and parsing remain off the renderer; bound the parser's lifetime.
     let live = true
@@ -120,9 +241,25 @@ function TablePreview({ bytes, format }: { bytes: Uint8Array; format: 'xlsx' | '
   // A refresh keeps the sheet; fewer sheets bring the index back within range.
   useEffect(() => { if (sheets) setCurrent((c) => Math.max(0, Math.min(c, sheets.length - 1))) }, [sheets])
   const sheet = sheets?.[current]
+  // Switching sheets starts ordering and filtering over.
+  useEffect(() => { setSort(null); setFilter(''); setOffset(0); select(null) }, [current])
   const columns = useMemo(() => sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0, [sheet])
+  // Merged cells keep their geometry, so ordering and filtering apply only to flat sheets.
+  const hasMerges = useMemo(() => sheet?.rows.some((row) => row.some((cell) => cell.rowSpan || cell.colSpan || cell.covered)) ?? false, [sheet])
+  const displayRows = useMemo(() => {
+    if (!sheet) return [] as { row: PreviewCell[]; orig: number }[]
+    const indexed = sheet.rows.map((row, orig) => ({ row, orig }))
+    const q = filter.trim().toLowerCase()
+    const kept = q && !hasMerges ? indexed.filter(({ row }) => row.some((cell) => (cell.text ?? '').toLowerCase().includes(q))) : indexed
+    if (sort && !hasMerges) kept.sort((a, b) => compareCells(a.row[sort.col], b.row[sort.col]) * sort.dir)
+    return kept
+  }, [sheet, filter, sort, hasMerges])
   const windowRows = Math.min(WINDOW_ROWS, Math.max(1, Math.floor(10_000 / Math.max(1, columns))))
-  const visible = sheet?.rows.slice(offset, offset + windowRows) ?? []
+  const visible = displayRows.slice(offset, offset + windowRows)
+  const toggleSort = (col: number) => {
+    setOffset(0)
+    setSort((s) => s?.col === col ? (s.dir === 1 ? { col, dir: -1 } : null) : { col, dir: 1 })
+  }
   if (failed) return <Status label={t('DocumentPreview.failed')} />
   if (!sheets) return <Status label={t('DocumentPreview.loading')} busy />
   const sheetTabs = sheets.length > 1 && <div className="document-sheet-tabs" role="tablist" onKeyDown={(event) => {
@@ -142,25 +279,28 @@ function TablePreview({ bytes, format }: { bytes: Uint8Array; format: 'xlsx' | '
     <div className="document-preview-toolbar document-formula">
       <span className="document-cell-address">{selected ? `${columnName(selected.col)}${selected.row + 1}` : ''}</span>
       <input readOnly aria-label={t('DocumentPreview.cellValue')} value={cell ? cell.formula ?? cell.raw ?? cell.text : ''} />
+      {!hasMerges && <input className="input document-table-filter" value={filter} placeholder={lab('filter')} aria-label={lab('filter')} onChange={(event) => { setFilter(event.target.value); setOffset(0) }} />}
       <button type="button" className="tool-button" aria-label={t('DocumentPreview.previousRows')} disabled={offset <= 0} onClick={() => setOffset((x) => Math.max(0, x - windowRows))}>‹</button>
-      <span>{offset + 1}–{Math.min(offset + windowRows, sheet.rows.length)} / {sheet.rows.length}</span>
-      <button type="button" className="tool-button" aria-label={t('DocumentPreview.nextRows')} disabled={offset + windowRows >= sheet.rows.length} onClick={() => setOffset((x) => x + windowRows)}>›</button>
+      <span>{displayRows.length > 0 ? offset + 1 : 0}–{Math.min(offset + windowRows, displayRows.length)} / {displayRows.length}</span>
+      <button type="button" className="tool-button" aria-label={t('DocumentPreview.nextRows')} disabled={offset + windowRows >= displayRows.length} onClick={() => setOffset((x) => x + windowRows)}>›</button>
     </div>
     <div className="document-table-scroll">
       <table className="document-table">
-        <thead><tr><th />{Array.from({ length: columns }, (_x, ci) => <th key={ci} scope="col">{columnName(ci)}</th>)}</tr></thead>
-        <tbody>{visible.map((row, i) => <tr key={offset + i}>
-          <th scope="row">{offset + i + 1}</th>
+        <thead><tr><th />{Array.from({ length: columns }, (_x, ci) => <th key={ci} scope="col" aria-sort={sort?.col === ci ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+          {hasMerges ? columnName(ci) : <button type="button" className="document-sort" onClick={() => toggleSort(ci)}>{columnName(ci)}{sort?.col === ci ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</button>}
+        </th>)}</tr></thead>
+        <tbody>{visible.map(({ row, orig }, i) => <tr key={orig}>
+          <th scope="row">{orig + 1}</th>
           {Array.from({ length: columns }, (_x, ci) => {
             const value = row[ci]
             // Covered merged cells in this window are skipped; first rows after a page boundary
             // get a blank to preserve alignment instead of hiding the column.
             if (value?.covered && value.covered.row >= offset) return null
             return <td key={ci} rowSpan={value?.rowSpan && Math.min(value.rowSpan, windowRows - i)} colSpan={value?.colSpan}
-              className={selected?.row === offset + i && selected.col === ci ? 'document-cell-selected' : undefined}
+              className={selected?.row === orig && selected.col === ci ? 'document-cell-selected' : undefined}
               style={{ fontWeight: value?.bold ? 'bold' : undefined, fontStyle: value?.italic ? 'italic' : undefined,
                 color: value?.color, background: value?.background, textAlign: value?.align }}
-              onClick={() => select({ row: offset + i, col: ci })}>{value?.text ?? ''}</td>
+              onClick={() => select({ row: orig, col: ci })}>{value?.text ?? ''}</td>
           })}
         </tr>)}</tbody>
       </table>
