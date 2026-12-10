@@ -17,13 +17,13 @@
   background: transparent;
   color: var(--text-muted);
 }
-.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) svg { width: 20px; height: 20px; }
+.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) svg { width: 18px; height: 18px; }
 .sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help):hover { background: var(--fill); color: var(--text); }
 .sidebar-navigation-footer :is(.statusbar-settings[aria-pressed='true'], .statusbar-help[aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
 .sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help)[data-tooltip]::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation .inbox-entry { position: relative; min-height: var(--sidebar-entry-height, 36px); justify-content: center; padding: 8px 8px; font-weight: 400; }
 .sidebar-navigation .inbox-entry[aria-current='true'] { color: var(--accent); background: var(--accent-bg); border-color: transparent; box-shadow: none; }
-.sidebar-navigation .inbox-entry > svg { width: 20px; height: 20px; }
+.sidebar-navigation .inbox-entry > svg { width: 18px; height: 18px; }
 .sidebar-navigation .inbox-entry[aria-current='true'] > svg { color: inherit; }
 .sidebar-navigation .sidebar-navigation-label { display: none; }
 .sidebar-navigation :is(.inbox-entry-count, .inbox-entry-alert) { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: var(--ui-secondary-size); }

@@ -16,6 +16,8 @@
 /* Without a specificity of their own, so a pane's own background (a chat's surface) and scrolling win. */
 :where(.app[data-framed] .workspace > :not(.sidebar, .side-panel-separator)) { overflow: hidden; background: var(--bg); }
 :root .app[data-framed] .workspace > .sidebar[data-list-hidden='true'] + * { border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
+/* Settings keep the icon rail in its own sidebar shell, so the pane beside it rounds like the list. */
+:root .app[data-framed] .workspace > .sidebar[data-rail-only] + * { border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
 :root .app[data-framed] .workspace > :last-child { border-top-right-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
 :root .app[data-framed] .workspace > .side-panel-separator { margin-top: 0; }
 

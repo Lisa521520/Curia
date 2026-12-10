@@ -136,7 +136,9 @@ export function App() {
       <main className="workspace" data-utility-maximized={maximizedUtility}>
         {settingsOpen ? (
           <>
-            {menuCollapsed && <SidebarNavigation />}
+            <aside className="sidebar" data-rail-only="true" data-menu-collapsed={menuCollapsed || undefined}>
+              {menuCollapsed && <SidebarNavigation />}
+            </aside>
             <SettingsPage />
           </>
         ) : (
