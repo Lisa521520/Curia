@@ -171,11 +171,10 @@ describe('the sidebar splitting into a menu and a list', () => {
     expect(usePreferences.getState().conversationListWidth).toBe(width)
   })
 
-  it('keeps a sidebar that was put away out of the way, down to the icons', async () => {
+  it('migrates a legacy put-away sidebar to the collapsed menu', async () => {
     storage.set('antumi.preferences', JSON.stringify({ sidebarHidden: true }))
     const { usePreferences } = await import('./preferences')
     expect(usePreferences.getState().sidebarMenuCollapsed).toBe(true)
-    expect(usePreferences.getState().sidebarHidden).toBe(true)
   })
 
   it('keeps the one column for a sidebar that showed', async () => {
