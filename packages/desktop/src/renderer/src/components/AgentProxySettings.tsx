@@ -557,13 +557,6 @@ export function AgentProxySettings() {
           </details>
         )}
       </SettingsGroup>
-
-      <details className="settings-disclosure">
-        <summary>{t('AgentProxy.helpSummary')}</summary>
-        <p>{t('AgentProxy.helpPriority')}</p>
-        <p>{t('AgentProxy.helpScope')}</p>
-        <p>{t('AgentProxy.helpTun')}</p>
-      </details>
     </div>
   )
 }

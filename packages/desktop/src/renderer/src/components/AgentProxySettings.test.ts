@@ -75,7 +75,6 @@ describe('AgentProxySettings', () => {
     expect(html).toContain('Antigravity')
     expect(html).toContain('DeepSeek Harness')
     expect(html).toContain('未安装的 CLI')
-    expect(html).toContain('无法绕过系统级 TUN、虚拟网卡或透明代理')
   })
 
   it('shows warning when a CLI uses useProxy while global mode is none', () => {

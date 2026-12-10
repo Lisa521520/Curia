@@ -269,7 +269,6 @@ export function AgentAccountSettings() {
           </div>
         </section>
       })}
-      <details className="settings-disclosure"><summary>{t('SettingsPage.accountSwitchingHelp')}</summary><p>{t('AgentAccounts.intro')}</p></details>
     </div>
   )
 }
