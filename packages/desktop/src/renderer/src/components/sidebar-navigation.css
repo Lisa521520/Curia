@@ -28,7 +28,6 @@
 .sidebar-navigation .sidebar-navigation-label { display: none; }
 .sidebar-navigation :is(.inbox-entry-count, .inbox-entry-alert) { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: var(--ui-secondary-size); }
 .sidebar-navigation .sidebar-tasks-entry .inbox-entry { padding: 8px 8px; }
-.sidebar-navigation .sidebar-tasks-add { display: none; }
 .sidebar-navigation [data-tooltip-side='right']::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation-footer [data-tooltip][aria-expanded='true']::after { display: block; }
 

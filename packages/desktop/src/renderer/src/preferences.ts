@@ -124,8 +124,6 @@ const Preferences = z.object({
   // unasked again.
   guideSeen: z.boolean().catch(false),
   setup: SetupProgress,
-  // On, the menu shrinks to icons and the conversation list stands beside it, a column of its own.
-  sidebarMenuCollapsed: z.boolean().catch(false),
   // On, that list is put away and only the icons stay. Ignored while the menu is expanded.
   sidebarHidden: z.boolean().catch(false),
   conversationListWidth: z.number().int().min(MIN_SIDEBAR_WIDTH).max(MAX_SIDEBAR_WIDTH).catch(DEFAULT_CONVERSATION_LIST_WIDTH),
@@ -202,13 +200,11 @@ export function migratePreferencesRecord(saved: unknown): unknown {
     const archived = ('showArchivedConversations' in saved && saved.showArchivedConversations === true) || ('showArchivedDiscussions' in saved && saved.showArchivedDiscussions === true)
     saved = { ...saved, conversationKinds: hidden ? 'conversations' : 'all', showArchivedConversations: archived }
   }
-  // Up to 0.21.7 the sidebar was one column, put away whole. Its list keeps the room the icons
-  // leave it, and a sidebar put away stays out of the way, down to the icons.
-  if (typeof saved === 'object' && saved !== null && !('sidebarMenuCollapsed' in saved)) {
+  // Up to 0.21.7 the sidebar was one column. Its list keeps the room the icon rail leaves it.
+  if (typeof saved === 'object' && saved !== null && !('conversationListWidth' in saved)) {
     const width = 'sidebarWidth' in saved && typeof saved.sidebarWidth === 'number' ? saved.sidebarWidth : DEFAULT_SIDEBAR_WIDTH
     saved = {
       ...saved,
-      sidebarMenuCollapsed: 'sidebarHidden' in saved && saved.sidebarHidden === true,
       conversationListWidth: Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, width - COLLAPSED_NAVIGATION_WIDTH)))
     }
   }

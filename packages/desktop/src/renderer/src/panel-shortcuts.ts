@@ -4,7 +4,6 @@ import { ShortcutAction, SHORTCUTS, type ShortcutInput } from '../../shared/keyb
 import { closePanelWindow, focusPanelWindow, forwardPanelShortcut, onBrowserShortcut, sendPanelCommand, syncPanelShortcuts } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
 import { focusSplitPane, openSearch, setNewTaskOpen, toggleSplit, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, setSettingsOpen, useCore } from './core-store'
-import { toggleSidebar } from './components/WindowBrand'
 import { usePreferences } from './preferences'
 import { isShortcut, recordingShortcut, useShortcutLabel } from './keyboard-shortcuts'
 
@@ -49,7 +48,6 @@ function browserKey(addressFocused?: boolean): void {
 
 function runAppShortcut(action: ShortcutAction, addressFocused?: boolean): boolean {
   const state = useCore.getState()
-  if (action === 'toggle-sidebar') { toggleSidebar(); return true }
   if (action === 'open-settings') { setSettingsOpen(!state.settingsOpen); return true }
   if (state.settingsOpen) return false
   if (action === 'toggle-files') toggleFilesPanel()

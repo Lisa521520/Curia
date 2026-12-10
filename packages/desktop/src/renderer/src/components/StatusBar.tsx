@@ -322,8 +322,6 @@ export function StatusBar({ panelsInTitleBar }: { panelsInTitleBar: boolean }) {
   const bar = useCompactToolbar()
   return (
     <footer ref={bar} className="statusbar">
-      <SettingsButton />
-      <HelpButton />
       <DevRunnerButton />
       <ConnectionStatus />
       <UpdatesButton />

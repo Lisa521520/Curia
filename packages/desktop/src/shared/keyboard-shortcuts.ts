@@ -15,7 +15,6 @@ const findKeys = (previous: boolean) => plain('F3', previous)
 export const SHORTCUTS = {
   'new-task': { label: 'KeyboardShortcuts.newTask', group: 'tasks', scope: 'app', defaults: primary('n'), browser: true },
   'quick-add-task': { label: 'KeyboardShortcuts.quickAddTask', group: 'tasks', scope: 'board', defaults: plain('n') },
-  'toggle-sidebar': { label: 'KeyboardShortcuts.sidebar', group: 'app', scope: 'app', defaults: primary('b') },
   'open-settings': { label: 'KeyboardShortcuts.openSettings', group: 'app', scope: 'app', defaults: primary(','), browser: true },
   'search': { label: 'KeyboardShortcuts.searchEverything', group: 'app', scope: 'app', defaults: primary('k'), browser: true },
   'toggle-split': { label: 'KeyboardShortcuts.toggleSplit', group: 'conversations', scope: 'app', defaults: primary('\\') },

@@ -237,7 +237,6 @@ export const MESSAGES = {
   "chatTools.upload": {"zh": "上传文件", "en": "Upload files"},
   "chatTools.downloads": {"zh": "查看下载", "en": "View downloads"},
   "ChatComposer.sendKeyHint": {"zh": "，{keys} 发送", "en": "; {keys} to send"},
-  "KeyboardShortcuts.sidebar": {"zh": "展开 / 收起主菜单", "en": "Expand / collapse main menu"},
   "ChatComposer.sendToAgentNow": {"zh": "立即发送{keys}", "en": "Send to Agent now without waiting for this turn to end{keys}"},
   "ChatComposer.interruptAndSend": {"zh": "打断并发送", "en": "Interrupt and send"},
   "ConversationChat.editMessageTooltip": {"zh": "编辑这条消息，从这里重新开始", "en": "Edit this message and start again from here"},
@@ -7274,14 +7273,6 @@ export const MESSAGES = {
   "UtilityPanelDock.toolbar": {
     "zh": "工具栏",
     "en": "Toolbar"
-  },
-  "WindowBrand.expandSidebar": {
-    "zh": "展开主菜单",
-    "en": "Expand main menu"
-  },
-  "WindowBrand.collapseSidebar": {
-    "zh": "收起主菜单",
-    "en": "Collapse main menu"
   },
   "WireLogView.failedToStart": {
     "zh": "没能启动",

@@ -7,8 +7,6 @@ import { SettingsPage } from './components/SettingsPage'
 import { ProjectTrustDialog } from './components/ProjectTrustDialog'
 import { TaskDetail } from './components/TaskDetail'
 import { TaskBoard } from './components/TaskBoard'
-import { SquadsEntry } from './components/Squads'
-import { SidebarTasks } from './components/SidebarTasks'
 import { TaskChat } from './components/TaskChat'
 import { ConversationList } from './components/ConversationList'
 import { Sidebar } from './components/Sidebar'
@@ -85,7 +83,6 @@ export function App() {
   const filesMaximized = useCore((s) => s.filesMaximized)
   const search = useCore((s) => s.search)
   const utilityPanelOrder = useCore((s) => s.utilityPanelOrder)
-  const menuCollapsed = usePreferences((s) => s.sidebarMenuCollapsed)
   const maximizedUtility = browserPanelOpen && browserMaximized
     ? 'browser'
     : terminalPanelOpen && terminalMaximized
@@ -132,22 +129,20 @@ export function App() {
   }, [])
 
   return (
-    <div className="app" data-framed={framed || undefined} style={{ '--sidebar-navigation-width': `${menuCollapsed ? COLLAPSED_NAVIGATION_WIDTH : 0}px` }}>
+    <div className="app" data-framed={framed || undefined} style={{ '--sidebar-navigation-width': `${COLLAPSED_NAVIGATION_WIDTH}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
         {settingsOpen ? (
           <>
-            <aside className="sidebar" data-rail-only="true" data-menu-collapsed={menuCollapsed || undefined}>
-              {menuCollapsed && <SidebarNavigation />}
+            <aside className="sidebar" data-rail-only="true" data-menu-collapsed="true">
+              <SidebarNavigation />
             </aside>
             <SettingsPage />
           </>
         ) : (
           <>
             <Sidebar>
-              {!menuCollapsed && <SquadsEntry />}
               <EnvironmentNotice />
               <BackendLocationNotice />
-              {!menuCollapsed && <SidebarTasks />}
               <ConversationList />
             </Sidebar>
             {worktreesOpen ? (

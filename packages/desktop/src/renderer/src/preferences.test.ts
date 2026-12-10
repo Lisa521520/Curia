@@ -171,22 +171,21 @@ describe('the sidebar splitting into a menu and a list', () => {
     expect(usePreferences.getState().conversationListWidth).toBe(width)
   })
 
-  it('keeps a sidebar that was put away out of the way, down to the icons', async () => {
+  it('keeps a put-away list preference', async () => {
     storage.set('antumi.preferences', JSON.stringify({ sidebarHidden: true }))
     const { usePreferences } = await import('./preferences')
-    expect(usePreferences.getState().sidebarMenuCollapsed).toBe(true)
     expect(usePreferences.getState().sidebarHidden).toBe(true)
   })
 
-  it('keeps the one column for a sidebar that showed', async () => {
+  it('migrates a legacy one-column width to the list width', async () => {
     storage.set('antumi.preferences', JSON.stringify({ sidebarWidth: 400 }))
     const { usePreferences } = await import('./preferences')
-    expect(usePreferences.getState().sidebarMenuCollapsed).toBe(false)
     expect(usePreferences.getState().sidebarWidth).toBe(400)
+    expect(usePreferences.getState().conversationListWidth).toBe(344)
   })
 
   it('leaves a list width set since alone', async () => {
-    storage.set('antumi.preferences', JSON.stringify({ sidebarWidth: 400, sidebarMenuCollapsed: true, conversationListWidth: 300 }))
+    storage.set('antumi.preferences', JSON.stringify({ sidebarWidth: 400, conversationListWidth: 300 }))
     const { usePreferences } = await import('./preferences')
     expect(usePreferences.getState().conversationListWidth).toBe(300)
   })
@@ -254,7 +253,7 @@ describe('backdrop preferences', () => {
     ['none', 'none', 'aurora'], ['sea-glass', 'preset', 'sea-glass'], ['funky-fresh', 'preset', 'funky-fresh'], ['invalid', 'none', 'aurora']
   ])('migrates legacy backdrop %s once, removing the obsolete key', async (backdrop, mode, preset) => {
     const { migratePreferencesRecord, parsePreferences } = await import('./preferences')
-    const original = { backdrop, theme: 'dark', conversationKinds: 'all', sidebarMenuCollapsed: false }
+    const original = { backdrop, theme: 'dark', conversationKinds: 'all' }
     const migrated = migratePreferencesRecord(original)
     expect(migrated).not.toBe(original)
     expect(migrated).not.toHaveProperty('backdrop')
@@ -264,7 +263,7 @@ describe('backdrop preferences', () => {
   })
   it('does not overwrite an already-migrated mode or its preset', async () => {
     const { migratePreferencesRecord, parsePreferences } = await import('./preferences')
-    const saved = { backdrop: 'sea-glass', backdropMode: 'image', backdropPreset: 'nebula', conversationKinds: 'all', sidebarMenuCollapsed: true }
+    const saved = { backdrop: 'sea-glass', backdropMode: 'image', backdropPreset: 'nebula', conversationKinds: 'all', conversationListWidth: 300 }
     expect(migratePreferencesRecord(saved)).toBe(saved)
     expect(parsePreferences(saved)).toMatchObject({ backdropMode: 'image', backdropPreset: 'nebula' })
     expect(parsePreferences(saved)).not.toHaveProperty('backdrop')
@@ -281,7 +280,7 @@ describe('backdrop preferences', () => {
   })
   it('retains the existing migrations alongside backdrop migration', async () => {
     const { parsePreferences } = await import('./preferences')
-    expect(parsePreferences({ backdrop: 'funky-fresh', translateModels: { codex: 'small' }, requestPopup: false, sidebarDiscussions: false, showArchivedDiscussions: true, sidebarHidden: true, sidebarWidth: 400 })).toMatchObject({ backdropMode: 'preset', backdropPreset: 'funky-fresh', quickModels: { codex: 'small' }, island: 'off', conversationKinds: 'conversations', showArchivedConversations: true, sidebarMenuCollapsed: true, conversationListWidth: 344 })
+    expect(parsePreferences({ backdrop: 'funky-fresh', translateModels: { codex: 'small' }, requestPopup: false, sidebarDiscussions: false, showArchivedDiscussions: true, sidebarHidden: true, sidebarWidth: 400 })).toMatchObject({ backdropMode: 'preset', backdropPreset: 'funky-fresh', quickModels: { codex: 'small' }, island: 'off', conversationKinds: 'conversations', showArchivedConversations: true, sidebarHidden: true, conversationListWidth: 344 })
   })
 })
 

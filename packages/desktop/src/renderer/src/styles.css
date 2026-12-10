@@ -4106,20 +4106,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .statusbar .statusbar-feedback[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
 .feedback-issue-link { color: inherit; text-decoration: none; }
 
-.statusbar :is(.statusbar-settings, .statusbar-help) {
-  width: 24px;
-  height: 24px;
-  margin-right: 2px;
-}
-/* With the menu collapsed to the icon rail, settings/help live in the rail column instead.
-   The rail stands alone while settings are open, so key off the rail, not the whole sidebar. */
-body:has(#sidebar-navigation) .statusbar :is(.statusbar-settings, .statusbar-help) { display: none; }
-
-.statusbar :is(.statusbar-settings, .statusbar-help) svg {
-  width: 15px;
-  height: 15px;
-}
-
 .statusbar-settings[aria-pressed='true'], .statusbar-help[aria-expanded='true'] {
   background: var(--surface-muted);
   color: var(--text);

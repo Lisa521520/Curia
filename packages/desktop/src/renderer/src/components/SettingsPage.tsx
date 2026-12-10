@@ -6,7 +6,7 @@ import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-stor
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { ArrowLeftIcon, BellIcon, CloudIcon, ContrastIcon, LockIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
+import { ArrowLeftIcon, BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -106,8 +106,8 @@ function PermissionSettings() {
 function RunPermissionSettings() {
   return (
     <>
-      <SettingsGroup title={t('ChatCodeRun.run')} icon={<PulseIcon />}><RunSettings /></SettingsGroup>
-      <SettingsGroup title={t('SettingsPage.permissions')} icon={<LockIcon />}><PermissionSettings /><AlwaysAllowedSites /></SettingsGroup>
+      <SettingsGroup title={t('ChatCodeRun.run')}><RunSettings /></SettingsGroup>
+      <SettingsGroup title={t('SettingsPage.permissions')}><PermissionSettings /><AlwaysAllowedSites /></SettingsGroup>
     </>
   )
 }

@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { setPreference, usePreferences } from '../preferences'
-import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
+import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
 import { SidebarNavigation, useConversationListHidden } from './SidebarNavigation'
 
 // The lists down the window's left. Its right edge drags to resize it between the limits in
@@ -10,11 +10,11 @@ import { SidebarNavigation, useConversationListHidden } from './SidebarNavigatio
 // With the menu collapsed to icons, they stand in a column of their own beside it, with a width
 // of its own, and can be put away while the icons stay.
 export function Sidebar({ children }: { children: ReactNode }) {
-  const collapsed = usePreferences((p) => p.sidebarMenuCollapsed)
-  const widthKey = collapsed ? 'conversationListWidth' : 'sidebarWidth'
+  // The menu is always the icon rail beside the conversation list; there is no expanded mode.
+  const widthKey = 'conversationListWidth' as const
   const saved = usePreferences((p) => p[widthKey])
   const hidden = useConversationListHidden()
-  const navigationWidth = collapsed ? COLLAPSED_NAVIGATION_WIDTH : 0
+  const navigationWidth = COLLAPSED_NAVIGATION_WIDTH
   const [windowWidth, setWindowWidth] = useState(() => typeof window === 'undefined' ? 1280 : window.innerWidth)
   const [dragged, setDragged] = useState<number | null>(null)
   const sidebar = useRef<HTMLDivElement>(null)
@@ -67,8 +67,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
   }
 
   return (
-    <aside id="sidebar" className="sidebar" data-menu-collapsed={collapsed} data-list-hidden={hidden} style={{ '--sidebar-width': `${width}px` }}>
-      {collapsed && <SidebarNavigation />}
+    <aside id="sidebar" className="sidebar" data-menu-collapsed="true" data-list-hidden={hidden} style={{ '--sidebar-width': `${width}px` }}>
+      <SidebarNavigation />
       <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" hidden={hidden}>
       {children}
       <div
@@ -84,7 +84,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         title={t('Sidebar.dragToResizeDoubleClickToReset')}
         tabIndex={0}
         onKeyDown={handleKeyDown}
-        onDoubleClick={() => setPreference(widthKey, collapsed ? DEFAULT_CONVERSATION_LIST_WIDTH : DEFAULT_SIDEBAR_WIDTH)}
+        onDoubleClick={() => setPreference(widthKey, DEFAULT_CONVERSATION_LIST_WIDTH)}
         onPointerDown={(event) => {
           if (event.button !== 0) {
             return

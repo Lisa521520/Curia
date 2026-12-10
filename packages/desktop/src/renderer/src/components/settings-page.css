@@ -366,7 +366,6 @@
 .settings .settings-section-header p { margin: 6px 0 0; max-width: 70ch; font-size: var(--settings-body); line-height: 1.5; font-weight: 400; color: var(--text-muted); }
 .settings .settings-subsection + .settings-subsection { margin-top: 40px; }
 .settings .settings-subsection-title { display: flex; align-items: center; gap: 10px; padding: 0; margin: 0 0 4px; border: 0; font-size: var(--settings-section); font-weight: 500; color: var(--text); }
-.settings .settings-subsection-title > svg { display: none; }
 .settings .settings-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
 
 /* Rows */

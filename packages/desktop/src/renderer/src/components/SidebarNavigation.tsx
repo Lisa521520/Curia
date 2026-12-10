@@ -33,11 +33,10 @@ export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.g
 }
 
 export function useConversationListHidden(): boolean {
-  const collapsed = usePreferences((s) => s.sidebarMenuCollapsed)
   const hidden = usePreferences((s) => s.sidebarHidden)
   const open = useConversationsOpen()
   const taskOpen = useCore(taskUsesConversationList)
-  return collapsed && (hidden || (!open && !taskOpen))
+  return hidden || (!open && !taskOpen)
 }
 
 function showConversationList(): void {
