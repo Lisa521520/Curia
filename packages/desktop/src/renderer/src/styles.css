@@ -1607,7 +1607,7 @@ button.task-tag:hover {
 
 .window-brand-name {
   font-family: 'Curia Brand', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  font-size: var(--ui-control-size);
+  font-size: calc(var(--ui-control-size) + 4px);
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--text);
@@ -11613,7 +11613,7 @@ button.squad-member-main { cursor: pointer; }
    every palette; the native title bar keeps its OS font. */
 :root[data-palette='work'] .window-brand-name {
   font-family: 'Curia Brand', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: 0.01em;
