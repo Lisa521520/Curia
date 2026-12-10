@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { t, useLocale } from '../i18n'
-import icon from '../assets/curia-mark.png'
 import './windows-caption.css'
 
 const CaptionState = z.object({ maximized: z.boolean(), fullscreen: z.boolean() })
@@ -28,7 +27,7 @@ export function WindowsCaption() {
   const action = (value: 'minimize' | 'maximize' | 'close') => window.antumi?.captionAction?.(value)
   const restore = t(state.maximized ? 'WindowsCaption.restore' : 'WindowsCaption.maximize')
   return <div className="windows-caption">
-    <div className="windows-caption-title"><img src={icon} alt="" /></div>
+    <div className="windows-caption-title"><span className="windows-caption-mark" aria-hidden="true" /></div>
     <div className="windows-caption-actions">
       <button type="button" aria-label={t('WindowsCaption.minimize')} title={t('WindowsCaption.minimize')} onClick={() => action('minimize')}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12" /></svg>

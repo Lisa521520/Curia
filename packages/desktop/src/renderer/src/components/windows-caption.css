@@ -22,7 +22,14 @@
   padding-left: 8px;
   font-size: var(--ui-control-size);
 }
-.windows-caption-title img { width: 22px; height: 22px; object-fit: contain; }
+/* The mark takes its colour from the caption text: white on a dark palette, black on a light one. */
+.windows-caption-mark {
+  width: 22px;
+  height: 22px;
+  background-color: currentColor;
+  -webkit-mask: url('../assets/curia-mark.png') center / contain no-repeat;
+  mask: url('../assets/curia-mark.png') center / contain no-repeat;
+}
 .windows-caption-actions {
   height: 100%;
   display: flex;
