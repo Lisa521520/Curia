@@ -70,7 +70,7 @@ type UnattendedRun = { mode?: UnattendedMode; permission: ChatPermissionMode; re
 type AutomaticInvestigationHooks = { owns(id: string): boolean; takeover(id: string): void; unattended?(id: string): UnattendedRun | null }
 // A saved agent's notes from earlier runs, as its conversation's agent is given them (agent-memory-note.ts).
 // prepare: before a start, the note that process gets, at most `room` long; tools: whether its
-// agent has Antumi's tools to write to its memory with. given: what the conversation's process was
+// agent has Curia's tools to write to its memory with. given: what the conversation's process was
 // started with. named: the provider named the session it runs.
 type AgentMemoryHooks = {
   prepare(conversationId: string, session: { providerSessionId: string | null; resume: boolean }, room: number, tools: boolean): Promise<string | null>
@@ -288,7 +288,7 @@ export class ConversationService {
   private readonly settleWaiters = new Map<string, Set<() => void>>()
   // The tail of each conversation's sends and retries, for an agent that takes them one at a time.
   private readonly serialActions = new Map<string, Promise<void>>()
-  // Antumi's own questions waiting on the user, by request id.
+  // Curia's own questions waiting on the user, by request id.
   private readonly asks = new Map<string, { resolve: (answer: ChatAnswer) => void; reject: (error: Error) => void }>()
   // Conversations a scheduled run is carrying out, by the mode it runs in: nobody is there, so
   // what their agents ask is answered as the mode says (unattendedAnswer) until the user acts in
@@ -298,7 +298,7 @@ export class ConversationService {
   private readonly unattended = new Map<string, UnattendedRun>()
   // Requests already answered that way, which the next items may still show as open.
   private readonly autoAnswered = new Set<string>()
-  // Questions such a run's agent asked, waiting a while for the user before Antumi answers them
+  // Questions such a run's agent asked, waiting a while for the user before Curia answers them
   // (UNATTENDED_QUESTION_WAIT_MS), by conversation and request id.
   private readonly heldQuestions = new Map<string, NodeJS.Timeout>()
   // How long such a question waits; a test may shorten it.
@@ -313,8 +313,8 @@ export class ConversationService {
     private readonly emit: (event: ConversationEvent) => void,
     private readonly projects: ProjectRegistry,
     private readonly attachments: AttachmentStore,
-    // Antumi's MCP server for a conversation's agent, acting for that conversation; null leaves the
-    // agent without Antumi's tools.
+    // Curia's MCP server for a conversation's agent, acting for that conversation; null leaves the
+    // agent without Curia's tools.
     private readonly mcp: ((conversationId: string) => McpServer) | null = null,
     // Where a conversation started in worktrees lays them out; null offers none.
     worktreesRoot: WorktreeRootsInput | null = null,
@@ -402,7 +402,7 @@ export class ConversationService {
   // The skills bundle an agent's start gets, from the library, or null for none; asked at each
   // start. A bundle that cannot be built keeps no agent from starting: it is noted and left out.
   private skillsFor: ((agent: AgentKind, selected?: readonly SkillRef[] | null) => Promise<{ dir: string } | null>) | null = null
-  // The user's MCP servers an agent's start gets beside Antumi's; asked at each start, like skills.
+  // The user's MCP servers an agent's start gets beside Curia's; asked at each start, like skills.
   // readOnly: for a group chat member, which gets only the servers' read-only tools.
   private userMcpFor: ((agent: AgentKind, readOnly: boolean, selected?: readonly string[] | null) => AgentMcpServer[]) | null = null
   setUserMcpProvider(provider: (agent: AgentKind, readOnly: boolean, selected?: readonly string[] | null) => AgentMcpServer[]): void {
@@ -413,7 +413,7 @@ export class ConversationService {
   }
 
   // What a conversation opened for a chat platform's asker starts with in place of everything
-  // above: Antumi's MCP server serving only these tools. Without it none can start.
+  // above: Curia's MCP server serving only these tools. Without it none can start.
   // A locked-down agent's tools and what it is told of them, as its channel gives them now.
   private channelTools: { mcp(conversationId: string): McpServer; tools(conversationId: string): readonly string[]; instructions?(conversationId: string): string | null } | null = null
   setChannelTools(provider: { mcp(conversationId: string): McpServer; tools(conversationId: string): readonly string[]; instructions?(conversationId: string): string | null }): void {
@@ -867,7 +867,7 @@ export class ConversationService {
     if (permissionMode) this.store.setChatOptions(id, { permissionMode })
     if (model || effort || start.account) this.store.setChatOptions(id, { [agent]: { model, effort, ...(start.account ? { account: start.account } : {}) } })
     // The paths as picked, not resolved: the same strings a task stores for them. Not a worktree
-    // Antumi laid out for a delegated member (start.unlisted): no one picks that again.
+    // Curia laid out for a delegated member (start.unlisted): no one picks that again.
     if (!start.unlisted) this.projects.remember(picked)
     // The agent starts once setup ends; a failure shows in its tab, with no first message to tell the agent in.
     if (made.length && setups.length && this.worktreeSetup) {
@@ -1644,7 +1644,7 @@ export class ConversationService {
   }
 
   // A session the agent ran outside Antumi, taken in as a stage that has ended, on that session: the
-  // next start resumes it, as it would a stage of Antumi's own. title: what the session was called.
+  // next start resumes it, as it would a stage of Curia's own. title: what the session was called.
   importStage(id: string, agent: AgentKind, providerSessionId: string | null, transcript: Transcript, title: { text: string; locked: boolean } | null = null, update?: { stageId: string; order: readonly string[] }, origin?: { account?: string | null; backend?: string | null }): Conversation {
     const current = this.get(id)
     if (current.sessionId || this.launching.has(id)) throw new Rejection('conversation-running')
@@ -2609,7 +2609,7 @@ export class ConversationService {
 
   // The mode the stage runs in, however it got there: a plan approved to carry out with edits
   // accepted leaves the conversation in acceptEdits, not in the plan mode the user picked.
-  // Only a mode Antumi names is remembered: a runner's own words for a setting it has no name for
+  // Only a mode Curia names is remembered: a runner's own words for a setting it has no name for
   // are not a mode a delegation could inherit (delegatedMode would read them as none of its modes
   // and narrow every member to ask), so the conversation keeps the mode the user last chose.
   private rememberMode(conversationId: string, items: readonly ChatItem[]): void {
@@ -2924,7 +2924,7 @@ export class ConversationService {
     return new Promise((resolve, reject) => this.asks.set(requestId, { resolve: (answer) => resolve(answer.decision), reject }))
   }
 
-  // A question of Antumi's answered as cancelled (the agent went, the stage was replayed) has
+  // A question of Curia's answered as cancelled (the agent went, the stage was replayed) has
   // nobody left to tell; its waiter learns so here.
   private settleAsks(items: readonly ChatItem[]): void {
     for (const item of items) {
@@ -3359,7 +3359,7 @@ export class ConversationService {
       // Only folders no process is shown to use; the others stay until one is.
       await this.settleLaunches().catch((error: unknown) => console.error('[antumi-core] settling launch files failed', error))
       await rmdir(launchRoot(this.sessionsRoot, id)).catch(() => {})
-      // The folder goes too, unless it still holds the workspace Antumi made, which stays.
+      // The folder goes too, unless it still holds the workspace Curia made, which stays.
       await rmdir(directory).catch(() => {})
       await rm(this.attachments.pastedTextDir(id), { recursive: true, force: true }).catch(() => {})
       this.store.delete(id)
@@ -3386,7 +3386,7 @@ export class ConversationService {
     if (!saved) return
     if (message.role === 'assistant' && message.complete) this.store.completePendingUsers(stage.id)
     if (message.role === 'user' && !conversation.titleLocked && conversation.title === '新会话') {
-      // The user's own words name it, not Antumi's note of a branch switch before them.
+      // The user's own words name it, not Curia's note of a branch switch before them.
       const titleText = plainTeamMentions(withoutBranchSwitchNote(withoutDelegationWritingNote(text)))
       const first = titleText.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, ' ')).find(Boolean)
       if (first) {
@@ -3577,7 +3577,7 @@ export class ConversationService {
     return this.preparing.has(stageId) || [...this.launches.values()].some((launched) => launched.stageId === stageId)
   }
 
-  // What the user said in a message: of a handoff's, only their note, as Antumi's instruction to read
+  // What the user said in a message: of a handoff's, only their note, as Curia's instruction to read
   // the file is not theirs and stays out of the title, search and later handoffs.
   private userPart(id: string, text: string): string {
     const handoff = parseHandoffMessage(text)

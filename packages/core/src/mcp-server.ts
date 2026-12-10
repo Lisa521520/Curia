@@ -19,8 +19,8 @@ import { BROWSER_ARGUMENTS, BROWSER_TOOL_SPECS, browserToolsOverCore, type Brows
 import { HISTORY_ARGUMENTS, HISTORY_TOOL_SPECS, historyToolsOverCore, type HistoryTools } from './mcp-history-tools'
 import { TERMINAL_ARGUMENTS, TERMINAL_TOOL_SPECS, terminalToolsOverCore, type TerminalTools } from './mcp-terminal-tools'
 
-// A tools-only MCP server over stdio, giving an agent Antumi's own tools: showing a file it wrote in
-// the chat, the browser Antumi hosts, terminals of its own in the app's panel, and, unless the user
+// A tools-only MCP server over stdio, giving an agent Curia's own tools: showing a file it wrote in
+// the chat, the browser Curia hosts, terminals of its own in the app's panel, and, unless the user
 // turned it off, reading their history in Antumi.
 // Messages are newline-delimited JSON-RPC 2.0; stdout is the channel, so logs go to stderr.
 
@@ -230,7 +230,7 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
   if (agents) entries.push(...agents)
   if (teams) entries.push(...teams)
   if (management) entries.push(...management.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
-  // Antumi's list, not the checkout: a planning agent writes to it too.
+  // Curia's list, not the checkout: a planning agent writes to it too.
   if (todo) entries.push(...todo)
   // Likewise what its agent keeps for next time: a read-only member writes to it too.
   if (memory) entries.push(...memory)

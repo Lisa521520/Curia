@@ -56,7 +56,7 @@ describe('after the handover, wired as core runs it', () => {
   let fixes: SourceFixService
   let clock: number
   let task: Task
-  // The tracker: what the issue is, its comments, the status moves Antumi made, and whether it
+  // The tracker: what the issue is, its comments, the status moves Curia made, and whether it
   // refuses a rule's next read.
   let issue: SourceTransitions
   let tracker: SourceComment[]
@@ -326,7 +326,7 @@ describe('after the handover, wired as core runs it', () => {
     expect(moves).toEqual([])
     await round()
     expect(fixStore.get(runId)?.handoff).toMatchObject({ status: 'In Progress', ownership: 'sole' })
-    // Antumi writes the status after all; the tracker hands it to QA as it does.
+    // Curia writes the status after all; the tracker hands it to QA as it does.
     await write()
     await settled()
     expect(moves).toEqual(['resolve'])

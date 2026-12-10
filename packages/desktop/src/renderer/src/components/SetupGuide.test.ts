@@ -41,7 +41,7 @@ beforeEach(() => {
 })
 
 describe('ProviderPicker', () => {
-  it('offers local configuration before any Antumi provider has been added', () => {
+  it('offers local configuration before any Curia provider has been added', () => {
     const html = renderToStaticMarkup(createElement(ProviderPicker, { agent: 'codex', value: null, onChange: () => {} }))
     expect(html).toContain('aria-label="服务商：本机配置"')
   })

@@ -98,7 +98,7 @@ describe('findSshBackendPlace', () => {
     expect(await problem((s) => (s.includes('uname -s') ? { code: 0, stdout: 'os=Linux\narch=riscv64\n' } : undefined))).toEqual({ kind: 'arch', arch: 'riscv64' })
     expect(await problem(() => undefined, () => null)).toEqual({ kind: 'arch', arch: 'x86_64' })
     expect(await problem((s) => (s.includes('uname -s') ? { code: 0, stdout: 'os=Linux\narch=x86_64\nkill=b true\nlinger=no\nuid=1000\n' } : undefined))).toEqual({ kind: 'linger' })
-    // Without a Node new enough, the one Antumi installs; here neither the server nor this app could get it.
+    // Without a Node new enough, the one Curia installs; here neither the server nor this app could get it.
     const unreachable = (s: string) => (s.includes('.archive.') ? { code: 11 } : undefined)
     expect(await problem((s) => (s.includes('command -v "$1"') ? { code: 127 } : unreachable(s)))).toMatchObject({ kind: 'node-download', detail: expect.stringContaining('could not download') })
     expect(await problem((s) => (s.includes('--version') ? { code: 0, stdout: 'v22.1.0\n' } : unreachable(s)))).toMatchObject({ kind: 'node-download' })

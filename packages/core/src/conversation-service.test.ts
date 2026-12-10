@@ -1876,7 +1876,7 @@ describe('ConversationService', () => {
     expect(service.get(own.id).taskId).toBe(owner.id)
   })
 
-  it('deletes a conversation with its agent and files, but keeps the workspace Antumi made for it', async () => {
+  it('deletes a conversation with its agent and files, but keeps the workspace Curia made for it', async () => {
     const created = await service.create('claude', [])
     await service.send(created.id, 'Hello')
     await settle()
@@ -1992,7 +1992,7 @@ describe('ConversationService', () => {
     expect(JSON.stringify(first)).toContain('watch the tests')
     await settle()
     expect(service.messages(created.id).filter((message) => message.role === 'user').map((message) => message.text)).toEqual(['watch the tests'])
-    expect(service.get(created.id).title).not.toContain('Antumi')
+    expect(service.get(created.id).title).not.toContain('Curia')
   })
 
   it.each(['Look at these screenshots', ''])('attaches images to the first handoff message with note %j', async (note) => {
@@ -2077,7 +2077,7 @@ describe('ConversationService', () => {
     service.setAutomaticInvestigation({ owns: () => owned, takeover: () => {}, unattended: (candidate) => owned && candidate === id ? { mode: 'acceptEdits', permission: 'ask', reads: 'only' } : null })
     await service.openInvestigation('claude', [], false, { permissionMode: 'ask', readOnly: true }, { source, title: 'Crash', automaticId: id })
     const { sessionId } = await service.beginInvestigation(id, { title: 'Crash', brief: '# Issue', readable: [] }, 'Find the cause', undefined, [], `auto-investigate:${id}`)
-    // The command reaches Antumi first in the assistant's tool call, then in the request about it.
+    // The command reaches Curia first in the assistant's tool call, then in the request about it.
     const ask = (requestId: string, command: string) => {
       daemon.emit(sessionId!, { type: 'assistant', message: { id: `m-${requestId}`, model: 'claude-sonnet-5', content: [{ type: 'tool_use', id: `toolu_${requestId}`, name: 'Bash', input: { command } }] } })
       daemon.emit(sessionId!, { type: 'control_request', request_id: requestId, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command }, tool_use_id: `toolu_${requestId}` } })

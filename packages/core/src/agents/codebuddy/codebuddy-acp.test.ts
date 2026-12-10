@@ -46,7 +46,7 @@ describe('CodeBuddy Code ACP', () => {
     expect(() => driver.setOption('permissionMode', 'readOnly')).toThrow()
   })
 
-  it('replays a recorded session: a reply, an approved command and an approved Antumi MCP call', () => {
+  it('replays a recorded session: a reply, an approved command and an approved Curia MCP call', () => {
     const driver = replayed(recording)
     expect(driver.failure()).toBeNull()
     expect(items(driver, 'user').map((item) => item.text)).toEqual(['say hi', 'RUN-BASH please', 'RUN-MCP please'])
@@ -109,7 +109,7 @@ describe('CodeBuddy Code ACP', () => {
   it('refuses a prompt longer than the line its ACP reads, which would stall the process, before it goes', () => {
     const driver = opened()
     const image = (bytes: number) => ({ id: `${'a'.repeat(64)}.png`, width: 4, height: 3, mime: 'image/png' as const, path: '/store/a.png', read: () => new Uint8Array(bytes) })
-    // Four of Antumi's largest images come to about 22 MB in base64; seven pass 32 MiB.
+    // Four of Curia's largest images come to about 22 MB in base64; seven pass 32 MiB.
     expect(driver.send('look', Array.from({ length: 4 }, () => image(4 * 1024 * 1024))).wire).toMatchObject({ method: 'session/prompt' })
     expect(() => driver.send('look', Array.from({ length: 7 }, () => image(4 * 1024 * 1024)))).toThrow(expect.objectContaining({ reason: 'chat-prompt-too-large', message: expect.stringContaining('最多接收 32 MB') }))
   })

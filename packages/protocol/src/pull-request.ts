@@ -129,7 +129,7 @@ export type PullRequestMergeMethod = z.infer<typeof PullRequestMergeMethod>
 export const PullRequestHandoffKind = z.enum(['checks', 'reviews'])
 export type PullRequestHandoffKind = z.infer<typeof PullRequestHandoffKind>
 
-// Antumi's MCP tools for the agent of a task: what its pull requests stand at, and opening one,
+// Curia's MCP tools for the agent of a task: what its pull requests stand at, and opening one,
 // which the user confirms in the chat first where the agent asks nothing for MCP tools.
 export const PULL_REQUEST_TOOLS = {
   status: 'antumi_pull_request_status',

@@ -42,7 +42,7 @@ function opened(options: ChatStageOptions = OPTIONS, initialized: unknown = INIT
   expect(due(driver).map((frame) => frame.method)).toEqual(['authenticate'])
   receive(driver, { id: 'opencode-auth', result: {} })
   const [session] = due(driver)
-  // Antumi's own MCP server rides in its config instead (opencodeConfig), where Code Mode can be off.
+  // Curia's own MCP server rides in its config instead (opencodeConfig), where Code Mode can be off.
   expect(session).toMatchObject({ method: 'session/new', params: { cwd: '/work/repo', additionalDirectories: ['/work/other'], mcpServers: [] } })
   receive(driver, { id: 'opencode-session', result: { sessionId: 'ses_1', configOptions: config() } })
   return driver
@@ -75,7 +75,7 @@ describe('OpenCode over ACP', () => {
     expect(items(driver, 'state').at(-1)).toMatchObject({ model: 'openai/gpt-6', effort: null })
   })
 
-  it('starts a read-only stage in the agent Antumi adds for it', () => {
+  it('starts a read-only stage in the agent Curia adds for it', () => {
     const driver = new OpenCodeAcp('stage', { ...OPTIONS, readOnly: true, preferred: { permissionMode: 'readOnly' } })
     due(driver)
     receive(driver, { id: 'opencode-init', result: INITIALIZED })

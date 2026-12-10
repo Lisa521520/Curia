@@ -69,7 +69,7 @@ let accepted: string[]
 let acceptFails: boolean
 // What the next delivery fails with, once.
 let delivering: Error | null
-// Antumi's latest write of the issue's status.
+// Curia's latest write of the issue's status.
 let statusWrite: { pending: boolean; key: string; result: string | null } | null
 
 const testDependencies = (): ConstructorParameters<typeof SourceFixService>[1] => ({
@@ -1364,12 +1364,12 @@ describe('after the handover', () => {
   })
 
   // A rule given up on and tried again, or a move by hand in Antumi: both are a write of its status.
-  it('reads the issue as handed over again once Antumi writes its status, and accepts it only once someone else finishes it', async () => {
+  it('reads the issue as handed over again once Curia writes its status, and accepts it only once someone else finishes it', async () => {
     // The handover's rule gave up: the issue stays the user's, in progress.
     statusWrite = { pending: false, key: 'w1:1', result: null }
     await handed(() => { facts = { ...facts!, status: 'In Progress', statusCategory: 'doing', assignees: [me] } })
     expect(store.get(id)?.handoff).toMatchObject({ status: 'In Progress', write: 'w1:1' })
-    // Antumi writes it on, and the tracker hands it to QA as it does.
+    // Curia writes it on, and the tracker hands it to QA as it does.
     statusWrite = { pending: true, key: 'w2:2', result: null }
     await issue('Resolved', 'done', [qa])
     expect(accepted).toEqual([])

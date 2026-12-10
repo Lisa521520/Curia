@@ -30,7 +30,7 @@ export const traeDialect: AcpDialect = {
   modes: { acceptEdits: 'default', plan: 'plan', auto: 'auto', bypass: 'bypass_permissions' },
   toolName: (_input, _name, title, toolCallId) => {
     const mcp = title?.match(MCP_TOOL)
-    // Antumi knows an MCP tool as <server>.<tool>, as it does Codex's and Cursor's.
+    // Curia knows an MCP tool as <server>.<tool>, as it does Codex's and Cursor's.
     if (mcp) return `${mcp[1]}.${mcp[2]}`
     // The question form and the plan review each close a call of their own: name them as Claude's are.
     if (title === 'Ask User Question') return 'AskUserQuestion'

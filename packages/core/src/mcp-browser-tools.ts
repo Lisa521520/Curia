@@ -94,7 +94,7 @@ export const BROWSER_TOOL_SPECS: ReadonlyArray<ToolSpec & { kind: BrowserToolKin
       additionalProperties: false
     },
     // Not marked open-world although it is: Codex asks before every such call through a request
-    // Antumi's chat does not answer, so the page would never open. The site gate in core is the
+    // Curia's chat does not answer, so the page would never open. The site gate in core is the
     // check that matters, the same for both agents.
     annotations: acts
   },

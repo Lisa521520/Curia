@@ -411,7 +411,7 @@ describe('questions on the issue', () => {
       expect(loop.state(subject())).toMatchObject({ kind: 'undelivered', question: { reason: '到截止时间也没能送达' } })
     })
 
-    it('does not wake on a passer-by, a bot or Antumi itself, and tells of a reply it cannot place', async () => {
+    it('does not wake on a passer-by, a bot or Curia itself, and tells of a reply it cannot place', async () => {
       await posted()
       comments.push(comment('c-1', { authorId: 'passer' }), comment('c-2', { bot: true }))
       expect(loop.state(subject())).toMatchObject({ kind: 'waiting' })

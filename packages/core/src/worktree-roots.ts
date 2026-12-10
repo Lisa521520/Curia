@@ -16,7 +16,7 @@ async function isDirectory(dir: string): Promise<boolean> {
 const inside = (dir: string, parent: string) => dir === parent || dir.startsWith(parent + path.sep)
 
 // Where worktrees are laid out: the folder the user picked (ChatSettings.worktreeRoot), else the
-// default under Antumi's home. Every root anything was laid out under is remembered, so what was
+// default under Curia's home. Every root anything was laid out under is remembered, so what was
 // made before a change is still found, listed and cleaned where it is; nothing is ever moved.
 export class WorktreeRoots {
   private readonly known: string[]
@@ -50,7 +50,7 @@ export class WorktreeRoots {
     return this.known.includes(current) ? [...this.known] : [...this.known, current]
   }
 
-  // Strict roots hold nothing but what Antumi laid out by id; the default has always been read as a whole.
+  // Strict roots hold nothing but what Curia laid out by id; the default has always been read as a whole.
   strict(root: string): boolean {
     return root !== this.defaultRoot
   }
@@ -92,7 +92,7 @@ export class WorktreeRoots {
   }
 
   // A folder the user picks for new worktrees, made if missing: null when it is the default.
-  // Refused inside Antumi's home, where its own data is, and inside a git checkout, which would
+  // Refused inside Curia's home, where its own data is, and inside a git checkout, which would
   // show every worktree as an untracked folder.
   async check(input: string): Promise<string | null> {
     const expanded = input === '~' || /^~[\\/]/.test(input) ? path.join(os.homedir(), input.slice(1)) : input

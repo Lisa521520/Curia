@@ -104,7 +104,7 @@ describe('SessionImports', () => {
     expect(store.sessionImports()).toEqual([])
   })
 
-  it('keeps an imported Antumi conversation when its external session is later archived', async () => {
+  it('keeps an imported Curia conversation when its external session is later archived', async () => {
     const [conversation] = await imports.import([{ agent: 'claude', sessionId: SESSION }])
     summaries = []
     expect(await imports.list()).toEqual([])
@@ -169,7 +169,7 @@ describe('SessionImports', () => {
     expect(service.stages(imported!.id)).toHaveLength(3)
   })
 
-  it("leaves out Antumi's own sessions and those in its folders", async () => {
+  it("leaves out Curia's own sessions and those in its folders", async () => {
     const own = await service.create('claude', [project])
     const ownSession = service.stages(own.id)[0]!.providerSessionId!
     const home = path.join(root, 'home', 'worktrees', 'x')

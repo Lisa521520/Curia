@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AgentKind } from './agent'
 
-// new: never imported; imported: Antumi holds all of it; updated: it went on in the terminal
+// new: never imported; imported: Curia holds all of it; updated: it went on in the terminal
 // after it was imported, and importing again brings in those turns.
 export const ExternalSessionStatus = z.enum(['new', 'imported', 'updated'])
 export type ExternalSessionStatus = z.infer<typeof ExternalSessionStatus>

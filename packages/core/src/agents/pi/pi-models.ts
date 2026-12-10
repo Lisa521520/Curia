@@ -18,7 +18,7 @@ export type PiModel = z.infer<typeof PiModel>
 const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const OPTIONAL_LEVELS: ReadonlySet<string> = new Set(['xhigh', 'max'])
 
-// Antumi names a Pi model provider/id, the selector Pi itself takes.
+// Curia names a Pi model provider/id, the selector Pi itself takes.
 export const piModelId = (model: Pick<PiModel, 'provider' | 'id'>) => `${model.provider}/${model.id}`
 
 export function parsePiModelId(value: string): { provider: string; modelId: string } | null {
@@ -57,7 +57,7 @@ export function piProviderModels(provider: Pick<ProviderLaunch, 'providerId' | '
 }
 
 // The models as registerProvider takes them. Pi needs a context window and an output limit; where
-// the provider gives none, ones every coding model takes. It reports no prices: Antumi keeps none.
+// the provider gives none, ones every coding model takes. It reports no prices: Curia keeps none.
 export function piProviderEntries(provider: Pick<ProviderLaunch, 'models'>): PiProviderModel[] {
   return provider.models.map((model) => {
     const levels = piLevels(model)

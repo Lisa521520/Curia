@@ -157,10 +157,10 @@ const UsageParams = z.object({ windowKinds: z.array(z.string()).optional() })
 // chat-queue-order: queued messages may move up or down (conversations.moveQueued).
 // plugin-pages: a plugin may ship pages the desktop frames (PluginInfo.pages, plugins.pageFiles, plugins.pageCall; docs/PLUGINS.md).
 // task-create-id: desktop chat drafts can choose a durable id for idempotent tasks.create.
-// agent-process-check: Antumi's MCP server acts for its conversation only from under that conversation's
+// agent-process-check: Curia's MCP server acts for its conversation only from under that conversation's
 //   running agent process (conversations.ownsProcess).
 export const CORE_FEATURES = ['conversation-export-v1', 'provider-selection-v2', 'deferred-workspace', 'chat-queue-order', 'agent-proxy', 'squad-calls', 'mobile', 'wechat-remote', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'task-create-id', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'conversation-add-project', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'composer-predictions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-attachments', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'squad-member-delegation', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'chat-catalog-refresh', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'conversation-accounts', 'handoff-images', 'handoff-provider', 'source-writeback', 'cc-switch-import', 'plugin-update-check', 'source-writeback-lanes', 'source-writeback-per-type', 'source-auto-fix', 'source-agent-task-proposals', 'project-choices', 'project-suggestions', 'source-hub-tasks', 'source-task-drafts', 'source-start-repair', 'source-investigation-tasks', 'source-investigation-configured-permissions', 'draft-mention-targets', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools', 'channel-follow-ups', 'managed-steer', 'agent-call-redirect', 'delegation-chat', 'mobile-push', 'delegation-scope', 'mobile-push-harmony', 'mobile-translate', 'mobile-conversation-actions', 'agent-memory', 'agent-memory-review', 'mobile-todos', 'mobile-background', 'chat-interrupt-settle', 'conversation-rewind', 'mobile-push-failure-v2', 'mobile-push-task-review', 'mobile-task-chat-resume', 'chat-queue-edit', 'chat-queue-edit-receipt', 'chat-turn-retry-receipt', 'task-turn-retry', 'chat-send-attempt', 'scoped-agent-previews', 'worktree-root', 'chat-command-discovery', 'agent-process-check', 'squad-permission-mode', 'mobile-mentions', 'account-notices', 'account-sign-in-link', 'source-run-reconcile', 'source-tracker-questions', 'source-rework'] as const
-// session-import: core lists the sessions agents ran outside Antumi and imports them as conversations (sessionImports.*).
+// session-import: core lists the sessions agents ran outside Curia and imports them as conversations (sessionImports.*).
 // agent-accounts: Claude and Codex sign in to several accounts, one active each, and a usage limit
 // moves the agent to the next with quota (accounts.*); usage readings name their account.
 // model-providers: core keeps the user's model providers (modelProviders.*) and starts a conversation or task's agent on one.
@@ -277,7 +277,7 @@ export const rpcMethods = {
   'agentMemories.accept': { params: z.object({ id: MemoryId }), result: AgentMemory },
   'agentMemories.clear': { params: z.object({ profileId: z.string().uuid() }), result: Ok },
   'agentMemories.configure': { params: z.object({ profileId: z.string().uuid(), enabled: z.boolean().optional(), review: z.boolean().optional() }), result: Ok },
-  // The same memory as an agent writes it, through Antumi's MCP server acting for a conversation:
+  // The same memory as an agent writes it, through Curia's MCP server acting for a conversation:
   // core works out whose memory that is, where the entry applies and whether it waits for the user.
   // scope: absent, the conversation's project when it has exactly one, else everywhere. replaces:
   // an entry this one takes the place of. Nothing here says how fresh the memory the agent read
@@ -352,7 +352,7 @@ export const rpcMethods = {
       protocolVersion: z.number().int(),
       // Core's phone gateway, for the paired phone this connection carries: core then holds it to
       // what MOBILE_METHODS lets that device do. Needs mobile.
-      // channel-tools: Antumi's MCP server for a conversation opened for a chat platform's asker,
+      // channel-tools: Curia's MCP server for a conversation opened for a chat platform's asker,
       // which then may call channelTools.call for that conversation and nothing else. Needs channels.
       client: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('mobile'), deviceId: z.string().min(1).max(100) }),
@@ -537,8 +537,8 @@ export const rpcMethods = {
   'conversations.exportFinish': { params: z.object({ transferId: z.string().uuid() }), result: Ok },
 
   'conversations.configuration': { params: ConversationRef, result: ConversationConfiguration },
-  // Whether a process runs under an agent process Antumi started for the conversation and that still
-  // runs, which Antumi's MCP server asks of itself before acting for it; null: core cannot tell (an
+  // Whether a process runs under an agent process Curia started for the conversation and that still
+  // runs, which Curia's MCP server asks of itself before acting for it; null: core cannot tell (an
   // older daemon). A channel-tools connection may ask it for its own conversation. Needs agent-process-check.
   'conversations.ownsProcess': { params: ConversationRef.extend({ pid: z.number().int().positive() }), result: z.object({ owns: z.boolean().nullable() }) },
   // A parent's helper, reached here because list and search exclude it. Needs conversation-helper.
@@ -887,7 +887,7 @@ export const rpcMethods = {
   // colorPrompt: a zsh whose prompt the user never set gets one in colour, with the git branch.
   'terminals.open': { params: z.object({ cwd: z.string().optional(), colorPrompt: z.boolean().optional() }), result: Terminal },
   'terminals.close': { params: z.object({ id: z.string().uuid() }), result: Ok },
-  // An agent's own terminals, called by Antumi's MCP server for the conversation it serves: run a
+  // An agent's own terminals, called by Curia's MCP server for the conversation it serves: run a
   // command in a new tab the user sees, read the end of what it printed, stop it. A conversation
   // reaches only the terminals it opened.
   'terminals.run': {
@@ -1001,7 +1001,7 @@ export const rpcMethods = {
   'projects.suggestions': { params: z.object({}), result: z.object({ paths: z.array(z.string()), choices: z.array(ProjectChoice) }) },
   // Checkout identity for project pickers; additive, needs project-choices.
   'projects.describe': { params: z.object({ paths: z.array(z.string().min(1)).max(100) }), result: z.array(ProjectChoice) },
-  // Every worktree Antumi laid out, with what git says of each; sizes come as they are counted.
+  // Every worktree Curia laid out, with what git says of each; sizes come as they are counted.
   'worktrees.list': { params: z.object({}), result: z.array(ManagedWorktree) },
   // Removes each worktree checkCleanWorktree allows, as it stands now; branches stay.
   'worktrees.clean': { params: z.object({ paths: z.array(z.string().min(1)).min(1).max(500) }), result: z.array(WorktreeCleanResult) },
@@ -1253,7 +1253,7 @@ export const rpcMethods = {
   // Merges on the host, only while its head is still the commit the client saw; the remote branch
   // stays, as the worktree holds it.
   'pullRequests.merge': { params: PullRequestRepoParams.extend({ method: PullRequestMergeMethod, expectedHeadSha: z.string().regex(/^[0-9a-f]{40}$/) }), result: PullRequestLink },
-  // An agent opening a pull request for its task, called by Antumi's MCP server for the
+  // An agent opening a pull request for its task, called by Curia's MCP server for the
   // conversation it serves; the user confirms in the chat where the agent asks nothing itself.
   'pullRequests.agentCreate': {
     params: z.object({ conversationId: z.string().uuid(), repoPath: z.string().min(1).optional(), base: PullRequestBase.optional(), title: z.string().trim().min(1).max(256), body: z.string().max(65_536), draft: z.boolean() }),

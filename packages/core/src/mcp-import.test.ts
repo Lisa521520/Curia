@@ -113,7 +113,7 @@ describe('the agents\' own MCP servers', () => {
     expect(await findAgentMcpServers({ env: {}, homedir: home, codex: async () => { throw new Error('codex: not found') } })).toEqual([])
   })
 
-  it('shows keys, never values, and a name Antumi can take', () => {
+  it('shows keys, never values, and a name Curia can take', () => {
     const candidate = importCandidate({ source: 'cursor', name: 'Context7.Docs', transport: { type: 'http', url: 'https://mcp.context7.com/mcp', headers: { Authorization: 'Bearer x' } }, problem: null }, [])
     expect(candidate).toEqual({ source: 'cursor', name: 'Context7.Docs', suggestedName: 'context7-docs', transport: { type: 'http', url: 'https://mcp.context7.com/mcp', headerKeys: ['Authorization'] }, problem: null })
     expect(suggestedMcpName('antumi')).toBeNull()

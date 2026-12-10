@@ -18,7 +18,7 @@ const BLOCKED: Record<Exclude<PullRequestBlocker, 'existing-pr' | 'base-missing'
 
 // Opens a pull request an agent asks for, for its task's branch, once the user lets it. An agent
 // that asks for MCP tools itself has the request go straight through; for one that asks nothing
-// (Codex), Antumi asks in the chat, as it does before running a command in a terminal.
+// (Codex), Curia asks in the chat, as it does before running a command in a terminal.
 export class AgentPullRequests {
   private readonly allowOnce = new Map<string, Set<string>>()
 

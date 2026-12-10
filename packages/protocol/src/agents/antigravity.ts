@@ -14,10 +14,10 @@ export const antigravity: AgentDescriptor = {
       bypass: { label: 'Allow everything', description: 'Run every tool without asking' }
     },
     environment: {
-      role: "Runs Google's Antigravity ACP server (the one behind its Zed and JetBrains extensions), which Antumi downloads into its own folder. Neither agy nor the Antigravity editor is needed.",
+      role: "Runs Google's Antigravity ACP server (the one behind its Zed and JetBrains extensions), which Curia downloads into its own folder. Neither agy nor the Antigravity editor is needed.",
       install: 'Download the Antigravity ACP server from Settings → Local agents',
       signIn: 'Your first chat opens the Google sign-in page in the browser',
-      missing: { status: 'Not downloaded', hint: "Antumi runs Antigravity through Google's Antigravity ACP server, which it downloads first (110–340 MB). Neither agy nor the Antigravity editor is needed." }
+      missing: { status: 'Not downloaded', hint: "Curia runs Antigravity through Google's Antigravity ACP server, which it downloads first (110–340 MB). Neither agy nor the Antigravity editor is needed." }
     },
     backendNames: { 'agy-cli': 'agy native ACP', 'managed-acp': 'Standalone ACP Server' },
     usageWhere: 'Send /usage in an Antigravity chat'

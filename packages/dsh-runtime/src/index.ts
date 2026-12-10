@@ -143,7 +143,7 @@ export function apply(ctx: Context): void {
       return
     }
     if (frame.method === '_antumi/models') { reply(frame.id, await catalog()); return }
-    // The steering extension Antumi asks for (initialize's _meta.steering): the agent takes the
+    // The steering extension Curia asks for (initialize's _meta.steering): the agent takes the
     // message at its next step. Only while a prompt runs, since a steer to an idle agent starts a
     // turn of its own that no session/prompt answers.
     if (frame.method === '_session/steering') {
@@ -162,7 +162,7 @@ export function apply(ctx: Context): void {
     }
     if (frame.method === 'session/new' || frame.method === 'session/resume') {
       if (sessionId) throw new Error('Curia: one session per agent process')
-      // Extra roots are enforced by Antumi's filesystem and shell providers.
+      // Extra roots are enforced by Curia's filesystem and shell providers.
       if (frame.params) delete frame.params.additionalDirectories
     }
     if (frame.method === 'session/prompt') {
@@ -243,14 +243,14 @@ export function apply(ctx: Context): void {
         try { id = Frame.parse(JSON.parse(line)).id; await fromClient(line) } catch (error) { fail(id, error) }
       }
       input.end()
-    })().catch((error) => ctx.logger.error('Antumi input failed: %o', error))
+    })().catch((error) => ctx.logger.error('Curia input failed: %o', error))
     void (async () => {
       for await (const line of outgoing) {
         try { fromAgent(line) } catch (error) {
           fail(Frame.safeParse(JSON.parse(line)).data?.id, error)
         }
       }
-    })().catch((error) => ctx.logger.error('Antumi output failed: %o', error))
+    })().catch((error) => ctx.logger.error('Curia output failed: %o', error))
     return () => {
       for (const pending of questions.values()) pending.reject(new UserQuestionError('Curia: runtime closed', 'ASK_ABORTED'))
       questions.clear()

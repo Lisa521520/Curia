@@ -4,7 +4,7 @@ import { opencodeConfig, OPENCODE_AUTO_AGENT, OPENCODE_BYPASS_AGENT, OPENCODE_RE
 
 const agents = (launch: Parameters<typeof opencodeConfig>[0]) => JSON.parse(opencodeConfig(launch)).agents
 
-describe('OpenCode config Antumi adds', () => {
+describe('OpenCode config Curia adds', () => {
   it('adds a read-only agent that edits nothing and asks before running anything', () => {
     expect(agents({})[OPENCODE_READ_ONLY_AGENT]).toEqual(expect.objectContaining({ mode: 'primary', permissions: [
       { action: 'edit', resource: '*', effect: 'deny' },

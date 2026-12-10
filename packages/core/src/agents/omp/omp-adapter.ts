@@ -31,13 +31,13 @@ export const omp: AgentAdapter = {
   session: { preassignedId: false, folderBound: true, nativeFork: 'latest' },
   // It loads its extensions and connects its MCP servers before it answers.
   startTimeoutMs: 60_000,
-  // omp asks nothing, Antumi's terminal tools included, so Antumi asks in the chat.
+  // omp asks nothing, Curia's terminal tools included, so Curia asks in the chat.
   mcpApproval: 'antumi',
   catalog: ompCatalog,
   detect: detectOmp,
   installation: ompInstallation,
   installWithoutApplication: true,
-  // Antumi's extension, the settings it adds to the user's and the system note, written for this
+  // Curia's extension, the settings it adds to the user's and the system note, written for this
   // start: the extension says once loaded, as without it nothing would be refused.
   launch: {
     mcp: (server) => server,

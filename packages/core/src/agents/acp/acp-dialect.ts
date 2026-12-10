@@ -25,9 +25,9 @@ export interface AcpSteer {
 // What one agent adds to ACP, or names its own way. AcpDriver speaks the standard protocol and
 // asks its dialect for the rest, so an agent that speaks ACP is a dialect, not a driver.
 export interface AcpDialect {
-  // How the user knows the agent, in what Antumi says of it.
+  // How the user knows the agent, in what Curia says of it.
   readonly name: string
-  // Starts the id of every request Antumi sends. Logs keep the ids and replay matches on them, so
+  // Starts the id of every request Curia sends. Logs keep the ids and replay matches on them, so
   // an agent's prefix never changes.
   readonly idPrefix: string
   // Prefer resume when advertised, avoiding the full replay of session/load.
@@ -38,15 +38,15 @@ export interface AcpDialect {
   // the turn then ends as a usage limit (core can wait for the reset or move to another account),
   // not as a plain failure. resetsAt: epoch ms, or null where the agent does not say.
   usageLimit?(message: string): { resetsAt: number | null } | null
-  // The session mode the agent offers for each of Antumi's permission modes it has.
+  // The session mode the agent offers for each of Curia's permission modes it has.
   readonly modes: Partial<Record<ChatPermissionMode, string>>
   // When an agent has no native readOnly mode, lock read-only stages to this mode (typically
-  // 'ask') and automatically deny file-write permission requests in Antumi instead.
+  // 'ask') and automatically deny file-write permission requests in Curia instead.
   readonly readOnlyMode?: ChatPermissionMode
   // Bypass is controlled by a process launch flag rather than session/set_config_option, so
   // entering or leaving bypass requires restarting the process (and resuming the session).
   readonly processBypass?: boolean
-  // Its session offers none of Antumi's modes: an extension of Antumi's loaded into it holds them
+  // Its session offers none of Curia's modes: an extension of Curia's loaded into it holds them
   // all (the values of modes are what it calls them), refusing what the mode forbids, and switches
   // on this command, which it answers without the model. The process starts in commandStartMode's.
   modeCommand?(mode: string): string
@@ -69,17 +69,17 @@ export interface AcpDialect {
   modeUpdate?(text: string): string | null
   // Some providers include cache reads in inputTokens rather than reporting them separately.
   readonly inputIncludesCache?: boolean
-  // Extensions Antumi asks for in initialize (clientCapabilities._meta).
+  // Extensions Curia asks for in initialize (clientCapabilities._meta).
   readonly clientMeta?: Record<string, unknown>
   // A runtime extension that must be present before a session is opened.
   initializeError?(result: unknown): string | null
   startNote?(options: ChatStageOptions): string | null
   // The bridge can leave slash syntax in an ordinary prompt unexpanded.
   readonly literalSlashPrompt?: boolean
-  // Antumi's own MCP server reaches the agent on its command rather than in session/new: the agent
-  // offers a server's tools as Antumi needs them only where its own config says so.
+  // Curia's own MCP server reaches the agent on its command rather than in session/new: the agent
+  // offers a server's tools as Curia needs them only where its own config says so.
   readonly ownMcpOnCommand?: boolean
-  // The auth method Antumi starts the agent with; an agent naming others is signed in elsewhere.
+  // The auth method Curia starts the agent with; an agent naming others is signed in elsewhere.
   readonly authMethod?: string
   // A request listing models with their reasoning levels, which the session config may leave out.
   readonly models?: { method: string; parse(result: unknown): AcpModel[] | null }
@@ -105,7 +105,7 @@ export interface AcpDialect {
   // own session and marks their words and calls; null for the parent's own.
   subagentOf?(update: unknown): string | null
   // Requests of its own: a question asked in passing, a plan to approve (accepted, it runs on in
-  // the mode named), and requests Antumi just acknowledges.
+  // the mode named), and requests Curia just acknowledges.
   readonly requests?: { question?: string; plan?: { method: string; approvalTool?: string; runMode: ChatPermissionMode; runModeLabel: string; prompt: string }; acknowledged?: readonly string[] }
   // Asks its questions as ACP form elicitation (elicitation/create), one choice per field: Antumi
   // says it takes forms in initialize, and answers with the labels picked.

@@ -55,7 +55,7 @@ describe('Antumi\'s own questions in a chat', () => {
     host.answer(STAGE.conversationId, requestId, 'allowedForSession', 'go ahead')
     expect(published.at(-1)).toMatchObject({ kind: 'approval', requestId, resolution: 'allowedForSession' })
     expect(host.activity(STAGE.conversationId)).toBe('idle')
-    // Nothing was written to the agent: the question was Antumi's.
+    // Nothing was written to the agent: the question was Curia's.
     expect(daemon.written(sessionId).filter((frame) => JSON.stringify(frame).includes(requestId))).toEqual([])
 
     const open = host.ask(STAGE.conversationId, { kind: 'browser-host', host: 'other.com', url: 'https://other.com/' })

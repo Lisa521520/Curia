@@ -111,7 +111,7 @@ describe('watched issue updates', () => {
       expect(updates.summary(target)).toMatchObject({ active: false, unread: 0, pending: 0 })
     } finally { db.close() }
   })
-  it('takes a comment Antumi posted itself as neither new nor to send', async () => {
+  it('takes a comment Curia posted itself as neither new nor to send', async () => {
     updates.setOwnComments(() => new Set(['ours']))
     comments.push(comment('ours', 2000), comment('theirs', 2000))
     await updates.poll()

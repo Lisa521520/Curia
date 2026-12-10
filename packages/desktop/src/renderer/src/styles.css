@@ -7197,7 +7197,7 @@ body:has(#sidebar[data-menu-collapsed='true']) .statusbar :is(.statusbar-setting
 .chat-file-link code { text-decoration: underline dotted color-mix(in srgb, var(--text-muted) 70%, transparent); text-underline-offset: 2px; }
 .chat-file-link:hover code { color: var(--accent); text-decoration-color: currentColor; }
 
-/* A reply's link to a file or a local image: a button, since Antumi shows it rather than following it. */
+/* A reply's link to a file or a local image: a button, since Curia shows it rather than following it. */
 .chat-link {
   display: inline;
   padding: 0;
@@ -9636,7 +9636,7 @@ body:has(#sidebar[data-menu-collapsed='true']) .statusbar :is(.statusbar-setting
 .task-start-choice-description { color: var(--text-muted); font-size: var(--ui-secondary-size); line-height: 1.4; }
 .task-start-refs { max-height: 220px; overflow-y: auto; }
 
-/* The worktrees page: every worktree Antumi laid out, by what can be done about each. */
+/* The worktrees page: every worktree Curia laid out, by what can be done about each. */
 .statusbar .statusbar-worktrees { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; margin-left: auto; padding: 0 8px; }
 .statusbar .statusbar-worktrees svg { width: 14px; height: 14px; }
 .statusbar-worktrees[aria-pressed='true'] { background: var(--surface-muted); color: var(--text); }
@@ -9996,7 +9996,7 @@ body:has(#sidebar[data-menu-collapsed='true']) .statusbar :is(.statusbar-setting
 .environment-pill[data-level='warning'] { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 .environment-pill[data-level='danger'] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 
-/* Settings › 外部智能体: every agent in one place, grouped by what Antumi can do with it. */
+/* Settings › 外部智能体: every agent in one place, grouped by what Curia can do with it. */
 .agent-list { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .agent-list-head { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .agent-list-title { font-weight: 600; }
@@ -10703,7 +10703,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 /* The chat on the page's grey, its bubbles on the surface, as a chat app sets them apart. */
 .discussion-view .terminal-body { background: var(--bg); }
 .discussion-round { display: flex; flex-direction: column; gap: 12px; }
-/* Antumi's own notes, rounds and what happened, small and in the middle. */
+/* Curia's own notes, rounds and what happened, small and in the middle. */
 .discussion-system { align-self: center; display: inline-flex; align-items: center; gap: 8px; max-width: 80%; margin: 0; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--fill-2); color: var(--text-muted); font-size: var(--chat-font-small); text-align: center; }
 .discussion-system .link-button { font-size: inherit; }
 .discussion-openings { display: flex; flex-direction: column; gap: 12px; }
@@ -11599,7 +11599,7 @@ button.squad-member-main { cursor: pointer; }
 
 
 /* These refinements stay inside the workbench palette; the layout and other palettes still use
-   Antumi's own controls and dimensions. */
+   Curia's own controls and dimensions. */
 :root[data-palette='work'] .chat-user { background: var(--user-bubble); }
 :root[data-palette='work'] .chat-input-card { background: var(--composer-bg); }
 :root[data-palette='work'] .sidebar :is(.inbox-entry, .task-row)[aria-current='true'] {

@@ -49,7 +49,7 @@ type Deps = {
   // After the handover: whether the writes its status change asked for are done with, so the issue
   // is read as they left it.
   writebackSettled?(task: Task): boolean
-  // Antumi's latest write of the issue's status for the task, by a rule or by hand: whether it is
+  // Curia's latest write of the issue's status for the task, by a rule or by hand: whether it is
   // still under way, a key that changes each time one lands, and the status it left (when sent).
   statusWrite?(task: Task): { pending: boolean; key: string; result: string | null } | null
   // The source's dry run and whether an issue shared with others counts as the user's.
@@ -513,7 +513,7 @@ export class SourceFixService {
     if (tracked) {
       // Read as the handover's writes left it, which may have moved it on or handed it to QA.
       if (!(this.deps.writebackSettled?.(task) ?? true) || write?.pending) return
-      // Antumi wrote the status since (a rule tried again, a move by hand): that is a handover too.
+      // Curia wrote the status since (a rule tried again, a move by hand): that is a handover too.
       if (record.handoff && write && record.handoff.write !== write.key) {
         record = this.update(record, record.handoff.write === undefined ? { handoff: { ...record.handoff, write: write.key } } : { handoff: undefined, observed: undefined })
         this.deps.checks?.forget(`handoff:${id}`)

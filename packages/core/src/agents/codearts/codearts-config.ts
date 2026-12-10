@@ -9,8 +9,8 @@ import { CODEARTS_AGENTS } from './codearts-permissions'
 // it, its skill editor, or questions, which the bridge does not pass on.
 const LOCKED = { edit: 'deny', write: 'deny', deleteFile: 'deny', bash: 'deny', task: 'deny', skill_manage: 'deny', question: 'deny' }
 
-// What Antumi adds to the user's CodeArts config for one process, through OPENCODE_CONFIG_CONTENT,
-// in the OpenCode 1 shape CodeArts reads: its permission plugin and the agents for Antumi's modes,
+// What Curia adds to the user's CodeArts config for one process, through OPENCODE_CONFIG_CONTENT,
+// in the OpenCode 1 shape CodeArts reads: its permission plugin and the agents for Curia's modes,
 // merged over the user's own config, which stays as it is. The bypass agent exists only where the
 // stage may bypass, so it is never there to switch to otherwise. The plugin's file is the stage's,
 // which only the launch knows.
@@ -42,13 +42,13 @@ export function codeartsConfig(launch: Pick<AgentLaunch, 'allowBypass' | 'planOn
         }
       } : {})
     },
-    // Antumi's skills bundle, in the Agent Skills layout it scans for SKILL.md.
+    // Curia's skills bundle, in the Agent Skills layout it scans for SKILL.md.
     ...(launch.skills ? { skills: { paths: [path.join(launch.skills.dir, '.agents', 'skills')] } } : {})
   })
 }
 
 // The folders it finds skills in, a name's first folder winning: the project's, the user's, then
-// Antumi's library. The bridge lists skills in this order and gives its server the same one.
+// Curia's library. The bridge lists skills in this order and gives its server the same one.
 export function codeartsSkillDirs(cwd: string, home: string, library: readonly string[]): string[] {
   return [...new Set([path.join(cwd, '.codeartsdoer', 'skills'), path.join(home, '.codeartsdoer', 'skills'), ...library])]
 }

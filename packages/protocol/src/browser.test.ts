@@ -19,7 +19,7 @@ describe('isLocalHost', () => {
 })
 
 describe('tool names', () => {
-  it('reads Antumi tools as either agent names them', () => {
+  it('reads Curia tools as either agent names them', () => {
     expect(antumiToolName('mcp__antumi__browser_click')).toBe('browser_click')
     expect(antumiToolName('antumi.show_preview')).toBe('show_preview')
     expect(antumiToolName('Bash')).toBeNull()
@@ -27,7 +27,7 @@ describe('tool names', () => {
     expect(isPreviewTool('antumi.show_preview')).toBe(true)
   })
 
-  it('reads its own requests, image markers and server name as Antumi writes them', () => {
+  it('reads its own requests, image markers and server name as Curia writes them', () => {
     expect(isTerminalRunTool('antumi_terminal_run')).toBe(true)
     expect(isAntumiRequest('antumi:browser-host:1')).toBe(true)
     expect(isAntumiRequest('toolu_1')).toBe(false)

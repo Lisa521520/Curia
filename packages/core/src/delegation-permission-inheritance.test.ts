@@ -49,7 +49,7 @@ describe('delegatedMode picks the caller\'s mode', () => {
   })
   it('reads a mode it has no name for as none of its modes, narrowing to ask', () => {
     // Such strings no longer become a conversation's remembered mode (rememberMode); were one to
-    // reach the picker anyway, it must not widen a member past what Antumi can name.
+    // reach the picker anyway, it must not widen a member past what Curia can name.
     expect(delegatedMode('on-failure · workspace-write', true, withAuto)).toBe('ask')
     expect(delegatedMode('turbo', true, withAuto)).toBe('ask')
   })
@@ -218,12 +218,12 @@ describe('delegation inherits the calling conversation\'s permission mode', () =
     await profiles.cancelForParent(untrusted)
   })
 
-  it('keeps the user\'s chosen mode when the stage reports one Antumi has no name for', async () => {
+  it('keeps the user\'s chosen mode when the stage reports one Curia has no name for', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
     const chosen = (await chats.create('claude', chats.get(parentId).projectPaths, true, { permissionMode: 'acceptEdits' })).id
     const session = chats.get(chosen).sessionId!
     // A runner's own words for a setting (Codex spells an unnamed pairing "policy · sandbox"; a
-    // newer Claude a mode Antumi does not know) must not become the conversation's mode: every
+    // newer Claude a mode Curia does not know) must not become the conversation's mode: every
     // delegation from it would read as none of the developing modes and narrow to ask.
     daemon.emit(session, { type: 'system', subtype: 'status', status: null, permissionMode: 'on-failure · workspace-write' })
     daemon.emit(session, { type: 'system', subtype: 'status', status: null, permissionMode: 'turbo' })
@@ -232,7 +232,7 @@ describe('delegation inherits the calling conversation\'s permission mode', () =
     const call = await profiles.dispatch(chosen, developer.id, 'Implement it')
     expect(call.permissionMode).toBe('acceptEdits')
     await profiles.cancelForParent(chosen)
-    // A mode Antumi names is still remembered as the stage reports it.
+    // A mode Curia names is still remembered as the stage reports it.
     daemon.emit(session, { type: 'system', subtype: 'status', status: null, permissionMode: 'bypassPermissions' })
     await waitFor(() => chats.get(chosen).chatOptions?.permissionMode === 'bypass')
     const next = await profiles.dispatch(chosen, developer.id, 'Implement it freely', 'free-1')

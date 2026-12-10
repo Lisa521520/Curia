@@ -18,7 +18,7 @@ import { ompDialect } from './omp-dialect'
 const execute = promisify(execFile)
 
 // The release from which a server that fails to connect no longer fails session/new (Orca's
-// omp-mcp-servers.ts): Antumi sends the user's own servers, any of which may be down. It also has
+// omp-mcp-servers.ts): Curia sends the user's own servers, any of which may be down. It also has
 // ACP (17.0.5) and loads a --plugin-dir's skills (18.1.9).
 export const OMP_MIN_VERSION = '18.12.6'
 

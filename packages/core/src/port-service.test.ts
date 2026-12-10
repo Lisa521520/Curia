@@ -77,7 +77,7 @@ describe('port ownership in core', () => {
     expect(ownedPorts([{ ...stray, owner: processOwner({ kind: 'conversation', id: chatId, stageId: otherId }) }], stopped)[0])
       .toMatchObject({ terminalId: null, conversationId: chatId, cwd: '/project/frontend' })
     expect(ownedPorts([{ ...stray, owner: `terminal:${terminalId}` }], stopped)[0]).toMatchObject({ terminalId, conversationId: chatId })
-    // Nothing it names is still here, or it names nothing Antumi knows: it stays out.
+    // Nothing it names is still here, or it names nothing Curia knows: it stays out.
     expect(ownedPorts([{ ...stray, owner: `conversation:${otherId}` }, { ...stray, owner: 'conversation:nope' }, stray], stopped)).toEqual([])
     // An empty session never matches a conversation that has none.
     expect(ownedPorts([stray], { ...base, conversations: [{ ...conversation(), sessionId: '' }] })).toEqual([])
@@ -104,7 +104,7 @@ describe('PortService', () => {
   it('reports an old daemon without pretending its empty result means there are no ports', async () => {
     const fake = daemonWith([])
     fake.fail(new Error('unknown-method'))
-    expect(await new PortService(fake.daemon, () => base).list()).toEqual({ ports: [], problem: '当前 daemon 不支持端口管理，请重启 Antumi daemon。' })
+    expect(await new PortService(fake.daemon, () => base).list()).toEqual({ ports: [], problem: '当前 daemon 不支持端口管理，请重启 Curia daemon。' })
   })
 
   it('rechecks ownership before stopping and refuses a stale or unknown service', async () => {

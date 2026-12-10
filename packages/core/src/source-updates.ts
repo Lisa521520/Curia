@@ -39,7 +39,7 @@ export class SourceUpdates {
   private stopped = false
   private activeTargets = new Set<string>()
   constructor(private readonly store: SourceUpdateStore, private readonly sources: Pick<SourceService, 'updateConnection'>, private readonly hooks: Hooks, private readonly now: () => number = Date.now) {}
-  // Comments Antumi posted itself (docs/SOURCE-WRITEBACK.md): never new, never sent to an agent.
+  // Comments Curia posted itself (docs/SOURCE-WRITEBACK.md): never new, never sent to an agent.
   private own: (source: TaskSource) => ReadonlySet<string> = () => new Set()
   setOwnComments(own: (source: TaskSource) => ReadonlySet<string>): void { this.own = own }
   setQuestions(questions: SourceUpdateQuestions): void { this.questions = questions }
@@ -148,7 +148,7 @@ export class SourceUpdates {
     return { target, item, comments, deliveries, reserved }
   }
   summary(target: SourceUpdateTarget): SourceUpdateSummary { return this.summaryOf(this.owner(target)) }
-  // Every comment synced on a target's issue, Antumi's own included, in the order they came.
+  // Every comment synced on a target's issue, Curia's own included, in the order they came.
   comments(target: SourceUpdateTarget): StoredComment[] {
     const record = this.store.target(target)
     return record ? this.store.comments(record.itemId) : []

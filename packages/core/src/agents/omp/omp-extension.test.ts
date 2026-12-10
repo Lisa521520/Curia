@@ -35,7 +35,7 @@ async function load(config: Partial<OmpExtensionConfig>, answer: (title: string,
 
 const cwd = process.cwd()
 
-describe('Antumi extension for omp', () => {
+describe('Curia extension for omp', () => {
   it('says it is loaded and switches mode on its command', async () => {
     const { commands, blocked, ready } = await load({ mode: 'readOnly' })
     expect(ready).toBe(true)

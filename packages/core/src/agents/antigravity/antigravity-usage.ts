@@ -53,7 +53,7 @@ async function accessToken(credential: Credential, now = Date.now()): Promise<st
   return granted.data.access_token
 }
 
-// The structured User-Agent the server sends for a client (useragent.build_user_agent), Antumi named
+// The structured User-Agent the server sends for a client (useragent.build_user_agent), Curia named
 // as the surface: the backend attributes the call to Antigravity by it.
 export function antigravityUserAgent(platform: NodeJS.Platform = process.platform, arch = process.arch): string {
   const osType = platform === 'win32' ? 'windows' : platform

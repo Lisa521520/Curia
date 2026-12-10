@@ -629,7 +629,7 @@ export class ChatHost {
     live.lastActive = record.at
   }
 
-  // Antumi's own question to the user, put to the running stage as an approval: logged first like
+  // Curia's own question to the user, put to the running stage as an approval: logged first like
   // everything else, so a replay shows it, and answered through answer() rather than the agent.
   ask(conversationId: string, ask: AntumiAsk): string {
     const live = this.running(conversationId)
@@ -646,7 +646,7 @@ export class ChatHost {
     this.flush(live)
   }
 
-  // Antumi's questions a replayed stage left open: nothing waits on them any more.
+  // Curia's questions a replayed stage left open: nothing waits on them any more.
   cancelAsks(conversationId: string): void {
     const live = this.liveOf(conversationId)
     if (!live) return
@@ -707,7 +707,7 @@ export class ChatHost {
     await Promise.all(sent)
   }
 
-  // A note of Antumi's own in the running chat.
+  // A note of Curia's own in the running chat.
   note(conversationId: string, level: 'info' | 'warning' | 'error', text: string): void {
     const live = this.running(conversationId)
     this.record(live, { dir: 'note', at: this.now(), level, text })

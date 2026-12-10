@@ -37,7 +37,7 @@ type Deps = {
   // A post with no answer: found among the issue's comments, or posted once more under its write id.
   found(writeId: string, comment: { id: string; url: string }): void
   repost(writeId: string): Promise<SourceWrite | null>
-  // The issue's comments as synced for a target, and those Antumi posted itself.
+  // The issue's comments as synced for a target, and those Curia posted itself.
   comments(target: SourceUpdateTarget): StoredComment[]
   own(source: TaskSource): ReadonlySet<string>
   // Sends the target's comments up to a sequence to its agent, under a request id that makes a

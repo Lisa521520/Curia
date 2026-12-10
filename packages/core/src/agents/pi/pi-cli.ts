@@ -13,7 +13,7 @@ import { PiRpc } from './pi-rpc'
 
 const execute = promisify(execFile)
 
-// Antumi's extension adds its MCP servers with registerMcpServer, which Pi has from 0.99.
+// Curia's extension adds its MCP servers with registerMcpServer, which Pi has from 0.99.
 export const PI_MIN_VERSION = '0.99.0'
 
 export function piCompatible(version: string | null, minimum = PI_MIN_VERSION): boolean {

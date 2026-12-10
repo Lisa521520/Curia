@@ -36,7 +36,7 @@ const tool = (id: string, changes: Partial<ToolItem> = {}): ToolItem => ({
 })
 const run = (tools: ToolItem[]) => renderToStaticMarkup(createElement(ChatToolRun, { tools }))
 
-describe('Antumi MCP cards', () => {
+describe('Curia MCP cards', () => {
   it('shows readable action and resolved object in both card paths, preserving raw details', () => {
     const item = tool('mcp', { name: 'mcp__antumi__antumi_agent_profile_update', title: 'profile-id',
       status: 'done', execution: undefined, input: '{"id":"profile-id","description":"New role"}', output: '{"id":"profile-id","name":"Reviewer"}' })

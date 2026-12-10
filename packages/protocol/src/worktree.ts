@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Task } from './task'
 
-// A git worktree Antumi laid out under its worktrees folder: a task's, a planning checkout, a
+// A git worktree Curia laid out under its worktrees folder: a task's, a planning checkout, a
 // conversation's, or one whose task or conversation was deleted. The user cleans them up; Antumi
 // removes one of its own accord only once it provably holds nothing (ChatSettings.worktreeCleanDays).
 export const ManagedWorktree = z.object({

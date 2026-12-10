@@ -36,7 +36,7 @@ export function githubIssueUrl(report: string, error: string, locale: string): s
   const summary = Array.from(supportError(error).split('\n')[0]?.trim() ?? '').slice(0, 100).join('')
   const chars = Array.from(supportError(report))
   const urlFor = (length: number) => {
-    const truncated = length < chars.length ? (zh ? '\n\n（错误信息已截短，可从 Antumi 复制完整问题信息后补充。）' : '\n\n(Error shortened. Copy the full problem details from Antumi to add them here.)') : ''
+    const truncated = length < chars.length ? (zh ? '\n\n（错误信息已截短，可从 Antumi 复制完整问题信息后补充。）' : '\n\n(Error shortened. Copy the full problem details from Curia to add them here.)') : ''
     // This field's id belongs to bug_report.yml; GitHub passes it through the chooser too.
     const params = new URLSearchParams({ environment: chars.slice(0, length).join('') + truncated })
     if (error) {

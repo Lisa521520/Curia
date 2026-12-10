@@ -9,8 +9,8 @@ import { McpServerStore, type ResolvedMcpServer } from './mcp-servers'
 import { PROVIDER_KEY_ENV, PROVIDER_MARK_ENV } from './provider-launch'
 
 // What an agent starts in place of one of the user's MCP servers (mcp-main --run): it reads the
-// server and its secrets from Antumi's files, so neither the agent's configuration, its command line
-// nor Antumi's logs ever hold them. A command is started with its env added and the agent's stdio
+// server and its secrets from Curia's files, so neither the agent's configuration, its command line
+// nor Curia's logs ever hold them. A command is started with its env added and the agent's stdio
 // handed straight to it; an address is reached over HTTP, this process carrying the messages.
 // readOnly: the agent sees and calls only the server's read-only tools (see ReadOnlyToolFilter), so
 // this process carries a command's messages too.
@@ -42,7 +42,7 @@ function agentMessage(line: string): Record<string, unknown> | null {
 }
 
 // What the user's server starts with of this launcher's environment. ELECTRON_RUN_AS_NODE is set
-// where the launcher runs as Antumi's bundled Node, which the server is not. An agent on a model
+// where the launcher runs as Curia's bundled Node, which the server is not. An agent on a model
 // provider passes its environment on, the provider's key with it, which the server is not given;
 // nor where ZCode's file with the key is (zcode-provider.ts).
 export function serverEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

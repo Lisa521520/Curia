@@ -61,7 +61,7 @@ export function pullRequestToolsOverCore(withCore: WithCore, conversationId: str
           '可能要用户先在对话里确认：返回「等待用户确认」时先停下，等用户同意后再用同样的参数调用一次。分支已经有 PR 时返回那个。',
         inputSchema: z.toJSONSchema(CreateInput),
         // It does reach GitHub, but marked so, Codex asks for it as well, and the user answers twice;
-        // Antumi asks for it itself where the agent does not (AgentPullRequests), as for terminal_run,
+        // Curia asks for it itself where the agent does not (AgentPullRequests), as for terminal_run,
         // with the title and branch to show.
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },

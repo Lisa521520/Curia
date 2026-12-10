@@ -12,7 +12,7 @@ const text = (value: string, isError = false): Result => ({ content: [{ type: 't
 
 // The summary tool for the agent of a task or investigation from an issue that can be written back
 // to (docs/SOURCE-WRITEBACK.md), or of a task from a chat platform reported in its thread
-// (audience chat, docs/CHANNEL-LOOP.md). It drafts; Antumi posts, by the user's rules or hand.
+// (audience chat, docs/CHANNEL-LOOP.md). It drafts; Curia posts, by the user's rules or hand.
 // tasks: an automatic investigation, which may open the issue's task where its source allows (core decides).
 export function sourceToolsOverCore(withCore: WithCore, conversationId: string, { tasks = true, audience = 'issue' }: { tasks?: boolean; audience?: ReportAudience } = {}) {
   const posting = audience === 'chat'
@@ -35,7 +35,7 @@ export function sourceToolsOverCore(withCore: WithCore, conversationId: string, 
           required: ['summary'],
           additionalProperties: false
         },
-        // Writes to Antumi alone, never to the tracker or the workspace, so it is fine while planning.
+        // Writes to Curia alone, never to the tracker or the workspace, so it is fine while planning.
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
       },
       run: async (raw: Record<string, unknown>): Promise<Result> => {

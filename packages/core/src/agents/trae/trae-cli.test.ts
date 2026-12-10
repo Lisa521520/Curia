@@ -14,7 +14,7 @@ afterEach(() => { rmSync(root, { recursive: true, force: true }) })
 const executable = (version: string | null, signedIn: boolean) => writeFileSync(path.join(root, 'traecli'), `#!${process.execPath}\nconst [cmd, sub] = process.argv.slice(2)\nif (cmd === '--version') { ${version === null ? 'process.exit(1)' : `console.log(${JSON.stringify(version)})`} }\nelse if (cmd === 'login' && sub === 'status') { console.log(${JSON.stringify(signedIn ? 'Logged in' : 'Not logged in')}); process.exit(${signedIn ? 0 : 1}) }\n`, { mode: 0o755 })
 
 describe('TRAE CLI', () => {
-  it('requires TRAE CLI 2.0, whose ACP Antumi was verified against', () => {
+  it('requires TRAE CLI 2.0, whose ACP Curia was verified against', () => {
     for (const version of [null, '0.1.0', '0.216.9']) expect(traeCompatible(version)).toBe(false)
     for (const version of ['0.217.0', '0.218.1', '1.0.0']) expect(traeCompatible(version)).toBe(true)
   })

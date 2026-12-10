@@ -399,7 +399,7 @@ describe('CodeArts bridge', () => {
     expect(updates()[5]).toEqual({ sessionUpdate: 'plan', entries: [{ priority: 'medium', status: 'in_progress', content: 'Test it' }] })
   })
 
-  it('asks Antumi for a permission, a risky command shown as the command, and replies with what Antumi chose', async () => {
+  it('asks Curia for a permission, a risky command shown as the command, and replies with what Curia chose', async () => {
     const { bridge, event, sent, calls } = server()
     await bridge.receive(newSession())
     await event('permission.asked', { id: 'per_1', sessionID: 'ses_1', permission: 'blacklisted_bash', patterns: ['rmdir /work/junk'], metadata: { blacklisted: { command: 'rmdir /work/junk', message: '删除目录' } }, always: [], tool: { messageID: 'msg_a', callID: 'c1' } })
@@ -408,7 +408,7 @@ describe('CodeArts bridge', () => {
     expect(request?.params).toMatchObject({ sessionId: 'ses_1', toolCall: { toolCallId: 'c1', title: 'bash', kind: 'execute', rawInput: { command: 'rmdir /work/junk', description: '删除目录' } } })
     await bridge.receive({ jsonrpc: '2.0', id: request?.id, result: { outcome: { outcome: 'selected', optionId: 'once' } } })
     await flush()
-    // Refused, Antumi cancels the request, which is a rejection to CodeArts.
+    // Refused, Curia cancels the request, which is a rejection to CodeArts.
     await event('permission.asked', { id: 'per_2', sessionID: 'ses_1', permission: 'external_directory', patterns: ['/etc/*'], metadata: {}, always: [] })
     await flush()
     const second = sent.filter((frame) => frame.method === 'session/request_permission').at(-1)

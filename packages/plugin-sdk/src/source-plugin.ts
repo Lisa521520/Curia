@@ -15,7 +15,7 @@ export type LoginSession = {
 export type SourcePlugin = {
   readonly id: string
   comments?(settings: SourceSettings, credential: SourceCredential, key: string, signal: AbortSignal, options: SourceCommentOptions): Promise<SourceCommentPage>
-  // The bytes of an image a comment names in its images, asked for when Antumi sends the comment to
+  // The bytes of an image a comment names in its images, asked for when Curia sends the comment to
   // an agent. Required once comments name images.
   image?(settings: SourceSettings, credential: SourceCredential, key: string, id: string, signal: AbortSignal): Promise<{ name: string; bytes: Uint8Array }>
   // Writing back, for a source declaring writeback: 1 (SDK 0.5.0): the statuses the issue can move
@@ -23,7 +23,7 @@ export type SourcePlugin = {
   // unique per write; pass it on where the tracker can dedupe by it. A tracker that takes no comments
   // through its API declares writebackComment: false and leaves comment out.
   // From SDK 0.7.0 the answer may also say who the issue is with and what it is (viewer, assignees,
-  // reporter, type, scope, statusId): Antumi writes back by rule only to an issue that is the user's.
+  // reporter, type, scope, statusId): Curia writes back by rule only to an issue that is the user's.
   // From SDK 0.8.0 a source declaring commentMentions: 1 gets whom to mention with a comment, by the
   // ids it reports for viewer and assignees, and writes them as the tracker's own mentions.
   transitions?(settings: SourceSettings, credential: SourceCredential, key: string, signal: AbortSignal): Promise<SourceTransitions>
@@ -34,7 +34,7 @@ export type SourcePlugin = {
   envCredential?(env: Readonly<Record<string, string | undefined>>): SourceCredential | null
   login(session: LoginSession, settings: SourceSettings, signal: AbortSignal): Promise<{ credential: SourceCredential; account: string }>
   list(settings: SourceSettings, credential: SourceCredential, signal: AbortSignal): Promise<SourceIssue[]>
-  // images false: Antumi wants the issue's text at once and asks for the images in a later call; a
+  // images false: Curia wants the issue's text at once and asks for the images in a later call; a
   // plugin that honours it leaves them out and counts them in imagesDeferred. Absent means true.
   fetch(settings: SourceSettings, credential: SourceCredential, key: string, signal: AbortSignal, options?: SourceFetchOptions): Promise<SourceIssueDetail>
 }

@@ -123,7 +123,7 @@ export async function findAgentMcpServers({ env = process.env, homedir = os.home
   return found.flat()
 }
 
-// A name Antumi takes: lowercase, digits, - and _, not Antumi's own.
+// A name Curia takes: lowercase, digits, - and _, not Curia's own.
 export function suggestedMcpName(name: string): string | null {
   const slug = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[-_]+/, '').slice(0, 32).replace(/[-_]+$/, '')
   return McpServerName.safeParse(slug).success ? slug : null

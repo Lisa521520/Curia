@@ -7,12 +7,12 @@ import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 
 // Suggestions on, as in Claude Code itself; a title summed up after the first turn, since the first
 // message is rarely a good one; scheduled runs let edits through but still ask for
-// anything else, for whoever had Antumi before a new install's default became allowing everything
+// anything else, for whoever had Curia before a new install's default became allowing everything
 // (FRESH_INSTALL); an agent that can drives the user's own browser; agents may read the user's
 // history in Antumi; no knowledge base until the user picks one; nothing archived on its own, while
 // worktrees that provably hold nothing go a week after their conversation was put away; the
 // resets services announce for everyone shown with the usage; every agent on until the desktop says
-// otherwise; worktrees under Antumi's home. Each field falls back on its own, so one bad value resets nothing else.
+// otherwise; worktrees under Curia's home. Each field falls back on its own, so one bad value resets nothing else.
 export const DEFAULT_AGENT_CONCURRENCY = 6
 const DEFAULTS = {
   agentProxy: DEFAULT_AGENT_PROXY_SETTINGS,
@@ -72,7 +72,7 @@ export class ChatSettingsStore {
   ) {}
 
   // A file it cannot read leaves the defaults rather than keeping core from starting. fresh: this
-  // home has never run Antumi before.
+  // home has never run Curia before.
   async load(fresh = false): Promise<Required<ChatSettings>> {
     let saved: unknown
     try {

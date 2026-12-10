@@ -17,7 +17,7 @@ async function output(command: string, args: string[], cwd?: string, timeout = 1
   return result.stdout
 }
 
-// Antumi speaks to OpenCode 2: its config (agents, permissions, skills) and its ACP differ from 1's.
+// Curia speaks to OpenCode 2: its config (agents, permissions, skills) and its ACP differ from 1's.
 export function opencodeCompatible(version: string | null): boolean {
   const major = version ? Number(version.split('.')[0]) : NaN
   return major >= 2

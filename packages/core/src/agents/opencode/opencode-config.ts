@@ -4,7 +4,7 @@ import { PROVIDER_KEY_ENV, providerChatModels, type ProviderLaunch } from '../..
 import { anthropicBaseUrl } from '../../provider-request'
 import type { AgentLaunch } from '../agent-adapter'
 
-// The primary agents Antumi adds for its own modes. An agent starts from allowing everything
+// The primary agents Curia adds for its own modes. An agent starts from allowing everything
 // (OpenCode's Build does no more), and its own rules, last, decide.
 // readOnly: OpenCode's Plan stops edits but still runs shell commands, so this one denies edits
 // and asks before anything that runs or reaches outside the project.
@@ -54,13 +54,13 @@ function opencodeProvider(provider: ProviderLaunch): Record<string, unknown> {
   }
 }
 
-// What Antumi adds to the user's OpenCode config for one process, through OPENCODE_CONFIG_CONTENT:
+// What Curia adds to the user's OpenCode config for one process, through OPENCODE_CONFIG_CONTENT:
 // merged over their own, which stays as it is. The bypass agent exists only where the stage may
 // bypass, so it is never there to switch to otherwise.
 export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass' | 'planOnly' | 'readOnly' | 'mcp' | 'provider' | 'references'>): string {
   const bypass = Boolean(launch.allowBypass) && !launch.planOnly && !launch.readOnly
   const { mcp, provider } = launch
-  // Reference projects lie outside the project, which Antumi's agents keep out of: they may read
+  // Reference projects lie outside the project, which Curia's agents keep out of: they may read
   // there, never edit, whatever else their rules allow. OpenCode's own Build asks nothing by
   // default, so it gets the same rules, added only then: OpenCode merges them over the user's.
   const references = (launch.references ?? []).map((dir) => `${dir}/*`)
@@ -73,7 +73,7 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
       model: `${providerName(provider)}/${provider.defaultModel}`,
       small_model: `${providerName(provider)}/${provider.smallModel}`
     } : {}),
-    // Antumi's own server, here rather than in session/new, which cannot turn off OpenCode's Code
+    // Curia's own server, here rather than in session/new, which cannot turn off OpenCode's Code
     // Mode: under it the model calls every tool of a server from one `execute` script, and Antumi
     // could no longer tell its own tools (a preview, a screenshot) in the chat. The server comes
     // as the adapter starts it (launch.mcp): reporting when it is loaded, read-only where need be.
@@ -115,7 +115,7 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
         }
       } : {})
     },
-    // Antumi's skills bundle, in the Agent Skills layout OpenCode scans for SKILL.md.
+    // Curia's skills bundle, in the Agent Skills layout OpenCode scans for SKILL.md.
     ...(launch.skills ? { skills: [path.join(launch.skills.dir, '.agents', 'skills')] } : {})
   })
 }

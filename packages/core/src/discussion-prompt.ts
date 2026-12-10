@@ -36,7 +36,7 @@ function describe(discussion: Members, member: DiscussionMember): string {
 }
 
 // The others' words reach a member fenced, as what they are: another model's view, not the user's
-// request. Only the user's own posts are the user's: what Antumi writes is not.
+// request. Only the user's own posts are the user's: what Curia writes is not.
 function fenced(discussion: Members, post: DiscussionPost): string {
   if (post.memberId === null) return post.kind === 'user' ? `用户说：\n${post.text}` : `Curia 记录：\n${post.text}`
   const text = post.text.replace(CLOSING_TAG, '<\\/discussion-post')

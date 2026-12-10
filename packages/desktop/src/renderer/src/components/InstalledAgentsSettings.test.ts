@@ -60,7 +60,7 @@ describe('InstalledAgentsSettings', () => {
     expect(html).not.toContain('验证本机模型')
   })
 
-  it('keeps the native check available alongside an Antumi provider', () => {
+  it('keeps the native check available alongside an Curia provider', () => {
     const provider = ModelProvider.parse({ id: 'example', name: 'Example', preset: 'custom', anthropic: null,
       openai: { responsesUrl: 'https://example.com/v1', chatUrl: null },
       models: [{ id: 'model', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
@@ -71,7 +71,7 @@ describe('InstalledAgentsSettings', () => {
     expect(html).not.toContain('已安装 · 本机模型未验证')
   })
 
-  it('offers a release Antumi was not checked with, naming the way back', () => {
+  it('offers a release Curia was not checked with, naming the way back', () => {
     const status = (compatibility: AgentCliStatus['compatibility']): AgentCliStatus => ({ ...initialAgentCliStatus('dsh'), currentVersion: '1.0.0', latestVersion: '1.1.0',
       path: '/bin/dsh', channel: 'npm', availability: 'available', canUpgrade: true, checkedAt: 1, compatibility })
     useCore.setState({ rpc: connection(['agent-cli-maintenance']), agentCli: { dsh: status({ checkedVersion: '1.0.0', newer: 'latest', rollbackCommand: 'npm install -g dsh@1.0.0' }) } })

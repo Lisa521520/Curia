@@ -80,7 +80,7 @@ describe('Pi over RPC', () => {
     expect(state(opened({ ...OPTIONS, planOnly: true }))).toMatchObject({ permissionMode: 'plan', permissionModes: ['plan'] })
   })
 
-  it('lists its commands but Antumi own mode switch', () => {
+  it('lists its commands but Curia own mode switch', () => {
     expect(state(opened(OPTIONS))?.commands).toEqual([{ name: 'skill:review', description: 'Review a diff', argumentHint: null, kind: 'skill' }])
   })
 
@@ -98,12 +98,12 @@ describe('Pi over RPC', () => {
     expect(shown(replayed)).toEqual(shown(live))
   })
 
-  it('shows an Antumi tool called through the extension, and a write refused in read-only mode', () => {
-    // Recorded by Antumi on Pi 1.3.0 with its own extension and a one-tool MCP server.
+  it('shows an Curia tool called through the extension, and a write refused in read-only mode', () => {
+    // Recorded by Curia on Pi 1.3.0 with its own extension and a one-tool MCP server.
     const { live, replayed } = play('pi-mcp-readonly', OPTIONS)
     expect(items(live, 'tool').map((item) => [item.name, item.status, item.output])).toEqual([
       ['mcp__antumi__echo', 'done', 'ECHO:hi'],
-      ['Write', 'failed', '只读模式下不能运行write：只读代码、搜索文件，不要修改任何东西（Antumi）']
+      ['Write', 'failed', '只读模式下不能运行write：只读代码、搜索文件，不要修改任何东西（Curia）']
     ])
     expect(items(live, 'assistant').map((item) => item.text)).toEqual(['ECHO:hi', '被拒绝，原因是：只读模式下不能运行write。'])
     expect(items(live, 'turn').map((item) => item.state)).toEqual(['completed', 'completed'])
@@ -112,7 +112,7 @@ describe('Pi over RPC', () => {
   })
 
   it('plans read-only, carries the plan out on approval, and shows each tool as it ended', () => {
-    // Recorded by Antumi on Pi 1.3.0, through this driver: plan mode, the plan approved, then a screenshot.
+    // Recorded by Curia on Pi 1.3.0, through this driver: plan mode, the plan approved, then a screenshot.
     const keepImage = (data: string) => ({ id: `${createHash('sha256').update(data).digest('hex')}.png`, width: 1, height: 1 })
     const { live, replayed } = play('pi-plan-tools', { ...OPTIONS, preferred: { permissionMode: 'plan', model: 'bailian/qwen3.7-flash-2026-07-15' }, keepImage })
     expect(items(live, 'user').map((item) => item.text.slice(0, 10))).toEqual(['src/app.ts', '按这个计划开始执行。', '调用 mcp__an'])

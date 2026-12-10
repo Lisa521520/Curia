@@ -121,7 +121,7 @@ describe('findWslBackendPlace', () => {
     expect(await problem('Ubuntu', (call) => (call.argv[0] === '--list' ? { code: 1, stdout: 'broken' } : undefined))).toMatchObject({ kind: 'wsl-unknown' })
     expect(await problem('Ubuntu', (call) => (call.argv[0] === '/bin/uname' ? { stdout: 'aarch64\n' } : undefined))).toEqual({ kind: 'arch', arch: 'aarch64' })
     expect(await problem('Ubuntu', (call) => (call.argv[2]?.includes('getent passwd') ? { stdout: 'nothing' } : undefined))).toEqual({ kind: 'login-environment' })
-    // Without a Node new enough, the one Antumi installs; here it could not be.
+    // Without a Node new enough, the one Curia installs; here it could not be.
     expect(await problem('Ubuntu', (call) => (call.argv[2] === 'command -v "$1"' ? { code: 127 } : undefined))).toMatchObject({ kind: 'node-download' })
     expect(await problem('Ubuntu', (call) => (call.argv[1] === '--version' ? { stdout: 'v18.19.1\n' } : undefined))).toMatchObject({ kind: 'node-download' })
   })

@@ -6,7 +6,7 @@ import type { ChatStageOptions } from '../../chat-driver'
 import { AcpDriver } from '../acp/acp-driver'
 import { codeartsDialect } from './codearts-dialect'
 
-// Recordings of Antumi's AcpDriver speaking to the bridge over CodeArts 26.11.11's own server
+// Recordings of Curia's AcpDriver speaking to the bridge over CodeArts 26.11.11's own server
 // (fixtures/codearts-recordings.md).
 const Frame = z.looseObject({ id: z.union([z.string(), z.number()]).optional(), method: z.string().optional(), params: z.unknown().optional(), result: z.unknown().optional(), error: z.unknown().optional() })
 const Record = z.object({ dir: z.enum(['in', 'out']), at: z.number(), frame: Frame })
@@ -62,7 +62,7 @@ describe('CodeArts through its bridge', () => {
 
   it('goes on after a refused command without running it', () => {
     const driver = replayed('codearts-deny.jsonl')
-    // Antumi refuses by cancelling the request, which the bridge answers CodeArts as a rejection.
+    // Curia refuses by cancelling the request, which the bridge answers CodeArts as a rejection.
     expect(items(driver, 'approval')).toMatchObject([{ resolution: 'cancelled' }])
     expect(items(driver, 'tool')[0]?.output).toContain('用户拒绝')
     expect(items(driver, 'turn').map((turn) => turn.state)).toEqual(['completed', 'completed'])

@@ -318,7 +318,7 @@ export class AppUpdater {
   // The API answers 403 or 429 once an address has spent its hourly allowance, as a VPN shared by
   // many soon does; the site's Atom feed is not counted against it, so the check goes on there.
   private async releases(): Promise<{ releases: Release[]; feed: boolean }> {
-    const headers = { 'user-agent': `Antumi/${this.options.current}` }
+    const headers = { 'user-agent': `Curia/${this.options.current}` }
     const response = await this.options.fetch(`${this.options.api}/repos/${RELEASES_REPO}/releases?per_page=20`, { headers: { ...headers, accept: 'application/vnd.github+json' } })
     if (response.ok) {
       const releases = z.array(z.unknown()).parse(await response.json()).flatMap((entry) => {
@@ -346,7 +346,7 @@ export class AppUpdater {
   private async withChecksums(release: Release): Promise<Release> {
     const base = `${this.site}/${RELEASES_REPO}/releases/download/${encodeURIComponent(release.tag_name)}`
     try {
-      const response = await this.options.fetch(`${base}/SHA256SUMS`, { headers: { 'user-agent': `Antumi/${this.options.current}` } })
+      const response = await this.options.fetch(`${base}/SHA256SUMS`, { headers: { 'user-agent': `Curia/${this.options.current}` } })
       if (!response.ok) return release
       const assets = (await response.text()).split(/\r?\n/).flatMap((line) => {
         const match = CHECKSUM_LINE.exec(line.trim())
@@ -363,7 +363,7 @@ export class AppUpdater {
     this.downloadedAsset = null
     await mkdir(dirname(file), { recursive: true })
     await rm(file, { force: true })
-    const response = await this.options.fetch(asset.browser_download_url, { headers: { 'user-agent': `Antumi/${this.options.current}` } })
+    const response = await this.options.fetch(asset.browser_download_url, { headers: { 'user-agent': `Curia/${this.options.current}` } })
     if (!response.ok || !response.body) throw new Error('download-failed')
     const hash = createHash('sha256')
     const out = createWriteStream(file)

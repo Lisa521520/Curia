@@ -194,7 +194,7 @@ async function prefixedReleaseFromSite(source: GitHubSource, prefix: string): Pr
 
 async function request(url: string, init: RequestInit = {}): Promise<Response> {
   try {
-    return await fetch(url, { ...init, headers: { 'User-Agent': 'Antumi', ...init.headers }, signal: AbortSignal.timeout(60_000) })
+    return await fetch(url, { ...init, headers: { 'User-Agent': 'Curia', ...init.headers }, signal: AbortSignal.timeout(60_000) })
   } catch (error) {
     throw networkFailure(url, error)
   }

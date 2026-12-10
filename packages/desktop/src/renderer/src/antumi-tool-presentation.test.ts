@@ -10,7 +10,7 @@ const call = (name: string, input: unknown = {}, output: unknown = null, status:
 })
 afterEach(() => setLocale('zh-CN'))
 
-describe('Antumi tool presentation', () => {
+describe('Curia tool presentation', () => {
   it.each([...Object.values(MANAGEMENT_TOOLS), ...Object.values(AGENT_CALL_TOOLS), ...Object.values(SQUAD_TOOL_NAMES)])('recognizes both MCP spellings of %s', (name) => {
     for (const alias of [`mcp__antumi__${name}`, `antumi.${name}`]) {
       expect(antumiToolPresentation(alias)).not.toBeNull()
@@ -19,7 +19,7 @@ describe('Antumi tool presentation', () => {
     }
   })
 
-  it('does not claim a third-party tool or an unfamiliar Antumi tool', () => {
+  it('does not claim a third-party tool or an unfamiliar Curia tool', () => {
     for (const name of ['mcp__other__antumi_agent_profile_update', 'other.antumi_skill_list', 'antumi.future_tool']) {
       expect(antumiToolPresentation(name)).toBeNull()
       expect(antumiToolTitle(call(name))).toBeNull()

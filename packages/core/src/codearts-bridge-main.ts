@@ -37,7 +37,7 @@ function freePort(): Promise<number> {
 
 // What it printed, as a person would read it: without colours, its frame drawing and its pointer
 // to its log. A folder it does not trust is trusted in its own terminal: its trust covers the
-// folders inside, so one for Antumi's worktrees covers them all.
+// folders inside, so one for Curia's worktrees covers them all.
 function readable(printed: string): string {
   const lines = printed.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s│●◆◇└┌├─]+/, '').trim()).filter((line) => line && !/^Error: Unexpected error, check log file/.test(line))
   const untrusted = lines.some((line) => line.startsWith('文件夹未被信任'))
@@ -48,7 +48,7 @@ const port = await freePort()
 const env: NodeJS.ProcessEnv = { ...process.env, CODEARTS_SERVER_USERNAME: user, CODEARTS_SERVER_PASSWORD: password }
 delete env.ELECTRON_RUN_AS_NODE
 
-// Where Antumi passes its library, the server takes the order the bridge lists skills in.
+// Where Curia passes its library, the server takes the order the bridge lists skills in.
 const ConfigSchema = z.looseObject({ skills: z.looseObject({ paths: z.array(z.string()).optional() }).optional() })
 const config = (() => { try { return ConfigSchema.safeParse(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? '')).data } catch { return undefined } })()
 const skillDirs = codeartsSkillDirs(process.cwd(), os.homedir(), config?.skills?.paths ?? [])
@@ -140,7 +140,7 @@ function stop(code: number): void {
 }
 
 listening.catch((error: unknown) => {
-  // Its own words for why (no access key, a folder not trusted) are the failure Antumi shows.
+  // Its own words for why (no access key, a folder not trusted) are the failure Curia shows.
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
 })
 void stream()

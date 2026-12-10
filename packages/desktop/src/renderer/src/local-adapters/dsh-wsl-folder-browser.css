@@ -20,7 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. */
 /* Adapted from dsh-wsl-folder 1.1.1 (MIT; see dsh-wsl-folder.LICENSE.txt).
-   Keep original browser layout, using Antumi's theme and native modal top layer. */
+   Keep original browser layout, using Curia's theme and native modal top layer. */
 .dwf-dialog{--dwf-detail-size:max(10px,calc(var(--ui-font-size,16px) * .8125));--dwf-detail-line:max(15px,calc(var(--ui-font-size,16px) * 1.25));--dwf-button-line:max(16px,calc(var(--ui-font-size,16px) * 1.375));font-family:var(--ui-font-family,var(--font));box-sizing:border-box;position:relative;z-index:1;display:flex;flex-direction:column;gap: 0;width:min(680px,calc(100vw - 32px));padding: 0;overflow:hidden;border:0;border-radius:var(--radius-lg);background:var(--surface);box-shadow:var(--shadow-float);}
 .dwf-dialog:focus{outline:none}
 .dwf-title{flex:1;min-width:0;margin: 0;font-size:var(--ui-font-size,16px);line-height:1.5;font-weight:510;color:var(--text)}

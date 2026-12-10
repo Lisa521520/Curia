@@ -70,7 +70,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, error: () => Error): Pr
   })
 }
 
-// Antumi's browser, as core sees it: the host the desktop app runs for it, the tabs it has, which
+// Curia's browser, as core sees it: the host the desktop app runs for it, the tabs it has, which
 // conversation each belongs to, and what the user has allowed each conversation to open. Every
 // agent call names its conversation and reaches only that conversation's tabs. The app says
 // where its host listens through the host file; with no app up there is no browser.

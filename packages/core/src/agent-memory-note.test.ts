@@ -105,7 +105,7 @@ describe('the notes an agent starts with', () => {
     daemon.emit(sessionId, { id: 'antumi-thread', result: { thread: { id: thread } } })
     return starting
   }
-  // The conversations the daemon's agents now belong to. tools: with Antumi's MCP server, and the
+  // The conversations the daemon's agents now belong to. tools: with Curia's MCP server, and the
   // to-dos off, so that the memory's note is all an agent is told beyond its profile.
   function serve(tools = true): ConversationService {
     const next = new ConversationService(conversations, daemon, path.join(root, 'sessions'), () => {}, registry, new AttachmentStore(path.join(root, 'attachments')),

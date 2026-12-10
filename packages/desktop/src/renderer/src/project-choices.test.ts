@@ -133,7 +133,7 @@ describe('a project group starting a conversation', () => {
 })
 
 
-it('does not suggest Antumi session workspaces as user projects', () => {
+it('does not suggest Curia session workspaces as user projects', () => {
   const scratch = plainProject('C:\\Users\\user\\.antumi-lite\\sessions\\12345678-0000-4000-8000-000000000001\\workspace')
   const app = plainProject('/code/workspace')
   expect(availableProjects([scratch, app], []).sources).toEqual([app])

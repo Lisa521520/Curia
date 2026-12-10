@@ -48,7 +48,7 @@ fi
 `
 }
 
-// Where the files go, under Antumi's home, and the environment a shell is started with to read them.
+// Where the files go, under Curia's home, and the environment a shell is started with to read them.
 // null where the shell is not zsh: other shells keep their own prompt.
 export class ShellPrompt {
   private written: Promise<void> | null = null

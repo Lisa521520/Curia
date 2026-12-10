@@ -225,7 +225,7 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
 }
 
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
-// its name; the user's on the right; Antumi's own notes in the middle; the summary as a card.
+// its name; the user's on the right; Curia's own notes in the middle; the summary as a card.
 function Post({ post, discussion, topic, question, fresh }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean }) {
   if (post.kind === 'notice') return <p className="discussion-system" data-fresh={fresh || undefined}>{post.text}</p>
   if (post.kind === 'user') {

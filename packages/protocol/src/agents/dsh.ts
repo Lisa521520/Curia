@@ -34,10 +34,10 @@ export const dsh: AgentDescriptor = {
       bypass: { label: 'Allow everything', description: 'Unrestricted file access without tool approval prompts' }
     },
     environment: {
-      role: 'Runs in an Antumi profile; prepares the bundled runtime plugin on first use.',
+      role: 'Runs in an Curia profile; prepares the bundled runtime plugin on first use.',
       install,
       verifyNativeModels: true,
-      signIn: 'Configure a model provider in DSH, or add an API key in Antumi provider settings'
+      signIn: 'Configure a model provider in DSH, or add an API key in Curia provider settings'
     },
     usageWhere: 'Check with your model provider'
   } }

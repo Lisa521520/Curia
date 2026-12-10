@@ -46,7 +46,7 @@ describe('app bundle swap', () => {
   })
 
   it('will not replace an app run from the dmg or translocated by Gatekeeper', async () => {
-    expect(await swapBlocked('/Volumes/Antumi/Antumi.app')).toBe('read-only')
+    expect(await swapBlocked('/Volumes/Curia/Antumi.app')).toBe('read-only')
     expect(await swapBlocked('/private/var/folders/x/AppTranslocation/y/d/Antumi.app')).toBe('read-only')
     expect(await swapBlocked(null)).toBe('not-a-bundle')
     const dir = folder()

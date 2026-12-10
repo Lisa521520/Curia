@@ -336,7 +336,7 @@ async function worktreeOutput(dir: string, args: readonly string[]): Promise<str
 
 // What a redo keeps of an attempt in one repo: everything it left, uncommitted work committed on
 // top, on a branch of its own, so the task's branch can start again with nothing lost. Hooks are
-// skipped and a missing identity filled in, as this commit is Antumi's keeping, not the user's.
+// skipped and a missing identity filled in, as this commit is Curia's keeping, not the user's.
 async function keepAttemptWork(topLevel: string, repo: TaskRepo & { branch: string }, attempt: number): Promise<string | null> {
   const dir = repo.worktreePath && (await isDirectory(repo.worktreePath)) ? repo.worktreePath : null
   if (dir && (await worktreeOutput(dir, ['status', '--porcelain']))) {

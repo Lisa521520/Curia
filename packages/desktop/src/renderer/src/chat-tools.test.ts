@@ -39,7 +39,7 @@ describe('command execution presentation', () => {
 })
 
 describe('toolIconKind', () => {
-  it('recognizes both agents and Antumi MCP aliases', () => {
+  it('recognizes both agents and Curia MCP aliases', () => {
     expect(['Write', 'MultiEdit', 'fileChange'].map((name) => toolIconKind(name))).toEqual(['edit', 'edit', 'edit'])
     expect(['Bash', 'Monitor', 'commandExecution', 'mcp__antumi__terminal_run', 'antumi.terminal_read'].map((name) => toolIconKind(name))).toEqual(['terminal', 'terminal', 'terminal', 'terminal', 'terminal'])
     // A Monitor watches a shell command: its input is that command.
@@ -63,7 +63,7 @@ describe('toolIconKind', () => {
     expect(toolLabel('mcp__claude_ai_Atlassian__getJiraIssue', { name: 'Get issue', server: 'Atlassian' })).toBe('Atlassian · Get issue')
     expect(toolLabel('mcp__claude_ai_Atlassian__getJiraIssue')).toBe('Atlassian · getJiraIssue')
     expect(toolLabel('mcp__plugin_figma_figma__get_screenshot')).toBe('plugin figma figma · get_screenshot')
-    // Antumi's own keep their names, and so do the agent's built-in tools.
+    // Curia's own keep their names, and so do the agent's built-in tools.
     expect(toolLabel('mcp__antumi__show_preview')).toBe('预览')
     expect([toolLabel('mcp__antumi__history_list'), toolLabel('antumi.history_read')]).toEqual(['查看 Curia 记录', '读取 Curia 记录'])
     expect(toolIconKind('mcp__antumi__history_read')).toBe('read')

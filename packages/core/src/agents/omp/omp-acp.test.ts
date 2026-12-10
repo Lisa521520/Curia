@@ -83,7 +83,7 @@ describe('omp ACP', () => {
     ])
     expect(items(driver, 'tool')).toMatchObject([
       { name: 'fileChange', title: 'new.txt', status: 'done' },
-      { name: 'commandExecution', title: 'echo hi > b.txt', status: 'failed', output: '用户拒绝了这次调用（Antumi）' },
+      { name: 'commandExecution', title: 'echo hi > b.txt', status: 'failed', output: '用户拒绝了这次调用（Curia）' },
       { name: 'commandExecution', status: 'failed', output: 'oops', execution: { exitCode: 3 } },
       { name: 'antumi.echo', status: 'done', output: 'echo: hi' },
       { name: 'ask', status: 'done' },
@@ -94,7 +94,7 @@ describe('omp ACP', () => {
     expect(items(driver, 'turn').map((turn) => turn.state)).toEqual(Array(7).fill('completed'))
     expect(items(driver, 'turn')[1]).toMatchObject({ usage: { input: 200, output: 40 }, metering: { reportedCostUsd: 0.0012 } })
     expect(state(driver)?.permissionMode).toBe('readOnly')
-    // Its mode command is Antumi's alone, never offered with omp's own.
+    // Its mode command is Curia's alone, never offered with omp's own.
     expect(state(driver)?.commands.map((command) => command.name)).toEqual(['model', 'compact', 'init'])
   })
 

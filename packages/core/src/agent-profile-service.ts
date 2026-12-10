@@ -56,7 +56,7 @@ const failure = (error: unknown) => error instanceof Error ? error.message : Str
 const underway = (call: Pick<AgentCall, 'state'>) => ['starting', 'running', 'awaiting'].includes(call.state)
 const callName = (call: Pick<AgentCall, 'profile' | 'teamMember'>) => call.teamMember ? `${call.teamMember.teamName}/${call.teamMember.memberName}` : call.profile.name
 const conversationRoots = (conversation: Conversation) => conversation.projectPaths.length ? conversation.projectPaths : [conversation.workspacePath]
-// What laying a member's worktree out takes: where Antumi keeps worktrees, and the project's setup.
+// What laying a member's worktree out takes: where Curia keeps worktrees, and the project's setup.
 export type DelegationWorkspaces = { root: WorktreeRootsInput; setup: Pick<WorktreeSetup, 'requireTrusted' | 'setUp'> | null }
 // Holds the repository's lock for run, so no git operation of the user's runs in the source
 // meanwhile. The lock alone: `worktree add` touches refs and worktree records, not the source's
@@ -459,7 +459,7 @@ export class AgentProfileService {
     if (call.parentId !== parentId) throw new Rejection('agent-call-forbidden')
     const parent = this.lookup(parentId)
     const since = call.endedAt ?? call.updatedAt
-    // The user's own turns since it stopped; a delivery of results is Antumi's, not theirs.
+    // The user's own turns since it stopped; a delivery of results is Curia's, not theirs.
     const turnsSince = parent ? this.chats.messages(parent.id).filter((message) => message.role === 'user' && message.createdAt > since && !message.eventKey.includes('agent-result:')).length : 0
     const redoneBy = this.store.calls(parentId).find((other) => other.id !== call.id && other.createdAt > since && other.state === 'completed'
       && (call.teamMember ? other.teamMember?.squadId === call.teamMember.squadId && other.teamMember.memberId === call.teamMember.memberId

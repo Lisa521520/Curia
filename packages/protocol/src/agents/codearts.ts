@@ -2,10 +2,10 @@ import type { AgentDescriptor } from './agent-descriptor'
 
 const INSTALL = 'sh -c "$(curl -L https://cnnorth4-cloudide-marketplace.obs.cn-north-4.myhuaweicloud.com/codearts/cli_tui/install_script/install.sh)"'
 
-// Huawei Cloud's CodeArts Agent (码道), run through Antumi's bridge to its local server. Its modes
+// Huawei Cloud's CodeArts Agent (码道), run through Curia's bridge to its local server. Its modes
 // are its primary agents: ask is its own Build, which edits without asking and runs commands in
-// its sandbox, asking before those it finds risky; the others are agents Antumi adds at launch,
-// held to their rules by a permission plugin Antumi loads with them. Plan and read-only take its
+// its sandbox, asking before those it finds risky; the others are agents Curia adds at launch,
+// held to their rules by a permission plugin Curia loads with them. Plan and read-only take its
 // edit and command tools away, as it cannot be made to ask for them. Outside its TUI it runs only
 // with an access key in its environment.
 export const codearts: AgentDescriptor = {
@@ -20,7 +20,7 @@ export const codearts: AgentDescriptor = {
     environment: {
       role: 'Runs its local server (`codearts serve`) through Antumi’s bridge in chat. Other Agents can be used without it.',
       install: INSTALL,
-      signIn: 'Create an access key (AK/SK) in Huawei Cloud and set CODEARTS_CLI_AK and CODEARTS_CLI_SK where Antumi sees them (on macOS with launchctl setenv), then restart Antumi'
+      signIn: 'Create an access key (AK/SK) in Huawei Cloud and set CODEARTS_CLI_AK and CODEARTS_CLI_SK where Curia sees them (on macOS with launchctl setenv), then restart Antumi'
     },
     usageWhere: 'Check your plan in the CodeArts console on Huawei Cloud'
   } },

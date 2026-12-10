@@ -20,7 +20,7 @@ import { backendDataDir, agyCliTokenFile, setAntigravityRuntimeMode } from './an
 import { writePrivateJson } from './antigravity-credentials'
 import { antigravitySessionRoots, discoverAntigravitySessionRoots, antigravityTranscripts } from './antigravity-transcripts'
 
-// As Antigravity ACP 1.4.1 answered on darwin-arm64 (2026-10-22), trimmed to what Antumi reads.
+// As Antigravity ACP 1.4.1 answered on darwin-arm64 (2026-10-22), trimmed to what Curia reads.
 const initialized = {
   protocolVersion: 1,
   agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true }, mcpCapabilities: { http: true, sse: true }, sessionCapabilities: { list: {}, resume: {} }, auth: { logout: {} } },

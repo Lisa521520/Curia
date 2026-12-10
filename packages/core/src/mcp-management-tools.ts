@@ -114,7 +114,7 @@ const tools = [
     '列出周期例程，包含 ID、周期、任务指令、启用状态、下次执行时间及最近一次结果。只读。',
     'routines.list', rpcMethods['routines.list'].params),
   tool(MANAGEMENT_TOOLS.routineCreate, 'routines',
-    '创建例程，每次执行新开会话。schedule 支持 hourly、daily、weekdays、weekly 和 manual；时刻按 Antumi core 所在机器的本地时区，weekly.days 中 0 是周日。target.kind 为 new，指定外部智能体 agent（或 auto）、项目绝对路径 projectPaths 和工作指令 text；enabled 默认 true。返回例程和下次执行时间。',
+    '创建例程，每次执行新开会话。schedule 支持 hourly、daily、weekdays、weekly 和 manual；时刻按 Curia core 所在机器的本地时区，weekly.days 中 0 是周日。target.kind 为 new，指定外部智能体 agent（或 auto）、项目绝对路径 projectPaths 和工作指令 text；enabled 默认 true。返回例程和下次执行时间。',
     'routines.create', rpcMethods['routines.create'].params.strict()),
   tool(MANAGEMENT_TOOLS.routineUpdate, 'routines',
     '修改例程。id 必填，只传要改的字段：title、schedule、target 或 enabled（false 暂停、true 恢复），未传的保持原值；schedule 和 target 整体替换，格式同 antumi_routine_create。先查询例程获取 ID 和当前设置；正在执行的那次不受影响。返回修改后的例程和下次执行时间。',
@@ -153,7 +153,7 @@ export async function managementToolsOverCore(withCore: WithCore, id: string, pl
       run: async (raw: Record<string, unknown>) => {
         try {
           const result = await entry.run(async (action) => withCore(async (rpc) => {
-            if (!rpc.features.includes(entry.feature)) throw new Error('当前 Antumi core 不支持这项操作')
+            if (!rpc.features.includes(entry.feature)) throw new Error('当前 Curia core 不支持这项操作')
             const access = await scope(rpc, id)
             if (access === 'none') throw new Error('当前会话不能使用 Antumi 管理工具')
             if ((planOnly || access === 'readOnly') && !entry.spec.annotations.readOnlyHint) throw new Error('规划或只读模式只能查询 Antumi 配置，不能创建、安装或启用')

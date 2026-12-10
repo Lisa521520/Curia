@@ -18,7 +18,7 @@ import { antumiMode, isZCodeMode, ZCODE_MODES, type ZCodePermissionMode } from '
 import { CommandAck, DeltaOp, Frame, PermissionRequest, ResumedSession, Row, RowChange, RowDelta, SessionState, Snapshot, StateUpdated, StorageState, SubagentRow, TextRow, ToolRow, TopicFrame, TurnHeaderRow, UserInputRequest, UserInputRow, WireFrame, type SessionConfig, type SessionSettings } from './zcode-schema'
 import { WireAssembler } from './zcode-wire'
 
-// Antumi's id among ZCode's clients, and the connection its subscriptions belong to.
+// Curia's id among ZCode's clients, and the connection its subscriptions belong to.
 const CLIENT_ID = 'antumi'
 const CONNECTION_ID = 'antumi'
 const ID = {
@@ -664,7 +664,7 @@ export class ZCodeAppServer implements ChatDriver {
         this.owed.set(id, { id: rawId, result: { additionalDirectories: this.directories(), nativeSearchEnhancementsEnabled: false, toolSearchMode: 'off', memoryEnabled: false, askUserQuestionAutoResolutionEnabled: false } })
         return
       default:
-        // Its desktop's own services (account headers, the browser it drives): not Antumi's to give.
+        // Its desktop's own services (account headers, the browser it drives): not Curia's to give.
         this.owed.set(id, { id: rawId, error: { code: -32601, message: `Curia does not handle ${method}` } })
     }
   }
@@ -676,7 +676,7 @@ export class ZCodeAppServer implements ChatDriver {
     const toolItemId = `tool:${request.toolCallId}`
     const itemId = `a:${request.requestId}`
     const allow = request.options.find((option) => option.kind === 'allow_once')
-    // Antumi's own tools that ask nothing of the user go through as they would for any agent.
+    // Curia's own tools that ask nothing of the user go through as they would for any agent.
     const readTool = request.toolName.startsWith(`mcp__${RESERVED_MCP_SERVER_NAME}__`) && antumiReadTools(this.options.todos !== false).includes(request.toolName.slice(`mcp__${RESERVED_MCP_SERVER_NAME}__`.length))
     const fenced = referencePathIn([...(this.options.references ?? []), ...(this.options.knowledgeBase && !this.options.knowledgeBase.write ? [this.options.knowledgeBase.path] : [])], [str(input.file_path), str(input.path)].filter((each): each is string => each !== null))
     const readOnly = (this.options.planOnly || this.readOnlyChosen) && EDIT_TOOLS.has(request.toolName)
