@@ -7,13 +7,13 @@ import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
-import { WorktreeIcon, CheckIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, PortsIcon, PulseIcon, TerminalIcon } from './icons'
+import { WorktreeIcon, BookIcon, CheckIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, PortsIcon, TerminalIcon } from './icons'
 import { usePorts } from '../port-state'
 import { UsageBar } from './UsageBar'
 import { useFolderChanges } from './ConversationInspector'
 import { Popover } from './Popover'
 import { UpdatesButton } from './UpdatesButton'
-import { DevRunnerButton } from './DevRunnerPanel'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import { openSetup } from '../setup-controller'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 
@@ -68,6 +68,7 @@ export function SettingsButton() {
 export function HelpButton() {
   const trigger = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<MenuPoint | null>(null)
+  const [shortcuts, setShortcuts] = useState(false)
   const select = (action: () => void) => { setAt(null); action() }
   return (
     <>
@@ -88,8 +89,10 @@ export function HelpButton() {
         <HelpIcon />
       </button>
       {at && <ContextMenu at={at} above trigger={trigger.current} label={t('StatusBar.help')} onClose={() => setAt(null)}>
-        <MenuItem icon={<PulseIcon />} label={t('SetupGuide.title')} onSelect={() => select(openSetup)} />
+        <MenuItem icon={<BookIcon />} label={t('SetupGuide.title')} onSelect={() => select(openSetup)} />
+        <MenuItem icon={<TerminalIcon />} label={t('ShortcutsDialog.title')} onSelect={() => select(() => setShortcuts(true))} />
       </ContextMenu>}
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     </>
   )
 }
@@ -322,7 +325,6 @@ export function StatusBar({ panelsInTitleBar }: { panelsInTitleBar: boolean }) {
   const bar = useCompactToolbar()
   return (
     <footer ref={bar} className="statusbar">
-      <DevRunnerButton />
       <ConnectionStatus />
       <UpdatesButton />
       <UsageBar />

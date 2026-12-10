@@ -63,6 +63,12 @@ export function SetupGuide() {
       <div className="setup-guide-inner">
         <div className="setup-guide-speech">
           <div className="setup-guide-content">
+            <ol className="setup-guide-steps">
+              {(['waiting', 'agent', 'sessions', 'done'] as const).map((s, i) => {
+                const at = ['waiting', 'agent', 'sessions', 'done'].indexOf(step)
+                return <li key={s} data-state={i < at ? 'done' : i === at ? 'current' : 'todo'}>{t(s === 'waiting' ? 'SetupGuide.stepConnect' : s === 'agent' ? 'SetupGuide.stepAgent' : s === 'sessions' ? 'SetupGuide.stepSessions' : 'SetupGuide.stepDone')}</li>
+              })}
+            </ol>
             <div className="setup-guide-heading">
               {step === 'agent' && agent && <ChatPicker
                 label={t('SetupGuide.chooseAgent')} value={agent} placeholder={t('SetupGuide.chooseAgent')} placement="above"

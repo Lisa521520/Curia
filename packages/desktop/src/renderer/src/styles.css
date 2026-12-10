@@ -3992,6 +3992,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   white-space: nowrap;
 }
 
+/* Connection (when there is one to report) stays left; updates, usage and the rest sit right. */
+.statusbar { justify-content: flex-end; }
+.statusbar > [role='status'] { margin-right: auto; }
+
 .statusbar[data-measuring] > * { flex-shrink: 0; }
 :is(.statusbar, .title-bar)[data-compact] .statusbar-label { display: none; }
 .statusbar > .tool-button, .statusbar > .menu-anchor { flex-shrink: 0; }

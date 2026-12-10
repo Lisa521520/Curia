@@ -4,7 +4,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { choosable, parentFolder, pathSteps, useServerFolderDialog } from '../server-folder-dialog'
-import { ArrowUpIcon, DocumentIcon, FolderIcon, PersonIcon } from './icons'
+import { ArrowUpIcon, DocumentIcon, FolderIcon } from './icons'
 
 // The server's folders, listed through core (docs/REMOTE.md 路径和文件): what the system's folder
 // dialog would be if it could see that machine. Every path is core's.
@@ -80,7 +80,7 @@ function ServerFolderForm() {
       <h2 id="server-folder-title">{asking.title ?? (files?.length ? t('ServerFolder.titleFile') : t('ServerFolder.title'))}</h2>
       <div className="server-folder-bar">
         <button type="button" className="icon-button" title={t('ServerFolder.up')} aria-label={t('ServerFolder.up')} disabled={!up} onClick={() => { if (up) void open(up) }}><ArrowUpIcon /></button>
-        <button type="button" className="icon-button" title={t('ServerFolder.home')} aria-label={t('ServerFolder.home')} onClick={() => { void rpc?.call('files.resolve', { roots: EVERYWHERE, path: '~' }).then((home) => { if (home) void open(home.path) }).catch(() => {}) }}><PersonIcon /></button>
+        <button type="button" className="icon-button" title={t('ServerFolder.home')} aria-label={t('ServerFolder.home')} onClick={() => { void rpc?.call('files.resolve', { roots: EVERYWHERE, path: '~' }).then((home) => { if (home) void open(home.path) }).catch(() => {}) }}><FolderIcon /></button>
         <input
           className="input mono"
           aria-label={t('ServerFolder.path')}

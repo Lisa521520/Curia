@@ -26,7 +26,7 @@ import { ConversationGroupActivity } from './ConversationGroupActivity'
 import { ConversationPeek, DiscussionPeek, useConversationPeek } from './ConversationPeek'
 import { conversationActivity } from '../work-activity'
 import { ContextMenu, MenuCheckboxItem, MenuItem, menuPoint, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
-import { AgentIcon, BoardIcon, ChevronDownIcon, CloseIcon, FolderIcon, GearIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
+import { AgentIcon, BoardIcon, ChevronDownIcon, CloseIcon, FilterIcon, FolderIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { projectName, projectNames } from './ProjectPicker'
@@ -489,7 +489,7 @@ export function ConversationList() {
             setViewAt((current) => (current ? null : { x: box.right, y: box.bottom + 4 }))
           }}
         >
-          <SlidersIcon />
+          <FilterIcon />
         </button>
         <button type="button" className="icon-button task-list-add sidebar-add" aria-label={t('ConversationList.newConversation')} onClick={() => newConversation()}><PlusIcon /></button>
       </header>
@@ -582,7 +582,7 @@ export function ConversationList() {
             closeProjectMenu()
             setRenamingProject(projectMenu.path)
           }} />
-          {projectConfigSupported && <MenuItem label={t('ProjectConfigDialog.projectConfiguration')} icon={<GearIcon />} onSelect={() => {
+          {projectConfigSupported && <MenuItem label={t('ProjectConfigDialog.projectConfiguration')} icon={<SlidersIcon />} onSelect={() => {
             closeProjectMenu()
             setConfigProject(projectMenu.path)
           }} />}

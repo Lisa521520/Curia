@@ -24,3 +24,8 @@
   .setup-guide { width: calc(100vw - 16px); }
   .setup-guide-inner { gap: 4px; }
 }
+/* Where the guide is: connect, agent, history, done. */
+.setup-guide-steps { display: flex; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
+.setup-guide-steps li { flex: 1; padding: 4px 8px; border-radius: 6px; background: var(--fill); color: var(--text-muted); font-size: var(--ui-secondary-size); text-align: center; }
+.setup-guide-steps li[data-state="current"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+.setup-guide-steps li[data-state="done"] { color: var(--status-done); }

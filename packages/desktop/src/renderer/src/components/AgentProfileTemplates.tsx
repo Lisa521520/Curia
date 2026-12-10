@@ -3,9 +3,9 @@ import { AGENT_PROFILE_TEMPLATES, type AgentProfileTemplate } from '../agent-pro
 import { useOccludesBrowser } from '../browser-occlusion'
 import { openConversationDraft } from '../core-store'
 import { t } from '../i18n'
-import { BookIcon, BugIcon, CloseIcon, FileChangesIcon, PlusIcon, PulseIcon, SearchIcon } from './icons'
+import { BookIcon, BugIcon, CheckIcon, CloseIcon, FileChangesIcon, PlusIcon, SearchIcon } from './icons'
 
-const ICONS = { explorer: <SearchIcon />, reviewer: <FileChangesIcon />, debugger: <BugIcon />, tester: <PulseIcon />, planner: <BookIcon /> }
+const ICONS = { explorer: <SearchIcon />, reviewer: <FileChangesIcon />, debugger: <BugIcon />, tester: <CheckIcon />, planner: <BookIcon /> }
 
 export function AgentProfileTemplatesDialog({ onPick, onBlank, onClose }: { onPick: (template: AgentProfileTemplate) => void; onBlank: () => void; onClose: () => void }) {
   useOccludesBrowser()

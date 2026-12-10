@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { blocksEverything, environmentProblems } from '@antumi/protocol'
 import { setSettingsOpen, useCore } from '../core-store'
 import { problemText } from '../environment-text'
-import { PulseIcon } from './icons'
+import { WarningIcon } from './icons'
 import { usePreferences } from '../preferences'
 
 // Shown over the lists while nothing can run: a missing git or agent is found out at the first
@@ -17,7 +17,7 @@ export function EnvironmentNotice() {
   if (blocking.length === 0) return null
   return (
     <button type="button" className="environment-notice" onClick={() => setSettingsOpen(true, 'agents')}>
-      <PulseIcon />
+      <WarningIcon />
       <span>{problemText(blocking[0]!)}</span>
       <span className="environment-notice-action">{t('EnvironmentNotice.view')}</span>
     </button>
