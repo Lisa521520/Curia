@@ -137,7 +137,7 @@ git push origin vX.Y.Z
 
 1. 校验标签格式，五个 `package.json` 的版本必须等于标签去掉 `v`，`CHANGELOG.md` 里必须有非空的 `## X.Y.Z` 段落；然后跑类型检查和测试。
 2. 在 Linux 上打出给 WSL 用的后端包，再分别在 macOS、Windows 和 Linux 上执行 `dist:mac`、`dist:win` 和 `dist:linux`；Windows 那一个把后端包带进安装包。
-3. 创建 GitHub Release，标题 `Antumi vX.Y.Z`，说明取自 CHANGELOG 的这一段，附上 DMG、EXE、AppImage、deb 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
+3. 创建 GitHub Release，标题 `Curia vX.Y.Z`，说明取自 CHANGELOG 的这一段，附上 DMG、EXE、AppImage、deb 和它们的 `SHA256SUMS`（App 在 GitHub 接口限流、改读发布订阅时，靠它校验安装包）。
 
 查看进度：`gh run list --workflow=Release --limit 3`，`gh run watch <id>`。
 
@@ -184,9 +184,9 @@ release 包按架构拆成两个 APK，每部手机只下载自己那一份：`a
 
 推 `mobile-vX.Y.Z` 标签会触发 `.github/workflows/android-release.yml`：检查两处版本号与标签一致，用发布密钥打两个 APK，核对证书 SHA-256，再传到 Release。密钥放在仓库 Secrets（Settings → Secrets and variables → Actions）：`ANDROID_RELEASE_KEYSTORE_BASE64`（`base64 -i antumi-release.jks | pbcopy` 得到）、`ANDROID_RELEASE_KEY_ALIAS`、`ANDROID_RELEASE_STORE_PASSWORD`、`ANDROID_RELEASE_KEY_PASSWORD`，缺了就失败，不会退回调试密钥。
 
-推标签前先建同名的草稿 Release，写好这一版的改动和需要的桌面端最低版本（`gh release create mobile-vX.Y.Z --draft --latest=false --title "Antumi Android 手机端 vX.Y.Z" --notes-file notes.md`），工作流传完 APK 后补上「选哪个安装包」并直接发布。没建草稿时，APK 留在它新建的草稿里，补好说明后手动发布。真机检查仍在推标签前做。手动打包时按下面的规则。
+推标签前先建同名的草稿 Release，写好这一版的改动和需要的桌面端最低版本（`gh release create mobile-vX.Y.Z --draft --latest=false --title "Curia Android 手机端 vX.Y.Z" --notes-file notes.md`），工作流传完 APK 后补上「选哪个安装包」并直接发布。没建草稿时，APK 留在它新建的草稿里，补好说明后手动发布。真机检查仍在推标签前做。手动打包时按下面的规则。
 
-两个 APK 都传到 Release，标题 `Antumi Android 手机端 vX.Y.Z`（`mobile-v0.1.7` 及以前叫「Antumi 手机端」，没改），加 `--latest=false`。Release 说明写清这一版需要的桌面端最低版本（手机端要求电脑上的 core 支持 `mobile`），再放上下面这段，把版本号换掉：
+两个 APK 都传到 Release，标题 `Curia Android 手机端 vX.Y.Z`（`mobile-v0.1.7` 及以前叫「Curia 手机端」，没改），加 `--latest=false`。Release 说明写清这一版需要的桌面端最低版本（手机端要求电脑上的 core 支持 `mobile`），再放上下面这段，把版本号换掉：
 
 ```markdown
 ### 选哪个安装包
@@ -194,7 +194,7 @@ release 包按架构拆成两个 APK，每部手机只下载自己那一份：`a
 - **Antumi-X.Y.Z-android-arm64-v8a.apk**：绝大多数手机选这个，近几年的安卓手机都是 64 位。
 - **Antumi-X.Y.Z-android-armeabi-v7a.apk**：只给很老或很便宜的 32 位手机。
 
-不确定就先装 arm64-v8a；提示「应用未安装」或「与设备不兼容」时，换另一个装就行。已经装了 Antumi 的，到 App 的 设置 → 检查更新，会直接给出适合这部手机的那个。
+不确定就先装 arm64-v8a；提示「应用未安装」或「与设备不兼容」时，换另一个装就行。已经装了 Curia 的，到 App 的 设置 → 检查更新，会直接给出适合这部手机的那个。
 ```
 
 ## 鸿蒙手机端
@@ -222,7 +222,7 @@ mv /tmp/agc.local.json . 2>/dev/null
 
 发布前用自己的调试证书签一份装到真机上，至少过一遍：扫码配对、确认码一致、看会话、回答确认、发消息和图片。推标签前先问用户。
 
-HAP 和 `SHA256SUMS-harmony` 传到 Release，标题 `Antumi 鸿蒙手机端 vX.Y.Z`，加 `--latest=false`，免得它顶替桌面端成为 Latest（README 的「最新版本」链接指向 Latest）。说明里写清需要的桌面端最低版本，再放上这段：
+HAP 和 `SHA256SUMS-harmony` 传到 Release，标题 `Curia 鸿蒙手机端 vX.Y.Z`，加 `--latest=false`，免得它顶替桌面端成为 Latest（README 的「最新版本」链接指向 Latest）。说明里写清需要的桌面端最低版本，再放上这段：
 
 ```markdown
 ### 怎么装

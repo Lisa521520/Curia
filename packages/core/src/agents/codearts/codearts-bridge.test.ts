@@ -52,7 +52,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const assistant = { info: { id: 'msg_a', role: 'assistant', sessionID: 'ses_1', providerID: 'huaweicloud-maas', modelID: 'glm-5.3', cost: 0.5, tokens: { input: 1000, output: 20, reasoning: 0, cache: { read: 200, write: 0 } } }, parts: [] }
 
 describe('CodeArts bridge', () => {
-  it('opens a session with its models and primary agents as config options, and Antumi’s MCP servers added to its server alone', async () => {
+  it('opens a session with its models and primary agents as config options, and Curia’s MCP servers added to its server alone', async () => {
     const { bridge, calls, answer } = server()
     await bridge.receive(newSession([{ name: 'antumi', command: 'node', args: ['mcp.js'], env: [{ name: 'TOKEN', value: 't' }] }, { type: 'http', name: 'docs', url: 'https://example.com/mcp', headers: [{ name: 'authorization', value: 'Bearer x' }] }]))
     expect(calls.filter((call) => call.path === '/mcp').map((call) => call.body)).toEqual([

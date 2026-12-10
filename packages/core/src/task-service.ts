@@ -384,7 +384,7 @@ export class TaskService {
   }
 
   // Synchronous and atomic: retries of a platform message keep the first task, even after restart.
-  // agent: the one new work takes here, so the task can be started from its card as it can in Antumi.
+  // agent: the one new work takes here, so the task can be started from its card as it can in Curia.
   createChannelTask({ title, details, repos, source, agent = null }: { title: string; details: string; repos: string[]; source: TaskChannelSource; agent?: AgentKind | null }): Task {
     const existing = this.store.channelTask(source)
     if (existing) return existing
@@ -1355,7 +1355,7 @@ export class TaskService {
 function projectNote(setups: readonly TrustedSetup[], failures: readonly string[]): string {
   const checks = [...new Set(setups.flatMap((setup) => (setup.config.check ? [setup.config.check] : [])))]
   return [
-    checks.length ? `提交验收时 Antumi 会运行项目配置的检查：${checks.map((check) => `\`${check}\``).join('、')}，没通过就退回给你修复。交付前先自己运行一遍。` : null,
+    checks.length ? `提交验收时 Curia 会运行项目配置的检查：${checks.map((check) => `\`${check}\``).join('、')}，没通过就退回给你修复。交付前先自己运行一遍。` : null,
     ...failures.map((failure) => `工作区准备（项目配置的 setup）没有成功，需要的话先处理：${failure}`)
   ].filter(Boolean).join('\n\n')
 }

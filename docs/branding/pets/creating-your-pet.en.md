@@ -1,6 +1,6 @@
 # Create your own pet
 
-Turn a favorite character into a desktop companion, drawn by hand or with an image generation tool. A pet needs sprite sheets and registration data; Antumi provides walking, jumping, blinking, and mouse interaction.
+Turn a favorite character into a desktop companion, drawn by hand or with an image generation tool. A pet needs sprite sheets and registration data; Curia provides walking, jumping, blinking, and mouse interaction.
 
 Pets are currently built and distributed through the pet resource repository. Settings does not yet import local images or ZIP files directly. Copy this guide to give an agent the requirements for preparing the artwork and configuration.
 
@@ -69,7 +69,7 @@ Resource packs must meet these requirements:
 
 ## 4. Preview in a development build
 
-You need an Antumi source development environment. Run this from the main Antumi repository, replacing the example path with your resource repository's actual `dist` path. In Windows PowerShell, set `$env:ANTUMI_HOME` and `$env:ANTUMI_PET_DIRECTORY` first, then run `pnpm dev`.
+You need an Curia source development environment. Run this from the main Curia repository, replacing the example path with your resource repository's actual `dist` path. In Windows PowerShell, set `$env:ANTUMI_HOME` and `$env:ANTUMI_PET_DIRECTORY` first, then run `pnpm dev`.
 
 ```sh
 ANTUMI_HOME=~/.antumi-demo ANTUMI_PET_DIRECTORY=/path/to/antumi-pets/dist pnpm dev
@@ -81,10 +81,10 @@ Check idle, working, waiting, and failed states, then blinking, gaze, turning, w
 
 ## 5. Submit your pet for recommendation
 
-Once you have built and previewed your pet, host the resource pack or source repository at a publicly accessible URL. Then [submit the link in an Antumi Issue](https://github.com/flyhero/antumi/issues/new) to have it considered for recommendation.
+Once you have built and previewed your pet, host the resource pack or source repository at a publicly accessible URL. Then [submit the link in an Curia Issue](https://github.com/flyhero/antumi/issues/new) to have it considered for recommendation.
 
 Include the pet's name and description, a preview image or animation, the resource pack or source repository link, and your preferred author credit so the artwork and format can be reviewed.
 
-After review, Antumi's author may add suitable pets to the recommendations so other users can discover and download them in **Settings → Pet**.
+After review, Curia's author may add suitable pets to the recommendations so other users can discover and download them in **Settings → Pet**.
 
-Recommended pets are distributed through the catalog and Release attachments in the [pet resource repository](https://github.com/flyhero/antumi-pets). Antumi's author handles inclusion and publication. Keep published versions unchanged and increase the version for changes.
+Recommended pets are distributed through the catalog and Release attachments in the [pet resource repository](https://github.com/flyhero/antumi-pets). Curia's author handles inclusion and publication. Keep published versions unchanged and increase the version for changes.

@@ -43,7 +43,7 @@ describe('Git management', () => {
     repo = path.join(root, 'repo'); remote = path.join(root, 'origin.git')
     git(root, 'init', '-q', '--bare', '-b', 'main', remote)
     git(root, 'init', '-q', '-b', 'main', repo)
-    git(repo, 'config', 'user.name', 'Antumi Test'); git(repo, 'config', 'user.email', 'test@example.com')
+    git(repo, 'config', 'user.name', 'Curia Test'); git(repo, 'config', 'user.email', 'test@example.com')
     git(repo, 'remote', 'add', 'origin', remote)
     commit('file.txt', 'base\n', 'initial')
     git(repo, 'push', '-q', '-u', 'origin', 'main')
@@ -408,7 +408,7 @@ describe('Git management', () => {
     const records = Array.from({ length: 110 }, (_, index) => {
       const subject = `commit ${index}`
       const parent = index === 0 ? tip : `:${index}`
-      return `commit refs/heads/main\nmark :${index + 1}\ncommitter Antumi Test <test@example.com> ${1_700_000_000 + index} +0000\ndata ${subject.length}\n${subject}\nfrom ${parent}\n\n`
+      return `commit refs/heads/main\nmark :${index + 1}\ncommitter Curia Test <test@example.com> ${1_700_000_000 + index} +0000\ndata ${subject.length}\n${subject}\nfrom ${parent}\n\n`
     })
     execFileSync('git', ['-C', repo, 'fast-import', '--quiet'], { input: records.join('') })
     const first = await service.history(target, 'HEAD', 0, '')
@@ -418,7 +418,7 @@ describe('Git management', () => {
     expect(second.commits).toHaveLength(11); expect(second.next).toBeNull()
     expect(new Set([...first.commits, ...second.commits].map((commit) => commit.sha)).size).toBe(111)
     expect((await service.history(target, 'HEAD', 0, 'commit 0')).commits).toHaveLength(1)
-    expect((await service.history(target, 'HEAD', 0, 'Antumi Test')).commits).toHaveLength(100)
+    expect((await service.history(target, 'HEAD', 0, 'Curia Test')).commits).toHaveLength(100)
   })
 
   it('compares divergence, fast-forwards pull and refuses a divergent pull', async () => {

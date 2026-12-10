@@ -31,9 +31,9 @@ export const HISTORY_TOOL_SPECS = [
   {
     kind: 'list' as const,
     name: historyToolName('list'),
-    title: '列出用户在 Antumi 里的会话、任务和群聊',
+    title: '列出用户在 Curia 里的会话、任务和群聊',
     description:
-      '列出用户在 Antumi 里、一段时间内有过活动的会话、任务和群聊，不管是哪个 Agent（Claude Code、Codex、Cursor）做的：' +
+      '列出用户在 Curia 里、一段时间内有过活动的会话、任务和群聊，不管是哪个 Agent（Claude Code、Codex、Cursor）做的：' +
       'id、标题、Agent、项目、状态、创建和最后活动的时间。用户让你回顾、总结他做过的事（比如「总结我本周的工作」），' +
       '或者提到以前和别的 Agent 聊过的内容时用。先用它找到要看的，再用 history_read 读具体内容。' +
       '消息中已有 [会话标题](antumi://conversation/<id>) 引用时，直接用引用里的 id 调用 history_read，不需要重新搜索。只读。',

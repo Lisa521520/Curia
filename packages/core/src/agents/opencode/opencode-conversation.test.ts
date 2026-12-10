@@ -174,7 +174,7 @@ it('edits a message where it is: its session taken back with the files once its 
   expect(store.list()).toHaveLength(1)
 })
 
-it('edits the first message, sent with Antumi\'s note ahead of it, and the session alone where the files are left', async () => {
+it('edits the first message, sent with Curia\'s note ahead of it, and the session alone where the files are left', async () => {
   const source = await twoTurns()
   const first = userItem(source, 'first')
   expect(kept.get('ses_1')?.[0]?.text).toMatch(/\n\nfirst$/)

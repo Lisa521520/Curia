@@ -1643,7 +1643,7 @@ export class ConversationService {
     return done.canRewind && !done.error ? preview : done
   }
 
-  // A session the agent ran outside Antumi, taken in as a stage that has ended, on that session: the
+  // A session the agent ran outside Curia, taken in as a stage that has ended, on that session: the
   // next start resumes it, as it would a stage of Curia's own. title: what the session was called.
   importStage(id: string, agent: AgentKind, providerSessionId: string | null, transcript: Transcript, title: { text: string; locked: boolean } | null = null, update?: { stageId: string; order: readonly string[] }, origin?: { account?: string | null; backend?: string | null }): Conversation {
     const current = this.get(id)
@@ -1979,7 +1979,7 @@ export class ConversationService {
       this.wire?.record(id, stage.id, [{ dir: 'spawn', text: JSON.stringify({ command: command.command, args: command.args, cwd: current.workspacePath }) }])
       if (unsetEnv.length && !(await this.daemon.request('info', {})).features?.includes('unset-env')) {
         ({ env, unsetEnv } = blankProxyUnset({ env, unsetEnv }))
-        if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Antumi 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
+        if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Curia 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
       }
       // Locked down, it gets none of the daemon's own environment either (the user's keys and tokens).
       const spawned = await agentCliAccess.use(agent, () => {
@@ -2168,7 +2168,7 @@ export class ConversationService {
     const profile = conversation.profile
     const notes = [profile ? `你是用户配置的智能体「${profile.name}」。\n${profile.instructions}` : '']
     if (!this.automaticInvestigation?.owns(conversation.id) && this.delegationAvailable?.(conversation.id) && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !isHelper(conversation)) {
-      notes.push(`用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Antumi 的 antumi_agent_list 查找可调用的智能体（用户配置的智能体、已保存的团队成员，以及本机可直接调用的外部智能体），再用 antumi_agent_dispatch 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。用户指定团队名/成员名时，按列表返回的 teamMember 对象直接委派，沿用团队中已保存的配置，不另选模型或服务商。这是独立子会话，不自动继承聊天历史。只读委派和 workspace: worktree 的开发委派派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Antumi 会自动继续当前会话，所以派完没有别的事就结束回合。用 antumi_agent_status 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${this.agentMemory ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${MEMORY_NOTE_TOOL} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。`)
+      notes.push(`用户用 @ 点名智能体时，先查找对应智能体并委派，不要自行代替它回答。需要其他专业智能体协助时，可用 Curia 的 antumi_agent_list 查找可调用的智能体（用户配置的智能体、已保存的团队成员，以及本机可直接调用的外部智能体），再用 antumi_agent_dispatch 委派具体子任务（说明目标、必要背景、文件范围和交付要求）。用户指定团队名/成员名时，按列表返回的 teamMember 对象直接委派，沿用团队中已保存的配置，不另选模型或服务商。这是独立子会话，不自动继承聊天历史。只读委派和 workspace: worktree 的开发委派派出即开始，在主会话目录里改文件的开发委派等这一轮结束才开始；派出只读审阅后，别再改派给它看的那些文件，等它的结果回来。结果都在这一轮结束后交回，Curia 会自动继续当前会话，所以派完没有别的事就结束回合。用 antumi_agent_status 查看进度；不要反复轮询。在主会话目录里改文件的开发活能按目录拆开、互不重叠时，派成几个开发委派，各自用 scope 写明能改的目录（包括它运行的命令会写到的目录），它们会同时进行；不传 scope 的开发委派占整个项目，只能一个一个来。${this.agentMemory ? `用户对某个智能体的工作提出今后也适用的要求或纠正时，用 ${MEMORY_NOTE_TOOL} 记进它的记忆：这些话是在这里说的，它自己听不到。` : ''}跨很多目录、彼此不重叠的机械性改动，可以拆成几个 workspace: worktree 的开发委派同时做：先把自己的改动提交，派出后可以继续做不相关的事，但别改派出去的那些文件；结果回来后合并各个分支（git merge），解决冲突，重新跑检查。`)
       notes.push('用户 @团队（含 antumi://squad/<id> 引用）时，先用 antumi_team_list 确认准确团队。若当前为计划模式或只读模式，使用 antumi_agent_list 查找该团队 squadId 对应且支持只读的成员，按实际需求用 antumi_agent_dispatch 的 teamMember 对象派发只读分析；沿用成员实际配置，不传 scope，不创建 worktree，不调用 antumi_team_dispatch 启动开发任务，不让成员修改文件。结果自动回传后再整理计划。若当前有开发权限，才可用 antumi_team_dispatch 交给该团队开发，指令带背景、范围和验收要求。派出后结束本轮；回传后按已有授权验证成果，不自动 push 或接受任务。')
     }
     if (memory) notes.push(memory)

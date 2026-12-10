@@ -1363,7 +1363,7 @@ describe('after the handover', () => {
     expect(store.get(id)?.settled).toBeUndefined()
   })
 
-  // A rule given up on and tried again, or a move by hand in Antumi: both are a write of its status.
+  // A rule given up on and tried again, or a move by hand in Curia: both are a write of its status.
   it('reads the issue as handed over again once Curia writes its status, and accepts it only once someone else finishes it', async () => {
     // The handover's rule gave up: the issue stays the user's, in progress.
     statusWrite = { pending: false, key: 'w1:1', result: null }
@@ -1381,7 +1381,7 @@ describe('after the handover', () => {
     expect(accepted).toHaveLength(1)
   })
 
-  it('takes the issue finished by Antumi\'s own write as no one else\'s doing', async () => {
+  it('takes the issue finished by Curia\'s own write as no one else\'s doing', async () => {
     statusWrite = { pending: false, key: 'w1:1', result: null }
     await handed(() => { facts = { ...facts!, status: 'In Progress', statusCategory: 'doing', assignees: [me] } })
     // Read before the write's key is seen: still not someone else finishing it.

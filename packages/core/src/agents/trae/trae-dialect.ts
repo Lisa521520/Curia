@@ -46,7 +46,7 @@ export const traeDialect: AcpDialect = {
     if (!result || !('exit_code' in (rawOutput as object))) return undefined
     return { text: result.aggregated_output || result.formatted_output || result.stderr || '', exitCode: result.exit_code ?? null }
   },
-  // Both are the plan's review in Antumi: approved, it runs in Workspace Edit; a plan-only stage
+  // Both are the plan's review in Curia: approved, it runs in Workspace Edit; a plan-only stage
   // refuses to leave Plan, as it does any plan, so neither leaves a turn waiting unanswered.
   permissionPrompt: (request) => {
     const plan = PlanReview.safeParse(request).data?.toolCall.rawInput.proposed_plan

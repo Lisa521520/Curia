@@ -3,7 +3,7 @@ import type { AnthropicEndpoint, ModelProviderPresetId, OpenAiEndpoint, Provider
 
 // Coding plans, and pay-as-you-go APIs people run coding agents on, that Curia knows the endpoints
 // of, as each vendor's own docs give them for Claude Code, Codex and OpenCode. A saved preset provider takes its endpoints from here at each start, so a fix
-// in a release reaches every provider made from it. verified: run with a real key through Antumi,
+// in a release reaches every provider made from it. verified: run with a real key through Curia,
 // with which CLI versions and when; none is yet, so each shows as unverified.
 
 const CHECKED = '2026-10-21'

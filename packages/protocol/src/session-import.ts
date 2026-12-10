@@ -6,7 +6,7 @@ import { AgentKind } from './agent'
 export const ExternalSessionStatus = z.enum(['new', 'imported', 'updated'])
 export type ExternalSessionStatus = z.infer<typeof ExternalSessionStatus>
 
-// A session an agent ran outside Antumi, as its own transcript tells it.
+// A session an agent ran outside Curia, as its own transcript tells it.
 export const ExternalSession = z.object({
   agent: AgentKind,
   sessionId: z.string(),

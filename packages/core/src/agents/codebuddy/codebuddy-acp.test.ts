@@ -60,7 +60,7 @@ describe('CodeBuddy Code ACP', () => {
     expect(items(driver, 'turn').map((turn) => turn.state)).toEqual(['completed', 'completed', 'completed'])
   })
 
-  it('reviews the plan from the file it wrote, and puts the session back in Antumi’s mode along with the approval', () => {
+  it('reviews the plan from the file it wrote, and puts the session back in Curia’s mode along with the approval', () => {
     const driver = replayed(planRecording)
     expect(driver.failure()).toBeNull()
     const plan = items(driver, 'approval')[0]!

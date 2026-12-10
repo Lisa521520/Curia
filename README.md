@@ -1,4 +1,4 @@
-# Antumi Lite（Windows 精简版）
+# Curia Lite（Windows 精简版）
 
 基于 flyhero/antumi v0.22.3。保留本机会话、智能体、团队委派、任务与设置。精简版使用独立的 `%USERPROFILE%\.antumi-lite` 数据目录，Windows 本机的 Codex 和 DSH CLI 继续提供模型接入。
 
@@ -10,11 +10,11 @@
 
 <div align="center">
 
-# Antumi（安图米）
+# Curia（安图米）
 
 ### 你的 Agent，替你值班。
 
-Antumi 是一个桌面工作台：任务和 Bug 进来它先接手，同事在群里问代码它来答，额度用完换号接着跑。<br>用的还是你已经装好的 Claude Code、Codex，不用重新登录。
+Curia 是一个桌面工作台：任务和 Bug 进来它先接手，同事在群里问代码它来答，额度用完换号接着跑。<br>用的还是你已经装好的 Claude Code、Codex，不用重新登录。
 
 [![Release](https://img.shields.io/github/v/release/flyhero/antumi?include_prereleases&label=release&color=blue)](https://github.com/flyhero/antumi/releases)
 [![Downloads](https://img.shields.io/github/downloads/flyhero/antumi/total?color=blue)](https://github.com/flyhero/antumi/releases)
@@ -45,7 +45,7 @@ Antumi 是一个桌面工作台：任务和 Bug 进来它先接手，同事在�
   <a href="#支持的-agent" title="omp"><img src="docs/assets/agents/omp.svg" alt="omp" width="32" height="32" /></a>
 </p>
 
-<img src="docs/assets/showcase.png" alt="Antumi 桌面端，同一个会话在手机上接着做，同事在 Slack、飞书、钉钉群里 @ 智能体" />
+<img src="docs/assets/showcase.png" alt="Curia 桌面端，同一个会话在手机上接着做，同事在 Slack、飞书、钉钉群里 @ 智能体" />
 
 **一分钟看完：** 三个 bug，从收件箱一路做到合并。
 
@@ -55,11 +55,11 @@ https://github.com/user-attachments/assets/74747188-10e9-4d1d-b444-86c867f25c58
 
 ## 它做什么
 
-你已经在终端里用 Claude Code、Codex 或别的 Agent CLI。Antumi 站在它们前面：把活接进来，分给合适的 Agent，把要你点头的事收到一处。
+你已经在终端里用 Claude Code、Codex 或别的 Agent CLI。Curia 站在它们前面：把活接进来，分给合适的 Agent，把要你点头的事收到一处。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/overview-dark.png" />
-  <img src="docs/assets/readme/overview-light.png" alt="Antumi 的位置：来源里的任务和 Bug、同事在群里的提问、你交代的事、手机上发来的消息进来；Antumi 在你的电脑上自动接手新事项并按你的提示词给结论或建任务、给每个任务一个 worktree、让多个 Agent 协作、额度用完不断档；交给你已经装好的十三种 Agent，沿用它们自己的登录；要你批准、验收的事收在总览并发通知，答案回在群里那条消息下，进展写回原事项" width="100%" />
+  <img src="docs/assets/readme/overview-light.png" alt="Curia 的位置：来源里的任务和 Bug、同事在群里的提问、你交代的事、手机上发来的消息进来；Curia 在你的电脑上自动接手新事项并按你的提示词给结论或建任务、给每个任务一个 worktree、让多个 Agent 协作、额度用完不断档；交给你已经装好的十三种 Agent，沿用它们自己的登录；要你批准、验收的事收在总览并发通知，答案回在群里那条消息下，进展写回原事项" width="100%" />
 </picture>
 
 下面四件事是主打，点图看大图。其余的见[还能做什么](#还能做什么)，配置步骤都在[使用指南](docs/GETTING-STARTED.md)。
@@ -90,7 +90,7 @@ https://github.com/user-attachments/assets/74747188-10e9-4d1d-b444-86c867f25c58
 
 </td>
 <td width="62%">
-<a href="docs/assets/features/channel.webp"><img src="docs/assets/features/channel.webp" alt="群里答疑演示：智能体接上飞书，同事在群里 @ 它提问，它读代码后把答案回在群里，Antumi 的提问记录里能看到问题、回答和读过的文件" width="100%" /></a>
+<a href="docs/assets/features/channel.webp"><img src="docs/assets/features/channel.webp" alt="群里答疑演示：智能体接上飞书，同事在群里 @ 它提问，它读代码后把答案回在群里，Curia 的提问记录里能看到问题、回答和读过的文件" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -167,10 +167,10 @@ https://github.com/user-attachments/assets/74747188-10e9-4d1d-b444-86c867f25c58
 macOS 只有 ad-hoc 签名，装好后先运行一次：
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Antumi.app
+xattr -dr com.apple.quarantine /Applications/Curia.app
 ```
 
-**macOS 通知。** 不要在 dmg 里直接运行，否则系统通知发不出来。第一次发通知时选「允许」；错过了就到「系统设置 → 通知 → Antumi」打开「允许通知」，样式选「横幅」或「提示」。不想敲命令时，可以先双击被拦一次，再去「系统设置 → 隐私与安全性」点「仍要打开」。排查见[打包与安装](docs/ARCHITECTURE.md#8-打包与安装)。
+**macOS 通知。** 不要在 dmg 里直接运行，否则系统通知发不出来。第一次发通知时选「允许」；错过了就到「系统设置 → 通知 → Curia」打开「允许通知」，样式选「横幅」或「提示」。不想敲命令时，可以先双击被拦一次，再去「系统设置 → 隐私与安全性」点「仍要打开」。排查见[打包与安装](docs/ARCHITECTURE.md#8-打包与安装)。
 
 **Linux。** Ubuntu 22.04 及以上用 AppImage 要先 `sudo apt install libfuse2`。Ubuntu 23.10 及以上若报 sandbox 错误，改用 deb，或加 `--no-sandbox`。
 
@@ -180,9 +180,9 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 
 ## 三分钟开始
 
-先装好并登录至少一个 Agent CLI。第一次打开时，Antumi 会检查它们装没装、能不能用。
+先装好并登录至少一个 Agent CLI。第一次打开时，Curia 会检查它们装没装、能不能用。
 
-1. **交一个小任务。** 侧栏「任务」点 +，选项目和 Agent，写一句要改什么，点「开始执行」。Antumi 建好独立的 worktree，Agent 先出计划，你批准后它才改代码。
+1. **交一个小任务。** 侧栏「任务」点 +，选项目和 Agent，写一句要改什么，点「开始执行」。Curia 建好独立的 worktree，Agent 先出计划，你批准后它才改代码。
 2. **去忙别的。** 做完或在等你时会发系统通知，等你处理的事都在「总览」里。
 3. **验收。** 在右侧检查器看整条分支的 diff，跑项目检查，让 Agent 在内置浏览器里打开页面看一眼。满意了再合并。
 
@@ -216,7 +216,7 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 
 - 「只读委派」为 — 的，只能以可改代码的方式被委派。
 - 你自己聊的会话里，「全部放行」不会默认选中。定时和预约这类无人值守运行，新安装默认「全部放行」，可在设置 → 权限改成更谨慎的「稳妥」。
-- ZCode 用桌面版或 `zcode-app-cli`；Antigravity 在设置 → 外部智能体里下载。那一页还会列出 Antumi 认识、但尚未接入的 Agent CLI。
+- ZCode 用桌面版或 `zcode-app-cli`；Antigravity 在设置 → 外部智能体里下载。那一页还会列出 Curia 认识、但尚未接入的 Agent CLI。
 - 每种 Agent 是怎么接进来的，见[技术架构](docs/ARCHITECTURE.md)和[接入新的 Agent](docs/ADDING-AN-AGENT.md)。
 
 也可以不走官方账号：在设置 → 服务商接入火山方舟、智谱、Kimi 等编程套餐，或自定义接口，已有的 CC Switch 配置能直接导入。Cursor 用不了服务商。通过代理使用订阅账号可能违反服务条款并导致封号，见[使用指南](docs/GETTING-STARTED.md#模型服务商)。
@@ -255,14 +255,14 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 <details>
 <summary><b>要另外买 API 或注册账号吗？</b></summary>
 
-不用。Antumi 用的是各个 Agent CLI 自己的登录和订阅，本身没有账号要注册。想用编程套餐或自定义接口时，再到设置 → 服务商里加。
+不用。Curia 用的是各个 Agent CLI 自己的登录和订阅，本身没有账号要注册。想用编程套餐或自定义接口时，再到设置 → 服务商里加。
 
 </details>
 
 <details>
 <summary><b>会改我 CLI 的配置吗？终端里还能照常用吗？</b></summary>
 
-能照常用。多账号和服务商都是在每次启动 Agent 时注入环境变量，不改 Agent 自己的配置。终端里聊到一半的会话可以导进 Antumi 接着聊。
+能照常用。多账号和服务商都是在每次启动 Agent 时注入环境变量，不改 Agent 自己的配置。终端里聊到一半的会话可以导进 Curia 接着聊。
 
 </details>
 
@@ -276,7 +276,7 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 <details>
 <summary><b>WSL、远程 Linux 能用吗？</b></summary>
 
-能。在设置 → 工作区 → 运行位置把后端挪到 WSL 的发行版或一台 Linux 服务器上，任务、会话和 Agent 都在那边运行，界面留在本机。远程服务器经 SSH 连接，缺 Node 时 Antumi 会自己装；选 WSL 只在 Windows 版里有。详见 [WSL](docs/GETTING-STARTED.md#项目和-agent-都在-wsl-里windows) 和[远程服务器](docs/REMOTE.md)。
+能。在设置 → 工作区 → 运行位置把后端挪到 WSL 的发行版或一台 Linux 服务器上，任务、会话和 Agent 都在那边运行，界面留在本机。远程服务器经 SSH 连接，缺 Node 时 Curia 会自己装；选 WSL 只在 Windows 版里有。详见 [WSL](docs/GETTING-STARTED.md#项目和-agent-都在-wsl-里windows) 和[远程服务器](docs/REMOTE.md)。
 
 </details>
 
@@ -309,15 +309,15 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
       </ul>
     </td>
     <td align="center">
-      <img src="docs/assets/wechat-group.jpg" alt="Antumi 微信交流群" width="200" />
+      <img src="docs/assets/wechat-group.jpg" alt="Curia 微信交流群" width="200" />
     </td>
   </tr>
 </table>
 
 ## 参与
 
-随着越来越多的小伙伴加入，Antumi 越来越完善。也欢迎你一起来改进它，哪怕只是提一个 [issue](https://github.com/flyhero/antumi/issues)、改一处文档，动手之前可以先看一眼[参与贡献](CONTRIBUTING.md)。期待在贡献者里看到你。
+随着越来越多的小伙伴加入，Curia 越来越完善。也欢迎你一起来改进它，哪怕只是提一个 [issue](https://github.com/flyhero/antumi/issues)、改一处文档，动手之前可以先看一眼[参与贡献](CONTRIBUTING.md)。期待在贡献者里看到你。
 
 <a href="https://github.com/flyhero/antumi/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Antumi 的贡献者" />
+  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Curia 的贡献者" />
 </a>

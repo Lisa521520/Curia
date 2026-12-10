@@ -91,7 +91,7 @@ const SystemFrame = z.looseObject({
   detail: z.string().nullish(),
   // compact_boundary: how much of the context the summary left filled.
   compact_metadata: z.looseObject({ post_tokens: z.number().optional() }).optional().catch(undefined),
-  // init: the MCP servers and how starting each went; dynamic ones came in --mcp-config, from Antumi.
+  // init: the MCP servers and how starting each went; dynamic ones came in --mcp-config, from Curia.
   mcp_servers: z.array(z.looseObject({ name: z.string(), status: z.string().optional(), source: z.string().optional() }).catch({ name: '' })).optional().catch(undefined)
 })
 

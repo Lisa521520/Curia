@@ -50,7 +50,7 @@ export async function detectOmp(pathEnv: string, platform: NodeJS.Platform): Pro
 export async function requireOmp(): Promise<string> {
   const command = await findOnPath('omp', process.env.PATH ?? '', process.platform)
   if (!command) throw new Rejection('omp-cli-missing', '未找到 omp，请安装后重新检测')
-  if (!ompCompatible(await ompVersion(command))) throw new Rejection('omp-upgrade-required', `请升级 omp，Antumi 需要 ${OMP_MIN_VERSION} 以上版本`)
+  if (!ompCompatible(await ompVersion(command))) throw new Rejection('omp-upgrade-required', `请升级 omp，Curia 需要 ${OMP_MIN_VERSION} 以上版本`)
   return command
 }
 

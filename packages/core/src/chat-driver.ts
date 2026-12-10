@@ -36,7 +36,7 @@ export type ChatRecord =
   // reorders without releasing it.
   | { dir: 'queue'; at: number; text: string | null; ref?: string; images?: ChatImage[]; references?: ChatReference[]; release?: boolean; held?: boolean; before?: string; move?: 'up' | 'down'; edit?: boolean; deliveryAttempt?: string; literalSlashPrompt?: boolean }
   | { dir: 'exit'; at: number; code: number | null; stderr: string }
-  // An item as another record showed it: a session run outside Antumi, imported.
+  // An item as another record showed it: a session run outside Curia, imported.
   | { dir: 'item'; at: number; item: ChatItem }
   // Curia asked the user something mid-chat (the site its browser may open), and what they answered.
   | { dir: 'ask'; at: number; requestId: string; ask: { kind: 'browser-host'; host: string; url: string } | { kind: 'terminal-run'; command: string; cwd: string } | { kind: 'pull-request'; title: string; detail: string } }

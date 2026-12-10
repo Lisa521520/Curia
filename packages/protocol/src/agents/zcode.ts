@@ -2,7 +2,7 @@ import type { AgentDescriptor } from './agent-descriptor'
 
 // Curia's modes are ZCode's collaboration modes: ask is its build mode, auto its guarded mode
 // ("autonomous"), bypass its yolo; plan is its plan flag over build, and readOnly build with every
-// file edit refused by Antumi.
+// file edit refused by Curia.
 export const zcode: AgentDescriptor = {
   translations: { en: {
     modes: {

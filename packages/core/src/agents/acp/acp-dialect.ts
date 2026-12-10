@@ -63,7 +63,7 @@ export interface AcpDialect {
   // Its adapter puts the start note in its system prompt at launch, so none goes ahead of a message.
   readonly noteAtLaunch?: boolean
   // MCP servers its own configuration names, which its ACP leaves to the client to send: read as
-  // the session opens, beside the user's picked in Antumi (which win a shared name).
+  // the session opens, beside the user's picked in Curia (which win a shared name).
   ownMcpServers?(cwd: string): readonly AgentMcpServer[]
   // A mode notification carried as an agent text chunk instead of current_mode_update.
   modeUpdate?(text: string): string | null
@@ -107,7 +107,7 @@ export interface AcpDialect {
   // Requests of its own: a question asked in passing, a plan to approve (accepted, it runs on in
   // the mode named), and requests Curia just acknowledges.
   readonly requests?: { question?: string; plan?: { method: string; approvalTool?: string; runMode: ChatPermissionMode; runModeLabel: string; prompt: string }; acknowledged?: readonly string[] }
-  // Asks its questions as ACP form elicitation (elicitation/create), one choice per field: Antumi
+  // Asks its questions as ACP form elicitation (elicitation/create), one choice per field: Curia
   // says it takes forms in initialize, and answers with the labels picked.
   readonly formQuestions?: boolean
   // The longest line its ACP reads: a longer one is dropped unanswered and stalls the process, so a

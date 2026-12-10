@@ -1,6 +1,6 @@
 # 创作自己的宠物
 
-把喜欢的角色做成陪你工作的宠物，可以自己绘制，也可以请图像生成工具协助。宠物需要一套动作图集和配准参数，走路、跳跃、眨眼及鼠标互动由 Antumi 提供。
+把喜欢的角色做成陪你工作的宠物，可以自己绘制，也可以请图像生成工具协助。宠物需要一套动作图集和配准参数，走路、跳跃、眨眼及鼠标互动由 Curia 提供。
 
 目前通过宠物资源仓库制作和分发，设置页暂不支持直接导入本地图片或 ZIP。你可以复制这份指南，让智能体协助整理素材与配置。
 
@@ -69,7 +69,7 @@ node --test scripts/*.test.mjs
 
 ## 4. 在开发版里预览
 
-需要 Antumi 源码开发环境。在 Antumi 主仓库运行下面的命令，把示例路径替换成资源仓库实际的 `dist` 路径。Windows PowerShell 请先用 `$env:ANTUMI_HOME`、`$env:ANTUMI_PET_DIRECTORY` 设置同名变量，再运行 `pnpm dev`。
+需要 Curia 源码开发环境。在 Curia 主仓库运行下面的命令，把示例路径替换成资源仓库实际的 `dist` 路径。Windows PowerShell 请先用 `$env:ANTUMI_HOME`、`$env:ANTUMI_PET_DIRECTORY` 设置同名变量，再运行 `pnpm dev`。
 
 ```sh
 ANTUMI_HOME=~/.antumi-demo ANTUMI_PET_DIRECTORY=/path/to/antumi-pets/dist pnpm dev
@@ -81,10 +81,10 @@ ANTUMI_HOME=~/.antumi-demo ANTUMI_PET_DIRECTORY=/path/to/antumi-pets/dist pnpm d
 
 ## 5. 提交作品，申请加入推荐
 
-制作并预览完成后，可以将资源包或源码仓库放在可公开访问的地址，再到 [Antumi 的 Issues 提交作品链接](https://github.com/flyhero/antumi/issues/new)，申请加入推荐。
+制作并预览完成后，可以将资源包或源码仓库放在可公开访问的地址，再到 [Curia 的 Issues 提交作品链接](https://github.com/flyhero/antumi/issues/new)，申请加入推荐。
 
 Issue 中请附上宠物名称与简介、预览图或动图、资源包或源码仓库链接，以及希望展示的作者署名，方便查看效果和检查格式。
 
-Antumi 作者审核后，可将合适的作品加入推荐，供其他用户在 **设置 → Pet** 中发现和下载。
+Curia 作者审核后，可将合适的作品加入推荐，供其他用户在 **设置 → Pet** 中发现和下载。
 
 推荐宠物统一通过 [宠物资源仓库](https://github.com/flyhero/antumi-pets) 的目录与 Release 附件分发；加入推荐时由作者完成收录和发布。已发布版本的内容保持不变，修改时增加版本号。

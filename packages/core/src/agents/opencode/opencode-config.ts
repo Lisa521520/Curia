@@ -74,7 +74,7 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
       small_model: `${providerName(provider)}/${provider.smallModel}`
     } : {}),
     // Curia's own server, here rather than in session/new, which cannot turn off OpenCode's Code
-    // Mode: under it the model calls every tool of a server from one `execute` script, and Antumi
+    // Mode: under it the model calls every tool of a server from one `execute` script, and Curia
     // could no longer tell its own tools (a preview, a screenshot) in the chat. The server comes
     // as the adapter starts it (launch.mcp): reporting when it is loaded, read-only where need be.
     // OpenCode 2's shape, servers under `servers`: a server named at the top is read as 1's, which
@@ -94,12 +94,12 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
     agents: {
       ...(fenced.length ? { build: { permissions: [...readable, ...fenced] } } : {}),
       [OPENCODE_READ_ONLY_AGENT]: {
-        description: 'Read-only: reads files and answers; edits nothing (Antumi)',
+        description: 'Read-only: reads files and answers; edits nothing (Curia)',
         mode: 'primary',
         permissions: [rule('edit', 'deny'), rule('shell', 'ask'), rule('external_directory', 'ask'), ...readable]
       },
       [OPENCODE_AUTO_AGENT]: {
-        description: 'Automatic: edits and runs commands in the project; never reaches outside it (Antumi)',
+        description: 'Automatic: edits and runs commands in the project; never reaches outside it (Curia)',
         mode: 'primary',
         permissions: [
           rule('edit', 'allow'), rule('shell', 'allow'), rule('external_directory', 'deny'),
@@ -109,7 +109,7 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
       },
       ...(bypass ? {
         [OPENCODE_BYPASS_AGENT]: {
-          description: 'Allow everything: nothing is asked (Antumi)',
+          description: 'Allow everything: nothing is asked (Curia)',
           mode: 'primary',
           permissions: [rule('*', 'allow'), ...fenced]
         }

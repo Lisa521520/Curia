@@ -90,7 +90,7 @@ describe('OpenCode over ACP', () => {
     expect(items(driver, 'state').at(-1)).toMatchObject({ permissionMode: 'readOnly', permissionModes: ['readOnly'] })
   })
 
-  it('runs a turn: shell by its kind, Antumi\'s tools by Antumi\'s names, others by their own', () => {
+  it('runs a turn: shell by its kind, Curia\'s tools by Curia\'s names, others by their own', () => {
     const driver = opened()
     const message = driver.send('show me')
     driver.apply({ dir: 'out', at: 3, frame: message.logged })
@@ -181,7 +181,7 @@ describe('OpenCode over ACP', () => {
     return driver
   }
 
-  it('replays a real session: Antumi\'s preview, browser and terminal tools by Antumi\'s names, its own ask answered', () => {
+  it('replays a real session: Curia\'s preview, browser and terminal tools by Curia\'s names, its own ask answered', () => {
     const driver = replay('opencode-session.jsonl', { ...OPTIONS, extraDirs: [] })
     expect(items(driver, 'turn').map((turn) => turn.state)).toEqual(['completed', 'completed', 'completed'])
     // Its answer's tokens, the cache counted as input; the free model costs nothing.

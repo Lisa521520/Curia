@@ -17,7 +17,7 @@ const PlatformId = z.string().trim().min(1).max(200)
 export const CHANNEL_DEFAULTS = { dailyPerUser: 20, dailyTotal: 200, maxConcurrent: 2, turnTimeoutSec: 300 } as const
 
 // Its tasks on the platform's cards (docs/CHANNEL-LOOP.md): start, whether the owner may start one
-// there, as the task is set to run in Antumi (false: in Curia only); review, who may accept it or
+// there, as the task is set to run in Curia (false: in Curia only); review, who may accept it or
 // send it back there (null: accepted in Curia only). Running it as the owner always takes the owner's click.
 export const TaskCardReview = z.enum(['owner', 'ownerOrAsker'])
 export type TaskCardReview = z.infer<typeof TaskCardReview>

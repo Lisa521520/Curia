@@ -4,10 +4,10 @@
 
 让智能体使用 Lark（含飞书）的文档、知识库和多维表格。分两种用法，安全模型完全不同：
 
-| | 谁在用 | 用什么身份 | Antumi 要做的 |
+| | 谁在用 | 用什么身份 | Curia 要做的 |
 |---|---|---|---|
 | A. 自己用的智能体 | 主人本人 | 主人自己（`lark-cli` 登录），或应用 | 推荐技能 + 使用说明，不写新功能 |
-| B. 接到聊天平台的智能体 | 在飞书里 @ 机器人的同事 | 机器人（应用身份，tenant_access_token） | 转接飞书官方 MCP，主人勾选开放的工具，Antumi 附上凭据 |
+| B. 接到聊天平台的智能体 | 在飞书里 @ 机器人的同事 | 机器人（应用身份，tenant_access_token） | 转接飞书官方 MCP，主人勾选开放的工具，Curia 附上凭据 |
 
 主人自己的身份（他登录的 `lark-cli`）只在主人同意之后、在他开始执行的任务里用，见 CHANNELS.md「主人在聊天平台上同意」。
 
@@ -17,7 +17,7 @@
 
 Lark 官方的 `lark-cli`（npm `@larksuite/cli`，MIT）覆盖文档、知识库、多维表格等，仓库 `larksuite/cli` 的 `skills/` 带有 `lark-doc`、`lark-wiki`、`lark-base`、`lark-shared`（认证与身份，其他技能都依赖它）等 Agent 技能。`larksuite/meegle-cli`（MIT）同理，带 `skills/meegle`。
 
-Antumi 的技能库已经能装这两个仓库（`git clone` 后先扫 `skills/`，见 ARCHITECTURE.md 的技能一节），所以只做两件事：
+Curia 的技能库已经能装这两个仓库（`git clone` 后先扫 `skills/`，见 ARCHITECTURE.md 的技能一节），所以只做两件事：
 
 1. `packages/core/src/skills-recommended.ts` 加两条推荐：
    - `https://github.com/larksuite/cli`，`skills: ['lark-shared', 'lark-doc', 'lark-wiki', 'lark-base']`，说明里写「需要先安装 lark-cli 并登录」。
@@ -32,9 +32,9 @@ Antumi 的技能库已经能装这两个仓库（`git clone` 后先扫 `skills/`
 
 要知道的：
 
-- Antumi 不替用户装 CLI、不代管它的登录，也不改 `~/.claude`、`~/.agents` 等目录。
+- Curia 不替用户装 CLI、不代管它的登录，也不改 `~/.claude`、`~/.agents` 等目录。
 - 这台电脑上所有能执行命令的 Agent 共用这份授权，包括「全部放行」的会话。只查资料就只申请读权限。
-- Codex、Antigravity 收不到 Antumi 交的技能，靠各自的全局技能目录（ARCHITECTURE.md「本机技能」）。
+- Codex、Antigravity 收不到 Curia 交的技能，靠各自的全局技能目录（ARCHITECTURE.md「本机技能」）。
 - 应用身份查本人资源时 lark-cli 会返回空的成功而不是报错（`lark-shared` 技能原文），查不到时先确认身份。
 
 ## B. 聊天平台上的智能体：以机器人身份用飞书 MCP
@@ -99,4 +99,4 @@ Antumi 的技能库已经能装这两个仓库（`git clone` 后先扫 `skills/`
 | opensquilla | 机器人 + 白名单 | 非主人看不到敏感工具；授权卡片只本人能点，「总是允许」只有管理员；刻意不给机器人申请文档权限，文档走飞书 MCP / CLI |
 | lobehub | 主人 | 应用身份只读文档（文档要分享给应用） |
 
-飞书官方的 `lark-cli` 和 OpenClaw 插件都建议不要把接了它们的机器人拉进群。OWASP「过度代理」（LLM06:2025）和 Meta 的「二选一」原则都主张最小权限、高影响操作要人批准。本文的取舍：权限范围交给主人（Claude Tag 的做法），Antumi 只保证凭据不交给智能体、不用主人身份、每次调用有记录。
+飞书官方的 `lark-cli` 和 OpenClaw 插件都建议不要把接了它们的机器人拉进群。OWASP「过度代理」（LLM06:2025）和 Meta 的「二选一」原则都主张最小权限、高影响操作要人批准。本文的取舍：权限范围交给主人（Claude Tag 的做法），Curia 只保证凭据不交给智能体、不用主人身份、每次调用有记录。

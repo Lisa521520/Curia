@@ -21,7 +21,7 @@ import { TERMINAL_ARGUMENTS, TERMINAL_TOOL_SPECS, terminalToolsOverCore, type Te
 
 // A tools-only MCP server over stdio, giving an agent Curia's own tools: showing a file it wrote in
 // the chat, the browser Curia hosts, terminals of its own in the app's panel, and, unless the user
-// turned it off, reading their history in Antumi.
+// turned it off, reading their history in Curia.
 // Messages are newline-delimited JSON-RPC 2.0; stdout is the channel, so logs go to stderr.
 
 const Message = z.object({

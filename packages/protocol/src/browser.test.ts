@@ -102,7 +102,7 @@ describe('normalizeBrowserUrl', () => {
 })
 
 describe('browser page text', () => {
-  const tab = { id: '8a0b5f7c-5b0e-4e8d-9d1e-0c1c2b3a4d5e', url: 'http://localhost:5173/', title: 'Antumi 测试页' }
+  const tab = { id: '8a0b5f7c-5b0e-4e8d-9d1e-0c1c2b3a4d5e', url: 'http://localhost:5173/', title: 'Curia 测试页' }
 
   it('reads the page back out of what the tool told the model', () => {
     expect(parseBrowserPage(describeBrowserPage(tab, '- heading [ref=e1]'))).toEqual(tab)

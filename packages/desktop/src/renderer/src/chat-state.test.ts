@@ -380,7 +380,7 @@ describe('chatBlocks', () => {
       .toEqual(['u', { fold: ['tools:a+todo'] }, 'noted', 'end'])
   })
 
-  it('keeps an answer, and what the agent then kept in Antumi\'s memory for it, in view', () => {
+  it('keeps an answer, and what the agent then kept in Curia\'s memory for it, in view', () => {
     expect(shape(blocksOf([user('u'), tool('a', 'Bash'), reply('summary'), tool('kept', 'mcp__antumi__memory_save'), reply('noted'), turn('end')])))
       .toEqual(['u', { fold: ['tools:a'] }, 'summary', 'tools:kept', 'noted', 'end'])
     // With a to-do noted beside it, under Codex's names. One kept on the way to the answer, as an

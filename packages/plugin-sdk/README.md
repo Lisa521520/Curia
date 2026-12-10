@@ -1,6 +1,6 @@
-# Antumi Plugin SDK
+# Curia Plugin SDK
 
-为独立 Node 任务来源插件提供通信、协议校验、登录问答和标准错误。SDK 版本独立于 Antumi；目前使用插件协议 v1，适配支持该协议的 Antumi（插件自身在 manifest 中声明具体版本范围）。
+为独立 Node 任务来源插件提供通信、协议校验、登录问答和标准错误。SDK 版本独立于 Curia；目前使用插件协议 v1，适配支持该协议的 Curia（插件自身在 manifest 中声明具体版本范围）。
 
 ```ts
 import { runSourcePlugin } from '@antumi/plugin-sdk'
@@ -24,9 +24,9 @@ runSourcePlugin({ manifest, sources: [source] })
 - `fetch(settings, credential, key, signal)`：返回事项字段和最多 50,000 字符的 `markdown` 原文快照。SDK 0.1.1 起可附带 `images: [{ name, bytes: Uint8Array }]`（20 张、单张 10 MiB、合计 50 MiB），需要支持来源图片的宿主。SDK 负责 base64 编解码约定，宿主附件仓库验证实际图片。
 - `comments(settings, credential, key, signal, options)`：可选，manifest 里声明 `commentSync: 1` 的来源实现，增量返回评论。SDK 0.1.4 起每条评论可带 `images: [{ id, name }]`，列出评论里的图片（最多 20 张），只给编号不给内容。
 - `image(settings, credential, key, id, signal)`：可选（SDK 0.1.4 起），返回评论里某张图片的 `{ name, bytes }`。宿主把评论发给 Agent 时才按 `images` 里的编号来取，同步评论时不下载图片；评论列出了图片就必须实现它。
-- `transitions` / `transition` / `comment`：可选（SDK 0.5.0 起），manifest 里声明 `writeback: 1` 的来源三个都要实现，用来把进展写回事项。`transitions(settings, credential, key, signal)` 返回 `{ status, statusCategory, options }`：当前状态和此刻能流转到的状态，每项 `{ id, name, action?, category }`，`id` 由插件自定、宿主原样传回；`transition(settings, credential, key, id, signal)` 流转到其中一项，返回新的 `{ status, statusCategory }`；`comment(settings, credential, key, { markdown, writeId }, signal)` 发一条评论（Markdown 由插件转成平台格式），返回 `{ id, url }`。`writeId` 是每次写入唯一的 UUID，平台能按它去重时（如 Linear 评论的 ID）就用上。没有写权限时抛 `SourceError('forbidden', …)`。平台的接口不能发评论时，manifest 里再声明 `writebackComment: false`，不实现 `comment`，只回写状态。SDK 0.6.0 起还可以声明 `writebackRules`，告诉设置页每个阶段（`start`、`review`、`done`）的状态怎么填：`false` 表示平台没有这一步的状态；否则给出 `presets`（`{ value, label }`，`value` 和规则写法相同，可用 `|` 连接多个名字）、`custom`（`false` 时只能从预设里选）、`placeholder` 和 `hint`，文字都可带 `translations.en`。详见 Antumi 的 docs/SOURCE-WRITEBACK.md。
-- 归属事实（SDK 0.7.0 起，可选）：`transitions` 的返回值可以再带上 `viewer`（当前账号 `{ id, name }`）、`assignees`（处理人列表，没人处理时是空数组）、`reporter`、`type`（事项类型 `{ id, name }`）、`scope`（所在项目或团队）、`statusId`，选项可带 `toStatusId`。`id` 用平台上不会变的标识（账号 ID、登录名），`viewer.id` 和 `assignees[].id` 要用同一种。Antumi 据此判断事项是不是归当前用户：按规则回写只写归用户的事项，交给别人（如 QA）之后不再动它。插件只报告事实，不做判断；取不到就不要返回，不要猜。`list` / `fetch` 的事项可带 `typeId` 和 `scope`；manifest 的来源可声明 `writebackTypes`（`{ id, label, translations?, mode?, rules? }`）列出平台固定的事项类型，`mode: "off"` 的类型（如 Pull Request）默认不回写，`rules` 的写法同 `writebackRules`。详见 Antumi 的 docs/SOURCE-AUTOMATION.md。
-- 评论作者和提及（SDK 0.8.0 起，可选）：`comments` 返回的评论（以及 `fetch` 的 `commentState` 里的）可带 `authorId` 和 `bot`。`authorId` 是写评论的人在平台上不会变的标识，和 `viewer`、`assignees` 的 `id` 用同一种；`bot` 在评论由机器人、应用或自动化写的时候为 `true`。事项自动化的 Agent 在事项上提问后，Antumi 只在回复的作者 ID 是报告人、被 @ 的人或用户允许的人时让它接着做；报不出作者的评论不会唤醒 Agent，取不到就不要返回，不要猜。manifest 的来源声明 `commentMentions: 1` 时，`comment` 的参数会多一个可选的 `mentions: [{ id, name }]`（`id` 同样是这种标识），插件把这些人写成平台自己的提及，并负责放进正文；没声明的插件收不到 `mentions`，Antumi 直接把 `@名字` 写在 Markdown 前面。声明 `commentMentions` 必须同时声明 `writeback: 1` 并实现 `comment`。详见 Antumi 的 docs/SOURCE-AUTO-INVESTIGATION.md（在事项上提问）。
+- `transitions` / `transition` / `comment`：可选（SDK 0.5.0 起），manifest 里声明 `writeback: 1` 的来源三个都要实现，用来把进展写回事项。`transitions(settings, credential, key, signal)` 返回 `{ status, statusCategory, options }`：当前状态和此刻能流转到的状态，每项 `{ id, name, action?, category }`，`id` 由插件自定、宿主原样传回；`transition(settings, credential, key, id, signal)` 流转到其中一项，返回新的 `{ status, statusCategory }`；`comment(settings, credential, key, { markdown, writeId }, signal)` 发一条评论（Markdown 由插件转成平台格式），返回 `{ id, url }`。`writeId` 是每次写入唯一的 UUID，平台能按它去重时（如 Linear 评论的 ID）就用上。没有写权限时抛 `SourceError('forbidden', …)`。平台的接口不能发评论时，manifest 里再声明 `writebackComment: false`，不实现 `comment`，只回写状态。SDK 0.6.0 起还可以声明 `writebackRules`，告诉设置页每个阶段（`start`、`review`、`done`）的状态怎么填：`false` 表示平台没有这一步的状态；否则给出 `presets`（`{ value, label }`，`value` 和规则写法相同，可用 `|` 连接多个名字）、`custom`（`false` 时只能从预设里选）、`placeholder` 和 `hint`，文字都可带 `translations.en`。详见 Curia 的 docs/SOURCE-WRITEBACK.md。
+- 归属事实（SDK 0.7.0 起，可选）：`transitions` 的返回值可以再带上 `viewer`（当前账号 `{ id, name }`）、`assignees`（处理人列表，没人处理时是空数组）、`reporter`、`type`（事项类型 `{ id, name }`）、`scope`（所在项目或团队）、`statusId`，选项可带 `toStatusId`。`id` 用平台上不会变的标识（账号 ID、登录名），`viewer.id` 和 `assignees[].id` 要用同一种。Curia 据此判断事项是不是归当前用户：按规则回写只写归用户的事项，交给别人（如 QA）之后不再动它。插件只报告事实，不做判断；取不到就不要返回，不要猜。`list` / `fetch` 的事项可带 `typeId` 和 `scope`；manifest 的来源可声明 `writebackTypes`（`{ id, label, translations?, mode?, rules? }`）列出平台固定的事项类型，`mode: "off"` 的类型（如 Pull Request）默认不回写，`rules` 的写法同 `writebackRules`。详见 Curia 的 docs/SOURCE-AUTOMATION.md。
+- 评论作者和提及（SDK 0.8.0 起，可选）：`comments` 返回的评论（以及 `fetch` 的 `commentState` 里的）可带 `authorId` 和 `bot`。`authorId` 是写评论的人在平台上不会变的标识，和 `viewer`、`assignees` 的 `id` 用同一种；`bot` 在评论由机器人、应用或自动化写的时候为 `true`。事项自动化的 Agent 在事项上提问后，Curia 只在回复的作者 ID 是报告人、被 @ 的人或用户允许的人时让它接着做；报不出作者的评论不会唤醒 Agent，取不到就不要返回，不要猜。manifest 的来源声明 `commentMentions: 1` 时，`comment` 的参数会多一个可选的 `mentions: [{ id, name }]`（`id` 同样是这种标识），插件把这些人写成平台自己的提及，并负责放进正文；没声明的插件收不到 `mentions`，Curia 直接把 `@名字` 写在 Markdown 前面。声明 `commentMentions` 必须同时声明 `writeback: 1` 并实现 `comment`。详见 Curia 的 docs/SOURCE-AUTO-INVESTIGATION.md（在事项上提问）。
 - `fetch` 的第五个参数 `options`（SDK 0.1.2 起）：`options.images === false` 表示宿主想先拿到正文，图片会另调一次 `fetch` 来取。能分开取图的插件这时不下载图片，在结果里用 `imagesDeferred` 写明留下了几张；不理会这个参数、照常返回图片也可以。宿主排查问题时用它先让 Agent 开始，不让慢图片拖住。
 
 设置和凭据由 core 保存；SDK 不读写用户配置、不访问数据库、不依赖 Electron。站点地址字段需要设置 `bindsCredential: true`，防止改地址后把旧凭据发到新站点。
@@ -45,11 +45,11 @@ stdout 专供协议使用；日志使用 stderr（例如 `console.error`），�
 
 参考主仓库 `templates/source-plugin`：使用 esbuild 把 SDK 和依赖一起打包。安装包根目录必须有 `manifest.json` 和入口文件，不包含 `node_modules`，安装时不执行脚本。
 
-在 Antumi「设置 → 插件」可以安装构建目录、ZIP 或 GitHub Release ZIP。目录安装会复制文件，修改源码后需要重新构建、增加插件版本并更新安装。
+在 Curia「设置 → 插件」可以安装构建目录、ZIP 或 GitHub Release ZIP。目录安装会复制文件，修改源码后需要重新构建、增加插件版本并更新安装。
 
 ## 维护与发布 SDK
 
-在 Antumi 主仓库运行：
+在 Curia 主仓库运行：
 
 ```sh
 pnpm --filter @antumi/plugin-sdk build
@@ -99,7 +99,7 @@ Plugins may ship pages alongside sources, or pages alone. Declare each page in t
 }
 ```
 
-The HTML entry must live in a subdirectory of the package. Antumi serves that directory recursively, including its JS, CSS and image assets. Page IDs and source IDs must match their registrations exactly. `runPlugin` accepts optional `sources` and `pages`; `runSourcePlugin` remains available with its existing signature.
+The HTML entry must live in a subdirectory of the package. Curia serves that directory recursively, including its JS, CSS and image assets. Page IDs and source IDs must match their registrations exactly. `runPlugin` accepts optional `sources` and `pages`; `runSourcePlugin` remains available with its existing signature.
 
 A page may declare `icon: { path: 'M6 4v12h9' }` for its sidebar entry. The host draws the SVG path on a fixed `0 0 20 20` grid with a 1.6px rounded stroke in the current text color. Paths are limited to 1024 characters of SVG path commands and numbers; markup and image URLs are not accepted. Older hosts and pages without an icon use the generic plugin mark.
 
@@ -129,7 +129,7 @@ Declare `browserSites: [{ id: 'forum', origin: 'https://forum.example', loginPat
 
 Requests use `{ action: 'open' | 'status' | 'disconnect', site: 'forum' }`, or `{ action: 'request', site: 'forum', path: '/posts', method: 'GET' | 'POST', headers: {}, body?: string, bodyEncoding?: 'text' | 'base64' }`. Bodies are bounded to 4 MiB; for bytes (an upload's multipart form), send them base64-encoded with `bodyEncoding: 'base64'` and the host decodes them before sending. That needs a host advertising `browser-binary` (SDK 0.4.0); on an older one the SDK rejects the request rather than send the encoded text. Results contain `connected`, optionally `tabId`, and for a request `response: { status, headers, body }`. `connected` means a browser cookie exists, not that the account is authenticated: verify the site's current-user response. Opening is immediate; the user signs in on the actual website and returns to the plugin to check the account.
 
-Sessions persist separately for each Antumi home, plugin and declared site. Requests use Chromium with that session's cookies, never expose `Set-Cookie`, never follow redirects, and allow only relative URLs on the login origin or an explicitly declared request origin. Request headers are restricted. Responses are bounded to 4 MiB; each request times out after 12 seconds by default, while `timeoutMs` permits long polling up to 40 seconds within the 60-second page call. The host never retries writes. Disconnect cancels requests, closes that session's tabs and clears its browser data. Cookies do not belong in page state, handler results, errors or logs.
+Sessions persist separately for each Curia home, plugin and declared site. Requests use Chromium with that session's cookies, never expose `Set-Cookie`, never follow redirects, and allow only relative URLs on the login origin or an explicitly declared request origin. Request headers are restricted. Responses are bounded to 4 MiB; each request times out after 12 seconds by default, while `timeoutMs` permits long polling up to 40 seconds within the 60-second page call. The host never retries writes. Disconnect cancels requests, closes that session's tabs and clears its browser data. Cookies do not belong in page state, handler results, errors or logs.
 
 The browser entry is dependency-free. Bundle it into a classic IIFE script, referenced by an external `<script src="./main.js"></script>` in the page. ES modules and inline scripts are not supported.
 

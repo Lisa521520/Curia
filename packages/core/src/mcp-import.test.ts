@@ -61,7 +61,7 @@ describe('the agents\' own MCP servers', () => {
     expect(await findAgentMcpServers({ env: { KIMI_CODE_HOME: kimiHome }, homedir: home, codex: async () => '[]' })).toEqual([
       { source: 'kimi', name: 'docs', transport: { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer test-only' } }, problem: null },
       { source: 'kimi', name: 'local', transport: { type: 'stdio', command: 'node', args: ['server.js'], cwd: null, env: { KEY: 'test-only' } }, problem: null },
-      { source: 'kimi', name: 'token', transport: null, problem: '令牌从环境变量读取，请在 Antumi 里手动添加' }
+      { source: 'kimi', name: 'token', transport: null, problem: '令牌从环境变量读取，请在 Curia 里手动添加' }
     ])
     expect(await findAgentMcpServers({ env: {}, homedir: home, codex: async () => '[]' })).toEqual([])
   })
@@ -78,7 +78,7 @@ describe('the agents\' own MCP servers', () => {
       { source: 'claude', name: 'github', transport: { type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], cwd: null, env: { GITHUB_TOKEN: 'ghp' } }, problem: null },
       { source: 'claude', name: 'Old', transport: null, problem: 'Curia 不支持 SSE 传输' },
       { source: 'codex', name: 'linear', transport: { type: 'http', url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer lin' } }, problem: null },
-      { source: 'codex', name: 'sentry', transport: null, problem: '令牌从环境变量读取，请在 Antumi 里手动添加' },
+      { source: 'codex', name: 'sentry', transport: null, problem: '令牌从环境变量读取，请在 Curia 里手动添加' },
       { source: 'cursor', name: 'Context7.Docs', transport: { type: 'http', url: 'https://mcp.context7.com/mcp', headers: {} }, problem: null }
     ])
   })

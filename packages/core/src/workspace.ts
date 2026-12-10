@@ -341,7 +341,7 @@ async function keepAttemptWork(topLevel: string, repo: TaskRepo & { branch: stri
   const dir = repo.worktreePath && (await isDirectory(repo.worktreePath)) ? repo.worktreePath : null
   if (dir && (await worktreeOutput(dir, ['status', '--porcelain']))) {
     const named = (await gitConfig(dir, 'user.name')) && (await gitConfig(dir, 'user.email'))
-    const identity = named ? [] : ['-c', 'user.name=Antumi', '-c', 'user.email=antumi@localhost']
+    const identity = named ? [] : ['-c', 'user.name=Curia', '-c', 'user.email=antumi@localhost']
     await worktreeGit(dir, ['add', '-A'])
     await worktreeGit(dir, [...identity, 'commit', '--no-verify', '-q', '-m', `Curia：第 ${attempt} 次尝试里没提交的改动`])
   }

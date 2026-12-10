@@ -86,7 +86,7 @@ describe('conversationOwnsProcess', () => {
   })
 })
 
-describe('Antumi\'s MCP server outside its conversation\'s agent', () => {
+describe('Curia\'s MCP server outside its conversation\'s agent', () => {
   it('lists its tools as ever and answers each call with the refusal, running none', async () => {
     const preview = vi.fn(async () => {})
     const handle = createMcpHandler({ preview, gate: processGate(async () => false) })

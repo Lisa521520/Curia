@@ -5,7 +5,7 @@ import { quotaVerdict, type AgentUsage, type QuotaState } from './usage'
 
 // Accounts an agent signs in to (Settings → Agent → 账号): each runs in a config folder of its own,
 // which core points the agent's process at. The default account is the user's own folder, as the
-// agent finds it without Antumi; it is always there and cannot be removed.
+// agent finds it without Curia; it is always there and cannot be removed.
 
 export const DEFAULT_ACCOUNT = 'default'
 

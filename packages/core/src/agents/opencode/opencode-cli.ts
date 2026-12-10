@@ -43,7 +43,7 @@ export async function detectOpenCode(pathEnv: string, platform: NodeJS.Platform)
 export async function requireOpenCode(): Promise<string> {
   const command = await findOnPath('opencode', process.env.PATH ?? '', process.platform)
   if (!command) throw new Rejection('opencode-cli-missing', '未找到 OpenCode，请安装后重新检测')
-  if (!opencodeCompatible(await opencodeVersion(command))) throw new Rejection('opencode-upgrade-required', '请升级 OpenCode，Antumi 需要 2.0 以上版本')
+  if (!opencodeCompatible(await opencodeVersion(command))) throw new Rejection('opencode-upgrade-required', '请升级 OpenCode，Curia 需要 2.0 以上版本')
   return command
 }
 

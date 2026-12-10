@@ -423,7 +423,7 @@ export const rpcMethods = {
   // The servers Claude, Codex and Cursor have in their own configuration, and taking some in.
   'mcpServers.importable': { params: z.object({}), result: z.array(McpImportCandidate) },
   'mcpServers.import': { params: z.object({ items: z.array(McpImportItem).min(1).max(64), agents: z.array(AgentKind) }), result: z.array(McpServer) },
-  // Native and desktop histories outside Antumi; importing again merges new and completed records.
+  // Native and desktop histories outside Curia; importing again merges new and completed records.
   'sessionImports.list': { params: z.object({}), result: z.object({ sessions: z.array(ExternalSession), warnings: z.array(z.object({ agent: AgentKind, message: z.string() })).optional() }) },
   'sessionImports.import': { params: z.object({ sessions: z.array(ExternalSessionRef).min(1).max(100) }), result: z.object({ conversations: z.array(Conversation) }) },
   'modelProviders.previewCcSwitch': { params: z.object({ directory: z.string().trim().max(4096).optional() }), result: ProviderImportPreview },

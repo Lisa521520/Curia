@@ -13,7 +13,7 @@ extraResources:
   - from: ../../NOTICE-Lite.txt
     to: NOTICE-Lite.txt
   - from: ../../LICENSE
-    to: LICENSE-Antumi.txt
+    to: LICENSE-Curia.txt
   - from: build
     to: icons
     filter: ['icon-win.png', 'icon-win.ico']

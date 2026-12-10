@@ -30,7 +30,7 @@ export async function readAntigravityCredential(file = antigravityTokenFile()): 
   return Credential.safeParse(parseJson(await readFile(file, 'utf8').catch(() => null))).data ?? null
 }
 
-// Access tokens live an hour and the server refreshes its own only while it runs, so Antumi
+// Access tokens live an hour and the server refreshes its own only while it runs, so Curia
 // refreshes one for itself and keeps it in memory: the saved sign-in is never written.
 const tokens = new Map<string, { token: string; until: number }>()
 

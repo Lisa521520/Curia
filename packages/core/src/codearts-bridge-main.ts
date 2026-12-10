@@ -8,7 +8,7 @@ import { CodeartsApiError, CodeartsBridge } from './agents/codearts/codearts-bri
 import { codeartsSkillDirs } from './agents/codearts/codearts-config'
 
 // What an agent stage runs for CodeArts: its local server, started for this process alone on a
-// port of its own with a password no one else has, and the bridge between it and the ACP Antumi
+// port of its own with a password no one else has, and the bridge between it and the ACP Curia
 // speaks on stdio. The daemon stops the two together (the process group, or the tree on Windows).
 
 const at = process.argv.indexOf('--codearts')
@@ -41,7 +41,7 @@ function freePort(): Promise<number> {
 function readable(printed: string): string {
   const lines = printed.replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^[\s│●◆◇└┌├─]+/, '').trim()).filter((line) => line && !/^Error: Unexpected error, check log file/.test(line))
   const untrusted = lines.some((line) => line.startsWith('文件夹未被信任'))
-  return [...new Set(lines)].join('\n') + (untrusted ? '\n在终端进入这个目录运行 codearts，按提示信任它后重试；信任上层目录（如 Antumi 的 worktree 目录）可一并信任其中的项目。' : '')
+  return [...new Set(lines)].join('\n') + (untrusted ? '\n在终端进入这个目录运行 codearts，按提示信任它后重试；信任上层目录（如 Curia 的 worktree 目录）可一并信任其中的项目。' : '')
 }
 
 const port = await freePort()

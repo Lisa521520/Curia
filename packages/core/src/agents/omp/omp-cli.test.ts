@@ -18,12 +18,12 @@ describe('omp CLI', () => {
     expect(ompInstallation('win32')).toEqual({ agent: 'omp', shell: 'powershell', command: 'irm https://omp.sh/install.ps1 | iex' })
   })
 
-  it('starts its ACP asking nothing, with no terminal for its bash and Antumi’s skills as a plugin', () => {
+  it('starts its ACP asking nothing, with no terminal for its bash and Curia’s skills as a plugin', () => {
     expect(ompCommand({ ...launch, skills: { dir: '/skills' } })).toEqual({ command: 'omp', args: ['acp', '--approval-mode', 'yolo', '--plugin-dir', '/skills'], env: { PI_NO_PTY: '1' } })
     expect(OMP_CONFIG_OVERLAY).toBe('tools:\n  commands: false\n')
   })
 
-  it('tells the extension the mode and fences of the start, and names Antumi’s read tools as omp does', () => {
+  it('tells the extension the mode and fences of the start, and names Curia’s read tools as omp does', () => {
     const config = ompExtensionConfig({ ...launch, extraProjects: ['/other'], references: ['/ref'], knowledgeBase: { path: '/vault', write: false }, preferred: { permissionMode: 'acceptEdits' }, mcp: { command: 'antumi-mcp', args: [] } }, '/ready')
     expect(config).toMatchObject({ mode: 'acceptEdits', noEdit: ['/ref', '/vault'], workDirs: ['/other'], readyFile: '/ready' })
     expect(config.readTools).toEqual(expect.arrayContaining(['mcp__antumi_show_preview', 'mcp__antumi_agent_list', 'mcp__antumi_terminal_read']))

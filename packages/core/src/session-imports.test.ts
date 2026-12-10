@@ -154,7 +154,7 @@ describe('SessionImports', () => {
     const ran = service.stages(imported!.id).at(-1)!
     await service.stop(imported!.id)
     const later = Date.now() + 60_000
-    transcripts.set(SESSION, joined(turn('u1', 100, 'Fix the build', 'Fixed.'), turn('here', ran.startedAt, 'Asked in Antumi', 'Answered here'), turn('u2', later, 'Asked in the terminal', 'Answered there')))
+    transcripts.set(SESSION, joined(turn('u1', 100, 'Fix the build', 'Fixed.'), turn('here', ran.startedAt, 'Asked in Curia', 'Answered here'), turn('u2', later, 'Asked in the terminal', 'Answered there')))
     summaries = [summary(SESSION, { modifiedAt: later + 1 })]
     expect(await imports.list()).toEqual([expect.objectContaining({ status: 'updated', conversationId: imported!.id })])
 

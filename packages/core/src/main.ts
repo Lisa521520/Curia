@@ -91,7 +91,7 @@ await mkdir(paths.sessions, { recursive: true, mode: 0o700 })
 await mkdir(paths.browser, { recursive: true, mode: 0o700 })
 await mkdir(paths.skills, { recursive: true, mode: 0o700 })
 
-// Before anything opens it: no database yet means this home has never run Antumi.
+// Before anything opens it: no database yet means this home has never run Curia.
 const freshInstall = (await stat(paths.database).catch(() => null)) === null
 // TaskStore first: its migrations create every table the other stores read.
 const store = new TaskStore(paths.database)

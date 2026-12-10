@@ -149,7 +149,7 @@ describe('ZCode over its app-server', () => {
 
   it('refuses a file edit in a read-only stage without asking', () => {
     const { live } = play('zcode-readonly', { ...OPTIONS, preferred: { permissionMode: 'readOnly' }, readOnly: true })
-    expect(items(live, 'approval')[0]).toMatchObject({ tool: 'Write', resolution: 'denied', detail: '此阶段只读，Antumi 已拒绝这次修改' })
+    expect(items(live, 'approval')[0]).toMatchObject({ tool: 'Write', resolution: 'denied', detail: '此阶段只读，Curia 已拒绝这次修改' })
     expect(items(live, 'tool')[0]).toMatchObject({ name: 'Write', status: 'denied' })
     expect(state(live)).toMatchObject({ permissionMode: 'readOnly' })
   })
@@ -318,7 +318,7 @@ describe('ZCode over its app-server', () => {
     receive(driver, permission('p3', 'mcp__antumi__terminal_run', { command: 'ls' }))
     expect(driver.due()).toEqual([
       { id: 'server-p1', result: { decision: 'allow', reason: 'Approved once' } },
-      { id: 'server-p2', result: { decision: 'deny', reason: '参考项目只读，Antumi 已拒绝修改 /work/ref/a.ts' } }
+      { id: 'server-p2', result: { decision: 'deny', reason: '参考项目只读，Curia 已拒绝修改 /work/ref/a.ts' } }
     ])
     expect(driver.items.get('a:p2')).toMatchObject({ resolution: 'denied' })
     // A tool that does something still asks.

@@ -9,7 +9,7 @@ import { fakeChatDaemon } from './fake-chat-agent'
 
 const STAGE: ChatStage = { conversationId: 'conversation-1', stageId: 'stage-1', agent: 'claude', options: { cwd: '/work/repo', extraDirs: [], resume: null } }
 
-describe('Antumi\'s own questions in a chat', () => {
+describe('Curia\'s own questions in a chat', () => {
   let root: string
   let daemon: ReturnType<typeof fakeChatDaemon>
   let published: ChatItem[]

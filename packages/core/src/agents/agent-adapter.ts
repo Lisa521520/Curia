@@ -173,7 +173,7 @@ export interface AgentAdapter {
   providerModels?(provider: Pick<ProviderLaunch, 'providerId' | 'models' | 'defaultModel'>): ChatModel[]
   // Resolves an equivalent model id (such as an earlier [1M] spelling) to one of providerModels'.
   matchProviderModel?(model: string, offered: readonly ChatModel[]): ChatModel | undefined
-  // The sessions it kept of its runs outside Antumi, which an imported conversation resumes.
+  // The sessions it kept of its runs outside Curia, which an imported conversation resumes.
   readonly transcripts?: TranscriptSource
   readonly usageTranscripts?: { format: 'claude' | 'codex'; home(home?: string): string }
   readonly warmup?: { probe: QuickCommand; args(printed: string): string[] }
@@ -199,7 +199,7 @@ export interface AgentAdapter {
   readonly useResetCredit?: ResetCreditUse
   // The command that installs its CLI, offered when its application is found without the CLI.
   installation?(platform: NodeJS.Platform): AgentCliInstallation | null
-  // Its installation is offered whenever it is missing, not only beside its application: Antumi
+  // Its installation is offered whenever it is missing, not only beside its application: Curia
   // downloads what it runs itself, which no application of its maker's provides.
   readonly installWithoutApplication?: boolean
   // What discovery looks for besides its CLI: other executable names, and application bundles.

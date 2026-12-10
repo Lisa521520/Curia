@@ -1517,7 +1517,7 @@ export class CodexAppServer implements ChatDriver {
       // An edit of a reference project is refused here, whoever would have answered it.
       const fenced = referencePathIn(this.options.references ?? [], files)
       if (fenced) {
-        this.items.put({ id: `a:${requestId}`, kind: 'approval', requestId, tool: 'fileChange', title, detail: `参考项目只读，Antumi 已拒绝修改 ${fenced}`, toolItemId: request.itemId ? `t:${request.itemId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
+        this.items.put({ id: `a:${requestId}`, kind: 'approval', requestId, tool: 'fileChange', title, detail: `参考项目只读，Curia 已拒绝修改 ${fenced}`, toolItemId: request.itemId ? `t:${request.itemId}` : null, decisions: ['allow', 'deny'], resolution: 'denied' }, at)
         this.refused.set(requestId, rawId)
         return
       }

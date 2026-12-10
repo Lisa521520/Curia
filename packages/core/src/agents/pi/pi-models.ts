@@ -42,7 +42,7 @@ export function piModels(models: readonly PiModel[], current: string | null): Ch
   })
 }
 
-// A model provider as Pi registers one (registerProvider): named for Antumi, so it never clashes
+// A model provider as Pi registers one (registerProvider): named for Curia, so it never clashes
 // with one the user configured, and its models as Pi takes them.
 export const piProviderName = (provider: Pick<ProviderLaunch, 'providerId'>) => `antumi-${provider.providerId}`
 

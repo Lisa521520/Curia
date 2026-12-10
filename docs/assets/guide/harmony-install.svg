@@ -21,7 +21,7 @@
   </defs>
 
   <rect width="1120" height="760" fill="#ffffff"/>
-  <text x="40" y="44" font-size="22" font-weight="700" fill="#111827">Antumi 鸿蒙版：怎么下载、怎么签名安装</text>
+  <text x="40" y="44" font-size="22" font-weight="700" fill="#111827">Curia 鸿蒙版：怎么下载、怎么签名安装</text>
   <text x="40" y="70" class="s">鸿蒙手机只装「给这部手机签过名」的包。我们发的是未签名的 HAP，每个用户用自己的华为账号签名后装到自己手机上。</text>
 
   <!-- Lanes -->
@@ -81,7 +81,7 @@
   <path class="line" d="M825,396 L825,426"/>
 
   <rect class="key" x="60" y="430" width="490" height="134" rx="10"/>
-  <text class="t" x="76" y="458">4. 手机上出现 Antumi，扫电脑上的二维码配对</text>
+  <text class="t" x="76" y="458">4. 手机上出现 Curia，扫电脑上的二维码配对</text>
   <text class="s" x="76" y="482">看会话、回答确认、发消息和图片、看任务</text>
   <text class="s" x="76" y="504">Agent 仍在电脑上运行</text>
   <text class="s" x="76" y="526">限制：App 关着收不到提醒（下载的包没有推送登记；</text>

@@ -173,7 +173,7 @@ export type InstallBlocker = { sessionId: string; agent?: AgentKind }
 export type BackendStop = { stopped: true } | { stopped: false; blockers: InstallBlocker[] | null }
 
 // Before an installer replaces the app's files, which Windows will not do while daemon and core
-// run from them (and the NSIS installer ends every Antumi.exe it finds): the daemon leaves only if
+// run from them (and the NSIS installer ends every Curia.exe it finds): the daemon leaves only if
 // it runs nothing (it decides, as for retireOldDaemon), then core goes. Running agents are never
 // stopped for an update; which sessions run comes back instead. Nothing counts as stopped until
 // its process is seen gone.

@@ -296,7 +296,7 @@ describe('Pi over RPC', () => {
     const driver = opened({ ...OPTIONS, preferred: { permissionMode: 'plan' } })
     const wire = send(driver, 'add a cache')
     // Pi has no plan mode: the model is told on the wire, the chat shows the message alone.
-    expect(wire.message).toMatch(/^（Antumi 规划模式/)
+    expect(wire.message).toMatch(/^（Curia 规划模式/)
     expect(items(driver, 'user').at(-1)?.text).toBe('add a cache')
     reply(driver, '1. Add an LRU\n2. Test it')
     expect(items(driver, 'approval')).toEqual([expect.objectContaining({ tool: 'plan', requestId: 'plan:pi:1', detail: '1. Add an LRU\n2. Test it', resolution: null })])

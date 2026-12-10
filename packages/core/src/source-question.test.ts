@@ -18,7 +18,7 @@ describe('wakes', () => {
     ['a reporter not mentioned, as when none was known at first', reply(), { ...question, mentions: [] }, true],
     ['a passer-by', reply({ authorId: passer.id }), question, false],
     ['a bot, even as the reporter', reply({ bot: true }), question, false],
-    ['Antumi\'s own comment', reply({ id: 'c-own' }), question, false],
+    ['Curia\'s own comment', reply({ id: 'c-own' }), question, false],
     ['a comment from before the question', reply({ createdAt: 999 }), question, false],
     ['a comment in the same instant as the question', reply({ createdAt: 1000 }), question, false],
     ['a comment before the question as the tracker dates it', reply({ createdAt: 1500 }), { ...question, postedAt: 1600 }, false],

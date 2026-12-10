@@ -20,37 +20,37 @@ describe('app bundle swap', () => {
   }
 
   it('finds the bundle the executable runs from', () => {
-    expect(bundleOf('/Applications/Antumi.app/Contents/MacOS/Antumi')).toBe('/Applications/Antumi.app')
+    expect(bundleOf('/Applications/Curia.app/Contents/MacOS/Antumi')).toBe('/Applications/Curia.app')
     expect(bundleOf('/usr/local/bin/electron')).toBeNull()
   })
 
   it('puts the new version in place and the old one aside, both found as leftovers after', async () => {
     const dir = folder()
-    const bundle = join(dir, 'Antumi.app')
-    const staged = join(dir, '.Antumi-update.app')
+    const bundle = join(dir, 'Curia.app')
+    const staged = join(dir, '.Curia-update.app')
     app(bundle, 'old')
     app(staged, 'new')
     const previous = await swapInto(bundle, staged, 42)
     expect(readFileSync(join(bundle, 'Contents', 'version'), 'utf8')).toBe('new')
     expect(readFileSync(join(previous, 'Contents', 'version'), 'utf8')).toBe('old')
     expect(existsSync(staged)).toBe(false)
-    expect(await leftovers(bundle)).toEqual([join(dir, '.Antumi-previous-42.app')])
+    expect(await leftovers(bundle)).toEqual([join(dir, '.Curia-previous-42.app')])
   })
 
   it('puts the old version back when the new one cannot move in', async () => {
     const dir = folder()
-    const bundle = join(dir, 'Antumi.app')
+    const bundle = join(dir, 'Curia.app')
     app(bundle, 'old')
-    await expect(swapInto(bundle, join(dir, '.Antumi-update.app'))).rejects.toThrow()
+    await expect(swapInto(bundle, join(dir, '.Curia-update.app'))).rejects.toThrow()
     expect(readFileSync(join(bundle, 'Contents', 'version'), 'utf8')).toBe('old')
   })
 
   it('will not replace an app run from the dmg or translocated by Gatekeeper', async () => {
-    expect(await swapBlocked('/Volumes/Curia/Antumi.app')).toBe('read-only')
-    expect(await swapBlocked('/private/var/folders/x/AppTranslocation/y/d/Antumi.app')).toBe('read-only')
+    expect(await swapBlocked('/Volumes/Curia/Curia.app')).toBe('read-only')
+    expect(await swapBlocked('/private/var/folders/x/AppTranslocation/y/d/Curia.app')).toBe('read-only')
     expect(await swapBlocked(null)).toBe('not-a-bundle')
     const dir = folder()
-    app(join(dir, 'Antumi.app'), 'old')
-    expect(await swapBlocked(join(dir, 'Antumi.app'))).toBeNull()
+    app(join(dir, 'Curia.app'), 'old')
+    expect(await swapBlocked(join(dir, 'Curia.app'))).toBeNull()
   })
 })

@@ -189,7 +189,7 @@ describe('ACP without a dialect of its own', () => {
     expect(JSON.stringify(driver.send('again').wire)).not.toContain('知识库')
   })
 
-  it('switches modes by the ids its dialect maps Antumi\'s to', () => {
+  it('switches modes by the ids its dialect maps Curia\'s to', () => {
     const driver = opened()
     expect(Request.parse(driver.setOption('permissionMode', 'plan')[0])).toMatchObject({ method: 'session/set_mode', params: { modeId: 'plan' } })
     expect(() => driver.setOption('permissionMode', 'readOnly')).toThrow()

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_PLATFORM_TEXT, agentToolName, callTarget, createdDoc, givenTools, placed, platformSpecs, platformToolOf, resultText, writesWith } from './platform'
 
 describe('platform tools', () => {
-  it('are named for the agent apart from Antumi\'s own, and only those a channel gives are known', () => {
+  it('are named for the agent apart from Curia\'s own, and only those a channel gives are known', () => {
     expect(agentToolName('create-doc')).toBe('lark_create_doc')
     expect(givenTools('feishu', ['fetch-doc', 'search-doc', 'made-up', 'fetch-doc'])).toEqual(['fetch-doc'])
     expect(givenTools('slack', ['fetch-doc'])).toEqual([])

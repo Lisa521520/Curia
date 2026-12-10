@@ -120,13 +120,13 @@ const tools = [
     '修改例程。id 必填，只传要改的字段：title、schedule、target 或 enabled（false 暂停、true 恢复），未传的保持原值；schedule 和 target 整体替换，格式同 antumi_routine_create。先查询例程获取 ID 和当前设置；正在执行的那次不受影响。返回修改后的例程和下次执行时间。',
     'routines.update', rpcMethods['routines.update'].params.strict()),
   tool(MANAGEMENT_TOOLS.skillList, 'skills-library',
-    '列出 Antumi 已安装的技能仓库、仓库 ID、可用技能和启用策略。安装前检查是否已有，启用前从结果选择技能名称。只读。',
+    '列出 Curia 已安装的技能仓库、仓库 ID、可用技能和启用策略。安装前检查是否已有，启用前从结果选择技能名称。只读。',
     'skills.list', rpcMethods['skills.list'].params),
   tool(MANAGEMENT_TOOLS.skillSearch, 'skills-search',
     '按 query 搜索公开技能市场，返回匹配仓库地址与技能名称；搜索不会安装。安装的是技能所在的整个仓库。只读，会访问公开索引。',
     'skills.search', rpcMethods['skills.search'].params.strict()),
   tool(MANAGEMENT_TOOLS.skillInstall, 'skills-library',
-    '从 https Git 仓库地址 url 安装技能到 Antumi 技能库，固定在当前提交，不修改外部智能体自己的配置。安装成功默认不启用，返回仓库 ID 和技能列表；按用户要求再调用 antumi_skill_set_activation 显式启用。重复安装会报错，不自动更新。',
+    '从 https Git 仓库地址 url 安装技能到 Curia 技能库，固定在当前提交，不修改外部智能体自己的配置。安装成功默认不启用，返回仓库 ID 和技能列表；按用户要求再调用 antumi_skill_set_activation 显式启用。重复安装会报错，不自动更新。',
     'skills.install', rpcMethods['skills.install'].params.strict()),
   tool(MANAGEMENT_TOOLS.skillSetActivation, 'skills-activation',
     '显式设置已安装仓库 id 的技能启用策略。activation.mode 为 selected 时 skills 是启用的名称列表，为 all 时启用全部可用技能；agents 为 null 表示全部兼容的外部智能体，数组表示指定范围。本次设置替换该仓库的原策略，先查询当前策略再按用户要求修改；重名冲突会拒绝。下次启动智能体时生效。',
@@ -155,8 +155,8 @@ export async function managementToolsOverCore(withCore: WithCore, id: string, pl
           const result = await entry.run(async (action) => withCore(async (rpc) => {
             if (!rpc.features.includes(entry.feature)) throw new Error('当前 Curia core 不支持这项操作')
             const access = await scope(rpc, id)
-            if (access === 'none') throw new Error('当前会话不能使用 Antumi 管理工具')
-            if ((planOnly || access === 'readOnly') && !entry.spec.annotations.readOnlyHint) throw new Error('规划或只读模式只能查询 Antumi 配置，不能创建、安装或启用')
+            if (access === 'none') throw new Error('当前会话不能使用 Curia 管理工具')
+            if ((planOnly || access === 'readOnly') && !entry.spec.annotations.readOnlyHint) throw new Error('规划或只读模式只能查询 Curia 配置，不能创建、安装或启用')
             return action(rpc)
           }), raw)
           return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], isError: false }

@@ -20,7 +20,7 @@ const close = (id: string, tab: string): ToolItem => ({ ...page(id, tab, ''), na
 const render = (tools: ToolItem[], live?: readonly BrowserTab[]) => renderToStaticMarkup(createElement(ChatBrowserTabs.Provider, { value: live }, createElement(ChatBrowserWindow, { tools })))
 
 describe('the browser window', () => {
-  it('follows the running action, and offers no way to open a browser that is not Antumi\'s', () => {
+  it('follows the running action, and offers no way to open a browser that is not Curia\'s', () => {
     const html = render([click])
     expect(html).toContain('data-action="click"')
     expect(html).toContain('正在操作页面…')

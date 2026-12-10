@@ -28,23 +28,23 @@ describe('AppImage swap', () => {
 
   it('leaves the running AppImage alone when the download is missing', async () => {
     const dir = folder()
-    const appImage = join(dir, 'Antumi.AppImage')
+    const appImage = join(dir, 'Curia.AppImage')
     writeFileSync(appImage, 'old')
     await expect(replaceAppImage(appImage, join(dir, 'missing.AppImage'))).rejects.toThrow()
     expect(readFileSync(appImage, 'utf8')).toBe('old')
-    expect(readdirSync(dir)).toEqual(['Antumi.AppImage'])
+    expect(readdirSync(dir)).toEqual(['Curia.AppImage'])
   })
 
   it('updates only an AppImage in a folder it may write', async () => {
     expect(await appImageBlocked(undefined)).toBe('not-appimage')
     const dir = folder()
-    writeFileSync(join(dir, 'Antumi.AppImage'), 'old')
-    expect(await appImageBlocked(join(dir, 'Antumi.AppImage'))).toBeNull()
-    expect(await appImageBlocked(join(dir, 'missing', 'Antumi.AppImage'))).toBe('not-writable')
+    writeFileSync(join(dir, 'Curia.AppImage'), 'old')
+    expect(await appImageBlocked(join(dir, 'Curia.AppImage'))).toBeNull()
+    expect(await appImageBlocked(join(dir, 'missing', 'Curia.AppImage'))).toBe('not-writable')
     if (process.platform !== 'win32' && process.getuid?.() !== 0) {
       const locked = join(dir, 'locked')
       mkdirSync(locked, { mode: 0o555 })
-      expect(await appImageBlocked(join(locked, 'Antumi.AppImage'))).toBe('not-writable')
+      expect(await appImageBlocked(join(locked, 'Curia.AppImage'))).toBe('not-writable')
     }
   })
 })

@@ -48,7 +48,7 @@ export const ChatSettings = z.object({
   // through Claude in Chrome), from its next start. Older cores omit it.
   userBrowser: z.boolean().optional(),
   // Whether agents get the tools that read the user's conversations, tasks and group chats in
-  // Antumi (see HISTORY_TOOLS), from their next start. Older cores omit it.
+  // Curia (see HISTORY_TOOLS), from their next start. Older cores omit it.
   readHistory: z.boolean().optional(),
   // Whether agents note down what is left for the user as the conversation's to-dos (TODO_TOOLS),
   // from their next start, and clients show them. Older cores omit it.
@@ -470,7 +470,7 @@ export function previewLayout(paths: readonly string[], asked: PreviewLayout | n
   return paths.length === 2 ? 'compare' : paths.length <= PREVIEW_COMPARE_MAX ? 'tabs' : 'grid'
 }
 
-// The tools that read the user's own history in Antumi, across agents: what had activity in a
+// The tools that read the user's own history in Curia, across agents: what had activity in a
 // stretch of time, and what was said in one of them. Read-only, and off where the user turned it off.
 export const HISTORY_TOOLS = ['list', 'read'] as const
 export type HistoryToolKind = (typeof HISTORY_TOOLS)[number]

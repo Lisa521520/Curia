@@ -23,7 +23,7 @@ describe('approval card', () => {
     expect(html).toContain('子 Agent 的请求：Not in allowlist: rg')
     expect(html).toContain(`<pre>${command.replace('&&', '&amp;&amp;')}</pre>`)
   })
-  it('names a call to Antumi\'s tools as the timeline does, not by the agent\'s title for it', () => {
+  it('names a call to Curia\'s tools as the timeline does, not by the agent\'s title for it', () => {
     const input = JSON.stringify({ agent: 'claude', instruction: '计算 1+2', ref: 'calc-1-plus-2' })
     const item: ApprovalItem = { ...approval, tool: 'antumi.antumi_agent_dispatch', title: 'antumi-antumi_agent_dispatch: antumi_agent_dispatch', detail: null, toolItemId: 'tool:call' }
     const tool: ToolItem = { id: 'tool:call', stageId: 'stage', revision: 1, at: 0, kind: 'tool', name: 'antumi.antumi_agent_dispatch', title: 'antumi: antumi_agent_dispatch', input, status: 'running', output: null, diffs: [] }
@@ -32,7 +32,7 @@ describe('approval card', () => {
       expect(html).not.toContain('antumi-antumi_agent_dispatch')
     }
   })
-  it('knows a call to Antumi\'s tools by the call where the request names only an MCP call', () => {
+  it('knows a call to Curia\'s tools by the call where the request names only an MCP call', () => {
     const input = JSON.stringify({ agent: 'claude', instruction: '计算 1+2', ref: 'calc-1-plus-2' })
     // As Codex asks before any MCP call: the kind for its tool, the raw name for its title.
     const item: ApprovalItem = { ...approval, tool: 'mcpToolCall', title: 'antumi.antumi_agent_dispatch', detail: 'agent: claude\ninstruction: 计算 1+2', toolItemId: 'tool:call' }

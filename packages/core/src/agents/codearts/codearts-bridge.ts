@@ -112,7 +112,7 @@ export class CodeartsBridge {
 
   constructor(private readonly api: CodeartsApi, private readonly send: (frame: unknown) => void, private readonly ready: Promise<void>, private readonly version = '0', private readonly skillDirs: readonly string[] = []) {}
 
-  // A frame from Antumi.
+  // A frame from Curia.
   async receive(raw: unknown): Promise<void> {
     const frame = Frame.safeParse(raw).data
     if (!frame) return

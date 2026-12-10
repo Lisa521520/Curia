@@ -15,7 +15,7 @@ beforeEach(() => { api.mockReset() })
 describe('placing a message in an OpenCode session', () => {
   const users = [user('msg_01', 'first'), user('msg_04', 'NOTE\n\nsecond'), user('msg_07', 'second'), user('msg_09', 'Expanded command template')]
 
-  it('finds it between the replies around it by its words, after Antumi\'s note too', () => {
+  it('finds it between the replies around it by its words, after Curia\'s note too', () => {
     expect(placeMessage(users, { text: 'first', after: null, reply: 'msg_02' })).toBe('msg_01')
     expect(placeMessage(users, { text: 'second', after: 'msg_02', reply: 'msg_05' })).toBe('msg_04')
     expect(placeMessage(users, { text: ' second\n', after: 'msg_05', reply: null })).toBe('msg_07')

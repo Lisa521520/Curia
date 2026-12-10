@@ -9,7 +9,7 @@ import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 // message is rarely a good one; scheduled runs let edits through but still ask for
 // anything else, for whoever had Curia before a new install's default became allowing everything
 // (FRESH_INSTALL); an agent that can drives the user's own browser; agents may read the user's
-// history in Antumi; no knowledge base until the user picks one; nothing archived on its own, while
+// history in Curia; no knowledge base until the user picks one; nothing archived on its own, while
 // worktrees that provably hold nothing go a week after their conversation was put away; the
 // resets services announce for everyone shown with the usage; every agent on until the desktop says
 // otherwise; worktrees under Curia's home. Each field falls back on its own, so one bad value resets nothing else.

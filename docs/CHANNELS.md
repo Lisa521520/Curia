@@ -1,6 +1,6 @@
 # 聊天平台接入
 
-> **Antumi Lite（Windows 精简版）不提供聊天平台接入。** 本文档描述上游完整版；精简版仅保留本机会话、智能体、团队委派、任务与设置。
+> **Curia Lite（Windows 精简版）不提供聊天平台接入。** 本文档描述上游完整版；精简版仅保留本机会话、智能体、团队委派、任务与设置。
 
 > Slack、飞书（含 Lark）、钉钉和企业微信都已实现。飞书用真实的应用联调过，Lark 有用户用真实的应用在用，Slack 和钉钉还没有联调过。实现状态见文末。
 
@@ -16,13 +16,13 @@
 
 ## 信任模型
 
-提问的同事不是这台电脑的主人，他们写的每句话、发的每张图都是不受信的输入。核心结论：**Antumi 现有的只读是「不让改」，不是「只能看指定的地方」**，所以不能复用现有只读会话，要新做一种锁死的会话。
+提问的同事不是这台电脑的主人，他们写的每句话、发的每张图都是不受信的输入。核心结论：**Curia 现有的只读是「不让改」，不是「只能看指定的地方」**，所以不能复用现有只读会话，要新做一种锁死的会话。
 
 读代码后确认的现状（路径都在 `packages/` 下）：
 
 - Claude 只读时 `READ_ANYWHERE_TOOLS = ['Read','Glob','Grep']` 不限路径，Bash 还在（`core/src/agents/claude/claude-command.ts`）。
 - 不加 `--strict-mcp-config`、不设 `--setting-sources`，用户自己的 MCP、插件、技能、`CLAUDE.md` 全部加载；账号目录还软链了用户的 skills / plugins。
-- Antumi MCP 进程拿的是 `core.json` 里的完整 token，没有按会话限权；只读时仍带浏览器只读工具、`terminal_read`、历史工具（`core/src/mcp-server.ts`）。
+- Curia MCP 进程拿的是 `core.json` 里的完整 token，没有按会话限权；只读时仍带浏览器只读工具、`terminal_read`、历史工具（`core/src/mcp-server.ts`）。
 - daemon 把整个 `process.env` 传给 Agent（`daemon/src/pipe-session.ts`）。
 - `ConversationFiles.read` 只检查绝对路径，不限制在项目里（`core/src/conversation-files.ts`）；没有内容搜索。
 - `fork` 不复制 `workspaceReadOnly` / `profile`，锁会丢。
@@ -35,7 +35,7 @@ Slack / 飞书  ⇄(出站长连接)⇄  channel-gateway（core 的子进程）
                                    ⇅ 仅 Node IPC（无 core token）
                                  core：ChannelService ─ ChannelStore(SQLite)
                                    │        └ 外部会话（锁死）→ daemon → Claude
-                                   └ Antumi MCP（--tool-set channel）→ channelTools.* RPC（限定连接）
+                                   └ Curia MCP（--tool-set channel）→ channelTools.* RPC（限定连接）
 桌面端 ⇄ core：channels.* RPC、channels.changed 通知
 ```
 
@@ -136,13 +136,13 @@ ChannelGatewayToCore =
 
 ## 企业微信
 
-在企业微信的「智能机器人」手动创建机器人，选「API 模式创建 → 使用长连接」。在 Antumi「智能体 → 聊天平台」选择「添加企业微信」，填 Bot ID 和 Secret，选项目，设置用户和群白名单。同事私聊或在群里 @ 一次，可从权限提示里取得机器人实际收到的用户 ID 和群 ID。用户 ID 按机器人隔离，同一个机器人同时只能保持一条长连接。更换机器人需重新添加接入，Secret 可以单独更新。
+在企业微信的「智能机器人」手动创建机器人，选「API 模式创建 → 使用长连接」。在 Curia「智能体 → 聊天平台」选择「添加企业微信」，填 Bot ID 和 Secret，选项目，设置用户和群白名单。同事私聊或在群里 @ 一次，可从权限提示里取得机器人实际收到的用户 ID 和群 ID。用户 ID 按机器人隔离，同一个机器人同时只能保持一条长连接。更换机器人需重新添加接入，Secret 可以单独更新。
 
 群里每轮都需要 @。同一个人在同一个群里的提问共用会话，私聊单独保存。空闲四小时后开启新会话，之前排队的提问仍归原会话。企业微信接入只开放项目读取工具。支持文字和图片，文件与语音暂不处理。
 
 网关封装企业微信官方 SDK，通过出站 WebSocket 鉴权、接收消息和发送。普通消息按机器人作用域与用户及群白名单校验。每轮保存入站的回复地址，使用回调的 `req_id` 打开处理气泡并发回最终回答。断线重连时可继续已有的气泡。网关重启或气泡失效时，结果可作为同一聊天内的普通消息发送。发送回执不明确时不自动再发，避免同一条回答出现两次。请求记录显示最终回答的投递状态。
 
-图片仅在通过白名单和额度检查后下载。下载地址和解密密钥只存在网关内存，下载限制为 HTTPS 公网地址，实际连接绑定经过校验的地址。解密后仍经过 Antumi 附件校验。回复通过现有的输出脱敏，按 UTF-8 字节分段。连接、回执和恢复行为用本地模拟平台验证，真实企业微信租户联调单独记录。
+图片仅在通过白名单和额度检查后下载。下载地址和解密密钥只存在网关内存，下载限制为 HTTPS 公网地址，实际连接绑定经过校验的地址。解密后仍经过 Curia 附件校验。回复通过现有的输出脱敏，按 UTF-8 字节分段。连接、回执和恢复行为用本地模拟平台验证，真实企业微信租户联调单独记录。
 
 ## 入站处理（`core/src/channel-service.ts` 的 `ingest`）
 
@@ -235,9 +235,9 @@ claude -p --verbose --output-format stream-json --input-format stream-json --inc
 **Codex 的锁死运行**（`codex-lockdown.ts`、`codex-app-server.ts`）：
 
 - 启动前核对 CLI 至少为 0.160.1；不认识的版本或配置直接拒绝启动（`--strict-config`）。普通 Codex 会话不受此版本检查影响。
-- `features.shell_tool=false`、`unified_exec=false`，同时关闭本地图片查看、浏览器、电脑操作、图片生成、子智能体、记忆、目标、code mode、插件、Apps 和 hooks；禁用 web search、宿主技能发现和 `AGENTS.md` 读取。命令行只配置 Antumi 的 channel MCP，`enabled_tools` 是登记表里的工具。
+- `features.shell_tool=false`、`unified_exec=false`，同时关闭本地图片查看、浏览器、电脑操作、图片生成、子智能体、记忆、目标、code mode、插件、Apps 和 hooks；禁用 web search、宿主技能发现和 `AGENTS.md` 读取。命令行只配置 Curia 的 channel MCP，`enabled_tools` 是登记表里的工具。
 - code mode 关闭，但保留它的宿主（`code_mode_host`）：0.172 起 gpt-6.2-astra 等模型标为 code-mode-only，只能写 JS 交给 `exec`、在宿主里调工具，关掉宿主就读不了项目。宿主里的 `tools` 只有上面开放的工具，没有 `exec_command`；`apply_patch` 因为 `environments: []` 没有执行环境，写不了文件；JS 跑在没有 Node、文件系统和网络的 V8 隔离环境里。普通模型拿到的工具列表不变。
-- Antumi 的 MCP 设 `default_tools_approval_mode="approve"`：`task_create` 不是只读工具，Codex 默认要人批准，而 `approval_policy="never"` 下批准请求会直接被拒。渠道里没人能批准，由 core 把关（只开放 `enabled_tools`、只读授权项目、建任务要看「允许创建任务」和项目名），和 Claude 的 `--allowedTools`、Pi 的 `--tools` 一样预先批准这份清单。
+- Curia 的 MCP 设 `default_tools_approval_mode="approve"`：`task_create` 不是只读工具，Codex 默认要人批准，而 `approval_policy="never"` 下批准请求会直接被拒。渠道里没人能批准，由 core 把关（只开放 `enabled_tools`、只读授权项目、建任务要看「允许创建任务」和项目名），和 Claude 的 `--allowedTools`、Pi 的 `--tools` 一样预先批准这份清单。
 - 每个 stage 的 `CODEX_HOME`、`HOME`（Windows 还有 `USERPROFILE`）都是私有启动目录。账号来源只共享 `auth.json`，硬链接让凭据刷新仍写回选中账号；跨卷时用文件链接，无法建立链接就拒绝启动。模型服务商仍走普通的服务商启动配置，不需要账号凭据。用户的配置、MCP、插件、技能和其他会话均不带入。
 - `sessions` 只链接到当前会话自己的持久目录，因此重启可继续原线程；启动目录随 stage 清理，历史随会话清理。Codex 自带的固定系统技能说明可能仍被注入，但没有读取技能或执行其指令的本机工具。
 - 线程新建和恢复都使用 channel 的完整 `baseInstructions`，清空额外 developer instructions，并强制 `approvalPolicy: never`、只读沙箱；新线程和每次 `turn/start` 都带 `environments: []`。图片由宿主传入 `localImage` 后直接转成模型图片内容，不开放本地图片读取工具。
@@ -247,7 +247,7 @@ claude -p --verbose --output-format stream-json --input-format stream-json --inc
 **Pi 的锁死运行**（`pi-command.ts`、`pi-extension.ts`、`pi-lockdown.ts`、`pi-rpc.ts`）：
 
 - 仅聊天平台要求 CLI 1.3.0 起，普通 Pi 会话仍支持 0.99 起。版本探测也使用隔离目录。
-- 用 `--no-builtin-tools --tools mcp__antumi__project_list,...` 只声明登记表里的项目工具；`--no-extensions` 后显式载入 Pi 自带的 `builtin:mcp` 和 Antumi 扩展。Antumi 扩展的 `tool_call` 守卫再次检查精确白名单，无论权限模式如何都拒绝本地 read、bash、powershell、codemode、资源工具和其他 MCP 工具。
+- 用 `--no-builtin-tools --tools mcp__antumi__project_list,...` 只声明登记表里的项目工具；`--no-extensions` 后显式载入 Pi 自带的 `builtin:mcp` 和 Curia 扩展。Curia 扩展的 `tool_call` 守卫再次检查精确白名单，无论权限模式如何都拒绝本地 read、bash、powershell、codemode、资源工具和其他 MCP 工具。
 - 用 `--no-skills --no-prompt-templates --no-themes --no-context-files --no-approve --offline` 关闭资源发现、上下文文件和启动网络操作；`--system-prompt` 是完整 channel 提示词，不追加普通会话的目录、知识库或待办说明。
 - `PI_CODING_AGENT_DIR`、`HOME`（Windows 还有 `USERPROFILE`）指向 stage 的私有启动目录，只共享原 Pi 目录的 `auth.json`，不复制 settings、models、mcp 或扩展。配置了模型服务商时只用该服务商，不带原账号凭据。`--session-dir` 指向当前会话的持久目录，stage 清理不影响续聊。
 - 不注册 `/antumi-mode`，不请求命令列表，也不能更改权限模式。每条入站问题在发给 Pi 时加固定的普通文字前缀，防止 `/mcp` 等扩展命令先于工具守卫执行；聊天记录仍显示原文。截图以 base64 内容块直接发送，不需要 Pi 读取本机图片文件。
@@ -317,7 +317,7 @@ claude -p --verbose --output-format stream-json --input-format stream-json --inc
   - 外部智能体不支持锁死时不让添加，并列出支持的（从 descriptor 算）。
 - 智能体列表的卡片上显示它接了哪些平台和连接状态。
 - 拒绝原因的文案在 `labels.ts`（`channel-managed`、`profile-has-channels`、`agent-no-lockdown` 等）。
-- Antumi 自己的 MCP 工具不提供接入聊天平台的能力：只有用户能配。
+- Curia 自己的 MCP 工具不提供接入聊天平台的能力：只有用户能配。
 
 ## 扩展点
 
@@ -370,7 +370,7 @@ claude -p --verbose --output-format stream-json --input-format stream-json --inc
 
 每条消息最多创建一个任务，多项相关需求合并到说明中。`TaskService.createChannelTask` 复用任务存储和通知，创建为 `pending`，不指定执行智能体、不启用自动运行，不创建工作树或启动会话。SQLite 在同一事务中保存任务、项目和来源，以接入、组织、聊天和原消息 ID 的唯一索引去重；重试返回已有任务的当前标题和状态，不覆盖主人编辑过的内容。
 
-任务的可选 `channelSource` 保存提问人、原文、平台、原消息 ID 和来源对话地址所需的信息，由 core 从正在处理的提问中取得。它与任务一起保留，不受接入记录的 90 天清理影响。任务详情可展开原文并打开 Antumi 内的来源对话；这是本地对话入口，不依赖聊天平台提供永久链接，原对话被删除后仍可看捕获的原文。开始规划或执行时，原文作为不受信的参考资料传给执行智能体。
+任务的可选 `channelSource` 保存提问人、原文、平台、原消息 ID 和来源对话地址所需的信息，由 core 从正在处理的提问中取得。它与任务一起保留，不受接入记录的 90 天清理影响。任务详情可展开原文并打开 Curia 内的来源对话；这是本地对话入口，不依赖聊天平台提供永久链接，原对话被删除后仍可看捕获的原文。开始规划或执行时，原文作为不受信的参考资料传给执行智能体。
 
 创建条件仍由主人在智能体的「工作指令」里定义，例如：
 

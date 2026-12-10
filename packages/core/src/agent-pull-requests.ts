@@ -10,7 +10,7 @@ type Fields = { repoPath?: string; base?: string; title: string; body: string; d
 const BLOCKED: Record<Exclude<PullRequestBlocker, 'existing-pr' | 'base-missing'>, string> = {
   'not-github': '这个项目的 origin 不在 GitHub 上。',
   'detached-head': 'worktree 没有检出分支。',
-  auth: '这台电脑上没有 GitHub 凭据，请用户登录 gh 或在 Antumi 的设置里登录 GitHub。',
+  auth: '这台电脑上没有 GitHub 凭据，请用户登录 gh 或在 Curia 的设置里登录 GitHub。',
   'head-is-default': '分支就是仓库的默认分支，不能给它开 PR。',
   dirty: '还有未提交的改动，先全部提交再开 PR。',
   'no-commits': '分支上还没有新的提交。'

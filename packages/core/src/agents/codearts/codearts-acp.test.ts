@@ -20,7 +20,7 @@ const replayed = (name: string, extra: Partial<ChatStageOptions> = {}) => {
 }
 
 describe('CodeArts through its bridge', () => {
-  it('replays a session: a reply, a command run in its sandbox, and Antumi’s MCP tool under its own name', () => {
+  it('replays a session: a reply, a command run in its sandbox, and Curia’s MCP tool under its own name', () => {
     const driver = replayed('codearts-session.jsonl')
     expect(driver.failure()).toBeNull()
     expect(items(driver, 'user').map((item) => item.text)).toEqual(['say hi', 'RUN-CMD printf antumi-codearts-smoke', 'RUN-MCP please'])
@@ -34,7 +34,7 @@ describe('CodeArts through its bridge', () => {
     expect(items(driver, 'state').at(-1)).toMatchObject({ model: 'huaweicloud-maas/glm-5.3', context: { used: 120, window: 128000 } })
   })
 
-  it('offers Antumi’s agents as its modes; the automatic one leaves a reference project and risky commands alone without asking', () => {
+  it('offers Curia’s agents as its modes; the automatic one leaves a reference project and risky commands alone without asking', () => {
     const driver = replayed('codearts-modes.jsonl', { allowBypass: true })
     expect(driver.failure()).toBeNull()
     expect(items(driver, 'state').at(-1)).toMatchObject({ permissionMode: 'readOnly', permissionModes: ['ask', 'acceptEdits', 'bypass', 'plan', 'readOnly'] })

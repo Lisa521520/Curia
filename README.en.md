@@ -1,4 +1,4 @@
-# Antumi Lite (Windows slim edition)
+# Curia Lite (Windows slim edition)
 
 Based on flyhero/antumi v0.22.3. Keeps local conversations, agents, team delegation, tasks and settings. The slim edition uses its own `%USERPROFILE%\.antumi-lite` data directory; the Codex and DSH CLI already on this Windows machine continue to provide model access.
 
@@ -10,11 +10,11 @@ Below are the upstream release notes.
 
 <div align="center">
 
-# Antumi
+# Curia
 
 ### Your agents, on call for you.
 
-Antumi is a desktop workbench: it takes on new tasks and bugs as they come in, answers colleagues' questions about the code in team chat, and switches accounts to keep going when quota runs out.<br>It uses the Claude Code and Codex you already have installed, with no new sign-in.
+Curia is a desktop workbench: it takes on new tasks and bugs as they come in, answers colleagues' questions about the code in team chat, and switches accounts to keep going when quota runs out.<br>It uses the Claude Code and Codex you already have installed, with no new sign-in.
 
 [![Release](https://img.shields.io/github/v/release/flyhero/antumi?include_prereleases&label=release&color=blue)](https://github.com/flyhero/antumi/releases)
 [![Downloads](https://img.shields.io/github/downloads/flyhero/antumi/total?color=blue)](https://github.com/flyhero/antumi/releases)
@@ -46,7 +46,7 @@ Antumi is a desktop workbench: it takes on new tasks and bugs as they come in, a
   <a href="#supported-agents" title="omp"><img src="docs/assets/agents/omp.svg" alt="omp" width="32" height="32" /></a>
 </p>
 
-<img src="docs/assets/showcase.png" alt="Antumi on the desktop, the same conversation carried on from a phone, and colleagues asking an agent in Slack, Feishu and DingTalk" />
+<img src="docs/assets/showcase.png" alt="Curia on the desktop, the same conversation carried on from a phone, and colleagues asking an agent in Slack, Feishu and DingTalk" />
 
 **One minute:** three bugs, from the inbox all the way to a merge.
 
@@ -56,7 +56,7 @@ https://github.com/user-attachments/assets/74747188-10e9-4d1d-b444-86c867f25c58
 
 ## What it does
 
-You already use Claude Code, Codex or another agent CLI in a terminal. Antumi stands in front of them: it brings the work in, hands it to the right agent, and gathers everything that needs your sign-off in one place.
+You already use Claude Code, Codex or another agent CLI in a terminal. Curia stands in front of them: it brings the work in, hands it to the right agent, and gathers everything that needs your sign-off in one place.
 
 The four things below come first; click an image to see it full size. The rest is under [Also included](#also-included), and setup steps are in the [user guide](docs/GETTING-STARTED.en.md).
 
@@ -86,7 +86,7 @@ Colleagues mention the agent in Feishu, Lark, DingTalk or Slack, and it reads th
 
 </td>
 <td width="62%">
-<a href="docs/assets/features/channel.webp"><img src="docs/assets/features/channel.webp" alt="Answering in team chat: an agent connected to Feishu, a colleague mentions it in a group, it reads the code and replies there, and Antumi's record shows the question, the answer and the files it read" width="100%" /></a>
+<a href="docs/assets/features/channel.webp"><img src="docs/assets/features/channel.webp" alt="Answering in team chat: an agent connected to Feishu, a colleague mentions it in a group, it reads the code and replies there, and Curia's record shows the question, the answer and the files it read" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -162,10 +162,10 @@ Every installer is in the [latest release](https://github.com/flyhero/antumi/rel
 The macOS app is ad-hoc signed only. After installing, run this once:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Antumi.app
+xattr -dr com.apple.quarantine /Applications/Curia.app
 ```
 
-**macOS notifications.** Do not run the app from the dmg, or system notifications will not be delivered. Choose Allow the first time a notification is sent; if you miss it, open System Settings → Notifications → Antumi, turn on Allow Notifications, and set the style to Banners or Alerts. If you would rather not use the command, double-click once so it is blocked, then choose Open Anyway under System Settings → Privacy & Security. Troubleshooting is in [Packaging and install](docs/ARCHITECTURE.md#8-打包与安装) (Chinese).
+**macOS notifications.** Do not run the app from the dmg, or system notifications will not be delivered. Choose Allow the first time a notification is sent; if you miss it, open System Settings → Notifications → Curia, turn on Allow Notifications, and set the style to Banners or Alerts. If you would rather not use the command, double-click once so it is blocked, then choose Open Anyway under System Settings → Privacy & Security. Troubleshooting is in [Packaging and install](docs/ARCHITECTURE.md#8-打包与安装) (Chinese).
 
 **Linux.** Ubuntu 22.04 and later need `sudo apt install libfuse2` before the AppImage runs. On Ubuntu 23.10 and later, a sandbox error means use the deb, or start with `--no-sandbox`.
 
@@ -175,9 +175,9 @@ xattr -dr com.apple.quarantine /Applications/Antumi.app
 
 ## Start in three minutes
 
-Install and sign in to at least one agent CLI first. On first launch, Antumi checks whether each is installed and usable.
+Install and sign in to at least one agent CLI first. On first launch, Curia checks whether each is installed and usable.
 
-1. **Give it a small task.** In the sidebar, open Tasks and click +, pick a project and an agent, write one line about what should change, and click Start. Antumi creates a worktree of its own; the agent proposes a plan first and changes code only after you approve it.
+1. **Give it a small task.** In the sidebar, open Tasks and click +, pick a project and an agent, write one line about what should change, and click Start. Curia creates a worktree of its own; the agent proposes a plan first and changes code only after you approve it.
 2. **Go do something else.** A system notification arrives when it is done or waiting for you, and everything waiting on you is in the Overview.
 3. **Review.** In the inspector on the right, read the diff of the whole branch, run the project's checks, and have the agent open the page in the built-in browser. Merge when you are satisfied.
 
@@ -211,7 +211,7 @@ Fourteen: Claude Code, Codex, Cursor, OpenCode, Pi, DeepSeek Harness, Antigravit
 
 - An agent marked — for read-only delegation can only be delegated work that may change code.
 - In conversations you run yourself, Allow everything is never selected by default. Unattended runs such as routines and scheduled sends default to Allow everything on a fresh install; switch to the more cautious Careful under Settings → Permissions.
-- ZCode uses the desktop app or `zcode-app-cli`; Antigravity is downloaded under Settings → External agents. That page also lists agent CLIs Antumi recognises but does not drive yet.
+- ZCode uses the desktop app or `zcode-app-cli`; Antigravity is downloaded under Settings → External agents. That page also lists agent CLIs Curia recognises but does not drive yet.
 - How each agent is connected is in [Architecture](docs/ARCHITECTURE.md) (Chinese) and [Adding a new Agent](docs/ADDING-AN-AGENT.en.md).
 
 You can also skip the official account: under Settings → Model providers, connect a coding plan such as Volcengine Ark, Zhipu or Kimi, or a custom endpoint, and import an existing CC Switch setup as it is. Cursor cannot use a provider. Using a subscription account through a proxy may break its terms and get the account banned; see the [user guide](docs/GETTING-STARTED.en.md#model-providers).
@@ -250,14 +250,14 @@ Details are in [Architecture](docs/ARCHITECTURE.md), [Phone app](docs/MOBILE.md)
 <details>
 <summary><b>Do I need to buy an API or sign up for an account?</b></summary>
 
-No. Antumi uses each agent CLI's own sign-in and subscription, and has no account of its own. Add a coding plan or custom endpoint under Settings → Model providers only if you want one.
+No. Curia uses each agent CLI's own sign-in and subscription, and has no account of its own. Add a coding plan or custom endpoint under Settings → Model providers only if you want one.
 
 </details>
 
 <details>
 <summary><b>Does it change my CLI's configuration? Can I still use it in a terminal?</b></summary>
 
-Yes, as before. Extra accounts and providers are injected as environment variables each time an agent starts; the agent's own configuration is left alone. A conversation half done in a terminal can be imported into Antumi and continued.
+Yes, as before. Extra accounts and providers are injected as environment variables each time an agent starts; the agent's own configuration is left alone. A conversation half done in a terminal can be imported into Curia and continued.
 
 </details>
 
@@ -271,7 +271,7 @@ No. Agents run in a background process, and closing the window does not interrup
 <details>
 <summary><b>Does it work with WSL or a remote Linux machine?</b></summary>
 
-Yes. Under Settings → Workspace → Runtime location, move the backend into a WSL distribution or onto a Linux server; tasks, conversations and agents then run there, and the interface stays on your machine. A remote server is reached over SSH, and Antumi installs Node there if it is missing; WSL is offered only in the Windows app. See [WSL](docs/GETTING-STARTED.en.md#projects-and-agents-live-in-wsl-windows) and [Remote server](docs/REMOTE.md) (Chinese).
+Yes. Under Settings → Workspace → Runtime location, move the backend into a WSL distribution or onto a Linux server; tasks, conversations and agents then run there, and the interface stays on your machine. A remote server is reached over SSH, and Curia installs Node there if it is missing; WSL is offered only in the Windows app. See [WSL](docs/GETTING-STARTED.en.md#projects-and-agents-live-in-wsl-windows) and [Remote server](docs/REMOTE.md) (Chinese).
 
 </details>
 
@@ -304,15 +304,15 @@ ANTUMI_HOME=~/.antumi-demo pnpm dev
       </ul>
     </td>
     <td align="center">
-      <img src="docs/assets/wechat-group.jpg" alt="Antumi WeChat group" width="200" />
+      <img src="docs/assets/wechat-group.jpg" alt="Curia WeChat group" width="200" />
     </td>
   </tr>
 </table>
 
 ## Contributing
 
-Antumi keeps getting better as more people join in. You are welcome to help improve it, even if it is just opening an [issue](https://github.com/flyhero/antumi/issues) or fixing a line in the docs; have a look at [Contributing](CONTRIBUTING.md) before you start. We hope to see you among the contributors.
+Curia keeps getting better as more people join in. You are welcome to help improve it, even if it is just opening an [issue](https://github.com/flyhero/antumi/issues) or fixing a line in the docs; have a look at [Contributing](CONTRIBUTING.md) before you start. We hope to see you among the contributors.
 
 <a href="https://github.com/flyhero/antumi/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Antumi contributors" />
+  <img src="https://contrib.rocks/image?repo=flyhero/antumi" alt="Curia contributors" />
 </a>
