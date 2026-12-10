@@ -2,7 +2,7 @@ import type { MenuItemConstructorOptions } from 'electron'
 import type { UiLocale } from '@antumi/protocol'
 
 // Keep the stock desktop actions while making their authored labels follow the interface.
-export function applicationMenu(locale: UiLocale, platform: string, name = 'Antumi Lite'): MenuItemConstructorOptions[] {
+export function applicationMenu(locale: UiLocale, platform: string, name = 'Curia'): MenuItemConstructorOptions[] {
   const label = (en: string, zh: string) => locale === 'en' ? en : zh
   const role = (role: NonNullable<MenuItemConstructorOptions['role']>, en: string, zh: string): MenuItemConstructorOptions => ({ role, label: label(en, zh) })
   const separator: MenuItemConstructorOptions = { type: 'separator' }

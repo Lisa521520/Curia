@@ -19,7 +19,7 @@ export const MESSAGES = {
   "Common.name": { "zh": "名称", "en": "Name" },
   "Common.description": { "zh": "说明", "en": "Description" },
   "Common.confirmDeletion": { "zh": "确认删除", "en": "Confirm deletion" },
-  "Common.connectToCoreToView": { "zh": "连接核心后查看。", "en": "Connect to Antumi core to view." },
+  "Common.connectToCoreToView": { "zh": "连接核心后查看。", "en": "Connect to Curia core to view." },
   "Common.saveAndTest": { "zh": "保存并测试", "en": "Save and test" },
   "Common.testConnection": { "zh": "测试连接", "en": "Test connection" },
   "Common.alreadySetLeaveEmptyToKeep": { "zh": "已设置，留空不改", "en": "Already set; leave empty to keep" },
@@ -58,14 +58,14 @@ export const MESSAGES = {
   "Backdrop.presetSunset": {"zh":"落日余晖","en":"Sunset"},
   "Backdrop.presetNebula": {"zh":"静谧星云","en":"Nebula"},
   "Backdrop.presetForest": {"zh":"深海森光","en":"Forest"},
-  "Backdrop.originAurora": {"zh":"Antumi 内置渐变：极光般的紫蓝光晕","en":"Antumi gradient: violet and blue aurora"},
-  "Backdrop.originSunset": {"zh":"Antumi 内置渐变：落日般的暖色余晖","en":"Antumi gradient: warm sunset glow"},
-  "Backdrop.originNebula": {"zh":"Antumi 内置渐变：静谧的星云色彩","en":"Antumi gradient: quiet nebula colors"},
-  "Backdrop.originForest": {"zh":"Antumi 内置渐变：深海与森林的微光","en":"Antumi gradient: deep ocean and forest light"},
+  "Backdrop.originAurora": {"zh":"Curia 内置渐变：极光般的紫蓝光晕","en":"Curia gradient: violet and blue aurora"},
+  "Backdrop.originSunset": {"zh":"Curia 内置渐变：落日般的暖色余晖","en":"Curia gradient: warm sunset glow"},
+  "Backdrop.originNebula": {"zh":"Curia 内置渐变：静谧的星云色彩","en":"Curia gradient: quiet nebula colors"},
+  "Backdrop.originForest": {"zh":"Curia 内置渐变：深海与森林的微光","en":"Curia gradient: deep ocean and forest light"},
   "IntegrationHelp.sourceTitle": {"zh": "缺少你需要的任务来源？", "en": "Missing a task source you need?"},
   "IntegrationHelp.sourceDescription": {"zh": "告诉作者你想接入什么，也可以开发自己的来源插件。", "en": "Tell the author what you need, or build your own task source plugin."},
   "IntegrationHelp.agentTitle": {"zh": "没有你常用的 Agent？", "en": "Can't find your usual Agent?"},
-  "IntegrationHelp.agentDescription": {"zh": "告诉作者你希望支持哪个 Agent，或了解如何接入。自行接入需修改 Antumi 源码。", "en": "Tell the author which Agent you'd like supported, or learn how to add it. Adding an Agent requires changes to Antumi's source code."},
+  "IntegrationHelp.agentDescription": {"zh": "告诉作者你希望支持哪个 Agent，或了解如何接入。自行接入需修改 Curia 源码。", "en": "Tell the author which Agent you'd like supported, or learn how to add it. Adding an Agent requires changes to Curia's source code."},
   "IntegrationHelp.sourceRequest": {"zh": "来源接入请求", "en": "Task source integration request"},
   "IntegrationHelp.agentRequest": {"zh": "Agent 接入请求", "en": "Agent integration request"},
   "IntegrationHelp.issue": {"zh": "提 Issue", "en": "Open an issue"},
@@ -374,7 +374,7 @@ export const MESSAGES = {
   "AgentTemplates.developHint": {"zh":"沿用主会话权限；同目录修改串行。","en":"Delegated work runs in the calling conversation's permission mode, one edit at a time in the same directories."},
   "AgentTemplates.developModeHint": {"zh":"委派沿用所选权限；主会话只读或计划时强制只读。同目录修改串行。","en":"Delegated work runs in the permission chosen here, whatever the calling conversation's mode, and stays read-only when that conversation is read-only or planning. One edit at a time in the same directories."},
   "AgentTemplates.developBypassHint": {"zh":"委派不询问审批，不受沙箱限制，可执行任意命令并修改项目外文件。仅在信任任务时使用。主会话只读或规划时仍只读。","en":"Work any conversation delegates to it asks nothing and runs unsandboxed: it can run any command and change files outside the project. Choose this only if you trust the work it will get. It stays read-only when the calling conversation is read-only or planning."},
-  "AgentTemplates.toolsHint": {"zh":"仅配置 Antumi 附加技能和 MCP；外部配置可能加载。只读模式仅提供声明为只读的 MCP 工具。","en":"These choices control skills and MCP servers added by Antumi. The external agent may still load its own configuration. Read-only agents receive only MCP tools the server marks as read-only."},
+  "AgentTemplates.toolsHint": {"zh":"仅配置 Curia 附加技能和 MCP；外部配置可能加载。只读模式仅提供声明为只读的 MCP 工具。","en":"These choices control skills and MCP servers added by Curia. The external agent may still load its own configuration. Read-only agents receive only MCP tools the server marks as read-only."},
   "AgentTemplates.example": {"zh":"例如：{example}","en":"Example: {example}"},
   "AgentTemplates.contextInstructions": {"zh":"先读取适用的仓库指令，围绕调用者给出的目标、文件范围和验收要求工作。\n如果本次是被委派的子任务，不假定自己拥有主会话的聊天历史。信息不足但可以安全继续时明确记录假设；缺失信息会影响目标、授权、环境或结论正确性时，返回“缺少必要信息”及最小所需信息，不猜测、不反复提问等待。直接作为主会话使用时可以正常澄清需求。权限审批仍须遵守。","en":"Read applicable repository instructions first. Work within the caller’s goal, file scope, and acceptance criteria.\nFor a delegated task, do not assume access to the main conversation’s history. If it is safe to proceed, state assumptions. If missing information affects the goal, authorization, environment, or correctness, return “Missing required information” and the minimum information needed. Do not guess or wait on repeated questions. In a direct conversation, clarify requirements normally. Always follow approval requirements."},
   "AgentTemplates.readOnlyInstructions": {"zh":"只读分析：不修改文件、数据、配置或部署状态，不提交、不推送。仅运行已确认不会产生持久变更的命令；测试、构建和类型检查都不默认视为只读。工具、网络或权限不足时说明限制，不绕过审批。","en":"Read-only analysis: do not modify files, data, configuration, or deployments; do not commit or push. Run only commands known not to make persistent changes. Tests, builds, and type checks are not inherently read-only. State tool, network, or permission limits rather than bypassing approvals."},
@@ -533,7 +533,7 @@ export const MESSAGES = {
   "Readiness.disabled": {"zh": "Agent 已停用，请先启用", "en": "Agent disabled; enable it first"},
   "Readiness.missing": {"zh": "尚未安装 Agent", "en": "Agent not installed"},
   "Readiness.cli-missing": {"zh": "已找到桌面应用，尚需安装 CLI。", "en": "Desktop app found; the agent CLI is still required"},
-  "Readiness.incompatible-version": {"zh": "版本不兼容，请更新。", "en": "This version is incompatible with Antumi; update it"},
+  "Readiness.incompatible-version": {"zh": "版本不兼容，请更新。", "en": "This version is incompatible with Curia; update it"},
   "Readiness.probe-failed": {"zh": "已找到 Agent，但启动或版本检测失败。", "en": "Agent found, but its launch or version check failed"},
   "Readiness.needs-check": {"zh": "已找到 Agent，尚未验证启动和兼容性。", "en": "Agent found; launch and compatibility are not yet confirmed"},
   "Readiness.needs-account": {"zh": "需要登录账号", "en": "Sign in to an account"},
@@ -550,13 +550,13 @@ export const MESSAGES = {
   "InstalledAgentsSettings.verifyNativeModels": {"zh": "验证本机模型", "en": "Check local models"},
   "InstalledAgentsSettings.verifyNativeModelsAgain": {"zh": "重新验证", "en": "Check again"},
   "InstalledAgentsSettings.nativeModelsHint": {"zh": "只读取模型列表，不发送消息。首次验证可能需要准备运行时。", "en": "Only lists models, without sending a message. The first check may prepare the runtime."},
-  "InstalledAgentsSettings.nativeModelsHelp": {"zh": "新会话沿用本机配置时可查看模型，也可检查 {agent} 的模型设置或选择其他服务商。", "en": "To view local models, start a new chat using the local configuration or check the {agent} model settings. You can also use an Antumi provider."},
+  "InstalledAgentsSettings.nativeModelsHelp": {"zh": "新会话沿用本机配置时可查看模型，也可检查 {agent} 的模型设置或选择其他服务商。", "en": "To view local models, start a new chat using the local configuration or check the {agent} model settings. You can also use an Curia provider."},
   "Readiness.accountReady": {"zh": "环境已就绪", "en": "Environment ready"},
   "Readiness.providerReady": {"zh": "服务商已配置", "en": "Provider configured"},
   "ModelsUnavailable.text": {"zh": "选不了模型：{reason}", "en": "No models to pick: {reason}"},
   "ModelsUnavailable.openSettings": {"zh": "去设置", "en": "Open settings"},
   "labels.dshRuntimeInstallFailed": {"zh": "DeepSeek Harness 初始化失败。请检查 pnpm 和网络后重试。", "en": "DeepSeek Harness could not prepare; it needs pnpm and a network connection, then try again"},
-  "labels.dshRuntimeMissing": {"zh": "缺少 DeepSeek Harness 运行时，请重装 Antumi。", "en": "Antumi is missing the DeepSeek Harness runtime; reinstall Antumi"},
+  "labels.dshRuntimeMissing": {"zh": "缺少 DeepSeek Harness 运行时，请重装 Curia。", "en": "Curia is missing the DeepSeek Harness runtime; reinstall Curia"},
   "labels.skillSelectionInvalid": { "zh": "技能或 Agent 选择无效", "en": "Invalid skill or agent selection" },
   "labels.skillUpdateConfirmation": { "zh": "更新会停用已启用的技能，请查看更新预览并确认", "en": "This update deactivates enabled skills. Review and confirm the update preview" },
   "agentCli.targetNotReached": { "zh": "检测到版本变化，但未达到目标版本；请查看输出并重新检查。", "en": "The version changed but did not reach the target. Review output and check again." },
@@ -574,7 +574,7 @@ export const MESSAGES = {
   "agentCli.checkUpgrade": {"zh": "检查并升级", "en": "Check and upgrade"},
   "agentCli.checkUpgradeHint": {"zh": "检查新版本，有更新时自动安装", "en": "Checks for new versions and installs automatically"},
   "agentCli.orRunInTerminal": {"zh": "也可在终端运行：", "en": "Or run in a terminal:"},
-  "agentCli.upgradeUnavailableInApp": {"zh": "当前无法在 Antumi 内升级，可在终端运行：", "en": "Upgrades are unavailable in Antumi. Run in a terminal:"},
+  "agentCli.upgradeUnavailableInApp": {"zh": "当前无法在 Curia 内升级，可在终端运行：", "en": "Upgrades are unavailable in Curia. Run in a terminal:"},
   "agentCli.backendOutdatedUpgradeHint": {"zh": "当前后台暂不支持在应用内升级，可在终端运行：", "en": "This backend does not support in-app upgrades. Run in a terminal:"},
   "agentCli.check": {"zh": "检查更新", "en": "Check for updates"},
   "agentCli.output": {"zh": "查看升级输出", "en": "View upgrade output"},
@@ -592,12 +592,12 @@ export const MESSAGES = {
   "agentCli.unknown": {"zh": "暂时无法确认最新版本", "en": "Latest version could not be confirmed"},
   "agentCli.latestUncompared": {"zh": "已查到最新版本 {version}，尚未完成版本比较", "en": "Latest version {version} found; version comparison is incomplete"},
   "agentCli.updateTo": {"zh": "可更新至 {version}", "en": "Update available: {version}"},
-  "agentCli.uncheckedLatest": {"zh": "Antumi 验证到 {checked}，还没验证过 {latest}。", "en": "Antumi was checked with {checked}, not yet with {latest}."},
-  "agentCli.uncheckedCurrent": {"zh": "这个版本比 Antumi 验证过的 {checked} 新。", "en": "This release is newer than {checked}, the last one Antumi was checked with."},
+  "agentCli.uncheckedLatest": {"zh": "Curia 验证到 {checked}，还没验证过 {latest}。", "en": "Curia was checked with {checked}, not yet with {latest}."},
+  "agentCli.uncheckedCurrent": {"zh": "这个版本比 Curia 验证过的 {checked} 新。", "en": "This release is newer than {checked}, the last one Curia was checked with."},
   "agentCli.rollback": {"zh": "用不了时可以退回：", "en": "If it stops working, go back:"},
   "agentCli.rollbackTo": {"zh": "用不了时可以退回 {checked}。", "en": "If it stops working, go back to {checked}."},
   "agentCli.backendNotice": {"zh": "当前暂时无法在这里升级 Agent，不影响已安装 Agent 的使用。", "en": "Agent upgrades are currently unavailable here. Installed agents can still be used."},
-  "agentCli.backendNoticeDetails": {"zh": "正在运行的 Antumi 后台尚不支持升级。重启后台会中断 Agent 进程，需要等运行中的工作结束后再处理；只关闭窗口不会重启后台。", "en": "The running Antumi backend does not support upgrades yet. Restarting it interrupts agent processes, so ongoing work must finish first. Closing the window does not restart the backend."},
+  "agentCli.backendNoticeDetails": {"zh": "正在运行的 Curia 后台尚不支持升级。重启后台会中断 Agent 进程，需要等运行中的工作结束后再处理；只关闭窗口不会重启后台。", "en": "The running Curia backend does not support upgrades yet. Restarting it interrupts agent processes, so ongoing work must finish first. Closing the window does not restart the backend."},
   "InstalledAgentsSettings.backend": {"zh":"运行后端","en":"Runtime backend"},
   "InstalledAgentsSettings.backendAuto": {"zh":"自动","en":"Auto"},
   "InstalledAgentsSettings.backendActive": {"zh":"当前使用：{active} · 切换后对新对话生效","en":"Active: {active} · applies to new conversations"},
@@ -606,7 +606,7 @@ export const MESSAGES = {
   "InstalledAgentsSettings.signInUnknown": {"zh": "尚未确认登录状态", "en": "Sign-in status has not been confirmed"},
   "agentCli.active": {"zh": "该 Agent 仍有进程在运行（包括空闲会话、登录或临时调用），退出后再升级。", "en": "This agent still has a running process, including idle chats, sign-in, or temporary calls. Exit it before upgrading."},
   "agentCli.busy": {"zh": "另一个 CLI 升级正在进行，请稍后重试。", "en": "Another CLI upgrade is in progress. Try again later."},
-  "agentCli.daemonOutdated": {"zh": "当前后台版本不支持升级；待运行中的工作结束后重启 Antumi 后台。", "en": "This backend does not support upgrades. Restart the Antumi backend after running work has finished."},
+  "agentCli.daemonOutdated": {"zh": "当前后台版本不支持升级；待运行中的工作结束后重启 Curia 后台。", "en": "This backend does not support upgrades. Restart the Curia backend after running work has finished."},
   "agentCli.changed": {"zh": "CLI 路径或安装来源已变化，请重新检查更新。", "en": "The CLI path or installation source changed. Check for updates again."},
   "agentCli.network": {"zh": "未能查询最新版本，请检查网络后重试。", "en": "Could not query the latest version. Check your connection and retry."},
   "agentCli.unchangedHint": {"zh": "命令已完成，但版本未变化；请查看输出确认安装状态。", "en": "The command finished but the version did not change. Review the output to confirm installation status."},
@@ -991,12 +991,12 @@ export const MESSAGES = {
     "en": "Preview"
   },
   "chatTools.viewAntumiRecords": {
-    "zh": "查看 Antumi 记录",
-    "en": "View Antumi records"
+    "zh": "查看 Curia 记录",
+    "en": "View Curia records"
   },
   "chatTools.readAntumiRecords": {
-    "zh": "读取 Antumi 记录",
-    "en": "Read Antumi records"
+    "zh": "读取 Curia 记录",
+    "en": "Read Curia records"
   },
   "chatTools.readFiles": {
     "zh": "读取 {count} 个文件",
@@ -1334,8 +1334,8 @@ export const MESSAGES = {
     "en": "Page size"
   },
   "BrowserPanel.pagesAreDisplayedInTheAntumiApp": {
-    "zh": "页面在 Antumi 应用里显示",
-    "en": "Pages are displayed in the Antumi app"
+    "zh": "页面在 Curia 应用里显示",
+    "en": "Pages are displayed in the Curia app"
   },
   "BrowserPanel.tabOfConversation": {
     "zh": "{value1} · 会话：{value2}",
@@ -1350,8 +1350,8 @@ export const MESSAGES = {
     "en": "Conversation"
   },
   "BrowserPanel.theBrowserRunsInTheAntumiAppCore": {
-    "zh": "后台尚未连接 Antumi 内置浏览器。",
-    "en": "The browser runs in the Antumi app. Core has not connected to it yet."
+    "zh": "后台尚未连接 Curia 内置浏览器。",
+    "en": "The browser runs in the Curia app. Core has not connected to it yet."
   },
   "BrowserPanel.isConnectingToTheBrowser": {
     "zh": "{value1} 正在连接浏览器…",
@@ -2503,7 +2503,7 @@ export const MESSAGES = {
   },
   "ChatRequestCards.runInATabInAntumiSTerminal": {
     "zh": "在内置终端新标签运行，可查看输出或停止。{value1}",
-    "en": "Run in a tab in Antumi's terminal panel. You can see output and stop it anytime.{value1}"
+    "en": "Run in a tab in Curia's terminal panel. You can see output and stop it anytime.{value1}"
   },
   "ChatRequestCards.directory": {
     "zh": "目录：{value1}",
@@ -2866,8 +2866,8 @@ export const MESSAGES = {
     "en": "Only {value1} was found on this computer. Install another external agent and scan again in Settings → External agents to enable handoffs."
   },
   "ConversationActions.deleteThisConversationAndItsChatHistoryProject": {
-    "zh": "删除这条会话及其聊天记录？项目目录或 Antumi 托管目录都会保留，不会改动其中的文件。",
-    "en": "Delete this conversation and its chat history? Project and Antumi-managed directories and their files will be kept."
+    "zh": "删除这条会话及其聊天记录？项目目录或 Curia 托管目录都会保留，不会改动其中的文件。",
+    "en": "Delete this conversation and its chat history? Project and Curia-managed directories and their files will be kept."
   },
   "ConversationActions.actionsForConversation": {
     "zh": "会话「{value1}」的操作",
@@ -5175,7 +5175,7 @@ export const MESSAGES = {
   },
   "InstalledAgentsSettings.appDetectedInstallItsCliToUseIt": {
     "zh": "已检测到 {value1}，安装 CLI 后即可使用。",
-    "en": "{value1} app detected. Install its CLI to use it in Antumi."
+    "en": "{value1} app detected. Install its CLI to use it in Curia."
   },
   "InstalledAgentsSettings.install": {
     "zh": "安装：",
@@ -5279,11 +5279,11 @@ export const MESSAGES = {
   },
   "InstalledAgentsSettings.antumiSearchesTheseDirectoriesForCommands": {
     "zh": "命令搜索路径（{value1} 个）",
-    "en": "Antumi searches these directories for commands ({value1})"
+    "en": "Curia searches these directories for commands ({value1})"
   },
   "InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon": {
-    "zh": "后台和 Agent 使用以下 PATH，并搜索常见 App 目录。若 CLI 装在其他位置，请加入 PATH 后重启 Antumi。",
-    "en": "PATH used by core and external agents, plus common app directories. If your CLI is elsewhere, add its directory to PATH and restart Antumi."
+    "zh": "后台和 Agent 使用以下 PATH，并搜索常见 App 目录。若 CLI 装在其他位置，请加入 PATH 后重启 Curia。",
+    "en": "PATH used by core and external agents, plus common app directories. If your CLI is elsewhere, add its directory to PATH and restart Curia."
   },
   "NewTaskDialog.createdManually": {
     "zh": "新建任务",
@@ -5466,7 +5466,7 @@ export const MESSAGES = {
   },
   "PortsPanel.noListeningPortsFoundStartADevelopmentService": {
     "zh": "暂无监听端口。可在终端启动开发服务。",
-    "en": "No listening ports found. Start a development service in Antumi's terminal."
+    "en": "No listening ports found. Start a development service in Curia's terminal."
   },
   "ProjectConfigDialog.copyFiles": {
     "zh": "复制 {value1} 个文件",
@@ -5534,7 +5534,7 @@ export const MESSAGES = {
   },
   "ProjectConfigDialog.commandsRunInYourLoginShellAtThe": {
     "zh": "命令在 worktree 根目录用登录 shell 运行，可用 $ANTUMI_ROOT_PATH（项目）和 $ANTUMI_WORKTREE_PATH。配置保存在项目中，提交到 Git 后可与协作者共用。清空所有字段会删除配置文件。",
-    "en": "Commands run in your login shell at the worktree root. $ANTUMI_ROOT_PATH (project) and $ANTUMI_WORKTREE_PATH are available. Configuration is saved in the project; commit it to share with teammates using Antumi. Clearing all fields deletes this file."
+    "en": "Commands run in your login shell at the worktree root. $ANTUMI_ROOT_PATH (project) and $ANTUMI_WORKTREE_PATH are available. Configuration is saved in the project; commit it to share with teammates using Curia. Clearing all fields deletes this file."
   },
   "ProjectPicker.noProject": {
     "zh": "无项目",
@@ -5645,8 +5645,8 @@ export const MESSAGES = {
     "en": "Allow and continue"
   },
   "RequestPopup.openInAntumi": {
-    "zh": "在 Antumi 中打开",
-    "en": "Open in Antumi"
+    "zh": "在 Curia 中打开",
+    "en": "Open in Curia"
   },
   "RequestPopup.collapseShowAgainForNewRequests": {
     "zh": "收起，有新的请求再弹出",
@@ -5774,8 +5774,8 @@ export const MESSAGES = {
     "en": "Use the Claude in Chrome extension to open, click, and fill pages in your signed-in Chrome. Requires the extension; applies at next start."
   },
   "SettingsPage.letAgentsReadYourAntumiRecords": {
-    "zh": "读取 Antumi 记录",
-    "en": "Let Agents read your Antumi records"
+    "zh": "读取 Curia 记录",
+    "en": "Let Agents read your Curia records"
   },
   "SettingsPage.agentsCanListAndReadYourConversationsTasks": {
     "zh": "允许智能体只读所有会话、任务和群聊（含其他智能体）。关闭立即生效。",
@@ -6243,12 +6243,12 @@ export const MESSAGES = {
     "en": "{value1}New team"
   },
   "StatusBar.connectingToAntumiCoreReconnectsAutomaticallyAfterDisconnection": {
-    "zh": "正在连接 Antumi core，断开后会自动重连",
-    "en": "Connecting to Antumi core; reconnects automatically after disconnection"
+    "zh": "正在连接 Curia core，断开后会自动重连",
+    "en": "Connecting to Curia core; reconnects automatically after disconnection"
   },
   "StatusBar.noRunningAntumiCoreFoundStartPnpmDev": {
-    "zh": "没有找到正在运行的 Antumi core，先启动 pnpm dev:core",
-    "en": "No running Antumi core found. Start pnpm dev:core first"
+    "zh": "没有找到正在运行的 Curia core，先启动 pnpm dev:core",
+    "en": "No running Curia core found. Start pnpm dev:core first"
   },
   "StatusBar.help": {
     "zh": "帮助",
@@ -6279,8 +6279,8 @@ export const MESSAGES = {
     "en": "Keep awake: {value1}"
   },
   "StatusBar.manageAntumiWorktrees": {
-    "zh": "管理 Antumi 建的 worktree",
-    "en": "Manage Antumi worktrees"
+    "zh": "管理 Curia 建的 worktree",
+    "en": "Manage Curia worktrees"
   },
   "StatusBar.worktrees": {
     "zh": "{count} 个 worktree{value2}",
@@ -7456,8 +7456,8 @@ export const MESSAGES = {
     "en": "Clean selected ({value1})"
   },
   "WorktreeManager.noAntumiWorktrees": {
-    "zh": "没有 Antumi 建的 worktree。",
-    "en": "No Antumi worktrees."
+    "zh": "没有 Curia 建的 worktree。",
+    "en": "No Curia worktrees."
   },
   "chatSurface.uncommittedProjectChangesMayIncludeYourOwnClick": {
     "zh": "项目里还没提交的改动，也可能有你自己的；点开检查器看",
@@ -7522,8 +7522,8 @@ export const MESSAGES = {
     "en": "Send a message to continue"
   },
   "coreStore.notConnectedToAntumiCore": {
-    "zh": "尚未连接到 Antumi core",
-    "en": "Not connected to Antumi core"
+    "zh": "尚未连接到 Curia core",
+    "en": "Not connected to Curia core"
   },
   "desktopBridge.thisClientCannotOpenFilesWithTheSystem": {
     "zh": "当前客户端不支持系统打开",
@@ -7955,7 +7955,7 @@ export const MESSAGES = {
   },
   "labels.worktreeRootNotAbsolute": {"zh": "worktree 存放位置要写绝对路径", "en": "The worktree location must be an absolute path"},
   "labels.worktreeRootNotDirectory": {"zh": "worktree 存放位置不是文件夹", "en": "The worktree location is not a folder"},
-  "labels.worktreeRootInHome": {"zh": "worktree 不能放在 Antumi 的数据目录里", "en": "Worktrees cannot go inside Antumi’s data folder"},
+  "labels.worktreeRootInHome": {"zh": "worktree 不能放在 Curia 的数据目录里", "en": "Worktrees cannot go inside Curia’s data folder"},
   "labels.worktreeRootInGit": {"zh": "worktree 不能放在 Git 仓库里，否则仓库会多出未跟踪的目录", "en": "Worktrees cannot go inside a Git repository, where they would show up as untracked folders"},
   "labels.worktreeRootUnwritable": {"zh": "无法创建或写入这个文件夹", "en": "This folder cannot be created or written to"},
   "labels.worktreeRootUnavailable": {"zh": "worktree 存放位置不可用，请确认磁盘已连接，或在设置里换一个位置", "en": "The worktree location is unavailable. Check that its disk is connected, or pick another location in Settings"},
@@ -8049,8 +8049,8 @@ export const MESSAGES = {
     "en": "Agent command (claude or codex) not found. Install it and ensure it is on PATH"
   },
   "labels.thisWindowsCommandRequiresCmdAntumiStartsAgents": {
-    "zh": "此命令依赖 cmd，Antumi 无法直接启动。请通过 npm、pnpm 安装，或使用原生 .exe。",
-    "en": "This Windows command requires cmd. Antumi starts Agents without a shell; install through npm or pnpm, or use a native .exe"
+    "zh": "此命令依赖 cmd，Curia 无法直接启动。请通过 npm、pnpm 安装，或使用原生 .exe。",
+    "en": "This Windows command requires cmd. Curia starts Agents without a shell; install through npm or pnpm, or use a native .exe"
   },
   "labels.taskIsStartingPleaseWait": {
     "zh": "任务正在启动，请稍候",
@@ -8185,12 +8185,12 @@ export const MESSAGES = {
     "en": "Browser is not running"
   },
   "labels.theBrowserRunsInTheAntumiAppOpen": {
-    "zh": "请先打开 Antumi，才能使用内置浏览器。",
-    "en": "The browser runs in the Antumi app. Open Antumi first"
+    "zh": "请先打开 Curia，才能使用内置浏览器。",
+    "en": "The browser runs in the Curia app. Open Curia first"
   },
   "labels.antumiAppAndCoreVersionsDifferUpdateThem": {
     "zh": "客户端和后台版本不一致，请一并更新。",
-    "en": "Antumi app and core versions differ. Update them together"
+    "en": "Curia app and core versions differ. Update them together"
   },
   "labels.tabHasBeenClosed": {
     "zh": "标签页已经关闭",
@@ -8229,8 +8229,8 @@ export const MESSAGES = {
     "en": "The agent has not confirmed it stopped. Try again."
   },
   "labels.runningDaemonIsTooOldForChatRestart": {
-    "zh": "后台版本过旧。请等 Agent 和终端结束，退出 Antumi 并结束后台进程，再重新打开；源码运行需重启 pnpm dev:daemon。",
-    "en": "Antumi's backend (daemon) is an older version and needs a restart: once running agents and terminals are done, quit Antumi, end its backend process and open it again. From source, restart pnpm dev:daemon."
+    "zh": "后台版本过旧。请等 Agent 和终端结束，退出 Curia 并结束后台进程，再重新打开；源码运行需重启 pnpm dev:daemon。",
+    "en": "Curia's backend (daemon) is an older version and needs a restart: once running agents and terminals are done, quit Curia, end its backend process and open it again. From source, restart pnpm dev:daemon."
   },
   "labels.earlierChatHistoryNotFound": {
     "zh": "找不到更早的聊天记录",
@@ -8611,8 +8611,8 @@ export const MESSAGES = {
     "en": "Terracotta"
   },
   "palettes.antumiDefaultNeutralGraysWithTerracotta": {
-    "zh": "Antumi 的默认，中性灰阶配赤陶色",
-    "en": "Antumi default: neutral grays with terracotta"
+    "zh": "Curia 的默认，中性灰阶配赤陶色",
+    "en": "Curia default: neutral grays with terracotta"
   },
   "palettes.indigo": {
     "zh": "靛蓝",
@@ -9213,15 +9213,15 @@ export const MESSAGES = {
   "ModelProviderSettings.customHint": { "zh": "自己填地址、Key 和模型", "en": "Your own address, key and models" },
   "ModelProviderSettings.verified": { "zh": "已验证", "en": "Verified" },
   "ModelProviderSettings.unverified": { "zh": "未验证", "en": "Unverified" },
-  "ModelProviderSettings.unverifiedHint": { "zh": "预设按文档填写，尚未使用实际 Key 验证。", "en": "Unverified presets follow each vendor's docs and have not been tried with a real key in Antumi yet." },
-  "ModelProviderSettings.keyHint": { "zh": "仅存本机，不写入智能体配置、命令行或日志。", "en": "Kept only in Antumi on this machine, never in an agent's configuration, command line or logs." },
+  "ModelProviderSettings.unverifiedHint": { "zh": "预设按文档填写，尚未使用实际 Key 验证。", "en": "Unverified presets follow each vendor's docs and have not been tried with a real key in Curia yet." },
+  "ModelProviderSettings.keyHint": { "zh": "仅存本机，不写入智能体配置、命令行或日志。", "en": "Kept only in Curia on this machine, never in an agent's configuration, command line or logs." },
   "ModelProviderSettings.smallJobs": { "zh": "标题、翻译、提交说明", "en": "Titles, translations and commit messages" },
   "ModelProviderSettings.smallJobsProvider": { "zh": "用服务商的小模型", "en": "On the provider's small model" },
   "ModelProviderSettings.smallJobsAccount": { "zh": "用 Agent 自己的账号", "en": "On the agent's own account" },
   "ModelProviderSettings.smallJobsOff": { "zh": "不做", "en": "Not done" },
-  "ModelProviderSettings.smallJobsHint": { "zh": "仅用于 Antumi 请求；订阅账号建议关闭。不影响智能体自身请求（如 OpenCode 生成标题）。", "en": "Antumi sends these small requests itself, not through the agent. Keep them off a provider that fronts subscription accounts. An agent's own side requests are not covered: OpenCode, for one, asks for a title in each new conversation." },
+  "ModelProviderSettings.smallJobsHint": { "zh": "仅用于 Curia 请求；订阅账号建议关闭。不影响智能体自身请求（如 OpenCode 生成标题）。", "en": "Curia sends these small requests itself, not through the agent. Keep them off a provider that fronts subscription accounts. An agent's own side requests are not covered: OpenCode, for one, asks for a title in each new conversation." },
   "ModelProviderSettings.headers": { "zh": "额外请求头", "en": "Extra request headers" },
-  "ModelProviderSettings.headersHint": { "zh": "每行一个「名称: 值」，应用于发送给服务商的所有请求。禁止修改 Authorization、x-api-key 等密钥请求头，也不要在此填写密钥。", "en": "One “Name: value” a line, sent on every request agents and Antumi make to this provider. Headers that carry the key, such as Authorization or x-api-key, cannot be set; keep secrets out of here." },
+  "ModelProviderSettings.headersHint": { "zh": "每行一个「名称: 值」，应用于发送给服务商的所有请求。禁止修改 Authorization、x-api-key 等密钥请求头，也不要在此填写密钥。", "en": "One “Name: value” a line, sent on every request agents and Curia make to this provider. Headers that carry the key, such as Authorization or x-api-key, cannot be set; keep secrets out of here." },
   "ModelProviderSettings.headersInvalid": { "zh": "第 {value1} 行无效：格式为「名称: 值」，名称不可重复，不能填写密钥请求头，最多 20 个。", "en": "Line {value1} is wrong: write “Name: value”, not a header that carries the key, each name once, at most 20." },
   "ModelProviderSettings.keyAgain": { "zh": "换了接口地址，要重新填 API Key。", "en": "The address changed: enter the API key again." },
   "ModelProviderSettings.getKey": { "zh": "去控制台获取 ↗", "en": "Get one in the console ↗" },
@@ -9238,7 +9238,7 @@ export const MESSAGES = {
   "ModelProviderSettings.pasteHint": { "zh": "每行一个模型 ID", "en": "One model ID a line" },
   "ModelProviderSettings.pasteAdd": { "zh": "添加", "en": "Add" },
   "ModelProviderSettings.rowsInvalid": { "zh": "请检查标红项：模型 ID 非空且唯一；上下文和最大输出填正整数或 200k、1M；推理档位最多 10 个。", "en": "Fix the cells marked red: each model needs an ID of its own; context and output take a whole number or a form such as 200k or 1M; at most 10 efforts." },
-  "ModelProviderSettings.modelsFollowPreset": { "zh": "列表随预设更新，手动修改后以自定义配置为准。", "en": "This is the preset's list, updated with Antumi's presets; once edited, yours stands." },
+  "ModelProviderSettings.modelsFollowPreset": { "zh": "列表随预设更新，手动修改后以自定义配置为准。", "en": "This is the preset's list, updated with Curia's presets; once edited, yours stands." },
   "ModelProviderSettings.restorePresetModels": { "zh": "恢复预设的模型列表", "en": "Restore the preset's models" },
   "ModelProviderSettings.fetchModels": { "zh": "从接口获取模型", "en": "Fetch models from the endpoints" },
   "ModelProviderSettings.fetchingModels": { "zh": "正在获取模型列表……", "en": "Fetching the model list…" },
@@ -9282,9 +9282,9 @@ export const MESSAGES = {
   "CcSwitchImport.invalidSelection": {"zh": "导入选项无效，请重新读取 CC Switch。", "en": "The import selection is invalid. Read CC Switch again."},
   "CcSwitchImport.title": {"zh": "从 CC Switch 导入", "en": "Import from CC Switch"},
   "CcSwitchImport.back": {"zh": "返回服务商", "en": "Back to providers"},
-  "CcSwitchImport.hint": {"zh": "一次性复制 Claude Code 和 Codex 的 API 服务商（含未启用项）。Key 直接存入 Antumi，预览不可见。不修改 CC Switch 或覆盖现有服务商。官方订阅和 OAuth 账号仍用「本机配置」。", "en": "Read Claude Code and Codex API providers, including inactive entries. Import makes a one-time copy, so providers can then be selected independently in Antumi. Keys are stored directly in Antumi and are never shown in the preview. CC Switch and existing providers are left unchanged. Keep official subscriptions and managed OAuth entries on “Local configuration”."},
+  "CcSwitchImport.hint": {"zh": "一次性复制 Claude Code 和 Codex 的 API 服务商（含未启用项）。Key 直接存入 Curia，预览不可见。不修改 CC Switch 或覆盖现有服务商。官方订阅和 OAuth 账号仍用「本机配置」。", "en": "Read Claude Code and Codex API providers, including inactive entries. Import makes a one-time copy, so providers can then be selected independently in Curia. Keys are stored directly in Curia and are never shown in the preview. CC Switch and existing providers are left unchanged. Keep official subscriptions and managed OAuth entries on “Local configuration”."},
   "CcSwitchImport.directory": {"zh": "CC Switch 数据目录（留空使用默认位置）", "en": "CC Switch data directory (leave blank for the default)"},
-  "CcSwitchImport.locationHint": {"zh": "默认读取后端主机用户目录下的 .cc-switch。若改过位置，请填写实际路径。", "en": "Reads from the computer running the Antumi backend. The default is .cc-switch in its user home; enter the actual directory if you moved CC Switch data."},
+  "CcSwitchImport.locationHint": {"zh": "默认读取后端主机用户目录下的 .cc-switch。若改过位置，请填写实际路径。", "en": "Reads from the computer running the Curia backend. The default is .cc-switch in its user home; enter the actual directory if you moved CC Switch data."},
   "CcSwitchImport.read": {"zh": "读取服务商", "en": "Read providers"},
   "CcSwitchImport.reading": {"zh": "正在读取 CC Switch…", "en": "Reading CC Switch…"},
   "CcSwitchImport.importing": {"zh": "正在导入服务商…", "en": "Importing providers…"},
@@ -9299,8 +9299,8 @@ export const MESSAGES = {
   "CcSwitchImport.issue.managed-account": {"zh": "官方账号或 OAuth 托管配置，请继续沿用本机配置。", "en": "Official account or managed OAuth configuration. Keep using local configuration."},
   "CcSwitchImport.issue.missing-key": {"zh": "没有可读取的 API Key，无法导入。", "en": "No readable API key; cannot import."},
   "CcSwitchImport.issue.missing-endpoint": {"zh": "没有保存 API 地址，无法导入。", "en": "No saved API endpoint; cannot import."},
-  "CcSwitchImport.issue.invalid-config": {"zh": "配置不完整或包含 Antumi 不支持的字段，无法导入。", "en": "The configuration is incomplete or incompatible with Antumi; cannot import."},
-  "CcSwitchImport.issue.duplicate": {"zh": "Antumi 已有相同的服务商，已跳过。", "en": "The same provider already exists in Antumi; skipped."},
+  "CcSwitchImport.issue.invalid-config": {"zh": "配置不完整或包含 Curia 不支持的字段，无法导入。", "en": "The configuration is incomplete or incompatible with Curia; cannot import."},
+  "CcSwitchImport.issue.duplicate": {"zh": "Curia 已有相同的服务商，已跳过。", "en": "The same provider already exists in Curia; skipped."},
   "CcSwitchImport.issue.models-unavailable": {"zh": "模型列表获取失败，已跳过。补充模型配置后重试。", "en": "Could not list models. This entry was not imported; add its model configuration in CC Switch and read it again."},
   "CcSwitchImport.issue.save-failed": {"zh": "未能保存本项，其他已成功导入的服务商不受影响。", "en": "Could not save this entry. Successfully imported providers are unaffected."},
   "ModelProviderSettings.add": { "zh": "添加服务商", "en": "Add provider" },
@@ -9375,8 +9375,8 @@ export const MESSAGES = {
   "GitHandoff.handOff": {"zh": "交给智能体处理", "en": "Hand to an agent"},
   "GitHandoff.handOffHint": {"zh": "新会话将带入分支、冲突文件和代码。确认后发送。", "en": "Opens a new conversation with the branch and the conflicting files and code, for you to read over and send."},
   "GitHandoff.handOffFailureHint": {"zh": "新会话将带入分支和 Git 输出。确认后发送。", "en": "Opens a new conversation with the branch and git's output, for you to read over and send."},
-  "GitHandoff.failureIntro": {"zh": "我在 Antumi 的 Git 页面执行 git {operation} 时失败了，请帮我处理。", "en": "git {operation} failed on Antumi's Git page. Please sort it out."},
-  "GitHandoff.conflictIntro": {"zh": "我在 Antumi 的 Git 页面执行 git {operation} 时出现了冲突，请帮我解决。", "en": "git {operation} stopped on conflicts on Antumi's Git page. Please resolve them."},
+  "GitHandoff.failureIntro": {"zh": "我在 Curia 的 Git 页面执行 git {operation} 时失败了，请帮我处理。", "en": "git {operation} failed on Curia's Git page. Please sort it out."},
+  "GitHandoff.conflictIntro": {"zh": "我在 Curia 的 Git 页面执行 git {operation} 时出现了冲突，请帮我解决。", "en": "git {operation} stopped on conflicts on Curia's Git page. Please resolve them."},
   "GitHandoff.directory": {"zh": "仓库目录", "en": "Repository"},
   "GitHandoff.branch": {"zh": "当前分支", "en": "Current branch"},
   "GitHandoff.operation": {"zh": "执行的操作", "en": "Operation"},
@@ -9774,7 +9774,7 @@ export const MESSAGES = {
   "AgentProfiles.sectionTools": {"zh": "可以用什么", "en": "What it may use"},
   "labels.profileForChannels": {"zh": "这个智能体只在聊天平台上回答，不能用在会话、委派或团队里。", "en": "This agent answers only on chat platforms and cannot be used in conversations, delegations or teams."},
   "labels.profileNotForChannels": {"zh": "先把这个智能体设成「接到聊天平台」并保存。", "en": "Set this agent to “On a chat platform” and save it first."},
-  "ConversationActions.deleteConversations": {"zh": "删除这 {count} 条会话及其聊天记录？项目目录或 Antumi 托管目录都会保留，不会改动其中的文件。", "en": "Delete these {count} {count, plural, one {conversation} other {conversations}} and their chat history? Project and Antumi-managed directories and their files will be kept."},
+  "ConversationActions.deleteConversations": {"zh": "删除这 {count} 条会话及其聊天记录？项目目录或 Curia 托管目录都会保留，不会改动其中的文件。", "en": "Delete these {count} {count, plural, one {conversation} other {conversations}} and their chat history? Project and Curia-managed directories and their files will be kept."},
   "ConversationActions.alsoCleanTheirWorktrees": {"zh": "同时清理它们的 {count} 个 worktree", "en": "Also clean their {count} {count, plural, one {worktree} other {worktrees}}"},
   "desktopBridge.putDroppedFailed": {"zh": "没能把文件放到服务器上。", "en": "Could not put the file on the server."},
   "ServerFolder.title": {"zh": "选择服务器上的文件夹", "en": "Choose a folder on the server"},
@@ -9805,23 +9805,23 @@ export const MESSAGES = {
   "Updates.backendAgents": {"zh": "升级当前连接后端上的 Agent。", "en": "Updates agents on the connected backend."},
   "Updates.upgradeInstructions": {"zh": "查看升级方式", "en": "How to upgrade"},
   "Updates.badge": {"zh": "{count} 项可用更新", "en": "{count} {count, plural, one {update} other {updates}} available"},
-  "CloseConfirm.title": {"zh": "关闭 Antumi", "en": "Close Antumi"},
-  "CloseConfirm.description": {"zh": "最小化到系统托盘会保持通知与内置浏览器运行，随时可从托盘图标重新打开；直接退出仅关闭桌面窗口，后台运行中的 Agent 不受影响。", "en": "Minimizing to the system tray keeps notifications and the built-in browser running so you can reopen Antumi from the tray icon. Quitting closes only the desktop window; Agents running in the background are not affected."},
+  "CloseConfirm.title": {"zh": "关闭 Curia", "en": "Close Curia"},
+  "CloseConfirm.description": {"zh": "最小化到系统托盘会保持通知与内置浏览器运行，随时可从托盘图标重新打开；直接退出仅关闭桌面窗口，后台运行中的 Agent 不受影响。", "en": "Minimizing to the system tray keeps notifications and the built-in browser running so you can reopen Curia from the tray icon. Quitting closes only the desktop window; Agents running in the background are not affected."},
   "CloseConfirm.remember": {"zh": "记住我的选择", "en": "Remember my choice"},
   "CloseConfirm.cancel": {"zh": "取消", "en": "Cancel"},
   "CloseConfirm.quit": {"zh": "直接退出", "en": "Quit"},
   "CloseConfirm.minimizeToTray": {"zh": "最小化到托盘", "en": "Minimize to tray"},
   "labels.invalidProxyUrl": {"zh": "代理地址无效，例如 http://127.0.0.1:7897。", "en": "Invalid proxy address. Enter a valid URL such as http://127.0.0.1:7897."},
   "labels.unsupportedProxyProtocol": {"zh": "不支持此代理协议，请使用 HTTP、HTTPS 或 SOCKS5。", "en": "Unsupported proxy protocol. Use an HTTP, HTTPS, or SOCKS5 address."},
-  "labels.agentProxyUnavailable": {"zh": "当前后台不支持 CLI 代理管理。", "en": "The connected Antumi Core does not support local CLI proxy management."},
+  "labels.agentProxyUnavailable": {"zh": "当前后台不支持 CLI 代理管理。", "en": "The connected Curia Core does not support local CLI proxy management."},
   "AgentProxy.title": {"zh": "代理", "en": "Proxy"},
-  "AgentProxy.disconnected": {"zh": "未连接到 Antumi Core", "en": "Not connected to Antumi Core"},
+  "AgentProxy.disconnected": {"zh": "未连接到 Curia Core", "en": "Not connected to Curia Core"},
   "AgentProxy.loading": {"zh": "正在读取代理配置…", "en": "Loading proxy settings…"},
   "AgentProxy.loadingHint": {"zh": "连接工作台后查看和设置代理。", "en": "System proxy detection and per-CLI policies will appear once settings load."},
   "AgentProxy.onServer": {"zh": "当前是远程或 WSL 后端，代理检测及地址均作用于后端主机。", "en": "Connected to a remote or WSL backend: system proxy detection and proxy addresses apply on that backend host, not this desktop."},
   "AgentProxy.globalTitle": {"zh": "全局代理", "en": "Global proxy"},
   "AgentProxy.mode": {"zh": "代理模式", "en": "Proxy mode"},
-  "AgentProxy.modeDescription": {"zh": "新建或重启会话后生效，无需重启 Antumi。", "en": "Running sessions pick up changes when restarted; Antumi itself does not need a restart."},
+  "AgentProxy.modeDescription": {"zh": "新建或重启会话后生效，无需重启 Curia。", "en": "Running sessions pick up changes when restarted; Curia itself does not need a restart."},
   "AgentProxy.modeNone": {"zh": "不使用代理", "en": "No proxy"},
   "AgentProxy.modeSystem": {"zh": "跟随系统代理", "en": "Follow system"},
   "AgentProxy.modeManual": {"zh": "手动配置代理", "en": "Manual"},
@@ -9834,7 +9834,7 @@ export const MESSAGES = {
   "AgentProxy.systemSourceLinux": {"zh": "来源：Linux GNOME 系统代理", "en": "Source: Linux GNOME system proxy"},
   "AgentProxy.systemRefresh": {"zh": "刷新检测", "en": "Refresh"},
   "AgentProxy.systemRefreshing": {"zh": "正在检测…", "en": "Checking…"},
-  "AgentProxy.envDetectedNote": {"zh": "已检测到代理变量（{summary}）。跟随全局时优先保留环境变量；使用代理时以 Antumi 配置为准。", "en": "Inherited proxy environment variables detected ({summary}): Follow global preserves them, while Use proxy enforces Antumi’s global setting."},
+  "AgentProxy.envDetectedNote": {"zh": "已检测到代理变量（{summary}）。跟随全局时优先保留环境变量；使用代理时以 Curia 配置为准。", "en": "Inherited proxy environment variables detected ({summary}): Follow global preserves them, while Use proxy enforces Curia’s global setting."},
   "AgentProxy.address": {"zh": "代理地址", "en": "Proxy address"},
   "AgentProxy.addressDescription": {"zh": "支持 HTTP、HTTPS、SOCKS5，例如 http://127.0.0.1:7897。实际支持情况取决于 CLI。", "en": "Supports HTTP, HTTPS, and SOCKS5 addresses (for example http://127.0.0.1:7897). Actual protocol support depends on each CLI."},
   "AgentProxy.advanced": {"zh": "高级设置", "en": "Advanced settings"},
@@ -9880,8 +9880,8 @@ export const MESSAGES = {
   "AgentProxy.notInstalledGroup": {"zh": "未安装的 CLI（{count}）", "en": "Not installed CLIs ({count})"},
   "AgentProxy.notInstalledBadge": {"zh": "未安装", "en": "Not installed"},
   "AgentProxy.helpSummary": {"zh": "代理优先级、范围和 TUN 限制", "en": "How proxy priority, scope, and TUN limits work"},
-  "AgentProxy.helpPriority": {"zh": "跟随全局：优先使用已有代理环境变量，否则用全局代理。使用代理：强制全局代理。不使用代理：清除继承的代理变量。", "en": "Follow global preserves explicit proxy environment variables before applying Antumi’s global setting. Use proxy always applies Antumi’s global proxy. No proxy strips inherited proxy variables from the CLI subprocess."},
-  "AgentProxy.helpScope": {"zh": "仅影响 CLI 登录、ACP、会话、模型获取、额度查询及安装升级，不修改系统环境变量或 Antumi 其他请求。", "en": "Policies cover local CLI sign-in terminals, ACP and chat sessions, model catalog probes, quota queries, and CLI install/upgrade without modifying OS environment variables or unrelated Antumi requests."},
+  "AgentProxy.helpPriority": {"zh": "跟随全局：优先使用已有代理环境变量，否则用全局代理。使用代理：强制全局代理。不使用代理：清除继承的代理变量。", "en": "Follow global preserves explicit proxy environment variables before applying Curia’s global setting. Use proxy always applies Curia’s global proxy. No proxy strips inherited proxy variables from the CLI subprocess."},
+  "AgentProxy.helpScope": {"zh": "仅影响 CLI 登录、ACP、会话、模型获取、额度查询及安装升级，不修改系统环境变量或 Curia 其他请求。", "en": "Policies cover local CLI sign-in terminals, ACP and chat sessions, model catalog probes, quota queries, and CLI install/upgrade without modifying OS environment variables or unrelated Curia requests."},
   "AgentProxy.helpTun": {"zh": "不使用代理仅清除环境变量，无法绕过系统级 TUN、虚拟网卡或透明代理。协议支持情况取决于 CLI。", "en": "Note: No proxy only clears proxy environment variables and cannot bypass OS-level TUN or transparent proxies. HTTP, HTTPS, and SOCKS5 support depends on each CLI’s own implementation."},
   "ProfileEditor.memory": {"zh": "记忆", "en": "Memory"},
   "ProfileEditor.memoryHint": {"zh": "跨会话记住的要求与经验", "en": "What it keeps between conversations"},

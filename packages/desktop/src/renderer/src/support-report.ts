@@ -27,7 +27,7 @@ export function supportError(text: string): string {
 }
 
 export function supportReport(error: string, version: string | null, platform: string, locale: string): string {
-  return [`Antumi: ${version ?? 'unknown'}`, `OS: ${platform}`, `Language: ${locale}`, ...(error ? ['', supportError(error)] : [])].join('\n')
+  return [`Curia: ${version ?? 'unknown'}`, `OS: ${platform}`, `Language: ${locale}`, ...(error ? ['', supportError(error)] : [])].join('\n')
 }
 
 // Keep the encoded URL short enough for browsers and GitHub, including non-ASCII errors.

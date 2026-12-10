@@ -109,7 +109,7 @@ const closeController = new WindowCloseController({
   fallbackNativeConfirm: async () => {
     const options = {
       type: 'question' as const,
-      title: 'Antumi Lite',
+      title: 'Curia',
       message: uiText('What should happen when you close the window?', '关闭窗口时要执行什么操作？'),
       buttons: [uiText('Minimize to tray', '最小化到系统托盘'), uiText('Quit', '退出'), uiText('Cancel', '取消')],
       checkboxLabel: uiText('Remember my choice', '记住我的选择'),
@@ -143,7 +143,7 @@ function createSystemTray(): void {
       icon.addRepresentation({ scaleFactor: size / 16, buffer: image.resize({ width: size, height: size, quality: 'best' }).toPNG() })
     }
     tray = new Tray(icon)
-    tray.setToolTip('Antumi Lite')
+    tray.setToolTip('Curia')
     refreshTrayMenu()
     tray.on('click', () => revealMainWindow())
     tray.on('double-click', () => revealMainWindow())
@@ -264,7 +264,7 @@ function createWindow(): void {
     height: 820,
     minWidth: 900,
     minHeight: 600,
-    title: 'Antumi Lite',
+    title: 'Curia',
     titleBarStyle: insetTitleBar || customCaption ? 'hidden' : 'default',
     trafficLightPosition: insetTitleBar ? TRAFFIC_LIGHTS : undefined,
     // Preserve the system frame's resize behavior; Windows draws an app-local caption with larger controls.
@@ -633,7 +633,7 @@ ipcMain.handle('antumi:backend-location-set', async (_event, location: unknown) 
 ipcMain.handle('antumi:put-dropped', async (_event, local: unknown) => {
   if (typeof local !== 'string' || !isAbsolute(local)) return { error: uiText('Invalid file path', '文件路径无效') }
   const files = backend.files()
-  if (!files) return { error: uiText('Antumi reads the files of this computer itself', 'Antumi 能直接读到这台电脑上的文件') }
+  if (!files) return { error: uiText('Curia reads the files of this computer itself', 'Curia 能直接读到这台电脑上的文件') }
   const done = await files.put(local, 'drops')
   if (done.kind === 'ok') return { path: done.path }
   if (done.kind === 'too-large') return { error: uiText('Over 100 MB, too large to put on the server', '超过 100 MB，不能放到服务器上') }
@@ -653,8 +653,8 @@ function picked(window: BrowserWindow | null, path: string | undefined): string 
   const named = backend.toBackendPath(path)
   if (named) return named
   const message = backend.files()
-    ? uiText('Antumi runs on another machine, which cannot reach the files of this computer', 'Antumi 运行在另一台机器上，访问不到这台电脑上的文件')
-    : uiText('This place cannot be reached from the WSL distro Antumi runs in', '运行 Antumi 的 WSL 发行版访问不到这个位置')
+    ? uiText('Curia runs on another machine, which cannot reach the files of this computer', 'Curia 运行在另一台机器上，访问不到这台电脑上的文件')
+    : uiText('This place cannot be reached from the WSL distro Curia runs in', '运行 Curia 的 WSL 发行版访问不到这个位置')
   const options = { type: 'warning' as const, message, detail: path }
   if (window && !window.isDestroyed()) dialog.showMessageBoxSync(window, options)
   else dialog.showMessageBoxSync(options)

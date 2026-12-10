@@ -279,6 +279,6 @@ describe('saving the user\'s own entry', () => {
   })
 
   it('says so without a connection', async () => {
-    expect((await saveAgentMemory(null, { profileId: PROFILE, text: 'x', project: null })).problem).toBe('尚未连接到 Antumi core')
+    expect((await saveAgentMemory(null, { profileId: PROFILE, text: 'x', project: null })).problem).toBe('尚未连接到 Curia core')
   })
 })

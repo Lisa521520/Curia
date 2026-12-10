@@ -1,5 +1,5 @@
 appId: dev.antumi.lite
-productName: Antumi Lite
+productName: Curia
 directories:
   output: dist
 # Everything the renderer and main need is compiled into out/; the backend ships as plain files

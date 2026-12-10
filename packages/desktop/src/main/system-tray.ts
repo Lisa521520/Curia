@@ -12,9 +12,9 @@ export function trayIconPath(options: {
 
 export function trayMenuTemplate(locale: UiLocale, actions: { onShow: () => void; onQuit: () => void }) {
   return [
-    { label: locale === 'en' ? 'Show Antumi' : '显示 Antumi', click: actions.onShow },
+    { label: locale === 'en' ? 'Show Curia' : '显示 Curia', click: actions.onShow },
     { type: 'separator' as const },
-    { label: locale === 'en' ? 'Quit Antumi' : '退出 Antumi', click: actions.onQuit }
+    { label: locale === 'en' ? 'Quit Curia' : '退出 Curia', click: actions.onQuit }
   ]
 }
 

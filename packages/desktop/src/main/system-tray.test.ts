@@ -23,7 +23,7 @@ describe('tray icons', () => {
 
 describe('tray menu', () => {
   it.each([
-    ['en', 'Show Antumi', 'Quit Antumi'], ['zh-CN', '显示 Antumi', '退出 Antumi']
+    ['en', 'Show Curia', 'Quit Curia'], ['zh-CN', '显示 Curia', '退出 Curia']
   ] as const)('translates %s with the same actions', (locale, show, quit) => {
     const actions = { onShow: vi.fn(), onQuit: vi.fn() }
     const menu = trayMenuTemplate(locale, actions)

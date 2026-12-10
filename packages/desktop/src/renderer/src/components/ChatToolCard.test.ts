@@ -214,7 +214,7 @@ describe('a memory write core held for the user', () => {
     expect((await gone).problem).toContain('不在了')
     expect(listed()).toEqual([])
     expect(shown([write('held', 'saved', 'pending')])).toContain('记下后已删除')
-    expect((await acceptAgentMemory(null, { profileId: OWNER, id: 'held' })).problem).toBe('尚未连接到 Antumi core')
+    expect((await acceptAgentMemory(null, { profileId: OWNER, id: 'held' })).problem).toBe('尚未连接到 Curia core')
   })
 
   it('goes by the agent a caller\'s entry was left with, not the conversation\'s own', () => {
