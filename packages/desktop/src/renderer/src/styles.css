@@ -11609,10 +11609,14 @@ button.squad-member-main { cursor: pointer; }
 :root[data-palette='work'] .chat-input-button { background: var(--text); color: var(--surface); border-radius: 50%; }
 
 
-/* Separate navigation, reading and control type. The native title bar keeps its OS font. */
+/* Separate navigation, reading and control type. The brand wordmark keeps its bookish serif in
+   every palette; the native title bar keeps its OS font. */
 :root[data-palette='work'] .window-brand-name {
-  font: 650 18px/1.15 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: -.025em;
+  font-family: 'Curia Brand', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
 }
 :root[data-palette='work'] .sidebar :is(.inbox-entry, .sidebar-section-title) {
   font-size: var(--ui-font-size);
