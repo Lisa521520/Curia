@@ -11,7 +11,7 @@ import { preferredSetupAgent, setupResumable, setupStep } from '../setup-progres
 import { useExternalSessionsWhen } from '../external-sessions'
 import { ChatPicker } from './ChatPicker'
 import { ResumableSessionList } from './ResumableSessions'
-import { AgentIcon } from './icons'
+import { AgentIcon, CloseIcon } from './icons'
 import './setup-guide.css'
 
 export function SetupGuide() {
@@ -59,7 +59,7 @@ export function SetupGuide() {
     : t('SetupGuide.done')
 
   return (
-    <aside className="setup-guide" aria-label={t('SetupGuide.title')} data-blocked={loginOpen || newTaskOpen || taskLaunchId !== null || undefined}>
+    <aside className="setup-guide" aria-label={t('SetupGuide.title')} data-blocked={loginOpen || newTaskOpen || taskLaunchId !== null || settingsOpen || undefined}>
       <div className="setup-guide-inner">
         <div className="setup-guide-speech">
           <div className="setup-guide-content">
@@ -76,6 +76,7 @@ export function SetupGuide() {
                 onChange={(value) => { if (isAgentKind(value)) updateSetup({ agent: value, confirmed: null }) }}
               />}
               <span role="status">{text}</span>
+              <button type="button" className="icon-button setup-guide-close" aria-label={t('SetupGuide.pause')} title={t('SetupGuide.pause')} onClick={pause}><CloseIcon /></button>
             </div>
             <div className="setup-guide-details">
               {step === 'agent' && descriptor && <p>{readiness?.state === 'missing' || readiness?.state === 'cli-missing' ? descriptor.environment.missing?.hint ?? descriptor.environment.install
