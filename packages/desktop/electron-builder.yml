@@ -37,8 +37,7 @@ npmRebuild: false
 afterPack: scripts/mac-adhoc-sign.mjs
 mac:
   category: public.app-category.developer-tools
-  # From docs/branding/antumi-icon-neural.png, laid on macOS's icon grid: an 824px rounded square on a
-  # 1024px canvas, with room for its shadow.
+  # The ribbon mark from docs/branding/curia-icon-ribbon.png, squared and scaled to 1024px.
   icon: build/icon.png
   # Every installer is named <version>-<os>-<arch>, so a download says which system it is for. The
   # name must keep ending in -<arch>.<ext>: installed versions pick their update by that ending.
