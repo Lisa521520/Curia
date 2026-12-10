@@ -5870,6 +5870,8 @@ export const MESSAGES = {
     "en": "Sidebar width {shown} pixels"
   },
   "Sidebar.mainMenu": { "zh": "主菜单", "en": "Main menu" },
+  "Sidebar.showConversations": { "zh": "显示会话列表", "en": "Show conversation list" },
+  "Sidebar.hideConversations": { "zh": "隐藏会话列表", "en": "Hide conversation list" },
   "TitleBar.new": { "zh": "新建", "en": "New" },
   "Sidebar.dragToResizeDoubleClickToReset": {
     "zh": "拖动调整宽度，双击恢复默认",

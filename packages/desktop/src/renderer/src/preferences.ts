@@ -126,6 +126,8 @@ const Preferences = z.object({
   setup: SetupProgress,
   // On, the menu shrinks to icons and the conversation list stands beside it, a column of its own.
   sidebarMenuCollapsed: z.boolean().catch(false),
+  // On, that list is put away and only the icons stay. Ignored while the menu is expanded.
+  sidebarHidden: z.boolean().catch(false),
   conversationListWidth: z.number().int().min(MIN_SIDEBAR_WIDTH).max(MAX_SIDEBAR_WIDTH).catch(DEFAULT_CONVERSATION_LIST_WIDTH),
   // As the user dragged it, before the cap a small window puts on it.
   sidebarWidth: z.number().int().min(MIN_SIDEBAR_WIDTH).max(MAX_SIDEBAR_WIDTH).catch(DEFAULT_SIDEBAR_WIDTH),
