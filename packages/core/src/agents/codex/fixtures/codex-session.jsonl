@@ -1,4 +1,4 @@
-{"dir": "out", "at": 1790000000010, "frame": {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "antumi", "title": "Antumi", "version": "0.1.0"}, "capabilities": {"experimentalApi": true, "requestAttestation": false}}}}
+{"dir": "out", "at": 1790000000010, "frame": {"id": 1, "method": "initialize", "params": {"clientInfo": {"name": "antumi", "title": "Curia", "version": "0.1.0"}, "capabilities": {"experimentalApi": true, "requestAttestation": false}}}}
 {"dir": "in", "at": 1790000000020, "frame": {"id": 1, "result": {"userAgent": "antumi/0.156.1", "platformFamily": "unix", "platformOs": "macos"}}}
 {"dir": "out", "at": 1790000000030, "frame": {"method": "initialized"}}
 {"dir": "out", "at": 1790000000040, "frame": {"id": 2, "method": "thread/start", "params": {"cwd": "/work/repo", "approvalPolicy": "untrusted", "sandbox": "workspace-write"}}}

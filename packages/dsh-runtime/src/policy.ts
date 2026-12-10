@@ -33,17 +33,17 @@ export function operationPolicy(policy: SandboxExecutionPolicy, target: string, 
   const file = canonical(target)
   const mode = DshMode.safeParse(process.env[DSH_MODE_ENV]).data ?? config.mode
   if (config.lock || mode === 'plan' || mode === 'readOnly' || policy.mode === 'read-only') return { ...policy, mode: 'read-only' }
-  if (mode === 'acceptEdits' && policy.mode === 'danger-full-access') throw new Error('Antumi: automatic mode cannot widen permissions')
+  if (mode === 'acceptEdits' && policy.mode === 'danger-full-access') throw new Error('Curia: automatic mode cannot widen permissions')
   const protectedRoots = config.noEdit.map(canonical)
-  if (protectedRoots.some((root) => inside(file, root))) throw new Error(`Antumi: read-only folder: ${target}`)
+  if (protectedRoots.some((root) => inside(file, root))) throw new Error(`Curia: read-only folder: ${target}`)
   if (policy.mode === 'danger-full-access') {
-    if (shell && protectedRoots.length) throw new Error('Antumi: unrestricted commands cannot protect read-only folders')
+    if (shell && protectedRoots.length) throw new Error('Curia: unrestricted commands cannot protect read-only folders')
     return policy
   }
   const roots = [process.cwd(), ...config.workDirs].map(canonical).sort((a, b) => b.length - a.length)
   const root = roots.find((entry) => inside(file, entry))
-  if (!root) throw new Error(`Antumi: path is outside this conversation's projects: ${target}`)
-  if (shell && protectedRoots.some((entry) => inside(entry, root))) throw new Error('Antumi: this command workspace contains a read-only folder')
+  if (!root) throw new Error(`Curia: path is outside this conversation's projects: ${target}`)
+  if (shell && protectedRoots.some((entry) => inside(entry, root))) throw new Error('Curia: this command workspace contains a read-only folder')
   return { ...policy, workspaceRoot: root }
 }
 
@@ -82,15 +82,15 @@ function shellWords(command: string): string[] | undefined {
 
 export function toolRefusal(mode: DshMode, name: string, args: unknown, config: DshRuntimeConfig): string | undefined {
   const input = typeof args === 'object' && args !== null ? args : {}
-  if ((config.lock || mode === 'plan' || mode === 'readOnly') && 'sandbox_permissions' in input && input.sandbox_permissions !== undefined && input.sandbox_permissions !== 'read-only') return 'Antumi: this stage cannot widen its read-only policy'
+  if ((config.lock || mode === 'plan' || mode === 'readOnly') && 'sandbox_permissions' in input && input.sandbox_permissions !== undefined && input.sandbox_permissions !== 'read-only') return 'Curia: this stage cannot widen its read-only policy'
   if (mode !== 'plan' && mode !== 'readOnly') return undefined
   if (READ_TOOLS.has(name) || config.readTools.includes(name)) return undefined
   if (name === 'bash' || name === 'pwsh') {
     const command = 'command' in input && typeof input.command === 'string' ? input.command : ''
-    if (/[;&|<>`$\n\\]/.test(command)) return 'Antumi: read-only commands cannot chain, redirect, or substitute commands'
-    if (/^\s*['"]/.test(command)) return 'Antumi: read-only commands cannot quote the executable'
+    if (/[;&|<>`$\n\\]/.test(command)) return 'Curia: read-only commands cannot chain, redirect, or substitute commands'
+    if (/^\s*['"]/.test(command)) return 'Curia: read-only commands cannot quote the executable'
     const words = shellWords(command)
-    if (!words) return 'Antumi: read-only commands cannot contain an unterminated quote'
+    if (!words) return 'Curia: read-only commands cannot contain an unterminated quote'
     const head = words[0]
     if (head && (READ_COMMANDS.has(head) || (head === 'git' && words[1] && GIT_READS.has(words[1])))) {
       const flags = EXEC_FLAGS.get(head)
@@ -100,8 +100,8 @@ export function toolRefusal(mode: DshMode, name: string, args: unknown, config: 
       const flagsOnly = end === -1 ? rest : rest.slice(0, end)
       const executes = flagsOnly.some((arg) => flags?.has(arg.split('=')[0] ?? '') || (head === 'git' && words[1] === 'grep' && arg.startsWith('-O')))
       if (!executes) return undefined
-      return 'Antumi: read-only commands cannot use flags that execute programs'
+      return 'Curia: read-only commands cannot use flags that execute programs'
     }
   }
-  return `Antumi: ${name} is unavailable in ${mode} mode`
+  return `Curia: ${name} is unavailable in ${mode} mode`
 }

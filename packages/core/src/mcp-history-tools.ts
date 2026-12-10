@@ -149,7 +149,7 @@ function postsText(discussion: Discussion, posts: readonly DiscussionPost[], fro
   const said = posts.filter((post) => post.state === 'done' && post.createdAt >= from && post.createdAt <= to && post.text.trim())
   if (said.length === 0) return '（这段时间里没有发言）'
   return said.map((post) => {
-    const who = post.memberId ? (members.find((member) => member.id === post.memberId)?.name ?? '已移除的成员') : post.kind === 'notice' ? 'Antumi' : '用户'
+    const who = post.memberId ? (members.find((member) => member.id === post.memberId)?.name ?? '已移除的成员') : post.kind === 'notice' ? 'Curia' : '用户'
     return `[${stamp(post.createdAt)}] ${who}${post.kind === 'summary' ? '（总结）' : ''}：\n${post.text.trim()}`
   }).join('\n\n')
 }

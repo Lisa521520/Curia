@@ -424,7 +424,7 @@ export class ClaudeStream implements ChatDriver {
   private agentsCompleted = 0
   private readonly subagentText = new Map<string, string>()
   private readonly pending = new Map<string, Pending>()
-  // Control requests Antumi does not handle, still owed an error reply.
+  // Control requests Curia does not handle, still owed an error reply.
   private readonly unanswered = new Set<string>()
   private readonly denied = new Set<string>()
   // Calls with no tool card of their own (see HIDDEN_TOOLS), and plan mode's drafts of its plan,
@@ -521,7 +521,7 @@ export class ClaudeStream implements ChatDriver {
       frames.push({ type: 'control_request', request_id: INIT_ID, request: { subtype: 'initialize', perTaskStopAffordance: true, ...suggestions } })
     }
     for (const requestId of this.unanswered) {
-      frames.push({ type: 'control_response', response: { subtype: 'error', request_id: requestId, error: 'Antumi does not handle this request' } })
+      frames.push({ type: 'control_response', response: { subtype: 'error', request_id: requestId, error: 'Curia does not handle this request' } })
     }
     // The effort is the one setting nothing else reports.
     if (this.initialized && !this.settingsSent) {

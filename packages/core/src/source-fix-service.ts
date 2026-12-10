@@ -151,7 +151,7 @@ export class SourceFixService {
   // Checked and created while the investigation waits on it, so whatever stops it comes back to the
   // agent to correct or report. One task per investigation, as one per issue.
   async create(run: InvestigationRun, proposal: SourceTaskProposal): Promise<Task> {
-    if (this.closed) throw new Rejection('source-fix-taken-over', 'Antumi 正在退出')
+    if (this.closed) throw new Rejection('source-fix-taken-over', 'Curia 正在退出')
     if (this.creating.has(run.id)) throw new Rejection('source-already-imported', '正在为这个事项创建任务')
     this.creating.add(run.id)
     try { return await this.createClaimed(run, proposal) }
@@ -714,7 +714,7 @@ export class SourceFixService {
       try { await this.deps.resume(task) }
       catch (error) { throw new Rejection('agent-exited', `任务的 Agent 没能重新启动，请稍后再点继续：${error instanceof Error ? error.message : String(error)}`) }
     }
-    if (this.closed) throw new Rejection('source-fix-taken-over', 'Antumi 正在退出')
+    if (this.closed) throw new Rejection('source-fix-taken-over', 'Curia 正在退出')
     const facts = await this.deps.checks?.facts(run, `execution:${id}`) ?? null
     const current = this.store.get(id)
     if (this.closed || !current?.stop || !stopped(current)) return

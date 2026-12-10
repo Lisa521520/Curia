@@ -646,14 +646,14 @@ export class CodexAppServer implements ChatDriver {
   due(): unknown[] {
     if (this.exited) return []
     const frames: unknown[] = [
-      ...[...this.unanswered.values()].map((id) => ({ id, error: { code: -32601, message: 'Antumi does not handle this request' } })),
+      ...[...this.unanswered.values()].map((id) => ({ id, error: { code: -32601, message: 'Curia does not handle this request' } })),
       ...[...this.refused.values()].map((id) => ({ id, result: { decision: 'decline' } }))
     ]
     if (!this.initSent) {
       frames.push({
         id: 'antumi-init',
         method: 'initialize',
-        params: { clientInfo: { name: CODEX_CLIENT_NAME, title: 'Antumi', version: '0.1.0' }, capabilities: { experimentalApi: true, requestAttestation: false } }
+        params: { clientInfo: { name: CODEX_CLIENT_NAME, title: 'Curia', version: '0.1.0' }, capabilities: { experimentalApi: true, requestAttestation: false } }
       })
       return frames
     }

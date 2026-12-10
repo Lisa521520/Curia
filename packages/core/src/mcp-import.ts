@@ -39,7 +39,7 @@ function fromJson(source: AgentKind, name: string, raw: unknown): FoundMcpServer
   if (!parsed.success) return { source, name, transport: null, problem: '读不懂这一项' }
   const entry = parsed.data
   if (entry.bearerTokenEnvVar) return { source, name, transport: null, problem: '令牌从环境变量读取，请在 Antumi 里手动添加' }
-  if (entry.type === 'sse') return { source, name, transport: null, problem: 'Antumi 不支持 SSE 传输' }
+  if (entry.type === 'sse') return { source, name, transport: null, problem: 'Curia 不支持 SSE 传输' }
   if (entry.command) return { source, name, transport: { type: 'stdio', command: entry.command, args: entry.args ?? [], cwd: entry.cwd ?? null, env: entry.env ?? {} }, problem: null }
   const url = entry.httpUrl ?? entry.url ?? entry.serverUrl
   if (url) return { source, name, transport: { type: 'http', url, headers: entry.headers ?? {} }, problem: null }

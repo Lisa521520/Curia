@@ -122,7 +122,7 @@ async function asked(ctx, name, input) {
 
 export default function antumi(pi) {
   pi.registerCommand(${JSON.stringify(OMP_MODE_COMMAND)}, {
-    description: 'Antumi: switch permission mode',
+    description: 'Curia: switch permission mode',
     handler: async (args) => {
       const next = String(args || '').trim()
       if (!MODES.has(next)) throw new Error('unknown mode: ' + next)

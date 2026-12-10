@@ -665,7 +665,7 @@ export class ZCodeAppServer implements ChatDriver {
         return
       default:
         // Its desktop's own services (account headers, the browser it drives): not Antumi's to give.
-        this.owed.set(id, { id: rawId, error: { code: -32601, message: `Antumi does not handle ${method}` } })
+        this.owed.set(id, { id: rawId, error: { code: -32601, message: `Curia does not handle ${method}` } })
     }
   }
 

@@ -31,7 +31,7 @@ describe('the agents\' own MCP servers', () => {
     expect(found).toEqual([
       { source: 'gemini', name: 'local', transport: { type: 'stdio', command: 'node', args: ['server.js'], cwd: null, env: { KEY: 'fixture-only' } }, problem: null },
       { source: 'gemini', name: 'legacyHttp', transport: { type: 'http', url: 'https://example.com/mcp', headers: {} }, problem: null },
-      { source: 'gemini', name: 'streaming', transport: null, problem: 'Antumi 不支持 SSE 传输' }
+      { source: 'gemini', name: 'streaming', transport: null, problem: 'Curia 不支持 SSE 传输' }
     ])
     expect(await findAgentMcpServers({ env: {}, homedir: home, codex: async () => '[]' })).toEqual([])
   })
@@ -76,7 +76,7 @@ describe('the agents\' own MCP servers', () => {
     const found = await findAgentMcpServers({ env: {}, homedir: home, codex: async () => codexList(home) })
     expect(found).toEqual([
       { source: 'claude', name: 'github', transport: { type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], cwd: null, env: { GITHUB_TOKEN: 'ghp' } }, problem: null },
-      { source: 'claude', name: 'Old', transport: null, problem: 'Antumi 不支持 SSE 传输' },
+      { source: 'claude', name: 'Old', transport: null, problem: 'Curia 不支持 SSE 传输' },
       { source: 'codex', name: 'linear', transport: { type: 'http', url: 'https://mcp.linear.app/mcp', headers: { Authorization: 'Bearer lin' } }, problem: null },
       { source: 'codex', name: 'sentry', transport: null, problem: '令牌从环境变量读取，请在 Antumi 里手动添加' },
       { source: 'cursor', name: 'Context7.Docs', transport: { type: 'http', url: 'https://mcp.context7.com/mcp', headers: {} }, problem: null }

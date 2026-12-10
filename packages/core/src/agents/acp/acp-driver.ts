@@ -1310,7 +1310,7 @@ export class AcpDriver implements ChatDriver {
       this.owed.set(id, result(frame.id, {})); return
     }
     if (!this.asked(frame.method)) {
-      this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: -32601, message: 'Antumi does not handle this request' } })
+      this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: -32601, message: 'Curia does not handle this request' } })
       return
     }
     const scope = z.looseObject({ sessionId: z.string().optional() }).safeParse(frame.params).data?.sessionId
@@ -1423,7 +1423,7 @@ export class AcpDriver implements ChatDriver {
         return
       }
     }
-    this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: this.asked(frame.method) ? -32602 : -32601, message: 'Antumi does not handle this request or its parameters' } })
+    this.owed.set(id, { jsonrpc: '2.0', id: frame.id, error: { code: this.asked(frame.method) ? -32602 : -32601, message: 'Curia does not handle this request or its parameters' } })
   }
 
   private cancelPending(at: number): void {

@@ -253,7 +253,7 @@ describe('ZCode over its app-server', () => {
     receive(driver, { id: 'server-2', method: 'interaction/requestOfficialMcpAuthHeaders', params: {} })
     expect(driver.due()).toEqual([
       { id: 'server-1', result: { additionalDirectories: ['/work/other', '/work/ref'], nativeSearchEnhancementsEnabled: false, toolSearchMode: 'off', memoryEnabled: false, askUserQuestionAutoResolutionEnabled: false } },
-      { id: 'server-2', error: { code: -32601, message: 'Antumi does not handle interaction/requestOfficialMcpAuthHeaders' } }
+      { id: 'server-2', error: { code: -32601, message: 'Curia does not handle interaction/requestOfficialMcpAuthHeaders' } }
     ])
   })
 

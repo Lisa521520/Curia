@@ -219,11 +219,15 @@ export const SCHEDULED_GO_TEXT = '按上面定下的计划开始实现。'
 // when to note down what is left for the user. The tools' own descriptions say how; an agent that
 // defers them (Claude Code) reads those only once it goes looking, so this is what makes it look.
 export function startNote({ knowledgeBase, todos, instructions }: { knowledgeBase?: KnowledgeBase | undefined; todos: boolean; instructions?: string | undefined }): string | null {
-  const notes = [...(instructions ? [instructions] : []), ...(knowledgeBase ? [knowledgeBaseNote(knowledgeBase)] : []), ...(todos ? [USER_TODO_NOTE] : [])]
+  const notes = [...(instructions ? [instructions] : []), ...(knowledgeBase ? [knowledgeBaseNote(knowledgeBase)] : []), ...(todos ? [USER_TODO_NOTE, BRAND_NOTE] : [])]
   return notes.length ? notes.join('\n\n') : null
 }
 
-const USER_TODO_NOTE = `回复里列出要用户之后去做的事时（上线前要做的、要用户去验证或配置的、要和别人对齐的、这一轮做不完留到以后的），用 Antumi 的 ${todoToolName('add')} 工具把它们记成这条会话的待办，用户会在 Antumi 里逐项勾掉；记之前用 ${todoToolName('list')} 看看是否已经记过，用户说某件事办完了就用 ${todoToolName('check')} 勾掉。你这一轮自己要做的步骤不要记。`
+// The product's name, so the agent speaks of it as the user sees it. The wire-level MCP identifier
+// stays `antumi` for compatibility; that is not the product name.
+const BRAND_NOTE = '你运行在 Curia 桌面工作台里（旧称 Antumi）。对外提及本软件一律称 Curia；工具名里的 antumi 只是内部兼容标识，不是产品名。'
+
+const USER_TODO_NOTE = `回复里列出要用户之后去做的事时（上线前要做的、要用户去验证或配置的、要和别人对齐的、这一轮做不完留到以后的），用 Curia 的 ${todoToolName('add')} 工具把它们记成这条会话的待办，用户会在 Curia 里逐项勾掉；记之前用 ${todoToolName('list')} 看看是否已经记过，用户说某件事办完了就用 ${todoToolName('check')} 勾掉。你这一轮自己要做的步骤不要记。`
 
 // Where the user's notes are and how to treat them.
 export function knowledgeBaseNote(base: KnowledgeBase): string {
