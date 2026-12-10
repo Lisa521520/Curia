@@ -1,4 +1,4 @@
-// Exercise an installed runtime tarball, just as Antumi does on first use.
+// Exercise an installed runtime tarball, just as Curia does on first use.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -79,9 +79,9 @@ try {
   const overlay = path.join(home, 'stage.yml')
   await check('catalog from a clean installed profile', [])
   await writeFile(overlay, dshOverlay(false))
-  await check('native session with the Antumi overlay', ['--patch', overlay])
+  await check('native session with the Curia overlay', ['--patch', overlay])
   await writeFile(overlay, dshOverlay(true))
-  await check('session routed through an Antumi provider', ['--patch', overlay], {
+  await check('session routed through an Curia provider', ['--patch', overlay], {
     providerId: 'fixture', endpoint: { wire: 'openai-chat', baseUrl: 'http://127.0.0.1:1/v1', anthropic: null },
     defaultModel: routedModel, smallModel: routedModel, apiKey: 'fixture', headers: {},
     models: [{ id: routedModel, label: 'Routed Fixture Model', efforts: [] }]
