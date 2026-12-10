@@ -5812,10 +5812,6 @@ export const MESSAGES = {
     "zh": "权限",
     "en": "Permissions"
   },
-  "SettingsPage.backLabel": {
-    "zh": "返回",
-    "en": "Back"
-  },
   "SettingsPage.terminal": {
     "zh": "终端",
     "en": "Terminal"

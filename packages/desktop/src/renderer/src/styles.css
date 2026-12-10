@@ -5094,56 +5094,15 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-right: 1px solid var(--border);
 }
 
-.settings-nav-top,
-.settings-search {
+.settings-nav-top {
   padding: 12px;
   border-bottom: 1px solid var(--border);
 }
 
-.settings-back {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--ui-control-size);
-  cursor: pointer;
-}
-
-.settings-back:hover {
-  background: var(--surface-muted);
-  color: var(--text);
-}
-
-.settings-back svg,
 .settings-nav-item svg {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-}
-
-.settings-search {
-  position: relative;
-}
-
-.settings-search svg {
-  position: absolute;
-  top: 50%;
-  left: 22px;
-  width: 15px;
-  height: 15px;
-  color: var(--text-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.settings-search .input {
-  padding-left: 32px;
-  font-size: var(--ui-control-size);
 }
 
 .settings-groups {

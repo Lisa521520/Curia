@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
-import packageJson from '../../../../package.json'
 import { localized, t, useLocale } from '../i18n'
-import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
+import { perform, setChatSettings, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { ArrowLeftIcon, BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
+import { BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -202,7 +201,6 @@ export function SettingsPage() {
       <aside className="settings-nav" aria-label={t('SettingsPage.settingsCategories')} style={{ '--sidebar-width': `${sidebarWidth}px` }}>
         <div className="settings-nav-top">
           <h1>{t('StatusBar.settings')}</h1>
-          <button type="button" className="settings-back" aria-label={t('SettingsPage.backLabel')} title={t('SettingsPage.backLabel')} onClick={() => setSettingsOpen(false)}><ArrowLeftIcon /></button>
         </div>
         <nav className="settings-groups">
           {([
@@ -228,7 +226,6 @@ export function SettingsPage() {
             </div>
           ))}
         </nav>
-        <footer className="settings-nav-footer"><span>{packageJson.productName}</span><span>v{packageJson.version}</span></footer>
       </aside>
 
       <main className="settings-content" ref={content}>

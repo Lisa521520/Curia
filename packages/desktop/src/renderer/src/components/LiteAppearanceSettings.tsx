@@ -17,16 +17,11 @@ const messages = {
   description: ['选择应用中显示的颜色和字体', 'Choose the colors and typography used in the app'],
   style: ['视觉风格', 'Visual style'],
   mode: ['颜色模式', 'Color mode'],
-  modeDescription: ['使用浅色或深色模式，或跟随系统设置', 'Use light or dark mode, or follow your system'],
   presetDescription: ['先选择一个预设，再调整其颜色和字体', 'Choose a palette and customize its colors and fonts'],
   accent: ['强调色', 'Accent'],
-  accentDescription: ['设置高亮显示和选中控件的颜色', 'Set the color of highlights and selected controls'],
   surface: ['背景', 'Background'],
-  surfaceDescription: ['设置应用内容的背景颜色', 'Set the background color of app content'],
   ink: ['前景', 'Foreground'],
-  inkDescription: ['选择主要文本颜色', 'Choose the primary text color'],
   font: ['字体', 'Font'],
-  fontDescription: ['设置菜单和控件的字体', 'Set the font for menus, reading and controls'],
   default: ['预设', 'Preset'],
   custom: ['自定义', 'Custom'],
   copy: ['复制主题配置', 'Copy theme settings'],
@@ -138,7 +133,7 @@ export function LiteAppearanceSettings() {
   return <div className="lite-appearance">
     <section className="lite-appearance-style" aria-label={text('style')}>
       <h3>{text('style')}</h3>
-      <SettingsRow label={text('mode')} description={text('modeDescription')} control={(labelId) =>
+      <SettingsRow label={text('mode')} control={(labelId) =>
         <div className="lite-mode-options" role="radiogroup" aria-labelledby={labelId}>
           {modes.map((mode) => {
             const label = t(mode === 'system' ? 'SettingsPage.system' : mode === 'light' ? 'SettingsPage.light' : 'SettingsPage.dark')
@@ -159,9 +154,8 @@ export function LiteAppearanceSettings() {
             onChange={(value) => { const next = PALETTES.find((id) => id === value); if (next) setAppearancePalette(next) }} /></span>
         </div>
       } />
-      {(['accent', 'surface', 'ink'] as const).map((key) => <SettingsRow key={key} label={text(key)}
-        description={text(key === 'accent' ? 'accentDescription' : key === 'surface' ? 'surfaceDescription' : 'inkDescription')} control={(id) => colorControl(key, id)} />)}
-      <SettingsRow label={text('font')} description={text('fontDescription')} control={(labelId) =>
+      {(['accent', 'surface', 'ink'] as const).map((key) => <SettingsRow key={key} label={text(key)} control={(id) => colorControl(key, id)} />)}
+      <SettingsRow label={text('font')} control={(labelId) =>
         <Segmented labelId={labelId} value={uiFont}
           options={[{ value: 'serif', label: text('fontSerif') }, { value: 'sans', label: text('fontSans') }, { value: 'mono', label: text('fontMono') }]}
           onChange={(next) => setPreference('uiFont', next)} />
