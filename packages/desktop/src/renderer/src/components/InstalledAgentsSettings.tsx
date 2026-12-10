@@ -353,7 +353,6 @@ function Group({ title, count, collapsible = false, children }: { title: string;
     <div className="agent-group">
       <div className="agent-group-head">
         <span className="agent-group-title">{title}</span>
-        <span className="agent-list-count">{count}</span>
       </div>
       {children}
     </div>
@@ -391,7 +390,6 @@ export function InstalledAgentsSettings() {
   return (
     <div className="agent-list">
       <div className="agent-list-head">
-        <span className="agent-list-title">{t('InstalledAgentsSettings.agentsOnThisComputer')}</span>
         <button type="button" className="button ghost agent-list-refresh" onClick={() => void recheck()} disabled={checking} title={t('InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn')}>
           <RefreshIcon />
           {checking ? t('InstalledAgentsSettings.scanning') : t('InstalledAgentsSettings.scanAgain')}

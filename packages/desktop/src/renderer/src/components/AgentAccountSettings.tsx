@@ -260,7 +260,7 @@ export function AgentAccountSettings() {
         const active = activeAccount(accounts, agent)
         return <section key={agent} className="account-agent-group" aria-label={agentLabel(agent)}>
           <header className="account-agent-heading">
-            <h3><AgentIcon agent={agent} />{agentLabel(agent)}<span>{t('SettingsPage.accountCount', { count: own.length })}</span></h3>
+            <h3><AgentIcon agent={agent} />{agentLabel(agent)}</h3>
             <AddAccount agent={agent} />
           </header>
           <div className="settings-card">

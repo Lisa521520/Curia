@@ -9945,7 +9945,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* Settings › 外部智能体: every agent in one place, grouped by what Curia can do with it. */
 .agent-list { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .agent-list-head { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
-.agent-list-title { font-weight: 600; }
 .agent-list-count {
   padding: 0 8px;
   border-radius: 999px;

@@ -340,7 +340,6 @@ export const MESSAGES = {
   "SettingsPage.accountsLoading": {"zh": "正在读取账号", "en": "Loading accounts"},
   "SettingsPage.accountsLoadingHint": {"zh": "账号与登录状态会在读取完成后显示。", "en": "Accounts and sign-in status will appear when loading finishes."},
   "SettingsPage.accountsDisconnected": {"zh": "连接后查看账号", "en": "Connect to view accounts"},
-  "SettingsPage.accountCount": {"zh": "{count} 个账号", "en": "Accounts: {count}"},
   "SettingsPage.accountEmptyHint": {"zh": "登录后可在这里切换账号。", "en": "Add and sign in to an account, then switch accounts here."},
   "SettingsPage.noAccountAgents": {"zh": "尚未安装支持账号管理的外部智能体", "en": "No installed agents support account management"},
   "SettingsPage.noAccountAgentsHint": {"zh": "尚未安装支持账号管理的 Agent。", "en": "Install an agent that supports account management to sign in and switch accounts here."},
@@ -5243,10 +5242,6 @@ export const MESSAGES = {
   "InstalledAgentsSettings.app": {
     "zh": "应用",
     "en": "App"
-  },
-  "InstalledAgentsSettings.agentsOnThisComputer": {
-    "zh": "这台电脑上的外部智能体",
-    "en": "External agents on this computer"
   },
   "InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn": {
     "zh": "装好或登录后，重新查一遍",
