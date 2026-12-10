@@ -1595,9 +1595,21 @@ button.task-tag:hover {
   -webkit-app-region: drag;
 }
 
+/* The Curia wordmark: a bookish serif in the spirit of Claude's Tiempos wordmark, used only for the
+   brand name, never for body text. Source Serif 4 (SIL OFL), latin subset, semibold. */
+@font-face {
+  font-family: 'Curia Brand';
+  src: url('./assets/curia-brand.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 .window-brand-name {
+  font-family: 'Curia Brand', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   font-size: var(--ui-control-size);
   font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text);
   user-select: none;
 }
