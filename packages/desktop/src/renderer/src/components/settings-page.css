@@ -356,15 +356,19 @@
 .settings .settings-section-header h2 { margin: 0; font-size: var(--settings-title); line-height: 1.2; font-weight: 600; letter-spacing: -.02em; }
 .settings .settings-section-header p { margin: 6px 0 0; max-width: 70ch; font-size: var(--settings-body); line-height: 1.5; font-weight: 400; color: var(--text-muted); }
 .settings .settings-subsection + .settings-subsection { margin-top: 40px; }
-.settings .settings-subsection-title { display: flex; align-items: center; gap: 10px; padding: 0; margin: 0 0 4px; border: 0; font-size: var(--settings-section); font-weight: 500; color: var(--text); }
+/* Same arrangement as the appearance page: heading over a hairline, rows between hairlines. */
+.settings .settings-subsection-title { display: flex; align-items: center; gap: 10px; padding: 0 0 20px; margin: 0; border-bottom: 1px solid var(--settings-line); font-size: var(--settings-section); font-weight: 500; color: var(--text); }
 .settings .settings-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
 
 /* Rows */
-.settings .settings-row { padding: 22px 0; gap: 12px 40px; align-items: flex-start; }
-.settings .settings-row + .settings-row { border-top: 1px solid var(--settings-line); }
+.settings .settings-row { padding: 14px 0; min-height: 84px; gap: 12px 40px; align-items: center; border-bottom: 1px solid var(--settings-line); }
+.settings .settings-row:last-child { border-bottom: 0; }
 .settings .settings-row-label { font-size: var(--settings-body); font-weight: 500; line-height: 1.45; }
 .settings .settings-row-description { margin: 4px 0 0; max-width: 66ch; font-size: var(--settings-secondary); line-height: 1.55; font-weight: 400; color: var(--text-muted); }
 .settings .settings-row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
+/* Group heads on the agent/account/provider pages carry the same hairline as a section title. */
+.settings .agent-group-head, .settings .account-agent-heading { padding-bottom: 12px; border-bottom: 1px solid var(--settings-line); }
+.settings .provider-entry:last-child { border-bottom: 0; }
 
 /* Controls */
 .settings .button { height: 30px; min-height: 30px; padding: 0 12px; gap: 6px; border: 1px solid transparent; border-radius: 8px; background: var(--fill); color: var(--text); font-size: var(--ui-control-size); font-weight: 400; }
