@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
 import packageJson from '../../../../package.json'
-import { localized, t, tr, useLocale } from '../i18n'
+import { localized, t, useLocale } from '../i18n'
 import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
@@ -171,18 +171,19 @@ function GitRow() {
 type Section = {
   id: string
   title: string
+  group: 'app' | 'integrations' | 'permissions'
   Icon: () => ReactElement
   Body: () => ReactElement
 }
 
 const SECTIONS: readonly Section[] = localized(() => ([
-  { id: 'model-providers', title: t('SettingsPage.modelProviders'), Icon: CloudIcon, Body: ModelProviderSettings },
-  { id: 'agents', title: t('SettingsPage.localAgents'), Icon: RobotIcon, Body: AgentSettings },
-  { id: 'accounts', title: t('AgentAccounts.title'), Icon: PersonIcon, Body: AgentAccountSettings },
-  { id: 'agent-proxy', title: t('AgentProxy.title'), Icon: ProxyIcon, Body: AgentProxySettings },
-  { id: 'permissions', title: t('SettingsPage.runAndPermissions'), Icon: PulseIcon, Body: RunPermissionSettings },
-  { id: 'appearance', title: t('SettingsPage.appearance'), Icon: ContrastIcon, Body: LiteAppearanceSettings },
-  { id: 'session-bell', title: t('SessionBell.title'), Icon: PulseIcon, Body: SessionBellSettings }
+  { id: 'appearance', title: t('SettingsPage.appearance'), group: 'app', Icon: ContrastIcon, Body: LiteAppearanceSettings },
+  { id: 'session-bell', title: t('SessionBell.title'), group: 'app', Icon: PulseIcon, Body: SessionBellSettings },
+  { id: 'model-providers', title: t('SettingsPage.modelProviders'), group: 'integrations', Icon: CloudIcon, Body: ModelProviderSettings },
+  { id: 'agents', title: t('SettingsPage.localAgents'), group: 'integrations', Icon: RobotIcon, Body: AgentSettings },
+  { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },
+  { id: 'agent-proxy', title: t('AgentProxy.title'), group: 'integrations', Icon: ProxyIcon, Body: AgentProxySettings },
+  { id: 'permissions', title: t('SettingsPage.runAndPermissions'), group: 'permissions', Icon: PulseIcon, Body: RunPermissionSettings }
 ]))
 
 export function SettingsPage() {
@@ -193,7 +194,7 @@ export function SettingsPage() {
   const content = useRef<HTMLElement>(null)
   const requestedId = useCore((state) => state.settingsSection)
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : requestedId
-  const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS[0]!
+  const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS.find((section) => section.id === 'model-providers') ?? SECTIONS[0]!
   useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [active.id])
 
   return (
@@ -201,21 +202,30 @@ export function SettingsPage() {
       <aside className="settings-nav" aria-label={t('SettingsPage.settingsCategories')} style={{ '--sidebar-width': `${sidebarWidth}px` }}>
         <div className="settings-nav-top">
           <h1>{t('StatusBar.settings')}</h1>
-          <button type="button" className="settings-back" onClick={() => setSettingsOpen(false)}>{tr('SettingsPage.back', { value1: <ArrowLeftIcon /> })}</button>
+          <button type="button" className="settings-back" aria-label={t('SettingsPage.backLabel')} title={t('SettingsPage.backLabel')} onClick={() => setSettingsOpen(false)}><ArrowLeftIcon /></button>
         </div>
         <nav className="settings-groups">
-          {SECTIONS.map((section) => (
-            <button
-              key={section.id}
-              type="button"
-              className="settings-nav-item"
-              aria-current={section.id === active.id ? 'page' : undefined}
-              onClick={() => useCore.setState({ settingsSection: section.id })}
-            >
-              <section.Icon />
-              {section.title}
-              {section.id === 'agents' && <SettingsUpdateCount section={section.id} />}
-            </button>
+          {([
+            ['app', t('SettingsPage.groupApp')],
+            ['integrations', t('SettingsPage.groupIntegrations')],
+            ['permissions', t('SettingsPage.groupPermissions')]
+          ] as const).map(([group, label]) => (
+            <div className="settings-nav-group" key={group}>
+              <div className="settings-nav-group-label">{label}</div>
+              {SECTIONS.filter((section) => section.group === group).map((section) => (
+                <button
+                  key={section.id}
+                  type="button"
+                  className="settings-nav-item"
+                  aria-current={section.id === active.id ? 'page' : undefined}
+                  onClick={() => useCore.setState({ settingsSection: section.id })}
+                >
+                  <section.Icon />
+                  {section.title}
+                  {section.id === 'agents' && <SettingsUpdateCount section={section.id} />}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <footer className="settings-nav-footer"><span>{packageJson.productName}</span><span>v{packageJson.version}</span></footer>

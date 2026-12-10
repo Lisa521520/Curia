@@ -5801,6 +5801,22 @@ export const MESSAGES = {
     "zh": "外观",
     "en": "Appearance"
   },
+  "SettingsPage.groupApp": {
+    "zh": "应用",
+    "en": "App"
+  },
+  "SettingsPage.groupIntegrations": {
+    "zh": "集成",
+    "en": "Integrations"
+  },
+  "SettingsPage.groupPermissions": {
+    "zh": "权限",
+    "en": "Permissions"
+  },
+  "SettingsPage.backLabel": {
+    "zh": "返回",
+    "en": "Back"
+  },
   "SettingsPage.terminal": {
     "zh": "终端",
     "en": "Terminal"

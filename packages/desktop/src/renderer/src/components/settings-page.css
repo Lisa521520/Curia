@@ -320,3 +320,122 @@
 @media (max-width: 760px) {
   .proxy-advanced-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---------------------------------------------------------------------------
+   Codex-style settings, measured against the Codex desktop settings window:
+   ~31%-wide sidebar, 28px sidebar title, 18px nav rows, 40px page title,
+   19px row labels with 16.5px descriptions, 90px rows, quiet filled controls.
+--------------------------------------------------------------------------- */
+.settings {
+  --settings-type: 17px;
+  --settings-row-type: 19px;
+  --settings-secondary: 16.5px;
+  --settings-line: color-mix(in srgb, var(--text) 8%, transparent);
+  --settings-section-gap: 56px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* Sidebar */
+.settings .settings-nav { width: clamp(300px, 31%, 520px); }
+.settings .settings-nav-top { gap: 10px; padding: 30px 26px 12px; }
+.settings .settings-nav-top h1 { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+.settings .settings-back { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); }
+.settings .settings-back:hover { background: var(--fill); color: var(--text); }
+.settings .settings-back svg { width: 20px; height: 20px; }
+.settings .settings-groups { padding: 8px 16px 28px; gap: 0; }
+.settings .settings-nav-group { display: flex; flex-direction: column; gap: 2px; }
+.settings .settings-nav-group + .settings-nav-group { margin-top: 26px; }
+.settings .settings-nav-group-label { padding: 0 14px 8px; font-size: 16px; font-weight: 400; color: var(--text-muted); }
+.settings .settings-nav-item { min-height: 46px; height: 46px; padding: 0 14px; gap: 14px; font-size: 18px; line-height: 1; font-weight: 400; border-radius: 12px; color: var(--text); }
+.settings .settings-nav-item:hover { background: var(--fill); }
+.settings .settings-nav-item[aria-current="page"] { background: var(--fill-2); color: var(--text); font-weight: 500; }
+.settings .settings-nav-item svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--text-muted); }
+.settings .settings-nav-item[aria-current="page"] svg { color: var(--text); }
+.settings-nav-footer { margin: 0 26px; padding: 20px 0; border-top: 1px solid var(--settings-line); font-size: 13px; }
+
+/* Content */
+.settings .settings-inner { width: 100%; max-width: 900px; margin-inline: auto; padding: 58px 40px 96px; box-sizing: border-box; }
+.settings .settings-section-header { margin-bottom: 46px; padding: 0; border: 0; }
+.settings .settings-section-header h2 { margin: 0; font-size: 40px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+.settings .settings-section-header p { margin: 10px 0 0; max-width: 70ch; font-size: 18px; line-height: 1.5; font-weight: 400; color: var(--text-muted); }
+.settings .settings-subsection + .settings-subsection { margin-top: var(--settings-section-gap); }
+.settings .settings-subsection-title { display: flex; align-items: center; gap: 10px; padding: 0; margin: 0 0 6px; border: 0; font-size: 20px; font-weight: 500; color: var(--text); }
+.settings .settings-subsection-title > svg { display: none; }
+.settings .settings-card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+
+/* Rows */
+.settings .settings-row { padding: 30px 0; gap: 16px 48px; align-items: flex-start; }
+.settings .settings-row + .settings-row { border-top: 1px solid var(--settings-line); }
+.settings .settings-row-label { font-size: 19px; font-weight: 500; line-height: 1.45; }
+.settings .settings-row-description { margin: 6px 0 0; max-width: 66ch; font-size: 16.5px; line-height: 1.55; font-weight: 400; color: var(--text-muted); }
+.settings .settings-row-control { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-left: auto; }
+
+/* Controls */
+.settings .button { height: 40px; min-height: 40px; padding: 0 18px; gap: 8px; border: 1px solid transparent; border-radius: 12px; background: var(--fill); color: var(--text); font-size: 17px; font-weight: 400; }
+.settings .button:hover:not(:disabled) { background: var(--fill-2); }
+.settings .button.primary { border-color: transparent; background: var(--fill-2); color: var(--text); font-weight: 500; }
+.settings .button.primary:hover:not(:disabled) { background: var(--fill); }
+.settings .button.ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
+.settings .button.ghost:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+.settings .button.small { height: 34px; padding: 0 14px; font-size: 15px; }
+.settings .button svg { width: 18px; height: 18px; }
+.settings .input { min-height: 42px; padding: 9px 14px; border-radius: 12px; font-size: 17px; }
+.settings .chat-picker:is([data-size="large"], [data-size="field"]) { height: 42px; padding: 0 14px; border-radius: 12px; font-size: 17px; }
+.settings .segmented { gap: 2px; padding: 3px; border-radius: 12px; }
+.settings .segmented button { height: 34px; padding: 0 18px; border-radius: 10px; font-size: 17px; }
+.settings .stepper { border-radius: 12px; }
+.settings .stepper button { width: 38px; height: 38px; font-size: 18px; }
+.settings .stepper output { min-width: 70px; font-size: 17px; }
+.settings .switch-track { width: 46px; height: 26px; }
+.settings .switch-track::after { top: 2px; left: 2px; width: 22px; height: 22px; }
+.settings .switch input:checked + .switch-track::after { transform: translateX(20px); }
+.settings :is(.settings-state-pill, .settings-note, .chat-command-hint) { font-size: 14.5px; }
+.settings .settings-state-pill { padding: 4px 12px; border-radius: 9px; }
+.settings .provider-entry { padding: 30px 0; }
+.settings .provider-entry .settings-row { padding: 0; border-top: 0; }
+.settings .provider-entry .plugin-actions { justify-content: flex-end; }
+.settings .settings-section-toolbar { margin: 46px 0 8px; }
+.settings .settings-section-toolbar h3 { font-size: 20px; }
+.settings .settings-section-toolbar p { font-size: 16px; }
+.settings .settings-empty-state { padding: 36px; border-radius: 16px; background: var(--fill); }
+.settings .settings-empty-state h3 { font-size: 20px; }
+.settings .settings-empty-state p { font-size: 17px; }
+.settings .settings-loading { font-size: 17px; }
+@media (max-width: 1100px) {
+  .settings .settings-nav { width: 300px; }
+  .settings .settings-inner { padding: 44px 32px 72px; }
+}
+@media (max-width: 760px) {
+  .settings .settings-section-header h2 { font-size: 32px; }
+  .settings .settings-nav { width: 240px; }
+}
+
+/* Refinements measured from Codex's own 外观 page: controls are ~30px high with an 8px radius,
+   appearance rows run 84px, and its mode cards are 88x68. */
+.settings .button { height: 30px; min-height: 30px; padding: 0 12px; border-radius: 8px; font-size: 15px; gap: 6px; }
+.settings .button.small { height: 26px; padding: 0 10px; font-size: 13.5px; }
+.settings .button svg { width: 15px; height: 15px; }
+.settings .input { min-height: 32px; padding: 5px 10px; border-radius: 8px; font-size: 15px; }
+.settings .chat-picker:is([data-size="large"], [data-size="field"]) { height: 30px; padding: 0 10px; border-radius: 8px; font-size: 15px; }
+.settings .segmented { padding: 2px; border-radius: 9px; }
+.settings .segmented button { height: 26px; padding: 0 12px; border-radius: 7px; font-size: 15px; }
+.settings .stepper { border-radius: 9px; }
+.settings .stepper button { width: 30px; height: 28px; }
+.settings .stepper output { min-width: 56px; font-size: 15px; }
+.settings .switch-track { width: 40px; height: 22px; }
+.settings .switch-track::after { width: 18px; height: 18px; }
+.settings .switch input:checked + .switch-track::after { transform: translateX(18px); }
+.settings .settings-row { padding: 22px 0; }
+.settings .settings-nav-item { min-height: 48px; height: 48px; font-size: 19px; }
+.settings .settings-nav-top h1 { font-size: 30px; }
+.settings .settings-nav-group-label { font-size: 16px; }
+
+/* Appearance page, as Codex lays it out. */
+.settings .lite-appearance .settings-row { padding: 16px 0; min-height: 84px; border-bottom: 1px solid var(--settings-line); }
+.settings .lite-appearance-style > h3 { font-size: 21px; font-weight: 500; padding-bottom: 24px; border-bottom: 1px solid var(--settings-line); }
+.settings .lite-mode-options { gap: 18px; }
+.settings .lite-mode-button { width: 88px; height: 68px; border-radius: 8px; }
+.settings .lite-appearance-advanced { margin-top: 44px; }
+.settings .lite-appearance-advanced-header { padding-bottom: 14px; }
+.settings .lite-appearance-expand, .settings .lite-appearance-reset { padding: 10px 0; font-size: 17px; }
