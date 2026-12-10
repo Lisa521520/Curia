@@ -6,7 +6,7 @@ import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-stor
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { ArrowLeftIcon, CloudIcon, ContrastIcon, LockIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
+import { ArrowLeftIcon, BellIcon, CloudIcon, ContrastIcon, LockIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -178,7 +178,7 @@ type Section = {
 
 const SECTIONS: readonly Section[] = localized(() => ([
   { id: 'appearance', title: t('SettingsPage.appearance'), group: 'app', Icon: ContrastIcon, Body: LiteAppearanceSettings },
-  { id: 'session-bell', title: t('SessionBell.title'), group: 'app', Icon: PulseIcon, Body: SessionBellSettings },
+  { id: 'session-bell', title: t('SessionBell.title'), group: 'app', Icon: BellIcon, Body: SessionBellSettings },
   { id: 'model-providers', title: t('SettingsPage.modelProviders'), group: 'integrations', Icon: CloudIcon, Body: ModelProviderSettings },
   { id: 'agents', title: t('SettingsPage.localAgents'), group: 'integrations', Icon: RobotIcon, Body: AgentSettings },
   { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },

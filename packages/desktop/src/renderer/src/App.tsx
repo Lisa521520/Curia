@@ -12,6 +12,7 @@ import { SidebarTasks } from './components/SidebarTasks'
 import { TaskChat } from './components/TaskChat'
 import { ConversationList } from './components/ConversationList'
 import { Sidebar } from './components/Sidebar'
+import { SidebarNavigation } from './components/SidebarNavigation'
 import { TitleBar } from './components/TitleBar'
 import { compactTitleBar } from './desktop-bridge'
 import { COLLAPSED_NAVIGATION_WIDTH } from './sidebar-width'
@@ -98,7 +99,8 @@ export function App() {
             : undefined
 
   // Expanding the navigation changes its width only; keep the same window frame and toolbar.
-  const framed = !settingsOpen && !maximizedUtility
+  // Settings live inside the same frame: the toolbar, brand and icon rail stay, the page is a pane.
+  const framed = !maximizedUtility
   useEffect(() => { compactTitleBar(framed) }, [framed])
 
   useEffect(() => {
@@ -133,7 +135,10 @@ export function App() {
     <div className="app" data-framed={framed || undefined} style={{ '--sidebar-navigation-width': `${menuCollapsed ? COLLAPSED_NAVIGATION_WIDTH : 0}px` }}>
       <main className="workspace" data-utility-maximized={maximizedUtility}>
         {settingsOpen ? (
-          <SettingsPage />
+          <>
+            {menuCollapsed && <SidebarNavigation />}
+            <SettingsPage />
+          </>
         ) : (
           <>
             <Sidebar>
@@ -177,7 +182,7 @@ export function App() {
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <TitleBar />}
-      {!settingsOpen && !maximizedUtility && <WindowBrand />}
+      {!maximizedUtility && <WindowBrand />}
       <StatusBar panelsInTitleBar={framed} />
       {search && <SearchPalette initial={search} />}
       {newTaskOpen && <NewTaskDialog />}
