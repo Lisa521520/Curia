@@ -9,7 +9,13 @@
 
 用你已配置的 CLI 和模型，把查资料、审代码、设计用例分别交给合适的智能体。结果回到原会话，有了方案就能建任务、看改动、做验收。
 
-[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-356579)](https://github.com/Lisa521520/Curia/releases/latest) [![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Lisa521520/Curia/total?color=356579)](https://github.com/Lisa521520/Curia/releases)
+[![Stars](https://img.shields.io/github/stars/Lisa521520/Curia?style=flat&color=8b7139)](https://github.com/Lisa521520/Curia/stargazers)
+[![Build](https://img.shields.io/github/actions/workflow/status/Lisa521520/Curia/release.yml?branch=main&label=build)](https://github.com/Lisa521520/Curia/actions/workflows/release.yml)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-356579)](https://github.com/Lisa521520/Curia/releases/latest)
+[![Linux backend](https://img.shields.io/badge/Linux%20backend-x64%20%7C%20ARM64-356579)](docs/REMOTE.md)
+[![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
 
 [下载](#下载) · [快速开始](#快速开始) · [单聊调用多家模型](#单聊调用多家模型) · [团队协作](#团队协作) · [接入智能体](#接入智能体) · [常见问题](#常见问题)
 

@@ -9,7 +9,13 @@
 
 Use your configured CLIs and models to assign research, code review and test design to the right agents. Results come back to the original chat. Once you have a plan, you can turn it into a task, inspect the changes and approve the work.
 
-[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-356579)](https://github.com/Lisa521520/Curia/releases/latest) [![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Lisa521520/Curia/total?color=356579)](https://github.com/Lisa521520/Curia/releases)
+[![Stars](https://img.shields.io/github/stars/Lisa521520/Curia?style=flat&color=8b7139)](https://github.com/Lisa521520/Curia/stargazers)
+[![Build](https://img.shields.io/github/actions/workflow/status/Lisa521520/Curia/release.yml?branch=main&label=build)](https://github.com/Lisa521520/Curia/actions/workflows/release.yml)
+[![Windows x64](https://img.shields.io/badge/Windows-x64-356579)](https://github.com/Lisa521520/Curia/releases/latest)
+[![Linux backend](https://img.shields.io/badge/Linux%20backend-x64%20%7C%20ARM64-356579)](docs/REMOTE.md)
+[![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
 
 [Download](#download) · [Quick start](#quick-start) · [Multi-provider chat](#models-from-multiple-providers-in-one-chat) · [Team workflows](#team-workflows) · [Agent connections](#agent-connections) · [FAQ](#faq)
 
