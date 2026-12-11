@@ -111,6 +111,9 @@ try {
   checkoutCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   cleanCheckout = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === ''
 } catch { /* source archive */ }
+// NSIS may add its own standard helper (for example resources/elevate.exe)
+// to the prepackaged directory. Hash the final installer payload after that step.
+if (!dirOnly) run(builder, ['--win', 'nsis', '--x64', '--prepackaged', payload, '--publish', 'never'], desktop)
 const payloadSums = []
 for (const file of filesIn(payload).sort()) payloadSums.push(`${await sha256(path.join(payload, file))}  ${file}`)
 const sumsFile = path.join(dist, 'PAYLOAD-SHA256SUMS')
@@ -118,8 +121,6 @@ mkdirSync(dist, { recursive: true })
 writeFileSync(sumsFile, `${payloadSums.join('\n')}\n`)
 console.log(`[Curia] Windows payload verified: ${payloadSums.length} files, version ${pkg.version}`)
 if (dirOnly) process.exit(0)
-
-run(builder, ['--win', 'nsis', '--x64', '--prepackaged', payload, '--publish', 'never'], desktop)
 const installerName = `Curia-${pkg.version}-windows-x64.exe`
 const installer = path.join(dist, installerName)
 if (!existsSync(installer)) throw new Error(`Installer missing: ${installerName}`)
