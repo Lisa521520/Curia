@@ -54,7 +54,7 @@ On Windows 11 x64, download `Curia-<version>-windows-x64.exe` and `SHA256SUMS` f
 ## Quick start
 
 1. **Prepare an agent.** Codex CLI users can keep their existing sign-in. To start with DeepSeek Harness (DSH), install Node.js 24.x (at least 24.9.0) and run the PowerShell commands below.
-2. **Connect a model.** Restart Curia and enable the CLI in Settings → External agents. Use its local configuration, or add your endpoint and key in Settings → Model providers, select the model and choose **Save and test**.
+2. **Connect a model.** Restart Curia and enable the CLI in Settings → Agents. Use its local configuration, or add your endpoint and key in Settings → Providers, select the model and choose **Save and test**.
 3. **Send a first message.** Click **+** in the conversation sidebar, open a single chat and check the provider and model shown in the composer. Send “Reply with CONNECTED.” Once the reply arrives, try delegating a small assignment.
 
 ```powershell
@@ -66,7 +66,7 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 
 ## Agent connections
 
-Curia launches agents through local CLIs. This version includes adapters for Codex, DeepSeek Harness, Claude Code, Cursor, OpenCode, Pi, Antigravity, ZCode, Kimi Code, Gemini CLI, CodeBuddy, CodeArts, TRAE CLI and omp. Install and authorize the CLI you want, then check its status in Settings → External agents. Models, tools and permission modes depend on that CLI and its provider.
+Curia launches agents through local CLIs. This version includes adapters for Codex, DeepSeek Harness, Claude Code, Cursor, OpenCode, Pi, Antigravity, ZCode, Kimi Code, Gemini CLI, CodeBuddy, CodeArts, TRAE CLI and omp. Install and authorize the CLI you want, then check its status in Settings → Agents. Models, tools and permission modes depend on that CLI and its provider.
 
 ## More you can do
 

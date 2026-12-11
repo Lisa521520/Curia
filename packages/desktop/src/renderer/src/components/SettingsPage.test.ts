@@ -45,8 +45,8 @@ beforeEach(() => {
 
 describe('Lite settings', () => {
   const categories = [
-    ['model-providers', 'SettingsPage.modelProviders'],
     ['agents', 'SettingsPage.localAgents'],
+    ['model-providers', 'SettingsPage.modelProviders'],
     ['accounts', 'AgentAccounts.title'],
     ['agent-proxy', 'AgentProxy.title'],
     ['permissions', 'SettingsPage.runAndPermissions'],
@@ -66,6 +66,9 @@ describe('Lite settings', () => {
     expect(page).toContain('type="search"')
     expect(navigation).toContain('引导')
     expect(navigation).toContain(t('SettingsPage.groupRemote'))
+    expect(navigation).toMatch(/模型与智能体[\s\S]*?>智能体[\s\S]*?>服务商[\s\S]*?>账号[\s\S]*?网络[\s\S]*?>代理/)
+    expect(navigation).not.toContain('外部智能体')
+
     expect(page).toContain('历史会话')
     expect(page).toContain('键盘快捷键')
     expect(navigation).not.toContain('settings-group-title')

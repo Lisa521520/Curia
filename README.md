@@ -56,7 +56,7 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是基于复�
 ## 快速开始
 
 1. **准备一个智能体。** 已登录 Codex CLI 的用户可以沿用本机登录。首次使用 DeepSeek Harness（DSH），先装 Node.js 24.x（至少 24.9.0），再在 PowerShell 中运行下面的命令。
-2. **接通模型。** 重新打开 Curia，在「设置 → 外部智能体」检测并启用 CLI。沿用本机配置，或在「设置 → 服务商」添加自己的接口和 Key，选择模型并点击「保存并测试」。
+2. **接通模型。** 重新打开 Curia，在「设置 → 智能体」检测并启用 CLI。沿用本机配置，或在「设置 → 服务商」添加自己的接口和 Key，选择模型并点击「保存并测试」。
 3. **发第一条消息。** 点会话栏「＋」，选「单聊」，确认输入栏显示所需的服务商和模型，发送“请回复连接成功”。收到回复后，就可以尝试委派。
 
 ```powershell
@@ -68,7 +68,7 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 
 ## 接入智能体
 
-Curia 通过本机 CLI 启动智能体。当前版本包含 Codex、DeepSeek Harness、Claude Code、Cursor、OpenCode、Pi、Antigravity、ZCode、Kimi Code、Gemini CLI、CodeBuddy、CodeArts、TRAE CLI 和 omp 的适配。安装并授权所需的 CLI 后，在「设置 → 外部智能体」查看检测结果。具体模型、工具和权限模式取决于该 CLI 及服务商。
+Curia 通过本机 CLI 启动智能体。当前版本包含 Codex、DeepSeek Harness、Claude Code、Cursor、OpenCode、Pi、Antigravity、ZCode、Kimi Code、Gemini CLI、CodeBuddy、CodeArts、TRAE CLI 和 omp 的适配。安装并授权所需的 CLI 后，在「设置 → 智能体」查看检测结果。具体模型、工具和权限模式取决于该 CLI 及服务商。
 
 
 

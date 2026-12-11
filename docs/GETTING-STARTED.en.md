@@ -42,7 +42,7 @@ pnpm --version
 dsh --version
 ```
 
-Restart Curia. In Settings → External agents, detect and enable DeepSeek Harness. Click Check local models to list local models; the first check may prepare the runtime and download dependencies. It does not send a chat message.
+Restart Curia. In Settings → Agents, detect and enable DeepSeek Harness. Click Check local models to list local models; the first check may prepare the runtime and download dependencies. It does not send a chat message.
 
 Detecting the CLI does not prove that an account is signed in, a provider is authorized or a model actually responds. If no models are listed, check your own DSH provider configuration or configure a compatible provider in Curia. If only the DSH desktop application was found, install the standalone npm CLI above. Do not assume an unvalidated alpha release is compatible.
 
@@ -56,7 +56,7 @@ codex --version
 codex login
 ```
 
-Complete Codex's own authorization, restart Curia, then detect and enable Codex under Settings → External agents. An existing supported local configuration may also be used. DSH can be used without Codex and vice versa. See [OpenAI Codex](https://github.com/openai/codex).
+Complete Codex's own authorization, restart Curia, then detect and enable Codex under Settings → Agents. An existing supported local configuration may also be used. DSH can be used without Codex and vice versa. See [OpenAI Codex](https://github.com/openai/codex).
 
 ## 3. Configure model access
 
@@ -64,7 +64,7 @@ Complete Codex's own authorization, restart Curia, then detect and enable Codex 
 
 **Manage a separate provider in Curia:**
 
-1. Open Settings → Model providers → Add provider.
+1. Open Settings → Providers → Add provider.
 2. Choose a matching preset or Custom. Follow the provider's official instructions for the endpoint, your own API key, model ID, applicable agents, default model and required parameters. For a DeepSeek API key, use the [official DeepSeek platform](https://platform.deepseek.com/).
 3. Select an applicable protocol (such as OpenAI Chat Completions, Responses, or Anthropic Messages). Not every external agent supports every protocol; do not force unsupported configurations.
 4. Save and test. Connection testing can issue real model requests and incur charges. Read the results and correct any invalid endpoint, key, model or authorization.

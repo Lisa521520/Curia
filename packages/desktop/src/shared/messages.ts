@@ -2896,8 +2896,8 @@ export const MESSAGES = {
     "en": "Generate message"
   },
   "ConversationActions.onlyWasFoundOnThisComputerInstallAnother": {
-    "zh": "这台电脑上只找到了 {value1}。装好另一个外部智能体后，在 设置 → 外部智能体 里重新检测，就可以移交了。",
-    "en": "Only {value1} was found on this computer. Install another external agent and scan again in Settings → External agents to enable handoffs."
+    "zh": "这台电脑上只找到了 {value1}。装好另一个外部智能体后，在 设置 → 智能体 里重新检测，就可以移交了。",
+    "en": "Only {value1} was found on this computer. Install another external agent and scan again in Settings → Agents to enable handoffs."
   },
   "ConversationActions.deleteThisConversationAndItsChatHistoryProject": {
     "zh": "删除这条会话及其聊天记录？项目目录或 Curia 托管目录都会保留，不会改动其中的文件。",
@@ -5840,9 +5840,10 @@ export const MESSAGES = {
     "en": "App"
   },
   "SettingsPage.groupIntegrations": {
-    "zh": "集成",
-    "en": "Integrations"
+    "zh": "模型与智能体",
+    "en": "Models & agents"
   },
+  "SettingsPage.groupNetwork": {"zh": "网络", "en": "Network"},
   "SettingsPage.groupGuide": { "zh": "引导", "en": "Guide" },
   "SettingsPage.groupPermissions": {
     "zh": "权限",
@@ -5873,8 +5874,8 @@ export const MESSAGES = {
   "SettingsPage.adjust": {"zh": "调整", "en": "Adjust"},
   "SettingsPage.permissions": {"zh": "权限", "en": "Permissions"},
   "SettingsPage.localAgents": {
-    "zh": "外部智能体",
-    "en": "External agents"
+    "zh": "智能体",
+    "en": "Agents"
   },
   "SettingsPage.planning": {
     "zh": "规划",
@@ -9353,7 +9354,7 @@ export const MESSAGES = {
   "CcSwitchImport.unsupportedCore": { "zh": "当前核心不支持 CC Switch 导入。", "en": "This core does not support CC Switch import." },
   "CcSwitchImport.done": { "zh": "完成", "en": "Done" },
   "CcSwitchImport.readAgain": { "zh": "继续导入", "en": "Import more" },
-  "SettingsPage.modelProviders": { "zh": "服务商", "en": "Model providers" },
+  "SettingsPage.modelProviders": { "zh": "服务商", "en": "Providers" },
   "ProviderPicker.provider": { "zh": "服务商", "en": "Provider" },
   "ProviderPicker.ownAccount": { "zh": "本机配置", "en": "Local configuration" },
   "ProviderPicker.manage": { "zh": "管理服务商…", "en": "Manage providers…" },

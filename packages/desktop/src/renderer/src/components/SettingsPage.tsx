@@ -173,7 +173,7 @@ function GitRow() {
 type Section = {
   id: string
   title: string
-  group: 'app' | 'integrations' | 'permissions' | 'remote' | 'guide'
+  group: 'app' | 'integrations' | 'network' | 'permissions' | 'remote' | 'guide'
   Icon: () => ReactElement
   Body: () => ReactElement
 }
@@ -181,10 +181,10 @@ type Section = {
 const SECTIONS: readonly Section[] = localized(() => ([
   { id: 'appearance', title: t('SettingsPage.appearance'), group: 'app', Icon: ContrastIcon, Body: LiteAppearanceSettings },
   { id: 'session-bell', title: t('SessionBell.title'), group: 'app', Icon: BellIcon, Body: SessionBellSettings },
-  { id: 'model-providers', title: t('SettingsPage.modelProviders'), group: 'integrations', Icon: CloudIcon, Body: ModelProviderSettings },
   { id: 'agents', title: t('SettingsPage.localAgents'), group: 'integrations', Icon: RobotIcon, Body: AgentSettings },
+  { id: 'model-providers', title: t('SettingsPage.modelProviders'), group: 'integrations', Icon: CloudIcon, Body: ModelProviderSettings },
   { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },
-  { id: 'agent-proxy', title: t('AgentProxy.title'), group: 'integrations', Icon: ProxyIcon, Body: AgentProxySettings },
+  { id: 'agent-proxy', title: t('AgentProxy.title'), group: 'network', Icon: ProxyIcon, Body: AgentProxySettings },
   { id: 'permissions', title: t('SettingsPage.runAndPermissions'), group: 'permissions', Icon: PulseIcon, Body: RunPermissionSettings },
   { id: 'backend-location', title: t('BackendLocation.title'), group: 'remote', Icon: LaptopIcon, Body: BackendLocationSettings },
   { id: 'mobile', title: t('MobileSettings.title'), group: 'remote', Icon: PhoneIcon, Body: MobileSettings },
@@ -196,7 +196,7 @@ const SEARCH_TERMS: Record<string, string> = {
   appearance: '半透明侧边栏 半透明 侧栏 透明 translucent sidebar transparency 颜色 模式 主题 强调色 背景 前景 字体 字号 动效 语言 theme colour color font motion language appearance',
   'session-bell': '通知 铃声 回合 提问 审批 后台 notification bell approval question',
   'model-providers': '服务商 模型 接口 导入 API Key providers models endpoint',
-  agents: '安装 检测 外部 智能体 CLI Git Codex DSH agents install',
+  agents: '安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
   accounts: '账号 登录 额度 切换 account login quota',
   'agent-proxy': '代理 连接 网络 系统 手动 proxy network connection',
   permissions: '权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
@@ -248,6 +248,7 @@ export function SettingsPage() {
           {([
             ['app', t('SettingsPage.groupApp')],
             ['integrations', t('SettingsPage.groupIntegrations')],
+            ['network', t('SettingsPage.groupNetwork')],
             ['permissions', t('SettingsPage.groupPermissions')],
             ['remote', t('SettingsPage.groupRemote')],
             ['guide', t('SettingsPage.groupGuide')]

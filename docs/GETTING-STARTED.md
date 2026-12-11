@@ -17,7 +17,7 @@
    ```
 
 4. 确认一致，再运行安装程序，按提示安装。安装后从开始菜单打开 Curia。如 Windows 显示来源或签名提示，先核对发布来源和校验值，再决定是否继续；不要关闭系统安全保护。
-5. 打开左下角「设置」，先检查「外部智能体」。安装 Curia 并不意味着已安装、登录或授权任何模型。
+5. 打开左下角「设置」，先检查「智能体」。安装 Curia 并不意味着已安装、登录或授权任何模型。
 
 ## 2. 准备外部 CLI
 
@@ -44,7 +44,7 @@ pnpm --version
 dsh --version
 ```
 
-重新打开 Curia，在「设置 → 外部智能体」找到 DeepSeek Harness：
+重新打开 Curia，在「设置 → 智能体」找到 DeepSeek Harness：
 
 - 重新检测，确保可识别 CLI 版本，并启用该智能体。
 - 可以点击「验证本机模型」，读取模型目录。此操作本身不发送对话消息；首次可能下载并准备运行时，需等待完成。
@@ -61,7 +61,7 @@ codex --version
 codex login
 ```
 
-完成 Codex CLI 自己的登录或授权流程，重新打开 Curia，在「设置 → 外部智能体」检测并启用 Codex。若已有受支持的本机服务商配置，可继续使用。没有 Codex 也可以使用已配置好的 DSH；二者不互相依赖。官方说明见 [OpenAI Codex](https://github.com/openai/codex)。
+完成 Codex CLI 自己的登录或授权流程，重新打开 Curia，在「设置 → 智能体」检测并启用 Codex。若已有受支持的本机服务商配置，可继续使用。没有 Codex 也可以使用已配置好的 DSH；二者不互相依赖。官方说明见 [OpenAI Codex](https://github.com/openai/codex)。
 
 ## 3. 选择模型服务商
 
