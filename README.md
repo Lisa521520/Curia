@@ -19,9 +19,7 @@
 
 Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是独立维护的 Windows 桌面工作台。
 
-[![Curia 完整窗口实录：在单聊中选择多个模型，发送委派并查看返回结果](docs/assets/curia-multi-model-demo.webp)](docs/assets/curia-multi-model-demo.webp)
-
-实录中，DeepSeek 检查引号转义，Kimi 设计换行用例，通义千问核对零值。三项结果陆续回到同一条单聊。已缩短等待时间。[查看原尺寸动图](docs/assets/curia-multi-model-demo.webp)
+[![Curia 完整窗口：左侧会话栏、中间单聊委派卡片、右侧委派记录和底部输入框](docs/assets/curia-multi-model.png)](docs/assets/curia-multi-model.png)
 
 <a id="一条单聊调用两个智能体"></a>
 <a id="一条单聊调用四家模型"></a>
@@ -30,7 +28,7 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是独立维�
 
 一次 CSV 导出准备上线，你可以把“检查数字和空值”交给一个模型，把“检查引号转义”交给另一个，再请擅长测试的智能体核对换行和表头。点单聊输入框的「＋ → 委派子任务」，为每项工作选智能体、服务商、模型和权限。工作卡片会显示谁在运行、谁需要你确认、谁已经交回结果。
 
-你可以按任务和账号选择模型组合。另一次实测还通过 Codex 调用 GPT 核对数字与空值。[查看委派完成后的整窗截图](docs/assets/curia-multi-model.png)
+上图是 Curia 的完整窗口实拍。这次示例用到了 GPT、DeepSeek、Kimi 和通义千问。你可以按自己的账号和任务选择组合。
 
 ## 团队协作
 

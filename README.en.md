@@ -19,9 +19,7 @@ Use the CLIs and models you already have to split a job across agents. Ask one t
 
 Curia is an independently maintained Windows desktop workbench based on [Antumi](https://github.com/flyhero/antumi) v0.22.3.
 
-[![Full-window recording of assigning work to multiple models and receiving their results in one Curia chat](docs/assets/curia-multi-model-demo.webp)](docs/assets/curia-multi-model-demo.webp)
-
-In this recording, DeepSeek checks CSV quoting, Kimi proposes a line-break test, and Qwen checks zero values. The results return to the same chat. Waiting time is shortened. [View the full-size recording](docs/assets/curia-multi-model-demo.webp)
+[![Full Curia window with a chat, delegation cards and the assignment history](docs/assets/curia-multi-model.png)](docs/assets/curia-multi-model.png)
 
 <a id="two-agents-in-one-chat"></a>
 <a id="four-model-families-in-one-chat"></a>
@@ -30,7 +28,7 @@ In this recording, DeepSeek checks CSV quoting, Kimi proposes a line-break test,
 
 Before shipping a CSV export, give one model the numeric and empty-field cases, another the quoting rules, and a third the line endings. In the chat composer, choose **+ → Delegate work** and select an agent, provider, model and permission level. The cards show which assignments are running, which need your input and which have returned results.
 
-Choose a combination that fits your task and accounts. In another run, we also used Codex to delegate numeric checks to GPT. [Full-window screenshot of the completed assignments](docs/assets/curia-multi-model.png)
+The full-window capture above shows a real run with GPT, DeepSeek, Kimi and Qwen. Choose a different mix according to the job and the models available to your accounts.
 
 ## Team workflows
 
