@@ -57,7 +57,7 @@ export function WechatRemoteSettings() {
     <>
       <SettingsRow
         label={t('WechatRemote.connection')}
-        description={t(status?.enabled ? 'WechatRemote.usage' : 'WechatRemote.description')}
+        description={status?.enabled ? t('WechatRemote.usage') : undefined}
         control={() => <span className="muted" role="status">{status ? stateText(status) : t('MobileSettings.loading')}</span>}
       />
       {!pairing && canPair && (
@@ -84,7 +84,7 @@ export function WechatRemoteSettings() {
       {showPicker && status && (
         <SettingsRow
           label={t('WechatRemote.conversation')}
-          description={confirm ? t('WechatRemote.authorizeDescription') : t(authorized ? 'WechatRemote.currentDescription' : 'WechatRemote.conversationDescription')}
+          description={confirm ? t('WechatRemote.authorizeDescription') : authorized ? t('WechatRemote.currentDescription') : undefined}
           control={(labelId) => (
             <form className="mobile-inline-form" onSubmit={(event) => {
               event.preventDefault()
