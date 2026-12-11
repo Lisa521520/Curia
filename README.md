@@ -84,12 +84,6 @@ Curia 通过本机 CLI 启动智能体。当前版本包含 Codex、DeepSeek Har
 | 管理运行与用量 | 在设置中调整并发和通知，在会话中处理审批。支持额度上报的账号可在状态栏查看用量和重置时间。 |
 | 调整桌面外观 | 自定义快捷键、导入导出主题，分别设置界面、阅读和代码字号。 |
 
-<details>
-<summary>查看外观设置</summary>
-
-![Curia 外观设置中的颜色模式、主题、字体和侧边栏选项](docs/assets/curia-appearance.png)
-
-</details>
 
 ## 常见问题
 
