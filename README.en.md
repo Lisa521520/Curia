@@ -5,7 +5,7 @@
 
 # Curia
 
-**Take an agent discussion through to a reviewed project change on Windows.**
+**Put multiple AI agents to work in one chat, a group discussion or a project task on Windows.**
 
 [Download for Windows x64](https://github.com/Lisa521520/Curia/releases/latest) · [Getting started](docs/GETTING-STARTED.en.md) · [简体中文](README.md)
 
@@ -13,9 +13,24 @@
 
 Curia brings locally installed agent CLIs such as DeepSeek Harness (DSH) and Codex into one desktop workspace. Ask one agent to read the code, have a team compare approaches, then give the agreed change to the same team as a task. Open the task to see its conversation, Git changes and review status together.
 
-![Two agents in a roundtable discussion with the chair and analyst listed on the right](docs/assets/curia-workspace.png)
+![Codex and DeepSeek Harness working on two assignments in the same chat](docs/assets/curia-delegation-running.png)
 
-[Quick start](#quick-start) · [Chat and references](#chat-and-references) · [Agents and teams](#agents-and-teams) · [Group discussions](#group-discussions) · [Tasks and review](#tasks-and-review) · [Project tools](#project-tools) · [Providers and settings](#providers-and-settings)
+[Single-chat demo](#two-agents-in-one-chat) · [Quick start](#quick-start) · [Chat and references](#chat-and-references) · [Agents and teams](#agents-and-teams) · [Group discussions](#group-discussions) · [Tasks and review](#tasks-and-review) · [Project tools](#project-tools) · [Providers and settings](#providers-and-settings)
+
+## Two agents in one chat
+
+In the **CSV export launch check** shown above, we dispatched two read-only assignments from one conversation. Both agents worked at the same time. Here is what each sent back.
+
+| Agent | Assignment | Result returned to the chat |
+| --- | --- | --- |
+| Codex · GPT-6.2-Astra | Find input values an exporter might mishandle. | Preserve numeric zero instead of writing an empty field. A string containing a comma and a double quote should round-trip as one field. |
+| DeepSeek Harness · Qwen3.8-flash | Design acceptance cases with an input and an expected output. | Supplied an ordinary record and a record whose city contains a comma, with the expected CSV for each. |
+
+Once both results arrived, the main chat added numeric zero and quote escaping to the acceptance checklist.
+
+To try it, open a single chat and choose **+ → Delegate work**. Pick an enabled agent, describe its assignment and dispatch it. Repeat with another agent for the second question. Open **Details** on a card to follow that assignment. Once the results return, you can ask a follow-up in the original conversation, such as “Turn these cases into a checklist for the release.”
+
+![The same chat after both real calls completed, with model names and returned results](docs/assets/curia-delegation-complete.png)
 
 ## Quick start
 
@@ -46,6 +61,8 @@ A team can include saved agents and independently configured members, each with 
 ![A saved team with a chair responsible for development and testing and a read-only analyst](docs/assets/curia-team.png)
 
 ## Group discussions
+
+![Two agents in a roundtable discussion with the chair and analyst listed on the right](docs/assets/curia-workspace.png)
 
 | Format | When to use it |
 | --- | --- |

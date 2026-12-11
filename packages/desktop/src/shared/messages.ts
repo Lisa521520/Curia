@@ -3785,7 +3785,6 @@ export const MESSAGES = {
   "DiscussionView.passedCount": {"zh": "通过 {passed}/{total}", "en": "{passed}/{total} passed"},
   "DiscussionView.changeCount": {"zh": "需修改 {count}/{total}", "en": "{count}/{total} want changes"},
   "DiscussionView.passedSoFar": {"zh": "{passed}/{total}", "en": "{passed}/{total}"},
-  "DiscussionView.reviewedAlone": {"zh": "互不可见", "en": "each on their own"},
   "DiscussionView.allPassedFinal": {"zh": "第 {version} 版定稿（全员通过）", "en": "Every reviewer passed it: draft {version} is final"},
   "DiscussionView.finalWithoutPass": {"zh": "第 {version} 版定稿（未全通过）", "en": "Draft {version} is final without every reviewer passing it"},
   "DiscussionView.author": {"zh": "作者", "en": "Author"},

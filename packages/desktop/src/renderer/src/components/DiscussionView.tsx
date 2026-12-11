@@ -379,7 +379,7 @@ function ResearchRounds({ discussion, posts, fresh }: { discussion: Discussion; 
         const rest = list.filter((post) => !findings.includes(post))
         return (
           <section key={round} className="discussion-round" aria-label={RESEARCH_STAGE[stage]}>
-            <div className="discussion-system">{RESEARCH_STAGE[stage]}{stage === 'research' && ` · ${t('DiscussionView.reviewedAlone')}`}{findings.length > 1 && (
+            <div className="discussion-system">{RESEARCH_STAGE[stage]}{findings.length > 1 && (
               <button type="button" className="link-button" aria-pressed={sideBySide} onClick={() => setPreference('discussionSideBySide', !sideBySide)}>
                 {sideBySide ? t('DiscussionView.viewSequentially') : t('DiscussionView.compareSideBySide')}
               </button>
@@ -413,7 +413,7 @@ function ReviewRounds({ discussion, posts, fresh }: { discussion: Discussion; po
         return (
           <section key={round} className="discussion-round" aria-label={STAGE_LABEL[stage](version)}>
             {round > 0 && (
-              <div className="discussion-system">{STAGE_LABEL[stage](version)}{stage === 'review' && ` · ${t('DiscussionView.reviewedAlone')}`}{reviews.length > 1 && (
+              <div className="discussion-system">{STAGE_LABEL[stage](version)}{reviews.length > 1 && (
                 <button type="button" className="link-button" aria-pressed={sideBySide} onClick={() => setPreference('discussionSideBySide', !sideBySide)}>
                   {sideBySide ? t('DiscussionView.viewSequentially') : t('DiscussionView.compareSideBySide')}
                 </button>

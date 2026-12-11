@@ -8,7 +8,7 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 721 modified, 385 added, 445 removed. Labels are from Git comparison and untracked source additions.
+Current index: 721 modified, 387 added, 445 removed. Labels are from Git comparison and untracked source additions.
 
 
 ## Modified for Curia — M (721)
@@ -738,7 +738,7 @@ M templates/source-plugin/README.md
 ```
 
 
-## Added for Curia — A (385)
+## Added for Curia — A (387)
 
 ```text
 A MODIFICATIONS.md
@@ -746,6 +746,8 @@ A NOTICE-Lite.txt
 A docs/THIRD_PARTY_LICENSES.txt
 A docs/THIRD_PARTY_NOTICES.md
 A docs/assets/curia-appearance.png
+A docs/assets/curia-delegation-complete.png
+A docs/assets/curia-delegation-running.png
 A docs/assets/curia-tasks.png
 A docs/assets/curia-team.png
 A docs/assets/curia-workspace.png
