@@ -5,7 +5,7 @@
 
 # Curia
 
-### 让不同的 AI 在同一条会话里分工
+### AI相互调用、交叉验证Harness
 
 用你已配置的 CLI 和模型，把查资料、审代码、设计用例分别交给合适的智能体。结果回到原会话，有了方案就能建任务、看改动、做验收。
 
@@ -32,7 +32,7 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是基于复�
 
 ## 团队协作
 
-把一项工作长期交给同一组人时，可以先保存角色，再决定要讨论还是直接执行。
+让AI进行团队协作，交叉验证准确性。把一项工作长期交给同一组人时，可以先保存角色，再决定要讨论还是直接执行。
 
 <table>
 <tr>
@@ -70,15 +70,7 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 
 Curia 通过本机 CLI 启动智能体。当前版本包含 Codex、DeepSeek Harness、Claude Code、Cursor、OpenCode、Pi、Antigravity、ZCode、Kimi Code、Gemini CLI、CodeBuddy、CodeArts、TRAE CLI 和 omp 的适配。安装并授权所需的 CLI 后，在「设置 → 外部智能体」查看检测结果。具体模型、工具和权限模式取决于该 CLI 及服务商。
 
-<details>
-<summary>展开查看这套配置实际跑通的全部模型</summary>
 
-此前的 Windows 实测中，14 个模型 ID 完成了只读委派。除截图中演示的模型外，还测过以下型号。
-
-- **通过 Codex 调用**　`gpt-6.2-sol`、`gpt-6.1-terra`、`gpt-6.1-sol`、`gpt-6-astra`、`gpt-6-sol`、`gpt-6-luna`、`gpt-5.6-luna`
-- **通过 DeepSeek Harness 调用**　`deepseek-v4-pro`、`qwen3.8-max`、`qwen4-max`
-
-Codex 目录另外返回了 `gpt-5.6-sol`、`gpt-5.6-terra` 和 `gpt-5.5`，实际派发时均被 CLI 拒绝。可用范围随本机 CLI、服务商及账号变化，表中的 ID 取自本次运行器报告。
 
 </details>
 
