@@ -1,95 +1,102 @@
 <!-- Modified for Curia; see MODIFICATIONS.md. -->
 <div align="center">
 
-<img src="docs/branding/curia-icon-app.png" alt="Curia logo" width="96" />
+<img src="docs/branding/curia-icon-app.png" alt="Curia" width="80" />
 
 # Curia
 
-A desktop workbench for locally installed AI coding agents.
+**Take an agent discussion through to a reviewed project change on Windows.**
 
-[简体中文](README.md) · English
-
-[Download for Windows x64](https://github.com/Lisa521520/Curia/releases) · [Getting started](docs/GETTING-STARTED.en.md) · [Report an issue](https://github.com/Lisa521520/Curia/issues)
-
-[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia?style=flat-square)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-52616b?style=flat-square)](https://github.com/Lisa521520/Curia/releases) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52616b?style=flat-square)](LICENSE)
+[Download for Windows x64](https://github.com/Lisa521520/Curia/releases/latest) · [Getting started](docs/GETTING-STARTED.en.md) · [简体中文](README.md)
 
 </div>
 
-Curia brings installed agent CLIs into one desktop application for conversations, group discussions, saved agents, teams and tasks. It is an independently maintained derivative of [Antumi](https://github.com/flyhero/antumi), not an official product of Antumi, DeepSeek or OpenAI.
+Curia brings locally installed agent CLIs such as DeepSeek Harness (DSH) and Codex into one desktop workspace. Ask one agent to read the code, have a team compare approaches, then give the agreed change to the same team as a task. Open the task to see its conversation, Git changes and review status together.
 
-The current distribution targets **Windows x64**. Windows 11 x64 is the environment used for release validation; Windows 10, ARM64, macOS, Linux and other platforms are not presented as independently validated, supported releases.
+![Two agents in a roundtable discussion with the chair and analyst listed on the right](docs/assets/curia-workspace.png)
 
-![Curia group chat workspace](docs/assets/curia-workspace.png)
+[Quick start](#quick-start) · [Chat and references](#chat-and-references) · [Agents and teams](#agents-and-teams) · [Group discussions](#group-discussions) · [Tasks and review](#tasks-and-review) · [Project tools](#project-tools) · [Providers and settings](#providers-and-settings)
 
-<sub>A demonstration conversation from a fresh installation, with a demonstration team; no maintainer conversations, accounts or projects are shown.</sub>
+## Quick start
 
-## What it does
+1. On Windows 11 x64, download the installer and its matching `SHA256SUMS`. Compare the installer hash using `Get-FileHash -Algorithm SHA256` in PowerShell before running it. [Latest release](https://github.com/Lisa521520/Curia/releases/latest)
+2. Set up one agent CLI with access to a model. Existing Codex users can use their CLI login. For the tested DSH setup, install Node.js 24.x (24.9.0 or later) and run the two commands below.
+3. Restart Curia and enable the detected CLI in Settings → External agents. Choose the provider and model in the new chat composer. To use your own API key, add the endpoint in Settings → Model providers and select **Save and test** first.
+4. Click **+** in the conversation sidebar, choose a single chat and send “Reply with CONNECTED.” You can chat without adding a project. Add a Git repository when you want to try a worktree task.
 
-- **Chat:** individual and group conversations, session history, message references, plans, approvals and progress.
-- **Agents and teams:** save your own agent and team configurations, delegate work as needed, and choose from independent avatar collections.
-- **Tasks:** list and board management, project and worktree integration, execution and acceptance.
-- **Model access:** detect external CLIs, configure compatible model providers, choose models, and view available account or quota information, subject to the agent, provider and account.
-- **Desktop experience:** themes, interface and reading fonts, keyboard shortcuts, conversation notifications, sidebars and in-window tools.
+```powershell
+npm install -g pnpm@12.5.1
+npm install -g @deepseek-ai/dsh@0.2.2-rc.5
+```
 
-Curia does not include model credits, subscriptions or API keys. Users install or configure each external CLI and compatible provider themselves. A fresh installation does not include the maintainer's conversations, saved teams, project files or accounts.
+DSH prepares a dedicated runtime on first use. See the [setup walkthrough](docs/GETTING-STARTED.en.md) and [DSH troubleshooting notes (Chinese)](docs/DEEPSEEK.md).
+
+## Chat and references
+
+- **Pick up work by project.** The sidebar groups conversations by project. Collapse it to an icon rail, search your session history or branch from a reply to explore a different approach.
+- **Bring context into a message.** Type `@` to choose an agent, team, file, project or conversation. Use the **+** menu in the composer to delegate part of the work.
+- **Inspect what a turn produced.** Review tool activity, approvals and change summaries. Open files listed as deliverables at the end of a reply. Available execution modes, models and usage details depend on the agent.
+
+## Agents and teams
+
+Save a recurring role under **My agents**. For example, give a code reviewer read-only capabilities, a model and review instructions, then start a chat from the agent list. Each agent can use one of 100 selectable icons.
+
+A team can include saved agents and independently configured members, each with a provider, model and responsibilities. Assign a chair and reuse the team for discussions or project tasks. Team icons come in ten group designs and ten color variants.
+
+![A saved team with a chair responsible for development and testing and a read-only analyst](docs/assets/curia-team.png)
+
+## Group discussions
+
+| Format | When to use it |
+| --- | --- |
+| Roundtable | Collect independent views and have the chair summarize agreements and differences. |
+| Draft and review | Produce a draft and ask other members to review it. |
+| Parallel research | Split a question into investigations and combine the findings into a report. |
+
+Choose **Group chat** when starting a conversation, then select the team, format and round limit. Attach images or files, follow each member’s progress or request an early summary. From the report, follow up with a member, start a draft or create a task with the same team.
+
+## Tasks and review
+
+Suppose a team agrees to change an export feature. Create a task from the conclusion, choose the project and executor, and give the reviewer a concrete acceptance criterion such as “The exported column names match the example.”
+
+1. **Plan the work.** Describe the task and add dependencies where needed. Search, filter or sort the list, or switch to the board to see pending, running, in-review and completed work.
+2. **Start a run.** Choose an agent or team, provider and permission mode. Start with a plan or execute with approval prompts. A Git task can make changes in its own worktree.
+3. **Review the result.** Open the task conversation to inspect replies and deliverables. Submit it for review, check commits and changes against the starting point, then mark it complete.
+
+![The four-column task board with a completed example task](docs/assets/curia-tasks.png)
+
+## Project tools
+
+| Toolbar entry | Use it to |
+| --- | --- |
+| Files | Browse project files and inspect source or deliverables mentioned in a reply. |
+| Git | Inspect repository status and diffs, including changes in a task worktree. |
+| Browser | Open documentation or a local preview alongside a conversation. |
+| Terminal | Run project commands and check the test results an agent reported. |
+| Ports | Find listening development services across sessions or narrow the list to the current task or chat. |
+
+The project picker supports Windows and WSL folders. The development service runner can also use a configured DSH Desktop plugin when available.
+
+## Providers and settings
+
+- **Model access.** Use a CLI’s local configuration or add a compatible provider, choose its API protocol, fetch models and test the connection. Model choices, reasoning levels and image support depend on the agent and provider.
+- **Permissions and usage.** Set concurrency limits and select an available permission mode at launch. For accounts that report usage, open the status bar to inspect quota periods and reset times.
+- **Desktop preferences.** Configure notifications, remap keyboard shortcuts and set interface, reading and code font sizes independently. Import or export a theme and enable a translucent Mica sidebar on Windows 11.
 
 <details>
-<summary>More screenshots: task board and appearance settings</summary>
+<summary>View appearance settings</summary>
 
-![Curia task board](docs/assets/curia-tasks.png)
-
-![Curia appearance settings](docs/assets/curia-appearance.png)
+![Color mode, theme, font and sidebar preferences](docs/assets/curia-appearance.png)
 
 </details>
 
-## Download and install
+## Local data and model services
 
-1. Open [Releases](https://github.com/Lisa521520/Curia/releases).
-2. Choose the matching `Curia-<version>-windows-x64.exe` installer (not GitHub's automatically generated Source code ZIP).
-3. Download the release's `SHA256SUMS` and calculate the installer hash in PowerShell:
-   ```powershell
-   Get-Content .\SHA256SUMS
-   Get-FileHash -Algorithm SHA256 -Path ".\Curia-*-windows-x64.exe"
-   ```
-   The checksum file has no extension and can also be opened in Notepad. Compare with its matching entry. Do not install the file if the hashes differ.
-4. Run the installer and open Curia from the Start menu. A fresh data environment does not import the maintainer's data; upgrading may keep existing data on your own computer.
+Curia stores conversations and configuration under `%USERPROFILE%\.antumi-lite` by default. DSH uses a dedicated `antumi-lite` profile. The installer supplies the application and its default interface. Each user connects their own accounts, projects and provider credentials. Model calls send the necessary request context to the chosen service and use that account’s billing terms.
 
-The desktop application includes its application runtime. **External CLIs such as DSH and Codex are separate dependencies**, not part of the installer. Follow [Getting started](docs/GETTING-STARTED.en.md) for the complete user flow.
+## Development and contributions
 
-> Safety: AI agents may run commands and read or modify project files. Choose directories you are permitted to access, review approvals and permission prompts, and start in a temporary project. Do not put personal API keys, account tokens or real project data in public issues, screenshots or repositories.
-
-## Quick setup: DeepSeek Harness (DSH)
-
-The currently validated DSH version is `0.2.2-rc.5`. Install Node.js 24.x (24.9.0 or newer) from the [official Node.js website](https://nodejs.org/), then run in PowerShell:
-
-```powershell
-node --version
-npm --version
-npm install -g pnpm@12.5.1
-npm install -g @deepseek-ai/dsh@0.2.2-rc.5
-pnpm --version
-dsh --version
-```
-
-Restart Curia, open Settings → External agents, detect and enable DeepSeek Harness. Check local models to list models and prepare the runtime. Use an existing DSH local configuration, or add a legitimately compatible endpoint and your own API key in Settings → Model providers, then start a chat.
-
-See the [DSH integration notes](docs/DEEPSEEK.md) (Chinese) for additional troubleshooting. [Official DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) is still in developer preview; newer prereleases are not presumed to be validated here.
-
-## Connect Codex
-
-Codex is installed and signed in separately. Run in PowerShell:
-
-```powershell
-npm install -g @openai/codex
-codex --version
-codex login
-```
-
-Complete Codex's own authorization flow, restart Curia, and detect and enable Codex in Settings → External agents. Existing compatible local provider configurations can also be used. Refer to the [official Codex project](https://github.com/openai/codex) for its authentication and supported configurations.
-
-## Build from source
-
-Install Node.js 24.x, Git, and the pnpm version declared in [package.json](package.json). On a Windows x64 development environment:
+To build the installer on Windows x64, install Git, Node.js 24.x and pnpm 12.5.1, then run the following commands.
 
 ```powershell
 git clone https://github.com/Lisa521520/Curia.git
@@ -100,17 +107,6 @@ pnpm test
 pnpm dist:win
 ```
 
-Windows build outputs are in `packages/desktop/dist/`. The desktop package version in `packages/desktop/package.json` and release tag identify the installer version. Source builds download build dependencies; users who only want to run Curia should download the installer from Releases.
+The installer is written to `packages/desktop/dist/`. [Architecture](docs/ARCHITECTURE.md) · [Release workflow](docs/RELEASING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/Lisa521520/Curia/issues)
 
-## Local data and privacy
-
-- Curia defaults to a separate data directory, `%USERPROFILE%\.antumi-lite`. Personal session records, settings and credentials are created during use, not source files to commit.
-- DSH uses the dedicated `antumi-lite` profile, normally `%USERPROFILE%\.dsh\profiles\antumi-lite`. Do not publish a populated profile.
-- Requests and necessary context may be sent to configured model providers, external CLIs or other services. Their authentication, billing and data handling are governed by their own terms and your configuration.
-- Downloads from the same release use the same application code and default appearance. Personal data, customized settings, installed CLI versions, OS display behavior and account quotas can differ; distributing personal files is not a way to make environments identical.
-
-## Community and license
-
-Report problems via [Curia Issues](https://github.com/Lisa521520/Curia/issues), with the version, OS, reproduction steps and redacted screenshots.
-
-Curia derives from [flyhero/antumi v0.22.3 (pinned source revision)](https://github.com/flyhero/antumi/commit/0e8f6737feb6c807ee729710136512e792ac267b) and is distributed under the [Apache License 2.0](LICENSE). See the [modifications](MODIFICATIONS.md), [attribution notice](NOTICE-Lite.txt), and [third-party notices](docs/THIRD_PARTY_NOTICES.md). Third-party names and logos identify compatible agents or acknowledge sources; they do not imply sponsorship or endorsement.
+Curia is an independently maintained derivative of Antumi v0.22.3, distributed under Apache License 2.0. [Upstream project](https://github.com/flyhero/antumi) · [License](LICENSE) · [Modifications](MODIFICATIONS.md) · [Attribution](NOTICE-Lite.txt) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
