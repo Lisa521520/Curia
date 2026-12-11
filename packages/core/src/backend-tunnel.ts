@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Readable, Writable } from 'node:stream'
@@ -83,19 +84,22 @@ export async function startTunnelHelper(options: { stdin: Readable; stdout: Writ
     connects: config.connect === true
   })
 
+  const published = endpointFile && port !== null
+    ? publishEndpoint(endpointFile, pid, { ...config.listen?.endpoint, port, pid })
+    : Promise.resolve()
   const stopped = tunnel.closed.then(async (reason) => {
     server?.close()
+    // A close while publishing must withdraw only after the last atomic rename.
+    await published.catch(() => {})
     if (endpointFile) await withdrawEndpoint(endpointFile, pid, alive).catch(() => {})
     return reason
   })
-  if (endpointFile && port !== null) {
-    try {
-      await publishEndpoint(endpointFile, pid, { ...config.listen?.endpoint, port, pid })
-    } catch (error) {
-      tunnel.close()
-      await stopped
-      throw error
-    }
+  try {
+    await published
+  } catch (error) {
+    tunnel.close()
+    await stopped
+    throw error
   }
   return {
     port,

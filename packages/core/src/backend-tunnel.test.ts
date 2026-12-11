@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createConnection, createServer, type Server } from 'node:net'
@@ -115,6 +116,18 @@ describe('tunnel helper', () => {
     expect(await exists(endpointFile)).toBe(false)
   })
 
+  it('withdraws its endpoint if the app closes immediately on receiving the sentinel', async () => {
+    const endpointFile = path.join(dir, 'browser', 'host.json')
+    const { helper, app } = stdio()
+    const starting = startTunnelHelper({ ...helper, pid: 4242 })
+    const link = await connectTunnelHelper({ ...app, appPort: 1, config: { listen: { endpointFile, endpoint: { token: 't' } } } })
+    link.close()
+    const running = await starting
+    expect(await running.stopped).toBeNull()
+    expect(await exists(endpointFile)).toBe(false)
+    expect(await exists(path.join(path.dirname(endpointFile), 'hosts', '4242.json'))).toBe(false)
+  })
+
   it('leaves an endpoint file a successor has taken', async () => {
     const endpointFile = path.join(dir, 'host.json')
     const { helper, app } = stdio()
@@ -204,6 +217,16 @@ describe('tunnel helper process', () => {
     link.close()
     expect(await exited).toBe(0)
     expect(await exists(endpointFile)).toBe(false)
+  }, 30_000)
+
+  it.skipIf(process.platform === 'win32')('handles SIGTERM immediately after the sentinel while startup may still be publishing', async () => {
+    const endpointFile = path.join(dir, 'host.json')
+    const { child, exited } = start()
+    await connectTunnelHelper({ fromHelper: child.stdout, toHelper: child.stdin, config: { listen: { endpointFile, endpoint: { token: 't' } } }, appPort: 1, timeoutMs: 20_000 })
+    child.kill('SIGTERM')
+    expect(await exited).toBe(0)
+    expect(await exists(endpointFile)).toBe(false)
+    expect(await exists(path.join(dir, 'hosts', `${child.pid}.json`))).toBe(false)
   }, 30_000)
 
   it.skipIf(process.platform === 'win32')('removes its endpoint file on SIGTERM', async () => {

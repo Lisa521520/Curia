@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 789 modified, 398 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 792 modified, 398 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (789)
+## Modified for Curia — M (792)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -206,6 +206,9 @@ M packages/core/src/attachment-sweep.ts
 M packages/core/src/attachment-uploads.test.ts
 M packages/core/src/attachment-uploads.ts
 M packages/core/src/backend-control.test.ts
+M packages/core/src/backend-tunnel-main.ts
+M packages/core/src/backend-tunnel.test.ts
+M packages/core/src/backend-tunnel.ts
 M packages/core/src/bridge-install.test.ts
 M packages/core/src/bridge-install.ts
 M packages/core/src/bridge-server-main.ts
