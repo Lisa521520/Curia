@@ -11,26 +11,49 @@
 
 </div>
 
+Curia is an independently maintained Windows desktop derivative of [Antumi](https://github.com/flyhero/antumi), based on Antumi v0.22.3. [Upstream revision and Curia changes](MODIFICATIONS.md)
+
 Curia brings locally installed agent CLIs such as DeepSeek Harness (DSH) and Codex into one desktop workspace. Ask one agent to read the code, have a team compare approaches, then give the agreed change to the same team as a task. Open the task to see its conversation, Git changes and review status together.
+
+![Four completed assignments in one chat, showing model IDs and returned results](docs/assets/curia-multi-model.png)
+
+[Single-chat demo](#four-model-families-in-one-chat) · [Quick start](#quick-start) · [Chat and references](#chat-and-references) · [Agents and teams](#agents-and-teams) · [Group discussions](#group-discussions) · [Tasks and review](#tasks-and-review) · [Project tools](#project-tools) · [Providers and settings](#providers-and-settings)
+
+<a id="two-agents-in-one-chat"></a>
+
+## Four model families in one chat
+
+We asked four models to review different parts of a CSV export. Each assignment started in the same single chat. Codex ran the GPT assignment, and DeepSeek Harness ran the other three using the selected providers. The screenshot above shows all four results returned.
+
+| Model reported by the runner | Assignment | What came back |
+| --- | --- | --- |
+| OpenAI · `gpt-6.2-astra` | Numbers and missing values | Compare a zero and a missing value in the same column. They should export as `0` and an empty field respectively. |
+| DeepSeek · `deepseek-flash` | Escaping | Try commas, quotes and line breaks. Check that embedded quotes are doubled and fields stay in their columns. |
+| Moonshot AI · `kimi-k3.1-pro` | Line breaks | Check record endings and confirm a quoted multiline field stays in a single record. |
+| Alibaba Qwen · `qwen3.8-flash` | Column order | Compare the exported header with the columns on screen, in order. |
+
+To try it, open a single chat and select **+ → Delegate work**. Choose an enabled agent, provider and model, then give it a specific question. Repeat for each assignment. Open a card for details or continue the conversation using the returned results.
+
+<details>
+<summary>Other models tested in this setup</summary>
+
+In the same Windows setup, 14 distinct model IDs completed read-only assignments. In addition to the four above, the successful IDs were:
+
+- **Codex** — `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna`
+- **DeepSeek Harness** — `deepseek-v4-pro`, `qwen3.8-max`, `qwen4-max`
+
+Codex rejected three additional catalog entries at dispatch: `gpt-5.6-sol`, `gpt-5.6-terra` and `gpt-5.5`. Model availability depends on the local CLI, provider and account. The IDs above are the values reported by the runners during this test.
+
+</details>
+
+<details>
+<summary>Earlier two-agent run, from dispatch to completion</summary>
 
 ![Codex and DeepSeek Harness working on two assignments in the same chat](docs/assets/curia-delegation-running.png)
 
-[Single-chat demo](#two-agents-in-one-chat) · [Quick start](#quick-start) · [Chat and references](#chat-and-references) · [Agents and teams](#agents-and-teams) · [Group discussions](#group-discussions) · [Tasks and review](#tasks-and-review) · [Project tools](#project-tools) · [Providers and settings](#providers-and-settings)
-
-## Two agents in one chat
-
-In the **CSV export launch check** shown above, we dispatched two read-only assignments from one conversation. Both agents worked at the same time. Here is what each sent back.
-
-| Agent | Assignment | Result returned to the chat |
-| --- | --- | --- |
-| Codex · GPT-6.2-Astra | Find input values an exporter might mishandle. | Preserve numeric zero instead of writing an empty field. A string containing a comma and a double quote should round-trip as one field. |
-| DeepSeek Harness · Qwen3.8-flash | Design acceptance cases with an input and an expected output. | Supplied an ordinary record and a record whose city contains a comma, with the expected CSV for each. |
-
-Once both results arrived, the main chat added numeric zero and quote escaping to the acceptance checklist.
-
-To try it, open a single chat and choose **+ → Delegate work**. Pick an enabled agent, describe its assignment and dispatch it. Repeat with another agent for the second question. Open **Details** on a card to follow that assignment. Once the results return, you can ask a follow-up in the original conversation, such as “Turn these cases into a checklist for the release.”
-
 ![The same chat after both real calls completed, with model names and returned results](docs/assets/curia-delegation-complete.png)
+
+</details>
 
 ## Quick start
 
