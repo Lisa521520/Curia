@@ -76,6 +76,8 @@ Curia launches agents through local CLIs. This version includes adapters for Cod
 | Give an agent context | Type `@` to reference a file, project, chat, agent or team. Open a delivered file from the end of a reply. |
 | Check the work yourself | Inspect files and Git diffs, run tests in the terminal, find a development service in Ports and preview it in the built-in browser. The project picker accepts Windows and WSL folders. |
 | Manage runs and usage | Set concurrency and notifications, handle approval requests in the conversation and inspect usage and reset times for accounts that report them. |
+| Remote Linux backend | Connect over SSH to run projects, agents and tasks on a Linux host. [Setup](docs/REMOTE.md) |
+| Phone and WeChat access | Pair a phone to view chats, handle approvals and send messages or files. WeChat can operate authorized conversations. [Setup](docs/MOBILE.md) |
 | Desktop appearance | Remap shortcuts, import or export a theme and set separate interface, reading and code font sizes. |
 
 ## FAQ
