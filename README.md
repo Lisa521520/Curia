@@ -17,7 +17,7 @@
 
 </div>
 
-Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是独立维护的 Windows 桌面工作台。
+Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是基于复杂的Antumi基础上创作出的主功能保留、易于上手的轻量版。
 
 [![Curia 完整窗口：左侧会话栏、中间单聊委派卡片、右侧委派记录和底部输入框](docs/assets/curia-multi-model.png)](docs/assets/curia-multi-model.png)
 
@@ -26,13 +26,13 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是独立维�
 
 ## 单聊调用多家模型
 
-一次 CSV 导出准备上线，你可以把“检查数字和空值”交给一个模型，把“检查引号转义”交给另一个，再请擅长测试的智能体核对换行和表头。点单聊输入框的「＋ → 委派子任务」，为每项工作选智能体、服务商、模型和权限。工作卡片会显示谁在运行、谁需要你确认、谁已经交回结果。
 
-上图是 Curia 的完整窗口实拍。这次示例用到了 GPT、DeepSeek、Kimi 和通义千问。你可以按自己的账号和任务选择组合。
+
+这次示例用到了 GPT、DeepSeek、Kimi 和通义千问。你可以按自己的账号和任务选择组合。
 
 ## 团队协作
 
-把一项工作长期交给同一组人时，可以先保存角色，再决定要讨论还是直接执行。下面的图片都可以点开查看完整窗口。
+把一项工作长期交给同一组人时，可以先保存角色，再决定要讨论还是直接执行。
 
 <table>
 <tr>
