@@ -5,9 +5,9 @@
 
 # Curia
 
-### Give different AI models a job in the same conversation
+### A harness for AI agents to call each other and cross-check results
 
-Use the CLIs and models you already have to split a job across agents. Ask one to review code and another to design tests. Their findings come back to the original chat, where you can turn the decision into a task and review the changes.
+Use your configured CLIs and models to assign research, code review and test design to the right agents. Results come back to the original chat. Once you have a plan, you can turn it into a task, inspect the changes and approve the work.
 
 [![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-356579)](https://github.com/Lisa521520/Curia/releases/latest) [![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
 
@@ -17,7 +17,7 @@ Use the CLIs and models you already have to split a job across agents. Ask one t
 
 </div>
 
-Curia is an independently maintained Windows desktop workbench based on [Antumi](https://github.com/flyhero/antumi) v0.22.3.
+Curia is a lightweight edition based on [Antumi](https://github.com/flyhero/antumi) v0.22.3. It keeps Antumi’s core features and makes them easier to get started with.
 
 [![Full Curia window with a chat, delegation cards and the assignment history](docs/assets/curia-multi-model.png)](docs/assets/curia-multi-model.png)
 
@@ -26,13 +26,11 @@ Curia is an independently maintained Windows desktop workbench based on [Antumi]
 
 ## Models from multiple providers in one chat
 
-Before shipping a CSV export, give one model the numeric and empty-field cases, another the quoting rules, and a third the line endings. In the chat composer, choose **+ → Delegate work** and select an agent, provider, model and permission level. The cards show which assignments are running, which need your input and which have returned results.
-
-The full-window capture above shows a real run with GPT, DeepSeek, Kimi and Qwen. Choose a different mix according to the job and the models available to your accounts.
+You can call multiple models at once and give each one a different task. The example above uses GPT, DeepSeek, Kimi and Qwen. Choose a mix that suits your task and the models available to your accounts.
 
 ## Team workflows
 
-When the same people or roles keep working together, save them as a team. Start a discussion when the decision is open, or assign a task when you know what to deliver. Click a screenshot to see the full window.
+AI agents can work as a team and check each other’s results. For recurring work, save their roles as a team, then choose whether to discuss the task or start working on it.
 
 <table>
 <tr>
@@ -70,40 +68,21 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 
 Curia launches agents through local CLIs. This version includes adapters for Codex, DeepSeek Harness, Claude Code, Cursor, OpenCode, Pi, Antigravity, ZCode, Kimi Code, Gemini CLI, CodeBuddy, CodeArts, TRAE CLI and omp. Install and authorize the CLI you want, then check its status in Settings → External agents. Models, tools and permission modes depend on that CLI and its provider.
 
-<details>
-<summary>Other models tested in this setup</summary>
-
-In a Windows verification run, 14 model IDs completed read-only assignments. Other successful calls in that setup included the following models.
-
-- **Codex** — `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna`
-- **DeepSeek Harness** — `deepseek-v4-pro`, `qwen3.8-max`, `qwen4-max`
-
-Codex rejected three additional catalog entries at dispatch: `gpt-5.6-sol`, `gpt-5.6-terra` and `gpt-5.5`. Model availability depends on the local CLI, provider and account. The IDs above are the values reported by the runners during this test.
-
-</details>
-
 ## More you can do
 
-| When you want to… | In Curia |
+| Task | In Curia |
 | --- | --- |
-| Pick up an earlier idea | Browse chats by project or search session history. Branch from a reply to explore another approach. |
+| Chat history | Browse chats by project or search session history. Branch from a reply to explore another approach. |
 | Give an agent context | Type `@` to reference a file, project, chat, agent or team. Open a delivered file from the end of a reply. |
 | Check the work yourself | Inspect files and Git diffs, run tests in the terminal, find a development service in Ports and preview it in the built-in browser. The project picker accepts Windows and WSL folders. |
 | Manage runs and usage | Set concurrency and notifications, handle approval requests in the conversation and inspect usage and reset times for accounts that report them. |
-| Make the workspace comfortable | Remap shortcuts, import or export a theme and set separate interface, reading and code font sizes. Windows 11 supports a translucent Mica sidebar. |
-
-<details>
-<summary>View appearance settings</summary>
-
-![Color mode, theme, font and sidebar preferences](docs/assets/curia-appearance.png)
-
-</details>
+| Desktop appearance | Remap shortcuts, import or export a theme and set separate interface, reading and code font sizes. |
 
 ## FAQ
 
 **Which models can share a chat?**
 
-Choose an agent in the composer or delegation dialog to see its available providers and models. You can combine different CLIs, or use one CLI with multiple providers. The recorded model IDs above describe one tested setup.
+Choose an agent in the composer or delegation dialog to see its available providers and models. You can combine different CLIs, or use one CLI with multiple providers. The example above shows one such configuration.
 
 **Where does model access come from?**
 
