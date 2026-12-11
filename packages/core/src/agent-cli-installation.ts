@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AGENT_KINDS, type AgentCliInstallation, type AgentKind, type Environment, type Terminal } from '@antumi/protocol'
 import { adapterOf } from './agents'
 import type { EnvironmentService } from './environment-check'

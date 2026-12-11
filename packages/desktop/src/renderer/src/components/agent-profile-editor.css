@@ -1,43 +1,58 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .agent-profiles-page[data-editing] { display: flex; flex-direction: column; overflow: hidden; padding-top: 12px; padding-bottom: 0; gap: 8px; }
 .agent-profiles-page[data-editing] > .agents-page-header { align-items: center; flex-shrink: 0; margin-bottom: 0; }
 .agent-profiles-page[data-editing] > .agents-page-header h2 { margin: 0; font-size: var(--ui-control-size); }
 .agents-page[data-editing] > .squad-page-body { max-width: var(--page-wide); margin-inline: auto; }
-.profile-editor { display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; overflow: hidden; }
-.profile-editor-summary { display: flex; align-items: center; gap: 12px; padding: 0 0 20px; border-bottom: 1px solid var(--border); }
-.profile-editor-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--radius-lg); background: var(--fill); }
+.profile-editor { container-type: inline-size; display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; overflow: clip; }
+/* The management navigation remains the only side rail. Editor sections are a compact
+   secondary navigation, so the form keeps the same usable content width as Settings. */
+.profile-editor-summary { display: flex; flex-shrink: 0; align-items: center; gap: 12px; padding: 0 0 16px; }
+.profile-editor-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; overflow: hidden; border-radius: var(--radius); background: var(--fill); }
 .profile-editor-avatar > svg { width: 24px; height: 24px; }
 .profile-editor-avatar .agent-avatar { width: 100%; height: 100%; }
 .profile-editor-summary > div { min-width: 0; }
-.profile-editor-summary h3 { margin: 0; font-size: calc(var(--ui-font-size, 16px) + 2px); font-weight: 650; overflow-wrap: anywhere; }
-.profile-editor-summary p { margin: 4px 0 0; font-size: var(--ui-secondary-size); color: var(--text-muted); }
-.profile-editor-draft { margin-left: auto; flex-shrink: 0; color: var(--text-muted); font-size: var(--ui-secondary-size); }
-.profile-editor-layout { display: grid; grid-template-columns: 184px minmax(0, 1fr); flex: 1; min-height: 0; }
-.profile-editor-nav { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 24px 16px 24px 0; border-right: 1px solid var(--border); overflow-y: auto; }
-.profile-editor-nav > button { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
-.profile-editor-nav > button:hover { background: var(--fill); color: var(--text); }
-.profile-editor-nav > button[aria-current] { background: var(--fill-2); color: var(--text); }
-.profile-editor-nav > button > svg { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
-.profile-editor-nav strong { display: block; font-size: var(--ui-control-size); font-weight: 600; }
-.profile-editor-nav small { display: block; margin-top: 4px; font-size: var(--ui-secondary-size); line-height: 1.5; }
-.profile-editor-content { min-width: 0; overflow-y: auto; padding: 24px 24px 32px; scrollbar-gutter: stable; }
+.profile-editor-summary h3 { margin: 0; font-size: calc(var(--ui-font-size, 16px) + 2px); font-weight: 550; overflow-wrap: anywhere; }
+.profile-editor-summary p { margin: 3px 0 0; font-size: var(--ui-secondary-size); color: var(--text-muted); overflow-wrap: anywhere; }
+.profile-editor-layout { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.profile-editor-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 0 12px; border-bottom: 1px solid var(--management-line, var(--border)); flex-shrink: 0; }
+.profile-editor-nav > button { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; text-align: left; cursor: pointer; }
+.profile-editor-nav > button:hover { background: var(--primary-control-hover, var(--fill)); color: var(--text); }
+.profile-editor-nav > button[aria-current] { background: var(--primary-control-selected, var(--fill-2)); color: var(--text); }
+.profile-editor-nav > button[aria-current]:hover { background: var(--primary-control-selected-hover, var(--fill-2)); }
+.profile-editor-nav > button > svg { width: 18px; height: 18px; flex-shrink: 0; }
+.profile-editor-nav > button > span { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
+.profile-editor-nav strong { font-size: var(--ui-control-size); font-weight: 500; }
+.profile-editor-nav small { font-size: var(--ui-secondary-size); line-height: 1.4; color: var(--text-muted); }
+.profile-editor-content { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; padding: 24px 4px 32px 0; scrollbar-gutter: stable; }
 .profile-editor-fields, .profile-editor-fields > fieldset, .profile-editor-basics { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .profile-editor-fields > fieldset { border: 0; padding: 0; margin: 0; }
 .profile-editor [hidden] { display: none !important; }
-.profile-editor-section { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.profile-editor-section + .profile-editor-section { border-top: 1px solid var(--border); padding-top: 24px; }
-.profile-editor-section > .agent-card-head { gap: 0; }
+/* Headings and field dividers follow Settings. Longer text fields keep their natural
+   writing measure while short fields fit in a stable, readable row. */
+.profile-editor-section { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.profile-editor-section > .agent-card-head { gap: 0; padding-bottom: 12px; border-bottom: 1px solid var(--management-line, var(--border)); }
 .profile-editor-section > .agent-card-head > .agent-card-icon { display: none; }
-.profile-editor-section .agent-card-head h3, .profile-editor-section-heading h3 { margin: 0; font-size: var(--ui-font-size, 16px); font-weight: 650; }
+.profile-editor-section .agent-card-head h3, .profile-editor-section-heading h3 { margin: 0; font-size: var(--ui-control-size); font-weight: 600; }
 .profile-editor-section .agent-card-head p, .profile-editor-section-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: var(--ui-secondary-size); line-height: 1.6; }
-.profile-editor-section .squad-field { gap: 8px; font-family: var(--ui-font-family, var(--font)); font-size: calc(var(--ui-font-size, 16px) - 2px); font-weight: 400; }
-.profile-editor-section .squad-field :is(.chat-picker, .input) { font-family: inherit; font-size: var(--ui-font-size, 16px); font-weight: 400; min-width: 0; max-width: 100%; }
-.profile-editor-section textarea { resize: vertical; min-height: 64px; }
-.profile-editor-section textarea[rows='6'] { min-height: 144px; line-height: 1.7; }
+.profile-editor-section > .squad-field { display: grid; grid-template-columns: minmax(136px, 26%) minmax(0, 1fr); align-items: start; gap: 12px 24px; padding: 16px 0; border-bottom: 1px solid var(--management-line, var(--border)); }
+.profile-editor-section > .squad-field > label { padding-top: 7px; }
+.profile-editor-section .squad-field { font-family: var(--ui-font-family, var(--font)); font-size: var(--ui-control-size); font-weight: 400; color: var(--text); }
+.profile-editor-section .squad-field :is(.chat-picker, .input) { font-family: inherit; font-size: var(--ui-control-size); font-weight: 400; min-width: 0; max-width: 100%; }
 .profile-editor-section .input { background: var(--surface); }
+.profile-editor-section textarea { resize: vertical; min-height: 64px; line-height: 1.6; }
+.profile-editor-section textarea[rows='6'] { min-height: 120px; }
+.profile-editor .agent-profile-options { display: flex; flex-direction: column; gap: 0; }
+.profile-editor .agent-profile-options > .squad-field { display: grid; grid-template-columns: minmax(136px, 26%) minmax(0, 1fr); align-items: center; gap: 12px 24px; padding: 14px 0; border-bottom: 1px solid var(--management-line, var(--border)); }
+.profile-editor .agent-profile-options > .squad-field > :is(.chat-picker, .chat-options-note) { justify-self: end; width: min(100%, 360px); }
+.profile-editor .squad-block-hint { margin: 12px 0 0; }
 .profile-editor-resources { display: flex; flex-direction: column; gap: 0; }
 .profile-editor-resource { border-bottom: 1px solid var(--border); }
-.profile-editor-resource > summary { padding: 16px 0; cursor: pointer; font-weight: 550; }
-.profile-editor-resource > summary > span { float: right; color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 400; }
+.profile-editor-resource > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px 0; border-radius: var(--radius-sm); cursor: pointer; font-weight: 500; list-style: none; }
+.profile-editor-resource > summary:hover { background: var(--primary-control-hover, var(--fill)); }
+.profile-editor-resource > summary::-webkit-details-marker { display: none; }
+.profile-editor-resource > summary svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-muted); }
+.profile-editor-resource[open] > summary svg { transform: rotate(180deg); }
+.profile-editor-resource > summary > span { margin-left: auto; text-align: right; color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 400; }
 .profile-editor-resource-body { padding: 0 0 20px; font-size: var(--ui-secondary-size); }
 .profile-editor-resource-body .agent-profile-check { padding: 4px 0; }
 .profile-editor-note { padding: 12px 16px; background: var(--fill); border-radius: var(--radius); color: var(--text-muted); font-size: var(--ui-secondary-size); line-height: 1.7; margin: 16px 0; }
@@ -48,18 +63,23 @@
 .profile-editor-save .button { flex-shrink: 0; }
 .profile-editor-save .modal-error { color: var(--danger); }
 .profile-editor button:focus-visible, .profile-editor summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@media (max-width: 1050px) {
-  .profile-editor-layout { grid-template-columns: 152px minmax(0, 1fr); }
-  .profile-editor-content { padding: 20px 16px 24px; }
+/* The section heading and the next form always begin at the top, including after
+   an expanded resource list or a narrow-window resize. */
+.profile-editor .agent-memories-heading, .profile-editor .agent-memories-review {
+  padding: 0 0 16px; border-bottom: 1px solid var(--management-line, var(--border));
 }
-@media (max-width: 800px) {
-  .profile-editor-layout { display: flex; flex-direction: column; }
-  .profile-editor-nav { flex-direction: row; gap: 4px; padding: 12px 0; border-right: 0; border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto; }
-  .profile-editor-nav > button { flex: 1; padding: 8px; justify-content: center; white-space: nowrap; }
-  .profile-editor-nav small, .profile-editor-nav > button > svg { display: none; }
-  .profile-editor-content { flex: 1; padding: 20px 0 24px; }
+.profile-editor .agent-memories-actions { flex-wrap: wrap; }
+.profile-editor .agent-memory-group > header { flex-wrap: wrap; }
+@container (max-width: 600px) {
+  .profile-editor-content { padding-top: 20px; }
   .profile-editor-summary { padding-bottom: 12px; }
+  .profile-editor-nav small { font-size: var(--ui-secondary-size); }
+  .profile-editor-nav > button { padding-inline: 8px; }
+  .profile-editor-section > .squad-field, .profile-editor .agent-profile-options > .squad-field { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 12px; }
+  .profile-editor-section > .squad-field > label { padding-top: 0; }
+  .profile-editor .agent-profile-options > .squad-field > :is(.chat-picker, .chat-options-note) { justify-self: stretch; width: 100%; }
   .profile-editor-save { flex-wrap: wrap; padding: 12px 0; }
-  .profile-editor-save > div { flex-basis: 100%; }
-  .profile-editor-draft { display: none; }
+  .profile-editor-save > div:not(:empty) { flex-basis: 100%; }
+  .profile-editor-save > div:empty { display: none; }
 }
+.profile-editor-save > .button:first-of-type { margin-inline-start: auto; }

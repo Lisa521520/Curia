@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +40,7 @@ beforeEach(() => {
 describe('InstalledAgentsSettings', () => {
   it('offers an explicit model check without labelling unverified DSH as signed out', () => {
     const html = render()
-    expect(html).toContain('已安装 · 本机模型未验证')
+    expect(html).toContain('本机模型未验证')
     expect(html).toContain('验证本机模型')
     expect(html).not.toContain('尚未确认登录状态')
     expect(html).not.toContain('登录：')
@@ -54,7 +55,7 @@ describe('InstalledAgentsSettings', () => {
   it('offers a model-picker fallback when the core cannot refresh catalogs', () => {
     useCore.setState({ rpc: connection([]) })
     const html = render()
-    expect(html).toContain('已安装 · 本机模型未验证')
+    expect(html).toContain('本机模型未验证')
     expect(html).toContain('沿用本机配置')
     expect(html).toContain('检查 DeepSeek Harness 的模型设置')
     expect(html).not.toContain('验证本机模型')
@@ -68,7 +69,7 @@ describe('InstalledAgentsSettings', () => {
     useCore.setState({ modelProviders: [provider] })
     const html = render()
     expect(html).toContain('验证本机模型')
-    expect(html).not.toContain('已安装 · 本机模型未验证')
+    expect(html).not.toContain('本机模型未验证')
   })
 
   it('offers a release Curia was not checked with, naming the way back', () => {

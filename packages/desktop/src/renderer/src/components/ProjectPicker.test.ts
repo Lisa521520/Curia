@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'

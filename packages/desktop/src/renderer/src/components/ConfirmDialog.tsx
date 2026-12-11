@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { useOccludesBrowser } from '../browser-occlusion'

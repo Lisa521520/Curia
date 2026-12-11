@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { Duplex } from 'node:stream'

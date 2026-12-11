@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -59,7 +60,12 @@ describe('delegation surfaces', () => {
     for (const state of ['queued', 'awaiting', 'failed', 'completed', 'cancelled'] as const) expect(renderCard({ state })).not.toContain('data-active=')
     const awaiting = renderCard({ state: 'awaiting' })
     expect(awaiting).toContain('等你回答')
-    expect(awaiting).toContain('在输入框上方处理')
+    expect(awaiting).not.toContain('在输入框上方处理')
+    expect(awaiting).toContain('打开子会话')
+    expect(renderCard({ state: 'running' })).not.toContain('运行中，自动回传')
+    expect(renderCard({ state: 'starting' })).not.toContain('准备子会话')
+    expect(renderCard({ state: 'completed', result: null })).not.toContain('无委派结果')
+    expect(renderCard({ state: 'failed', result: null, error: null })).toContain('无委派结果')
     expect(awaiting).toContain('取消委派')
   })
 
@@ -230,7 +236,8 @@ describe('delegation surfaces', () => {
     const one = message([call.id], { callId: call.id, name: '审查员', state: 'completed', result: '**没有问题**', error: null })
     // Named from the message itself, before the calls load.
     expect(render(one)).toContain('委派结果')
-    expect(render(one)).toContain('审查员 <span class="delegation-delivery-state" data-state="completed">已完成</span>')
+    expect(render(one)).toContain('审查员')
+    expect(render(one)).not.toContain('data-state="completed"')
     expect(render(one)).not.toContain('没有问题')
     const both = message([call.id, other.id], [
       { callId: call.id, name: '审查员', state: 'completed', result: '**没有问题**', error: null },
@@ -248,7 +255,8 @@ describe('delegation surfaces', () => {
     expect(opened.match(/详情/g)).toHaveLength(2)
     // A message whose results cannot be read back goes by the calls, and until they load says only
     // that some came back.
-    expect(render(message([call.id], null, '智能体委派结果'))).toContain('审查员 <span class="delegation-delivery-state" data-state="completed">已完成</span>')
+    expect(render(message([call.id], null, '智能体委派结果'))).toContain('审查员')
+    expect(render(message([call.id], null, '智能体委派结果'))).not.toContain('data-state="completed"')
     vi.mocked(useAgentCalls).mockReturnValue({ calls: null, error: null })
     expect(render(message([call.id], null, '智能体委派结果'))).toContain('委派记录')
   })

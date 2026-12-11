@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { forgetComposerDraft } from './composer-drafts'
 import type { AgentProfile, AutoInvestigationRun, WorkFailureNotice } from '@antumi/protocol'
 import type { SearchCategory } from './search-palette'
@@ -370,8 +371,8 @@ export const useCore = create<CoreState>()(() => ({
 
 // A page replacing the chat should get the whole workspace. Tools can still be opened there
 // explicitly, for example the terminal while installing an agent from settings.
-function nonChatPage(s: CoreState): string | null {
-  if (s.settingsOpen) return 'settings'
+function nonChatPage(s: CoreState, includeSettings = true): string | null {
+  if (includeSettings && s.settingsOpen) return 'settings'
   if (s.worktreesOpen) return 'worktrees'
   if (s.section === 'squads') return 'agents'
   if (s.section === 'plugin') return 'plugin'
@@ -410,8 +411,10 @@ export function watchNewDelegations(rpc: Pick<RpcConnection, 'on'>, ready: () =>
 
 // One side of the room beside the content at a time: the terminal, ports or files panel, or an inspector.
 useCore.subscribe((next, previous) => {
-  const page = nonChatPage(next)
-  if (page !== null && page !== nonChatPage(previous)) {
+  // Settings temporarily cover the underlying page. Navigation within or out of settings
+  // only closes tools if the underlying workspace has really moved.
+  const page = nonChatPage(next, false)
+  if (page !== null && page !== nonChatPage(previous, false)) {
     useCore.setState({ ...utilityPanels(next, [], false), inspectorOpen: false, conversationInspectorOpen: false })
     return
   }
@@ -543,6 +546,18 @@ export function shownUtilityPanel(s: CoreState, panel: UtilityPanelKind): Partia
   return utilityPanels(s, openUtilityPanel(s.utilityPanelOrder, openPanels(s), panel), false)
 }
 
+// An explicit tool action while settings cover the workspace reveals that tool. A tool that
+// was already stacked under another maximized tool must become visible as well.
+function revealUtilityPanel(s: CoreState, panel: UtilityPanelKind): Partial<CoreState> {
+  if (!s.settingsOpen) return shownUtilityPanel(s, panel)
+  const order = openUtilityPanel(s.utilityPanelOrder, openPanels(s), panel)
+  const keepMaximized = panel === 'browser' ? s.browserMaximized
+    : panel === 'terminal' ? s.terminalMaximized
+    : panel === 'git' ? s.gitMaximized
+    : panel === 'files' ? s.filesMaximized : s.portsMaximized
+  return { settingsOpen: false, ...utilityPanels(s, order, keepMaximized) }
+}
+
 export function hiddenUtilityPanel(s: CoreState, panel: UtilityPanelKind): UtilityPanelState {
   return utilityPanels(s, visibleUtilityPanelOrder(s.utilityPanelOrder, openPanels(s)).filter((each) => each !== panel), true)
 }
@@ -558,7 +573,7 @@ export function showBrowserPanel(conversationId: string | null): void {
     if (conversationId) sendPanelCommand('browser', { type: 'focus-conversation', conversationId })
     return
   }
-  useCore.setState((s) => shownUtilityPanel(s, 'browser'))
+  useCore.setState((s) => revealUtilityPanel(s, 'browser'))
   if (conversationId) focusBrowserConversation(conversationId)
 }
 
@@ -569,7 +584,7 @@ export function showBrowserTab(tabId: string): void {
     sendPanelCommand('browser', { type: 'focus-tab', tabId })
     return
   }
-  useCore.setState((s) => shownUtilityPanel(s, 'browser'))
+  useCore.setState((s) => revealUtilityPanel(s, 'browser'))
   focusBrowserTab(tabId)
 }
 
@@ -648,7 +663,7 @@ export function showTerminal(id: string): void {
     sendPanelCommand('terminal', { type: 'select-terminal', id })
     return
   }
-  useCore.setState((s) => ({ activeTerminalId: id, ...shownUtilityPanel(s, 'terminal') }))
+  useCore.setState((s) => ({ activeTerminalId: id, ...revealUtilityPanel(s, 'terminal') }))
 }
 
 // Opening the panel with nothing in it starts a shell right away. A panel in its own window is
@@ -658,14 +673,14 @@ export async function toggleTerminalPanel(): Promise<void> {
     closePanelWindow('terminal')
     return
   }
-  const { terminalPanelOpen, terminals } = useCore.getState()
-  const open = !terminalPanelOpen
-  useCore.setState((s) => (open ? shownUtilityPanel(s, 'terminal') : hiddenUtilityPanel(s, 'terminal')))
+  const { terminalPanelOpen, terminals, settingsOpen } = useCore.getState()
+  const open = settingsOpen || !terminalPanelOpen
+  useCore.setState((s) => (open ? revealUtilityPanel(s, 'terminal') : hiddenUtilityPanel(s, 'terminal')))
   if (open && terminals.length === 0) await openTerminal()
 }
 
 export function togglePortsPanel(): void {
-  useCore.setState((s) => (s.portsPanelOpen ? hiddenUtilityPanel(s, 'ports') : shownUtilityPanel(s, 'ports')))
+  useCore.setState((s) => (s.portsPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'ports') : revealUtilityPanel(s, 'ports')))
 }
 
 export function setPortsMaximized(maximized: boolean): void {
@@ -726,7 +741,7 @@ export function toggleBrowserPanel(): void {
     closePanelWindow('browser')
     return
   }
-  useCore.setState((s) => (s.browserPanelOpen ? hiddenUtilityPanel(s, 'browser') : shownUtilityPanel(s, 'browser')))
+  useCore.setState((s) => (s.browserPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'browser') : revealUtilityPanel(s, 'browser')))
 }
 
 export function setBrowserMaximized(maximized: boolean): void {
@@ -742,7 +757,7 @@ export function toggleFilesPanel(): void {
     closePanelWindow('files')
     return
   }
-  useCore.setState((s) => (s.filesPanelOpen ? hiddenUtilityPanel(s, 'files') : shownUtilityPanel(s, 'files')))
+  useCore.setState((s) => (s.filesPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'files') : revealUtilityPanel(s, 'files')))
 }
 
 // What the user is looking at, which the files panel follows: a key that changes when they look
@@ -802,11 +817,11 @@ export function showFilesPanel(scope?: FileScope | null): void {
     return
   }
   useCore.setState((s) => {
-    const context = filesContext(s)
+    const context = filesContext(s.settingsOpen ? { ...s, settingsOpen: false } : s)
     const follows = scope === undefined ? {} : {
       filesFolders: scope && (!context.scope || fileScopeKey(scope) !== fileScopeKey(context.scope)) ? { scope, context: context.key } : null
     }
-    return { ...follows, ...shownUtilityPanel(s, 'files') }
+    return { ...follows, ...revealUtilityPanel(s, 'files') }
   })
 }
 
@@ -1115,7 +1130,7 @@ export function setNewTaskOpen(open: boolean, draft: NewTaskDraft | null = null)
 }
 
 export function setSettingsOpen(open: boolean, section: string | null = null): void {
-  useCore.setState({ settingsOpen: open, settingsSection: section })
+  useCore.setState((state) => ({ settingsOpen: open, settingsSection: section ?? state.settingsSection ?? 'appearance' }))
 }
 
 export function openGit(workspace?: string): void {
@@ -1125,7 +1140,7 @@ export function openGit(workspace?: string): void {
     focusPanelWindow('git')
     return
   }
-  useCore.setState((s) => shownUtilityPanel(s, 'git'))
+  useCore.setState((s) => revealUtilityPanel(s, 'git'))
 }
 
 export function toggleGitPanel(): void {
@@ -1133,7 +1148,7 @@ export function toggleGitPanel(): void {
     closePanelWindow('git')
     return
   }
-  useCore.setState((s) => s.gitPanelOpen ? hiddenUtilityPanel(s, 'git') : shownUtilityPanel(s, 'git'))
+  useCore.setState((s) => s.gitPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'git') : revealUtilityPanel(s, 'git'))
 }
 
 export function setGitMaximized(maximized: boolean): void {
@@ -1285,8 +1300,8 @@ export async function signInAccount(agent: AgentKind, id: string): Promise<void>
   if (terminal) showTerminalOf(terminal)
 }
 
-export async function renameAccount(agent: AgentKind, id: string, label: string | null): Promise<void> {
-  await perform((rpc) => rpc.call('accounts.rename', { agent, id, label }))
+export async function renameAccount(agent: AgentKind, id: string, label: string | null): Promise<boolean> {
+  return await perform((rpc) => rpc.call('accounts.rename', { agent, id, label })) !== null
 }
 
 export async function removeAccount(agent: AgentKind, id: string): Promise<void> {
@@ -1308,7 +1323,7 @@ function showTerminalOf(terminal: Terminal): void {
   useCore.setState((s) => ({
     terminals: s.terminals.some((each) => each.id === terminal.id) ? s.terminals : [...s.terminals, terminal],
     activeTerminalId: terminal.id,
-    ...(out ? {} : shownUtilityPanel(s, 'terminal'))
+    ...(out ? {} : revealUtilityPanel(s, 'terminal'))
   }))
   if (out) {
     sendPanelCommand('terminal', { type: 'select-terminal', id: terminal.id })
@@ -1554,10 +1569,22 @@ export function useDashboardSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('dashboard') ?? false)
 }
 
-export async function setChatSettings(patch: Partial<ChatSettings>): Promise<boolean> {
-  const settings = await perform((rpc) => rpc.call('system.setChatSettings', patch))
-  if (settings) useCore.setState({ chatSettings: settings })
-  return Boolean(settings)
+let pendingChatSettings: Promise<unknown> = Promise.resolve()
+
+export function setChatSettings(patch: Partial<ChatSettings>): Promise<boolean> {
+  const targetRpc = useCore.getState().rpc
+  const save = pendingChatSettings.then(async () => {
+    if (useCore.getState().rpc !== targetRpc) {
+      showError(t('coreStore.notConnectedToAntumiCore'))
+      return false
+    }
+    const settings = await perform((rpc) => rpc.call('system.setChatSettings', patch))
+    if (!settings || useCore.getState().rpc !== targetRpc) return false
+    useCore.setState({ chatSettings: settings })
+    return true
+  })
+  pendingChatSettings = save.catch(() => {})
+  return save
 }
 
 export function useEnvironmentSupported(): boolean {

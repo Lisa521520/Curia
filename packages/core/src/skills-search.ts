@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { skillRepositoryUrl, type SkillSearchResult } from '@antumi/protocol'
 import { Rejection } from './rejection'

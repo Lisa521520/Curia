@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { AgentLaunch } from '../agent-adapter'

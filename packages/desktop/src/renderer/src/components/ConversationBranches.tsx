@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { checkSwitchBranch, type CommitPushResult, type CommitResult, type Conversation, type GitTarget, type ProjectBranches, type ProjectHead } from '@antumi/protocol'

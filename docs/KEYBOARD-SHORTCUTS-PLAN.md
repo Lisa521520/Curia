@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Curia 快捷键重新规划
 
 状态：分批实施，其余键位仍为设计提案。调研日期：2026-10-29。

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatPermissionMode } from '@antumi/protocol'
 
 // ZCode's collaboration modes, and plan apart from them: planning is a flag over the mode it then

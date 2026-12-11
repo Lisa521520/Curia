@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialTitle } from '../credential-display'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Conversation, Discussion, ProjectBranches } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { usePreferences } from '../preferences'
 import { conversationState, timeAgo } from '../conversation-state'
 import { DISCUSSION_FORMATS } from '../discussion-formats'
 import { discussionProgress, MEMBER_STATUS_LABEL } from '../discussions'
@@ -21,13 +23,18 @@ type Peek = { id: string; row: DOMRect }
 // one is open shows that one at once, as tooltips do. A scroll moves the rows from under it, and
 // typing means the user is at work elsewhere, the pointer only left where it was.
 export function useConversationPeek(): { peek: Peek | null; rowProps: (id: string) => { onPointerEnter: (event: PointerEvent<HTMLElement>) => void; onPointerLeave: () => void; onPointerDown: () => void } } {
+  const guideActive = usePreferences((state) => state.setup.status === 'active')
+  const listHidden = usePreferences((state) => state.sidebarHidden)
   const [peek, setPeek] = useState<Peek | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const later = (next: Peek | null, delay: number) => {
     window.clearTimeout(timer.current)
+    if (guideActive) return
     timer.current = window.setTimeout(() => setPeek(next), delay)
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => { if (guideActive) { window.clearTimeout(timer.current); setPeek(null) } }, [guideActive])
+  useEffect(() => { window.clearTimeout(timer.current); setPeek(null) }, [listHidden])
   useEffect(() => {
     if (!peek) return
     const close = () => setPeek(null)
@@ -41,9 +48,15 @@ export function useConversationPeek(): { peek: Peek | null; rowProps: (id: strin
     }
   }, [peek])
   return {
-    peek,
+    peek: guideActive ? null : peek,
     rowProps: (id) => ({
-      onPointerEnter: (event) => later({ id, row: event.currentTarget.getBoundingClientRect() }, peek ? 0 : OPEN_DELAY_MS),
+      onPointerEnter: (event) => {
+        const row = event.currentTarget.getBoundingClientRect()
+        const viewport = event.currentTarget.closest('.sidebar-conversation-viewport')?.getBoundingClientRect()
+        // The stationary row may extend behind the closed drawer's visible edge.
+        const visible = viewport ? new DOMRect(row.x, row.y, Math.min(row.right, viewport.right) - row.x, row.height) : row
+        later({ id, row: visible }, peek ? 0 : OPEN_DELAY_MS)
+      },
       onPointerLeave: () => later(null, CLOSE_DELAY_MS),
       onPointerDown: () => later(null, 0)
     })

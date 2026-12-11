@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 
 // A session config option (mode, model, reasoning level) as ACP lists it, its values flat or grouped.

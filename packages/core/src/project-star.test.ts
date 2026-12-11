@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectStarIdentity } from '@antumi/protocol'
 import type { SourceCredential } from './source-provider'
@@ -27,7 +28,7 @@ describe('project GitHub star', () => {
     const status = await h.service.check()
     expect(status).toEqual({ state: 'ready', identity, starred: true })
     expect(h.sources.credentialsFor).not.toHaveBeenCalled()
-    expect(h.calls.map(({ path, method }) => [path, method])).toEqual([['/user', 'GET'], ['/user/starred/flyhero/antumi', 'GET']])
+    expect(h.calls.map(({ path, method }) => [path, method])).toEqual([['/user', 'GET'], ['/user/starred/Lisa521520/Curia', 'GET']])
     expect(JSON.stringify(status)).not.toContain('secret')
     expect(h.calls.every((call) => call.signal && call.redirect === 'error')).toBe(true)
   })
@@ -68,7 +69,7 @@ describe('project GitHub star', () => {
   it('writes only the fixed project after confirming the displayed account', async () => {
     const h = harness()
     expect(await h.service.star(identity)).toEqual({ ok: true })
-    expect(h.calls.map(({ path, method }) => [path, method])).toEqual([['/user', 'GET'], ['/user/starred/flyhero/antumi', 'PUT']])
+    expect(h.calls.map(({ path, method }) => [path, method])).toEqual([['/user', 'GET'], ['/user/starred/Lisa521520/Curia', 'PUT']])
   })
 
   it('never writes if the account changed between detection and the click', async () => {

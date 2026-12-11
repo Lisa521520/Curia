@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { LayoutReveal } from './LayoutReveal'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelId } from '../discussion-model-identity'
 import { TeamCallCard } from './TeamCalls'
@@ -87,11 +89,14 @@ function tokensText(item: Extract<ChatItem, { kind: 'turn' }>): string {
 }
 
 // How a turn ended, how long it ran and what it cost: the one place the turn's totals read.
-function turnText(item: Extract<ChatItem, { kind: 'turn' }>): string {
+function turnText(item: Extract<ChatItem, { kind: 'turn' }>, hasReply = false): string {
   const took = (item.durationMs !== null ? ` · ${workedFor(item.durationMs)}` : '') + tokensText(item)
   // What opened a turn of the agent's own; an older core, or an agent that does not say, leaves it unnamed.
   const why = !item.resumed ? '' : item.resumedBy === 'command' ? t('ConversationChat.resumedAfterBackgroundCommand') : item.resumedBy === 'subagent' ? t('ConversationChat.resumedAfterSubAgentReturned') : t('ConversationChat.autoResumed')
-  if (item.state === 'completed') return t('ConversationChat.completed', { why: why, took: took })
+  if (item.state === 'completed') {
+    // On successful replies the outcome is implicit. Keep continuation causes and totals.
+    return !why && (took || hasReply) ? took.replace(/^ · /, '') : t('ConversationChat.completed', { why: why, took: took })
+  }
   if (item.state === 'interrupted') return t('ConversationChat.interrupted', { why: why, took: took, value3: item.error ? `：${readableNotice(item.error)}` : '' })
   return t('ConversationChat.failed', { why: why, took: took, value3: item.error ? `：${readableNotice(item.error)}` : '' })
 }
@@ -167,11 +172,11 @@ function Reasoning({ item }: { item: ReasoningItem }) {
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
         <span className={item.streaming ? 'chat-sheen' : undefined}>{label}</span>
       </button>
-      {open && (
+      <LayoutReveal open={open} immediate={searching}>
         <div className="chat-reasoning-body" data-streaming={item.streaming || undefined}>
           <div ref={text} className="chat-reasoning-text">{item.text}</div>
         </div>
-      )}
+      </LayoutReveal>
     </div>
   )
 }
@@ -200,7 +205,7 @@ function ForkButton({ item }: { item: ChatItem }) {
   if (!surface.fork) return null
   const label = item.kind === 'user' ? t('ConversationChat.forkBeforeThisMessageCreateAConversationUp') : t('ConversationChat.forkHereCreateAConversationThroughThisTurn')
   return (
-    <button type="button" className="copy-button fork-button" aria-label="fork" data-tooltip={label} onClick={() => surface.fork?.(item)}>
+    <button type="button" className="copy-button fork-button" aria-label={label} data-tooltip={label} onClick={() => surface.fork?.(item)}>
       <ForkIcon />
     </button>
   )
@@ -341,7 +346,7 @@ function UserMessage({ conversationId, item, pending = false }: { conversationId
   return (
     <>
       {reference}
-      <div className="chat-user" data-clipped={(long && !open) || undefined} data-steer={item.steer || undefined}>
+      <div className="chat-user" data-size-fold={long || undefined} data-clipped={(long && !open) || undefined} data-steer={item.steer || undefined}>
         {item.steer && <span className="chat-user-steer" title={t('ConversationChat.messageInsertedDuringTheTurn')}>{t('ConversationChat.additionalInstructions')}</span>}
         <ChatImageStrip images={item.images} />
         {quotes.length > 0 && <UserQuotes quotes={quotes} />}
@@ -490,15 +495,18 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
   const carried = useContext(CarriedReplies).has(blockKey)
   const translated = useTranslated(conversationId, blockKey, text, (completedAt !== undefined || carried) && !item.streaming, box)
   const { shown } = translated
+  const endingSummary = ending && (!compact || ending.state !== 'completed' || !foldedTurns.has(itemKey(ending)))
+    ? compact && ending.state === 'completed' ? helperDuration(ending) : turnText(ending, true)
+    : null
   return (
     <div ref={box} className="chat-assistant" data-streaming={item.streaming || undefined} data-translated={shown !== text || undefined}>
       {shown && <ChatMarkdown text={shown} highlight={!item.streaming} runnable={!item.streaming} visualization={visualization} />}
       {failure && <div className="chat-notice" data-level="warning">{failure.detail}</div>}
       {!carried && (completedAt !== undefined || (parentId && !item.streaming)) && text && (
-        <div className="chat-message-actions">
+        <div className="chat-message-actions" data-completed={completedAt !== undefined || undefined}>
           <CopyButton text={shown} label={shown !== text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />
           {completedAt !== undefined && <MessageTime at={completedAt} />}
-          {ending && (!compact || ending.state !== 'completed' || !foldedTurns.has(itemKey(ending))) && <><span className="chat-turn chat-turn-inline" data-state={ending.state}>{compact && ending.state === 'completed' ? helperDuration(ending) : turnText(ending)}</span>{compact && <HelperTurnCost turn={ending} />}</>}
+          {ending && endingSummary && <><span className="chat-turn chat-turn-inline" data-state={ending.state}>{endingSummary}</span>{compact && <HelperTurnCost turn={ending} />}</>}
           {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
           <ForkButton item={item} />
           {parentId && <button type="button" className="link-button helper-quote-button" onClick={() => { addQuote(parentId, null, shown); focusChatInput(parentId) }}>{t('ConversationChat.quoteInMainConversation')}</button>}
@@ -617,6 +625,7 @@ const Folds = createContext<FoldState>({ reveal: () => {} })
 function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps, workMs }: { foldKey: string; conversationId: string; turn: TurnItem; blocks: readonly ChatBlock[]; task: boolean; replies: ReadonlyMap<string, number>; steps: number; workMs: number | null }) {
   const compact = useContext(ChatVariant) === 'compact'
   const [open, setOpen] = useDisclosure(foldKey)
+  const searching = useContext(ChatFindExpansion)
   // The header stays where the work is, so the fold opens under the line that opened it.
   return (
     <div className="chat-entry">
@@ -626,11 +635,11 @@ function TurnFold({ foldKey, conversationId, turn, blocks, task, replies, steps,
           {compact ? helperDuration(turn, workMs) : foldText(steps, workMs)}
           {compact && <HelperTurnCost turn={turn} />}
         </button>
-        {open && (
+        <LayoutReveal open={open} immediate={searching}>
           <div className="chat-fold-body">
             {blocks.map((block, index) => <ActivityBlock key={block.key} conversationId={conversationId} block={block} next={blocks[index + 1]} task={task} replies={replies} />)}
           </div>
-        )}
+        </LayoutReveal>
       </div>
     </div>
   )
@@ -657,6 +666,7 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
   const shown = showAll ? files : files.slice(0, 3)
   const inProject = (path: string) => surface.changes !== null && surface.inProject(path)
   const reviewable = files.some((file) => inProject(file.path))
+  const turnSummary = compact && turn.state === 'completed' ? helperDuration(turn) : turnText(turn, Boolean(reply))
   return (
     <div className="chat-turn-result">
       {deliverables.length > 0 && <TurnDeliverables files={deliverables} turnKey={fold} />}
@@ -711,7 +721,7 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
       <div className="chat-message-actions chat-turn-actions">
         {reply && <CopyButton text={translated.shown} label={translated.shown !== reply.text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />}
         {reply && <MessageTime at={turn.at} />}
-        {(!compact || turn.state !== 'completed' || !folded) && <><span className="chat-turn-summary-static" data-state={turn.state}>{compact && turn.state === 'completed' ? helperDuration(turn) : turnText(turn)}</span>{compact && <HelperTurnCost turn={turn} />}</>}
+        {(!compact || turn.state !== 'completed' || !folded) && turnSummary && <><span className="chat-turn-summary-static" data-state={turn.state}>{turnSummary}</span>{compact && <HelperTurnCost turn={turn} />}</>}
         {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
         <ForkButton item={turn} />
         {reply && parentId && <button type="button" className="link-button helper-quote-button" onClick={() => { addQuote(parentId, null, translated.shown); focusChatInput(parentId) }}>{t('ConversationChat.quoteInMainConversation')}</button>}
@@ -780,6 +790,16 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const page = useChat((s) => s[id])
   const [stages, setStages] = useState<ConversationStage[]>([])
   const list = useRef<HTMLDivElement>(null)
+  // Programmatic reveals must measure/scroll the final layout, even while the user normally animates it.
+  const immediateLayoutTimer = useRef<number | undefined>(undefined)
+  const skipRevealMotion = useCallback(() => {
+    const element = list.current
+    if (!element) return
+    element.dataset.layoutImmediate = ''
+    window.clearTimeout(immediateLayoutTimer.current)
+    immediateLayoutTimer.current = window.setTimeout(() => { delete element.dataset.layoutImmediate }, 420)
+  }, [])
+  useEffect(() => () => window.clearTimeout(immediateLayoutTimer.current), [])
   const follow = useRef(new ChatScrollFollow())
   const find = useChatFindState(id)
   const findOpened = useCallback(() => { follow.current.pause() }, [])
@@ -898,6 +918,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const folds = useMemo<FoldState>(() => ({
     // Opens the turn's work and the cards that edited the file, then brings its diff into view.
     reveal: (key, path) => {
+      skipRevealMotion()
       if (key) setOpened(id, key, true)
       follow.current.pause()
       const scope = () => key ? list.current?.querySelector(`[data-fold="${CSS.escape(key)}"]`) : list.current
@@ -910,7 +931,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
         }))
       }))
     }
-  }), [id, getLocale()])
+  }), [id, skipRevealMotion, getLocale()])
   // The inspector sends the user back here when git has nothing left of a file this chat edited.
   const reveal = useCore((s) => s.chatReveal?.conversationId === id ? s.chatReveal : null)
   useEffect(() => {
@@ -1010,6 +1031,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   // holds it and the call itself, then marks it for a moment so the eye finds it.
   const foldOf = useMemo(() => foldsOfTools(blocks), [blocks])
   const revealTool = useCallback((tool: Extract<ChatItem, { kind: 'tool' }>) => {
+    skipRevealMotion()
     const key = itemKey(tool)
     const fold = foldOf.get(key)
     if (fold) setOpened(id, fold, true)
@@ -1034,7 +1056,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       target.dataset.flash = ''
       setTimeout(() => delete target.dataset.flash, 1500)
     }))
-  }, [id, foldOf])
+  }, [id, foldOf, skipRevealMotion])
 
   // Brings one of the user's messages into view, and marks it for a moment so the eye finds it.
   const jump = (key: string) => {
@@ -1050,10 +1072,13 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     }
     const locate = () => element.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`)
     const rendered = locate()
-    if (rendered) { scrollTo(rendered); return }
+    if (rendered && !rendered.closest(".layout-reveal[data-open='false']")) { skipRevealMotion(); scrollTo(rendered); return }
     // A turn that is folded away, or outside the windowed range, needs one render first.
     const fold = foldHolding(blocks, key)
-    if (fold) setOpened(id, fold, true)
+    if (fold) {
+      skipRevealMotion()
+      setOpened(id, fold, true)
+    }
     const index = fold ? -1 : blocks.findIndex((block) => block.key === key)
     if (blockWindow.enabled && index >= 0) setForceBlock(index)
     setTimeout(() => {

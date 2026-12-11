@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 import { CURSOR_PRICES } from './model-prices'
 

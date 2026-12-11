@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import {
   PROTOCOL_VERSION,
   RpcFrame,

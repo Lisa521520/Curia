@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BrowserTab, Conversation, Task } from '@antumi/protocol'
 import { browserContextText, browserConversationChoices, browserConversationTarget, sendBrowserContextToComposer, shownChoices } from './browser-context'

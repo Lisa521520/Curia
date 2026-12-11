@@ -1,0 +1,57 @@
+/* Settings-specific details use the same row rhythm as the main settings list. */
+.settings .agent-list .agent-row {
+  align-items: flex-start;
+  gap: 12px;
+}
+.settings .agent-list .agent-row-icon {
+  width: 32px;
+  height: 32px;
+}
+.settings .agent-list .agent-row-head { gap: 6px; }
+.settings .agent-list .agent-row-description { overflow-wrap: anywhere; }
+.settings .agent-list .agent-row-where { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.settings .agent-list .agent-install-actions { margin-top: 6px; gap: 6px 10px; }
+.settings .agent-list .agent-install-actions > .settings-row-description { flex: 1 1 18ch; min-width: 0; }
+.settings .agent-list .environment-fix { margin-top: 6px; gap: 6px; }
+.settings .agent-list .environment-fix code { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.settings .agent-list :is(.agent-cli-details, .environment-search-path) > summary,
+.settings .agent-list summary.agent-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding-block: 4px;
+  list-style: none;
+}
+.settings .agent-list summary::-webkit-details-marker { display: none; }
+.settings .agent-list summary.agent-group-head::before { content: none; }
+.settings .agent-list summary > svg { width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; color: var(--text-muted); }
+.settings .agent-list details[open] > summary > svg { transform: rotate(180deg); }
+.settings .agent-list .agent-cli-details[open] > summary { margin-bottom: 4px; border-bottom: 1px solid var(--settings-line); }
+.settings .agent-list .agent-cli-notice { padding: 8px 0; border-block: 1px solid var(--settings-line); border-radius: 0; background: transparent; }
+.settings .agent-list .environment-search-path ul { overflow-wrap: anywhere; }
+.settings .account-settings .account-agent-heading { align-items: flex-start; padding-inline: 0; gap: 8px; }
+.settings .account-settings .account-entry-main { gap: 8px; flex-wrap: wrap; }
+.settings .account-settings .account-entry-actions { margin-left: auto; flex-direction: row; flex-wrap: wrap; justify-content: flex-end; }
+.settings .account-settings .account-entry > .settings-quota-readout { margin-top: 6px; }
+.settings .account-settings .account-form {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 12px 0 4px;
+  margin-top: 8px;
+  border-top: 1px solid var(--settings-line);
+}
+.settings .account-settings .account-agent-heading .account-form { flex-basis: 100%; }
+.settings .account-settings .account-form-field { display: grid; grid-template-columns: minmax(10ch, 1fr) minmax(0, 2fr); align-items: center; gap: 12px; font-size: var(--settings-body); }
+.settings .account-settings .account-form-field > .input,
+.settings .account-settings .account-form-field > .chat-picker { width: 100%; min-width: 0; max-width: none; }
+.settings .account-settings .account-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.settings .account-settings .account-remove-confirm { margin-top: 8px; padding: 10px 0 0; border-top: 1px solid var(--settings-line); background: transparent; border-radius: 0; justify-content: flex-end; }
+.settings .account-settings .account-sign-in-link { flex-wrap: wrap; }
+@container settings-content (max-width: 480px) {
+  .settings .account-settings .account-form-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

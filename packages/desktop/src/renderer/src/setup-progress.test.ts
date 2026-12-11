@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { agentSetupIdentity, type AgentKind, type EnvironmentCheck, type ExternalSession, type SourceDescriptor } from '@antumi/protocol'
 import { configuredSources, initialSetupStatus, preferredSetupAgent, SetupProgress, setupResumable, setupStep, type SetupSituation } from './setup-progress'

@@ -1,3 +1,4 @@
+# Modified for Curia; see MODIFICATIONS.md.
 appId: dev.antumi.lite
 productName: Curia
 directories:
@@ -12,6 +13,28 @@ files:
 extraResources:
   - from: ../../NOTICE-Lite.txt
     to: NOTICE-Lite.txt
+  - from: ../../docs/THIRD_PARTY_LICENSES.txt
+    to: licenses/THIRD_PARTY_LICENSES.txt
+  - from: ../../docs/THIRD_PARTY_NOTICES.md
+    to: licenses/THIRD_PARTY_NOTICES.md
+  - from: src/renderer/src/assets/agent-avatars/LICENSE
+    to: licenses/microsoft-fluent-emoji.txt
+  - from: src/renderer/src/assets/agent-avatars/SOURCES.md
+    to: licenses/microsoft-fluent-emoji-sources.md
+  - from: src/renderer/src/assets/agent-avatars/manifest.json
+    to: licenses/microsoft-fluent-emoji-manifest.json
+  - from: src/renderer/src/assets/team-avatars/LICENSE
+    to: licenses/team-avatars-mit.txt
+  - from: src/renderer/src/assets/team-avatars/SOURCES.md
+    to: licenses/team-avatars-sources.md
+  - from: src/renderer/src/assets/team-avatars/manifest.json
+    to: licenses/team-avatars-manifest.json
+  - from: src/renderer/src/local-adapters/dsh-wsl-folder.LICENSE.txt
+    to: licenses/dsh-wsl-folder.txt
+  - from: src/renderer/src/local-adapters/dsh-deliverables.LICENSE.txt
+    to: licenses/dsh-deliverables.txt
+  - from: src/renderer/src/local-adapters/dsh-dev-runner.LICENSE.txt
+    to: licenses/dsh-dev-runner.txt
   - from: ../../LICENSE
     to: LICENSE-Curia.txt
   - from: build

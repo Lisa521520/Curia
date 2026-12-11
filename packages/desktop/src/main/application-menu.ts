@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { MenuItemConstructorOptions } from 'electron'
 import type { UiLocale } from '@antumi/protocol'
 

@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronRightIcon } from './icons'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { registerKeyboardOverlay, topKeyboardOverlay } from '../overlay-keyboard'
 
 // origin: what the menu was opened on, so that only a scroll moving it closes the menu.
 export type MenuPoint = { x: number; y: number; origin?: Element }
@@ -45,10 +47,10 @@ export function placeContextMenu(
   { width, height }: { width: number; height: number },
   viewport: { width: number; height: number }
 ): MenuPoint {
-  const x = align === 'end'
-    ? Math.min(Math.max(EDGE, at.x - width), viewport.width - width - EDGE)
-    : at.x + width > viewport.width - EDGE ? Math.max(EDGE, at.x - width) : at.x
-  const y = above || at.y + height > viewport.height - EDGE ? Math.max(EDGE, at.y - height - (above ? 4 : 0)) : at.y
+  const horizontal = align === 'end' || at.x + width > viewport.width - EDGE ? at.x - width : at.x
+  const vertical = above || at.y + height > viewport.height - EDGE ? at.y - height - (above ? 4 : 0) : at.y
+  const x = Math.max(EDGE, Math.min(horizontal, viewport.width - width - EDGE))
+  const y = Math.max(EDGE, Math.min(vertical, viewport.height - height - EDGE))
   return { x, y }
 }
 
@@ -59,7 +61,7 @@ export function placeSubmenu(
 ): MenuPoint {
   const right = row.right + 4
   return {
-    x: right + width > viewport.width - EDGE ? Math.max(EDGE, row.left - width - 4) : right,
+    x: Math.max(EDGE, Math.min(right + width > viewport.width - EDGE ? row.left - width - 4 : right, viewport.width - width - EDGE)),
     y: Math.max(EDGE, Math.min(row.top - 5, viewport.height - height - EDGE))
   }
 }
@@ -112,13 +114,22 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   const panel = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState(at)
   const [opener] = useState(() => document.activeElement)
-  const host = menuPortalHost(anchor ?? trigger, document.body)
+  const closeMenu = useRef(onClose)
+  closeMenu.current = onClose
+  const safeWidth = width === undefined ? undefined : Math.min(width, Math.max(0, document.documentElement.clientWidth - 2 * EDGE))
+  const host = menuPortalHost(anchor ?? trigger ?? at.origin, document.body)
   const origin = scrollBoundary ?? anchor ?? trigger ?? at.origin
   const scrollers = useMemo(() => originScrollers(origin), [origin])
 
   useLayoutEffect(() => {
     const element = panel.current
-    if (element) return liftMenuPopover(element)
+    if (!element) return
+    const lower = liftMenuPopover(element)
+    const releaseKeyboard = registerKeyboardOverlay(element, () => {
+      if (opener instanceof HTMLElement) opener.focus()
+      closeMenu.current()
+    })
+    return () => { releaseKeyboard(); lower() }
   }, [host])
 
   // Flips up or left like a native menu when it would run off the window. Placed again whenever
@@ -134,7 +145,7 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
     }
     position()
     const first = element.querySelector<HTMLElement>('[data-menu-search]') ?? element.querySelector<HTMLElement>(ITEMS)
-    first?.focus()
+    first?.focus({ preventScroll: true })
     const observer = new ResizeObserver(position)
     observer.observe(element)
     return () => observer.disconnect()
@@ -150,11 +161,8 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       if (outside(event) && (!scrollers || scrollers.has(event.target))) onClose()
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        if (opener instanceof HTMLElement) opener.focus()
-        onClose()
-      } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && panel.current) {
+      const top = topKeyboardOverlay()
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && panel.current && top && panel.current.contains(top)) {
         event.preventDefault()
         const items = focusedMenuItems(panel.current)
         const current = items.findIndex((item) => item === document.activeElement)
@@ -163,27 +171,36 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
         items[next]?.focus()
       }
     }
+    const source = trigger ?? anchor ?? origin
+    const containers = [source?.closest('.workspace'), source?.closest('.settings-inner'), source?.closest('.setup-guide')].filter((element): element is Element => Boolean(element))
+    const visibility = new MutationObserver(() => {
+      if (containers.some((element) => element.getAttribute('data-settings-hidden') === 'true' || element.getAttribute('data-blocked') === 'true')) onClose()
+    })
+    for (const element of containers) visibility.observe(element, { attributes: true, attributeFilter: ['data-settings-hidden', 'data-blocked'] })
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('scroll', onScroll, true)
     document.addEventListener('keydown', onKeyDown)
     window.addEventListener('blur', onClose)
     window.addEventListener('resize', onClose)
     return () => {
+      visibility?.disconnect()
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('scroll', onScroll, true)
       document.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('blur', onClose)
       window.removeEventListener('resize', onClose)
     }
-  }, [onClose, opener, trigger, scrollers])
+  }, [onClose, opener, trigger, anchor, scrollers, origin])
 
   return createPortal(
     <div
       className="menu context-menu"
+      data-setup-guide-menu={Boolean((trigger ?? anchor ?? origin)?.closest('.setup-guide')) || undefined}
+      data-settings-menu={Boolean((trigger ?? anchor ?? origin)?.closest('.settings, [data-settings-menu]')) || undefined}
       ref={panel}
       role="menu"
       aria-label={label}
-      style={{ left: place.x, top: place.y, width, minWidth: width, maxWidth: width }}
+      style={{ left: place.x, top: place.y, width: safeWidth, minWidth: safeWidth, maxWidth: safeWidth }}
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation() }}
     >
       {children}
@@ -233,6 +250,8 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
   const panel = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState<MenuPoint | null>(null)
   const focusOnOpen = useRef(false)
+  const close = useRef(onClose)
+  close.current = onClose
 
   const focusInside = () =>
     (panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel.current?.querySelector<HTMLElement>(ITEMS))?.focus()
@@ -244,6 +263,10 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
       return
     }
     const lower = liftMenuPopover(element)
+    const releaseKeyboard = registerKeyboardOverlay(element, () => {
+      row.current?.focus()
+      close.current()
+    })
     const position = () => {
       const box = row.current?.getBoundingClientRect()
       if (!box) return
@@ -255,6 +278,7 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
     const observer = new ResizeObserver(position)
     observer.observe(element)
     return () => {
+      releaseKeyboard()
       observer.disconnect()
       lower()
     }
@@ -262,8 +286,6 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
 
   // The pointer moving on to another item of the menu it opened from closes it, as native menus do;
   // a sibling submenu's row opens its own instead, the parent keeping one open at a time.
-  const close = useRef(onClose)
-  close.current = onClose
   useEffect(() => {
     const menu = row.current?.closest('[role="menu"]')
     if (!open || !menu) return

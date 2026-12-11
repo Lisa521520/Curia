@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+// Modified for Curia; see MODIFICATIONS.md.
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -61,6 +62,43 @@ describe('ChatSettingsStore', () => {
     await store.update({ maxConcurrentAgents: 3 })
     expect(store.current().maxConcurrentAgents).toBe(3)
     expect(() => ChatSettings.parse({ promptSuggestions: true, maxConcurrentAgents: 0 })).toThrow()
+  })
+
+  it('merges concurrent patches in order and keeps them after reopening', async () => {
+    const store = new ChatSettingsStore(file, (settings) => changes.push(settings))
+    await store.load()
+    await Promise.all([
+      store.update({ maxConcurrentAgents: 21 }),
+      store.update({ agentConcurrency: { codex: 8 } }),
+      store.update({ agentConcurrency: { claude: 3 } })
+    ])
+    const expected = { maxConcurrentAgents: 21, agentConcurrency: { ...defaultConcurrency, codex: 8, claude: 3 } }
+    expect(store.current()).toMatchObject(expected)
+    expect(changes).toHaveLength(3)
+    expect(changes.at(-1)).toMatchObject(expected)
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject(expected)
+  })
+
+  it('can save again after a failed patch', async () => {
+    const store = new ChatSettingsStore(file, (settings) => changes.push(settings))
+    await store.load()
+    const failed = expect(store.update({ worktreeRoot: '/unsupported' })).rejects.toMatchObject({ reason: 'worktree-root-unsupported' })
+    await expect(store.update({ maxConcurrentAgents: 21 })).resolves.toMatchObject({ maxConcurrentAgents: 21, worktreeRoot: null })
+    await failed
+    expect(changes).toHaveLength(1)
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ maxConcurrentAgents: 21, worktreeRoot: null })
+  })
+
+  it('keeps the last successful settings after a disk write fails and retries', async () => {
+    const store = new ChatSettingsStore(file, (settings) => changes.push(settings))
+    await store.load()
+    mkdirSync(file)
+    await expect(store.update({ maxConcurrentAgents: 21 })).rejects.toThrow()
+    expect(store.current().maxConcurrentAgents).toBe(20)
+    expect(changes).toHaveLength(0)
+    rmSync(file, { recursive: true })
+    await store.update({ maxConcurrentAgents: 22 })
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ maxConcurrentAgents: 22 })
   })
 
   it('archives nothing on its own until the user picks a number of days, and turns it off again', async () => {

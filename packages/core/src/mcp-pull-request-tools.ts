@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { PULL_REQUEST_TOOLS, type PullRequestLink, type RpcConnection } from '@antumi/protocol'
 

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { dismissBackendLocationNotice, notStarted, useBackendLocation } from '../backend-location-state'
 import { t } from '../i18n'
 import { CloseIcon, WarningIcon } from './icons'

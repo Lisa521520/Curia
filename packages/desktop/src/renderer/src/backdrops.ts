@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { wallpaperUrl, type WallpaperAsset } from '../../shared/wallpaper'
 import { localized, t } from './i18n'
 

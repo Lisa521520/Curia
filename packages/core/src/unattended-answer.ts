@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { RESERVED_MCP_SERVER_NAME, isCommandTool, isPlanApproval, mcpToolParts, type ChatItem, type UnattendedMode } from '@antumi/protocol'
 import type { ChatAnswer } from './chat-driver'
 import { antumiReadTools } from './agent-command'

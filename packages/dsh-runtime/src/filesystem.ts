@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SandboxedFileSystem } from '@deepseek-ai/dsh-fs-sandbox'
 import type { FsTarget, FsWriteIntent, FsEditRequest, FsVersion } from '@deepseek-ai/dsh-fs'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFile } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'

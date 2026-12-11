@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { teamToolsOverCore } from './mcp-team-tools'
 import { agentToolsOverCore } from './mcp-agent-tools'
 import { bookmarkToolsOverCore } from './mcp-bookmark-tools'

@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Lark 资料接入（设计）
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 > 状态：设计，未实现。来自 [#11](https://github.com/flyhero/antumi/issues/11)。Meegle（飞书项目）作为任务来源另起一期，不在本文。B 节 2026-11-26 改为接飞书官方 MCP、读写都可（原先是只读、自己实现工具），2026-11-27 起完整设计移到 [CHANNEL-LOOP.md](CHANNEL-LOOP.md) 第三节。
 

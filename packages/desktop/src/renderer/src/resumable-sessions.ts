@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { agentReadiness, type AgentKind, type Environment, type ExternalSession, type ModelProvider, type ProviderReadiness } from '@antumi/protocol'
 
 export const RESUMABLE_SHOWN = 3

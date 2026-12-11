@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject, type HTMLAttributes } from 'react'
 import type { EditorView } from '@codemirror/view'
@@ -9,9 +10,9 @@ import { fileTarget, insertMention, matchConversations, matchProjects, mentionQu
 import type { SetText } from './ChatMentionField'
 import { projectName } from './ProjectPicker'
 import { baseName } from '../file-tree-rows'
-import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatar, TeamAvatar } from './AgentAvatar'
 import { ModelBrandIcon } from './ModelBrandIcon'
-import { AgentIcon, ChatIcon, FolderIcon, SquadIcon } from './icons'
+import { AgentIcon, ChatIcon, FolderIcon } from './icons'
 import { FileTypeIcon } from './FileTypeIcon'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { agentLabel } from '../labels'
@@ -230,7 +231,7 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
         key: `squad:${entry.squad.id}`, group: 'squads', target: { kind: 'squad', id: entry.squad.id, name: entry.squad.name },
         name: entry.squad.name, disabled: readOnly ? !planning : entry.reason !== null,
         detail: planning ? t('ChatMentionMenu.planningTeam') : entry.reason ?? [entry.squad.description, entry.squad.members.map((member) => [member.name, delegationQuotaText(entry.quotas.find((quota) => quota.memberId === member.id)?.quota ?? { state: 'unknown', window: null, stale: false }, display, now)].filter(Boolean).join(' ')).join(' · ')].filter(Boolean).join(' · '),
-        opens: null, icon: <SquadIcon />
+        opens: null, icon: <TeamAvatar id={entry.squad.id} />
       }
     }) : []
     return { profiles: [...profileRows, ...directRows], files: fileRows, projects: projectRows, conversations: conversationRows, squads: squadRows }

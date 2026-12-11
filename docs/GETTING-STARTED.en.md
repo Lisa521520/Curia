@@ -1,236 +1,121 @@
-# Curia user guide
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
+# Getting started with Curia
 
-Look up configuration and features here when you need them. On first use, the pet checks whether an agent is installed and usable, then asks whether to configure task sources. To check again, open **Help → Check your setup** at the bottom left.
+[Home](../README.en.md) · [简体中文](GETTING-STARTED.md)
 
-## Agent installation and sign-in
+This guide starts with a fresh Windows x64 installation. Windows 11 x64 is the current release-validation environment. You do not need an existing chat, team, project or maintainer configuration. Get the application and at least one external CLI working before trying collaborative discussions and tasks.
 
-Open [**Settings → External agents**](antumi:settings/agents) to check installation, enabled state and readiness. Agents can use their own account or a compatible model provider; the setup check shows what your agent needs.
+## 1. Download and install
 
-![Settings → External agents: agents installed and signed in show Ready](assets/guide/agents-ready.en.png)
+1. Open [Curia Releases](https://github.com/Lisa521520/Curia/releases).
+2. Download the `Curia-<version>-windows-x64.exe` installer and `SHA256SUMS`. The automatically generated source ZIP is not an installer.
+3. Open PowerShell in the download directory and compare the calculated hash with the checksum file's matching entry (it is plain text and can also be opened in Notepad):
 
-- To use the agent's own account: run the sign-in command on that row in a terminal, then click **Scan again**.
-- Listed under **Available to install**: click **Install in terminal**, or run the install command yourself, then click **Scan again**.
-- To use a model provider: configure a compatible provider as described below. If it is already configured in the agent itself, follow the setup check's confirmation prompt.
+   ```powershell
+   Get-Content .\SHA256SUMS
+   Get-FileHash -Algorithm SHA256 -Path ".\Curia-*-windows-x64.exe"
+   ```
 
-### Projects and agents live in WSL (Windows)
+4. If the hashes agree, run the installer and open Curia from the Start menu. If Windows displays a signing or source warning, verify the origin and checksum before deciding whether to proceed. Do not disable system protections.
+5. Open Settings (bottom-left), then External agents. Installing Curia does not install, sign in to, or authorize any model.
 
-If you work inside WSL and your agents are installed only in the distro, run Curia's backend there too: open **Settings → Workspace → Runtime location** (there only in the installed app on Windows), choose that distro under Switch location, and Curia restarts. From then on, choosing a project shows the distro's folders, and Curia uses the git and agents inside it.
+## 2. Install an external CLI
 
-- The distro must be WSL 2 and x64, with Node 24 or later as the default version of its login shell. When something is missing, the settings page says what and how to fix it, and this machine's backend is used for the time being.
-- Each place has its own tasks, conversations and settings, separate from the other's; switching back brings the earlier ones back.
-- Not yet available with the backend in WSL: phones connecting directly over the local network, and keeping the computer awake.
+Curia bundles its application runtime, not the external agents. Install Node.js 24.x, version 24.9.0 or newer, from the [official Node.js website](https://nodejs.org/). Restart PowerShell after changing Node or PATH. For Git projects and worktrees, install [Git for Windows](https://git-scm.com/download/win).
 
-## Model providers
+```powershell
+node --version
+npm --version
+git --version
+```
 
-**Skip this when the agent uses its own account.** Add one for a coding plan such as Volcengine Ark, Zhipu GLM or Kimi, or to let OpenCode, Pi or DeepSeek Harness answer.
+Git is needed for relevant project and worktree operations; an initial chat can be started without a project.
 
-![Settings → Model providers → Add provider: pick a plan, paste the API key](assets/guide/provider.en.png)
+### 2.1 DeepSeek Harness (DSH)
 
-In [**Settings → Model providers**](antumi:settings/model-providers), click **Add provider**: pick a plan, paste the API key, tick the agents that use it, and click **Save and test**. A ✓ on every line means it works. Cursor cannot use a provider.
+The currently validated DSH version is `0.2.2-rc.5`. Install the pinned CLI:
 
-Pick it in the **Provider** control of the input box when starting a conversation. It bills the provider's plan, not the agent's quota, and cannot be changed once the conversation has started.
+```powershell
+npm install -g pnpm@12.5.1
+npm install -g @deepseek-ai/dsh@0.2.2-rc.5
+pnpm --version
+dsh --version
+```
 
-**A local proxy (CLIProxyAPI and the like)**: pick **CLIProxyAPI**; its addresses are filled in for the default port 8317. Use one of the keys under `access.api-keys` in its config, then click **Fetch models from the endpoints**. For another proxy pick **Custom**: Claude Code needs the Anthropic endpoint, Codex the Responses endpoint, and OpenCode takes any. Where the endpoint does not say how large a model is, enter its real limits in the **Context** and **Max output** columns of the model table; tick **Images** for a model that reads them.
+Restart Curia. In Settings → External agents, detect and enable DeepSeek Harness. Click Check local models to list local models; the first check may prepare the runtime and download dependencies. It does not send a chat message.
 
-Using Claude, Gemini or other subscription accounts through a proxy may break their terms and get them banned, more so when left running unattended or with several conversations at once. CLIProxyAPI keeps Curia's own small requests, such as titles and translations, off it by default (**Titles, translations and commit messages**); if the proxy tells clients apart by their headers, set them under **Extra request headers**.
+Detecting the CLI does not prove that an account is signed in, a provider is authorized or a model actually responds. If no models are listed, check your own DSH provider configuration or configure a compatible provider in Curia. If only the DSH desktop application was found, install the standalone npm CLI above. Do not assume an unvalidated alpha release is compatible.
 
-## Multiple accounts
+See [the DSH integration notes](DEEPSEEK.md) (Chinese) and the [official DeepSeek Harness repository](https://github.com/deepseek-ai/deepseek-harness). Curia prepares its dedicated profile when needed; do not copy a maintainer's populated profile, credentials or caches.
 
-**Optional,** for Claude Code, Codex, Antigravity and CodeBuddy.
+### 2.2 Codex (optional)
 
-![Settings → Accounts: switching when an account runs out, and adding one](assets/guide/accounts.en.png)
+```powershell
+npm install -g @openai/codex
+codex --version
+codex login
+```
 
-In [**Settings → Accounts**](antumi:settings/accounts), click **Add Claude Code account** (or Codex or Antigravity), then **Add and sign in**, finish in the terminal below and click **Make active**. When an account runs out, the conversation moves on to the next one by default.
+Complete Codex's own authorization, restart Curia, then detect and enable Codex under Settings → External agents. An existing supported local configuration may also be used. DSH can be used without Codex and vice versa. See [OpenAI Codex](https://github.com/openai/codex).
 
-Antigravity authorizes your Google account in the browser, with progress in the terminal. Quota is shown separately for each account; a turn is not automatically retried when the server reports a limit as ordinary reply text.
+## 3. Configure model access
 
-## Task sources
+**Use an existing CLI configuration:** if a CLI already has suitable credentials and models, use Local configuration when creating a chat. The provider selector may be absent if the local configuration is the only applicable option.
 
-**Optional,** to import tasks from GitHub, Jira, Linear or ZenTao.
+**Manage a separate provider in Curia:**
 
-![Settings → Plugins → Recommended plugins](assets/guide/plugins.en.png)
+1. Open Settings → Model providers → Add provider.
+2. Choose a matching preset or Custom. Follow the provider's official instructions for the endpoint, your own API key, model ID, applicable agents, default model and required parameters. For a DeepSeek API key, use the [official DeepSeek platform](https://platform.deepseek.com/).
+3. Select an applicable protocol (such as OpenAI Chat Completions, Responses, or Anthropic Messages). Not every external agent supports every protocol; do not force unsupported configurations.
+4. Save and test. Connection testing can issue real model requests and incur charges. Read the results and correct any invalid endpoint, key, model or authorization.
+5. Open a new conversation and choose the actually tested provider and model.
 
-1. In [**Settings → Plugins**](antumi:settings/plugins), click **Install plugin**.
-2. Open **Settings → Integrations → the source's name**, fill in the site and filters, click **Sign in** with your token, and turn on **Sync to inbox**.
-3. In **Inbox** in the sidebar, click **Sync now**, then **Import task** on an issue.
+Presets offer convenience, not a guarantee of model availability. Verify against current provider documentation and a real response. Never paste keys or tokens into public issues, screenshots or chat messages.
 
-| Source | What you need |
-|---|---|
-| GitHub | Personal access token and a search query (add `label:bug` for bugs only) |
-| Jira | Site, sign-in email, API token and JQL |
-| Linear | Personal API key |
-| ZenTao | RESTful API v1 URL (such as `https://zentao.company.com/zentao/api.php/v1`), token and product ID |
+## 4. Basic preferences
 
-For a platform outside the recommendations, use **Install from another source** with a GitHub repository or a local ZIP. To write your own, see the [plugin development guide](https://github.com/flyhero/antumi/blob/main/docs/PLUGINS.md).
+In Settings, adjust Appearance (mode, theme, accent, fonts, sizes and translucent sidebar), conversation notifications, Run & permissions, accounts and proxy settings if needed, session history and keyboard shortcuts.
 
-## On your phone
+For learning, start with an isolated directory and an approval-based, read-only or planning mode where supported by the selected agent. Review each approval rather than granting broad access. There is no need to fill every setting: at least one enabled agent, a valid provider and a successful real response is the minimum setup.
 
-**Optional,** Android only for now. Away from the computer, read conversations, answer requests and send messages to keep agents going. Agents still run on the computer; a phone disconnecting does not stop them.
+## 5. First individual chat
 
-1. Download `Antumi-…-android-arm64-v8a.apk` from [GitHub Releases](https://github.com/flyhero/antumi/releases) and install it; nearly every phone takes this one. If a very old 32-bit phone will not install it, get `Antumi-…-android-armeabi-v7a.apk` instead. The first time, allow installing apps from unknown sources; if the phone warns you, check the source and continue.
-2. In [**Settings → Phone**](antumi:settings/mobile), turn on **Allow phones to connect** and click **Add a phone**.
-3. On the phone, tap **Add a computer** and scan the code on the computer. If you cannot scan it, click **Copy pairing link** on the computer, send the link to your phone, and tap it or paste it into the app.
-4. Check that the phone and the computer show the same 6-digit code, then choose on the computer:
-   - **View only**: read conversations and tasks;
-   - **View and operate**: send messages and images, answer requests, start conversations and widen permissions. This hands the phone control of your conversations.
+Use the conversation area's plus button to create an individual chat. Choose the enabled CLI, provider and model, and leave the project blank for a simple connectivity check. Send:
 
-The phone and the computer need to be on the same Wi‑Fi, with the computer on and awake (click the coffee cup in the status bar to turn on **Keep awake**). If you lose the phone, click **Revoke** in the device list under **Settings → Phone**; in the phone app's **Settings** you can also ask for fingerprint or face when it opens.
+> This is a connection check. Reply only CURIA_OK. Do not call tools or modify files.
 
-### Away from home: Tailscale
+Wait for the actual reply. If sending fails, inspect the details, check the CLI, network, credentials, provider and selected model, and retry after fixing the cause. Opening a saved conversation, viewing session history, and opening the reference selector with `@` are useful UI checks; press Esc to close the selector when no reference is wanted.
 
-Off your Wi‑Fi, the phone reaches the computer through [Tailscale](https://tailscale.com). No Curia server is involved; Tailscale just puts both devices on one private network.
+## 6. Agents, teams and group discussions
 
-1. Install Tailscale on the computer and the phone and sign in with the same account.
-2. In **Settings → Phone** on the computer, look at the addresses phones try: a name ending in `.ts.net` means Curia found Tailscale.
-3. Pair as usual. A phone paired before does not need to scan again: it picks up the name the next time it connects.
-4. Keep Tailscale on on the phone when you are out. The phone tries the local addresses first and soon moves on to Tailscale.
+Open Agents → My agents and create your own saved agent with a name, avatar, compatible external CLI, model, role and permissions. In Teams, create a simple analysis team with at least two configured members and a chair.
 
-If it cannot connect, check that Tailscale and Curia are both running on the computer, that MagicDNS is on (the default), and, if you changed Tailscale's access controls, that the phone may reach the computer's port 7820 (or the port you set in **Settings → Phone**). Android runs one VPN at a time: another VPN turns Tailscale off.
+Create a new conversation in group mode. Choose the team and review discussion settings, rounds and discussion format. Try a non-sensitive topic, checking each participating member and the chair's summary. The installer deliberately does not include any maintainer team configurations or identities.
 
-### Away from home: an Curia bridge on your own server
+## 7. First task in a disposable project
 
-With a Linux server that has a public IP, you can install an Curia bridge on it: the computer stays connected to it, and the phone reaches the computer through it when you are out. Nothing else to install on the phone; it runs over plain TCP and leaves the phone's VPN free. Everything stays encrypted end to end, so the bridge only passes on data it cannot read.
+After installing Git, create a new temporary Git repository. This example uses a new directory name; do not use a real work repository for the initial test:
 
-1. Under **How phones connect** in **Settings → Phone**, click **Set up** next to “Your own server (Curia bridge)”, then **Copy install script**.
-2. Paste it into a root shell on the server (Debian, Ubuntu, CentOS, Alibaba Cloud Linux and the like). It uses the server's Node.js if it is 14 or later and installs one if there is none; the bridge then starts at boot. Allow TCP 7830 in your cloud provider's firewall or security group.
-3. Back in Settings, enter the server's public IP or host name in step 2 and save. Step 3 says “Connected to the bridge” once it works.
-4. Phones paired from now on use the bridge from their QR code; one paired before picks it up the next time it connects at home.
-
-On a 3 Mbps cloud server, a 2 MB picture takes about 5 to 7 seconds through the bridge.
-
-No server? Add the author on WeChat, `Wang_hero2014` (mention Curia), to use the author's bridge: once you have its address, skip the install in steps 1 and 2 and enter it in step 3. It is shared by everyone who uses it, has limited bandwidth, and may not always be up.
-
-### Away from home: your own server (WireGuard)
-
-With a Linux server that has a public IP (a cloud server will do; 3 Mbps is plenty), [WireGuard](https://www.wireguard.com) can relay between the phone and the computer. The phone and the computer already encrypt end to end, so the server only passes on data it cannot read. Nothing to install on the computer and no admin rights: Curia runs [wireproxy](https://github.com/windtf/wireproxy) itself, downloading it from GitHub the first time (about 4 MB). The same on macOS, Windows and Linux.
-
-1. Under **How phones connect** in **Settings → Phone**, click **Set up** next to “Your own server (WireGuard)”, enter the server's public IP or host name (UDP port 51820 by default); if the cloud server has a bandwidth limit, enter it in Mbps (say 3) and replies reach the phone several times faster. Click **Create**.
-2. Click **Copy server script** and paste it into a root shell on the server (Debian, Ubuntu, CentOS, Alibaba Cloud Linux and the like). It installs WireGuard and starts it at boot. Then allow that UDP port in your cloud provider's firewall or security group.
-3. Back in Settings, step 2 says “Connected to the server” once this computer's side works.
-4. On the phone, scan the left code to install WireGuard (without Google Play, choose “Download APK File”). In WireGuard, tap **+** → **Scan from QR code** and scan the code shown by **Show the code**, then turn the tunnel on. Only 10.77.0.x goes through the server, so it can stay on without touching the phone's other traffic.
-
-A phone paired before needs no new Curia code: it picks up the relay's address the next time it connects.
-
-If it cannot connect, read step 2 in Settings, and run `wg show wg-antumi` on the server to see recent handshakes from the computer and the phone. Android runs one VPN at a time, so it is this or Tailscale. For another tunnel or a port forward, enter the address phones use there under **Other addresses**.
-
-### Notices while the app is closed: ntfy
-
-1. Install the [ntfy](https://ntfy.sh) app on the phone and subscribe to a topic only you know, such as `antumi-` followed by random characters.
-2. On the computer, enter `https://ntfy.sh/your-topic` in **Settings → Phone → Push address** and save.
-
-When a conversation waits for you, finishes a turn or its agent exits unexpectedly, ntfy shows a one-line notice, never the conversation's title or content. ntfy.sh is a public server, so pick a topic that is hard to guess, or use your own ntfy server.
-
-## Let colleagues ask on Slack, Feishu or DingTalk
-
-Put an agent on Slack and colleagues can mention it in a channel. It answers from the projects you pick: where a feature lives, what an error means. It changes no code and reaches nothing else on this computer.
-
-1. On the **Agents** page create an agent, pick **On a chat platform** at the top, say in its Instructions what it answers and how long its answers run, and save. Such an agent answers only on chat platforms: it has no skills or MCP servers to set and does not appear in your own conversations or delegations.
-2. **Chat platforms** now shows below. Click **Add Slack** and follow the five steps:
-   - Open Slack's app page, choose **Paste a manifest**, paste the manifest Curia gives you, create the app and install it to the workspace.
-   - Enter two tokens: the App-Level Token (Basic Information → App-Level Tokens, scope `connections:write`) and the Bot User OAuth Token (OAuth & Permissions).
-   - Pick the projects it may read. It reads only files of Git repositories that `.gitignore` does not ignore; files like `.env` and keys are withheld.
-   - Enter the member IDs and channel IDs that may ask. Anyone else only gets “no access”.
-   - Set how many questions each person, and everyone together, may ask a day.
-3. Once the state reads “Connected”, `/invite` the app to the channel and mention it. It marks the message with 👀 and answers in a thread under it; mention it again to go on. Screenshots are read, other files are not.
-
-Worth knowing:
-
-- With no model provider picked for the agent, colleagues' questions spend your current Claude Code account.
-- Questions asked while the computer is off or asleep are not received, and the platform does not send them again.
-- When someone else asks in the same thread, it does not remember what the first person asked: each has a context of their own.
-- Who asked what, which files it read and what it answered are all under **Questions** in the same place.
-
-### On Feishu
-
-The steps are the same; click **Add 飞书**. What differs is making the app and finding IDs:
-
-- In the Feishu developer console, create a custom app and add the Bot feature. Under Permissions & Scopes → Batch import/export scopes, paste the scopes Curia gives you, then publish a version.
-- Enter the App ID and App Secret from Credentials & Basic Info and save. Once the state reads “Connected”, go back to Events & Callbacks in the console, choose to receive events through a persistent connection, add the Message received event, and publish another version. Feishu saves a persistent connection only once one is open, so save in Curia first.
-- Feishu shows member IDs and group IDs nowhere. Add the bot to the group and have the colleague mention it once: anyone not yet allowed gets a reply with their ID (starting `ou_`) and the group's (starting `oc_`) to put on the allow list.
-- In a group it answers as a topic; mention it again inside the topic to go on.
-
-On Lark, Feishu's international edition, click **Add Lark**: the steps are the same as Feishu's, with the app made in the Lark developer console (open.larksuite.com).
-
-### On DingTalk
-
-The steps are the same; click **Add 钉钉**. What differs:
-
-- In the DingTalk developer console, create an internal app, add the Robot feature with Stream mode as its message receiving mode, and publish the robot. Under Permissions, apply for the permission to send messages as an internal robot (it is needed to read screenshots and to answer slowly), then publish a version.
-- Enter the Client ID and Client Secret from the app's credentials and save; wait for “Connected”.
-- Member IDs are the userIds of the address book, shown in a member's details in the admin console. Group IDs (starting `cid`) are shown nowhere: have the colleague mention the robot once and take them from the “no access” reply.
-- A DingTalk robot can neither answer in a thread nor add 👀: its answer is a new message in the group that mentions the asker, and each mention is a new question that does not remember the last. In a direct message it remembers what came before.
-
-## Features
-
-Look up these features when the relevant situation comes up.
-
-### Handoff
-
-![The agent menu at the bottom left of the input box](assets/guide/handoff.en.png)
-
-Out of quota, or want another agent to carry on? Click the agent's name at the bottom left of the input box, pick another, add a note and click **Hand off**. The new agent gets the chat history and keeps working in the same folder.
-
-### Add a project to a conversation
-
-If you started chatting without a project, wait until the current turn ends, then choose **Add project…** above the message input and confirm the folder. The chat keeps its history and the next turn runs in the project folder. Existing files stay in the original folder, whose path appears in the confirmation.
-
-### Cross-conversation references
-
-To build on an earlier discussion, type `@` in the composer, select **Conversations**, and find one by title, project, or agent. Select it and describe what to do. The current agent can read the referenced history as needed and keeps working in its current folder. Click a referenced title in a sent message to open the original conversation.
-
-The Conversations category requires **Let Agents read your Curia records** in [Settings → Permissions](antumi:settings/permissions). Enabling provides the reading tools from the agent's next start; disabling blocks reads immediately. Handoff changes the agent working on the current conversation; a conversation reference adds source material.
-
-### Scheduling: send when quota resets, or at a set time
-
-![The Schedule message popover opened from the clock button](assets/guide/schedule.en.png)
-
-1. Write your message in the input box.
-2. Click the **clock** button at the bottom right of the input box.
-3. Choose **When quota resets** or **At a specific time**.
-4. Confirm.
-
-| You can also schedule | Where |
-|---|---|
-| A task | The clock button on the task's toolbar |
-| Approving a plan | **Schedule approval** on the plan card |
-| View, reschedule or cancel | "N schedules" in the status bar, or **Up next** in the Overview |
-
-When it is due, the agent runs unattended in the mode shown in the popover; **Change in settings** picks another. Nothing runs while the computer sleeps; turn on **Keep computer awake** from the coffee cup in the status bar.
-
-### Split view: two conversations side by side
-
-![Open in right split pane in a conversation's right-click menu](assets/guide/split.en.png)
-
-| To | Do this |
-|---|---|
-| Open a split | Right-click another conversation → **Open in right split pane**; or ⌘-click it; or drag it onto the chat |
-| Move focus | ⌘1 for the left pane, ⌘2 for the right |
-| Resize | Drag the divider between them |
-| Put away / bring back | ⌘\ |
-
-Each side has its own input, progress and approvals.
-
-### Helper and translation
-
-![The right-click menu on selected text](assets/guide/helper.en.png)
-
-Select part of a reply and right-click:
-
-- **Ask helper**: opens on the right with a light model and its own context, to explain or dig in without touching the main conversation.
-- **Translate**: translates just the selection. When a reply is in another language, a **Translate** button under it translates the whole reply.
-
-![Translate in Settings](assets/guide/translate.en.png)
-
-| Setting | Where |
-|---|---|
-| Language to translate into, auto-translate, model used for translation | [**Settings → Conversations**](antumi:settings/conversation) |
-
-### Also worth knowing
-
-| Feature | How |
-|---|---|
-| To-dos | Agents note what you need to do later; tick them off in the inspector's **To-dos** tab |
-| Conversation groups | **Group and sort** on the sidebar's **Conversations**: by project, agent or run status |
-| Keeps running | Agents run in a background process; closing the window does not stop them |
-
-You can open this guide any time from **Help → User guide** at the bottom left.
+```powershell
+$demo = Join-Path $env:TEMP ("curia-demo-" + (Get-Date -Format yyyyMMddHHmmss))
+New-Item -ItemType Directory -Path $demo
+Set-Location $demo
+git init
+Set-Content -LiteralPath README.md -Value "# Curia demo"
+git add README.md
+git -c user.name="Curia Demo" -c user.email="demo@example.invalid" commit -m "Initial demo"
+```
+
+In Curia's Tasks page, create a small task for that repository. Select an enabled agent or team, valid provider/model and safe permission mode. Confirm the task before starting, and observe its project/worktree, execution status and approvals. A first test task can ask for the literal response TASK_OK and no file changes. Inspect the resulting changes and acceptance controls. Switch between the list and board to check navigation. After the test, delete only your own disposable records and repository if no valuable work remains.
+
+Success is established by real replies and completed operations, not by a green installation indicator alone.
+
+## 8. Troubleshooting and local data
+
+- CLI not detected after installing: restart PowerShell and Curia, check PATH and the required Node version. DSH also needs pnpm.
+- Provider configured but sending fails: verify the actual protocol, model ID, endpoint, key, balance and network. Check error details and retry after correcting the configuration.
+- Initial runtime preparation may take a while; if it fails, check npm connectivity and pnpm and retry. Do not copy a maintainer's configuration.
+- Curia defaults to `%USERPROFILE%\.antumi-lite` and uses DSH's dedicated `profiles/antumi-lite` in its DSH home. These are runtime data, not source to publish or casually delete.
+- Report issues with the application version, CLI version, operating system, steps and redacted errors: [Curia Issues](https://github.com/Lisa521520/Curia/issues). No account tokens, private project contents or personal chat records should be published.
+
+See [DSH notes](DEEPSEEK.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for more.

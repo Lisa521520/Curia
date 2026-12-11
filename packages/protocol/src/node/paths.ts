@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'

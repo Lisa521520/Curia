@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { IMAGE_MIME_TYPES, MAX_CHAT_IMAGES, type ChatImage } from '@antumi/protocol'

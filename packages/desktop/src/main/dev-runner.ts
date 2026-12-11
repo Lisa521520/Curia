@@ -6,6 +6,18 @@ import { join } from 'node:path'
 type Reply = { status: number; body: string }
 type Pending = { child: ChildProcess; resolve: (reply: Reply) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 
+export function devRunnerPaths(dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')) {
+  return {
+    dshHome,
+    executable: join(dshHome, 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
+    plugin: join(dshHome, 'profiles', 'desktop', 'node_modules', 'dsh-dev-runner', 'lib', 'index.js')
+  }
+}
+
+export function devRunnerAvailable(script: string, executable: string, plugin: string, platform = process.platform, exists = existsSync): boolean {
+  return platform === 'win32' && exists(script) && exists(executable) && exists(plugin)
+}
+
 // The private bridge accepts only the original development runner API routes.
 export function validDevRunnerRequest(target: unknown, method: unknown, body: unknown): target is string {
   if (typeof target !== 'string' || typeof method !== 'string' || target.length > 8192 ||
@@ -27,16 +39,18 @@ export class DevRunner {
   private pending = new Map<number, Pending>()
   private closed = false
 
-  constructor(private readonly script: string, private readonly executable = join(homedir(), '.dsh', 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')) {}
+  private readonly paths = devRunnerPaths()
+  constructor(private readonly script: string, private readonly executable = this.paths.executable) {}
   available(): boolean {
-    return process.platform === 'win32' && existsSync(this.script) && existsSync(this.executable) &&
-      existsSync(join(homedir(), '.dsh', 'profiles', 'desktop', 'node_modules', 'dsh-dev-runner', 'lib', 'index.js'))
+    return devRunnerAvailable(this.script, this.executable, this.paths.plugin)
   }
 
   private getChild(): ChildProcess {
     if (this.closed || !this.available()) throw Error('Development runner is unavailable')
     if (this.child?.connected) return this.child
-    const child = spawn(this.executable, [this.script], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+    const child = spawn(this.executable, [this.script], {
+      windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { ...process.env, DSH_HOME: this.paths.dshHome }
+    })
     const disconnected = () => {
       if (this.child === child) this.child = null
       for (const [id, request] of this.pending) {

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -392,4 +393,20 @@ describe('background commands', () => {
     expect(stopped).toContain('已手动停止')
     expect(stopped).not.toContain('已中断')
   })
+})
+
+
+it('does not repeat the input caption for a known command alone, but keeps input and output distinct', () => {
+  const command = tool('input-only', { name: 'commandExecution', input: 'echo test', status: 'done', output: null })
+  opened.add('call:stage/input-only')
+  opened.add('card:stage/input-only')
+  for (const html of [run([command]), renderToStaticMarkup(createElement(ChatToolCard, { item: command }))]) {
+    expect(html).toContain('>echo</span> test</pre>')
+    expect(html).not.toContain('class="chat-tool-field-label"')
+  }
+  const withOutput = { ...command, output: 'test' }
+  for (const html of [run([withOutput]), renderToStaticMarkup(createElement(ChatToolCard, { item: withOutput }))]) {
+    expect(html.match(/class="chat-tool-field-label"/g)).toHaveLength(2)
+    expect(html).toContain('>echo</span> test</pre>')
+  }
 })

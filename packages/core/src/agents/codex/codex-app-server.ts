@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { stripAnsi } from '../../ansi-text'
 import type { ModelTokens, WorkFailureReason } from '@antumi/protocol'
 import { z } from 'zod'

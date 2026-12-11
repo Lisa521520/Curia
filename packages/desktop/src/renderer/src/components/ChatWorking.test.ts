@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +29,15 @@ describe('the working line\'s background work', () => {
     expect(html).toContain('后台运行中：')
     expect(html).toContain('>Run server</button>')
     expect(html).toContain('title="pnpm dev"')
-    expect(html).toContain('已运行 3 分钟')
+    expect(html).toContain('本轮 1 秒')
+    expect(html).toContain('后台 3 分钟')
+  })
+
+  it('shows equal turn and background elapsed durations only once', () => {
+    const since = Date.now() - 3 * 60_000
+    const html = renderToStaticMarkup(createElement(ChatWorking, { phase: 'waiting', tokens: null, background: [command('server', { at: since })], since, onReveal: () => {} }))
+    expect(html.match(/3 分钟/g)).toHaveLength(1)
+    expect(html).not.toContain('已运行')
   })
 
   it('offers to stop the one running, where the agent lets the chat stop it', () => {

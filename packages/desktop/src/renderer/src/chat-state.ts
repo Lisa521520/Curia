@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from './i18n'
 import { useMemo } from 'react'
 import { create } from 'zustand'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { RpcError, terminalToolName, type RpcConnection, type TerminalOutput, type TerminalToolKind } from '@antumi/protocol'
 import type { ToolOutcome } from './mcp-browser-tools'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdir, readdir, readFile, lstat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fromBuffer } from 'yauzl'

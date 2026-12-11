@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { RpcConnection } from '@antumi/protocol'
 import { clipMiddle, historyToolsOverCore, parseWhen } from './mcp-history-tools'

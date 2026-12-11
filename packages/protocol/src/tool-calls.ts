@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatDiff, ChatItem, ChatToolStatus } from './chat'
 
 // What a client reads off an agent's tool calls to show them, whatever words it shows them in.

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AgentCall, AgentCallResumeCheck, Conversation } from '@antumi/protocol'
 import { showAgentCalls } from '../agent-calls'

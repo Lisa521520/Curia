@@ -1,59 +1,59 @@
-/* The workbench uses common control sizes, so the outline pictograms stay legible next to
+/* Every palette uses the same control sizes, so the outline pictograms stay legible next to
    the larger reading type. Keep the underlying agents' logos and status colours. */
-:root[data-palette='work'] {
+:root {
   --work-icon-nav: 20px;
   --work-icon-action: 18px;
   --work-icon-control: 16px;
 }
-:root[data-palette='work'] :is(.inbox-entry, .sidebar-section-icon) > svg,
-:root[data-palette='work'] :is(.conversation-group-mark, .sidebar-section-icon) {
+:root :is(.inbox-entry, .sidebar-section-icon) > svg,
+:root :is(.conversation-group-mark, .sidebar-section-icon) {
   width: var(--work-icon-nav);
   height: var(--work-icon-nav);
   flex-shrink: 0;
 }
-:root[data-palette='work'] .conversation-group-title .conversation-group-mark > svg {
+:root .conversation-group-title .conversation-group-mark > svg {
   width: var(--work-icon-nav);
   height: var(--work-icon-nav);
 }
-:root[data-palette='work'] :is(.sidebar-add, .sidebar-tool, .window-brand-toggle) > svg {
+:root :is(.sidebar-add, .sidebar-tool, .window-brand-toggle) > svg {
   width: var(--work-icon-action);
   height: var(--work-icon-action);
 }
-:root[data-palette='work'] .sidebar :is(.inbox-entry, .sidebar-section-icon, .sidebar-tool, .sidebar-add) > svg {
+:root .sidebar :is(.inbox-entry, .sidebar-section-icon, .sidebar-tool, .sidebar-add) > svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
   color: inherit;
 }
-:root[data-palette='work'] .sidebar .inbox-entry:not([aria-current='true']) > svg {
+:root .sidebar .inbox-entry:not([aria-current='true']) > svg {
   color: var(--text-muted);
 }
-:root[data-palette='work'] :is(.statusbar, .title-bar, .conversation-header) .tool-button > svg {
+:root :is(.statusbar, .title-bar, .conversation-header) .tool-button > svg {
   width: var(--work-icon-action);
   height: var(--work-icon-action);
 }
-:root[data-palette='work'] .chat-picker-icon .agent-mark,
-:root[data-palette='work'] .chat-picker-icon > svg {
+:root .chat-picker-icon .agent-mark,
+:root .chat-picker-icon > svg {
   width: var(--work-icon-action);
   height: var(--work-icon-action);
 }
-:root[data-palette='work'] .chat-input-button {
+:root .chat-input-button {
   width: 28px;
   height: 28px;
 }
-:root[data-palette='work'] .chat-input-button > svg {
+:root .chat-input-button > svg {
   width: var(--work-icon-control);
   height: var(--work-icon-control);
 }
-:root[data-palette='work'] .chat-input-button:not([data-stop]):disabled {
+:root .chat-input-button:not([data-stop]):disabled {
   background: var(--fill-2);
   color: var(--text-muted);
 }
-:root[data-palette='work'] .chat-add-button {
+:root .chat-add-button {
   width: 28px;
   height: 28px;
 }
-:root[data-palette='work'] .chat-add-button > svg,
-:root[data-palette='work'] .chat-message-actions .copy-button > svg {
+:root .chat-add-button > svg,
+:root .chat-message-actions .copy-button > svg {
   width: var(--work-icon-action);
   height: var(--work-icon-action);
 }

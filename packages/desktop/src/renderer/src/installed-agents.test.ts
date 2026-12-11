@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_KINDS, createRpcClient, RpcRequest, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'

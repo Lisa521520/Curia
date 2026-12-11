@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { CloseBehavior, CloseBehaviorState, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR } from '../../shared/close-behavior'
 import { t } from './i18n'
 import { MAX_WALLPAPER_BYTES, WallpaperAsset, WallpaperResult } from '../../shared/wallpaper'
@@ -47,6 +48,7 @@ declare global {
       pickFolder(defaultPath?: string, title?: string, source?: ProjectFolderSource): Promise<unknown>
       wslFolderBrowse?(request: WslFolderRequest): Promise<WslFolderResponse>
       setTheme(theme: string): Promise<unknown>
+      getSidebarMaterial?(): Promise<boolean>
       setLanguage?(locale: string): Promise<unknown>
       // Absent from a main older than the renderer.
       revealFile?(candidates: string[]): Promise<unknown>
@@ -456,6 +458,10 @@ export function onBrowserShortcut(listener: (kind: ShortcutAction | 'settings') 
 // Without the bridge (plain browser) the page still themes itself via data-theme.
 export function setNativeTheme(theme: 'system' | 'light' | 'dark'): void {
   void window.antumi?.setTheme(theme).catch(() => {})
+}
+
+export async function getNativeSidebarMaterial(): Promise<boolean> {
+  return await window.antumi?.getSidebarMaterial?.().catch(() => false) === true
 }
 
 export async function pickPlugin(kind: 'directory' | 'zip'): Promise<string | null> {

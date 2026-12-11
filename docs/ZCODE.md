@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # ZCode
 
 Curia 通过 ZCode 的 **app-server**（`zcode app-server --stdio`）接入 [ZCode](https://github.com/zai-org/ZCode)。ZCode 桌面版自己也是这样驱动它的 CLI：一个会话一个常驻进程，说的是 ZCode Protocol，stdio 上逐行 JSON。ZCode 没有 ACP 模式。

@@ -1,4 +1,5 @@
-.chat-visualization { margin-block: 12px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); }
+/* Modified for Curia; see MODIFICATIONS.md. */
+.chat-visualization { width: 100%; margin: 12px 0; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); }
 .chat-visualization-frame { display: block; width: 100%; border: 0; background: var(--surface); }
 .chat-visualization[data-wide], .chat-visualization[data-expanded] { width: max(100%, min(var(--page-wide), calc(100cqw - 64px))); margin-inline: calc((100% - max(100%, min(var(--page-wide), calc(100cqw - 64px)))) / 2); }
 .chat-visualization-controls { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px; border-top: 1px solid var(--border); }
@@ -10,3 +11,15 @@
 .chat-visualization-controls input[type='range'] { min-width: 0; width: 100%; accent-color: var(--accent); }
 .chat-visualization-controls input[type='checkbox'] { justify-self: start; accent-color: var(--accent); }
 .chat-visualization-controls select { min-width: 0; width: 100%; }
+
+:root[data-ui-motion='on'] .chat-visualization[data-layout-sizing] {
+  transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    margin-inline var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+:root[data-ui-motion='on'] .chat-visualization[data-layout-sizing] .chat-visualization-frame {
+  transition: height var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+body.side-panel-resizing :is(.chat-visualization, .chat-visualization-frame),
+body.stacked-panel-resizing :is(.chat-visualization, .chat-visualization-frame) {
+  transition: none !important;
+}

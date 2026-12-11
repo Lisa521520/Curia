@@ -1,7 +1,32 @@
-Antumi Lite is a modified Windows desktop edition of flyhero/antumi v0.22.3.
-Upstream: https://github.com/flyhero/antumi
-Upstream source revision: 0e8f6737feb6c807ee729710136512e792ac267b
-Changes: focused desktop navigation, reduced background services and local-only
-Windows distribution with separate application data and DSH runtime profile.
-License: Apache License, Version 2.0 (LICENSE).
-Model family marks: LobeHub static SVG (MIT); see renderer/licenses/model-brands.txt.
+Curia - an independently maintained Windows desktop derivative of Antumi.
+
+Original project: flyhero/antumi (https://github.com/flyhero/antumi), v0.22.3.
+Pinned upstream revision: 0e8f6737feb6c807ee729710136512e792ac267b.
+Curia repository: https://github.com/Lisa521520/Curia
+
+This distribution contains modified Antumi files. MODIFICATIONS.md records
+the changed source paths; original copyright, attribution and license notices
+are retained. The Apache License, Version 2.0 applies (see LICENSE or the
+installed resources/LICENSE-Curia.txt).
+
+Curia changes include a focused Windows desktop workbench, independent
+branding and default appearance, navigation, settings, chat, delegation,
+task workflows, local DSH integration and separate application data.
+
+Third-party materials:
+- Model brand asset files: LobeHub Lobe Icons (MIT), preserved vendor marks.
+- Agent avatars: Microsoft Fluent Emoji 3D (MIT), processed WebP artwork.
+- Team avatars: Microsoft Fluent System Icons (MIT), with colour variants.
+- Adapted DSH local integrations: dsh-wsl-folder, dsh-dev-runner and
+  DeepSeek deliverables notices (MIT).
+- Material Icon Theme (MIT), Solar Icons artwork (CC BY 4.0) and SheetJS SSF
+  (Apache-2.0), as identified in the renderer's accompanying license files.
+
+See docs/THIRD_PARTY_NOTICES.md and docs/THIRD_PARTY_LICENSES.txt in the
+source distribution, and the corresponding resources/licenses directory
+in the installed application, for source information and legal texts.
+Additional dependency notices accompany their respective distributions.
+
+Curia is not an official product of Antumi, DeepSeek, OpenAI or any other
+supported vendor. Names and marks identify their respective owners and
+compatible components; no sponsorship or endorsement is implied.

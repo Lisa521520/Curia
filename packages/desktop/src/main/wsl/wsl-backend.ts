@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { CoreEndpoint } from '@antumi/protocol'
 import type { WslBackendProblem } from '../../shared/backend-location'
 import {

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn, execFile } from 'node:child_process'
 import { stat } from 'node:fs/promises'
 import { dirname, posix, win32 } from 'node:path'

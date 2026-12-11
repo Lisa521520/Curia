@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'

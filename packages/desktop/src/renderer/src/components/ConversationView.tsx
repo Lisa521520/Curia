@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './conversation-workspace.css'
 import { maskedCredentialTitle } from '../credential-display'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t, tr } from '../i18n'
@@ -11,27 +13,25 @@ import { BranchStatus } from './BranchStatus'
 import { SourceLink } from './SourceLink'
 import { ConversationChat } from './ConversationChat'
 import { ConversationInspector } from './ConversationInspector'
+import { useInspectorPresence } from './InspectorMotionPane'
 import { ConversationStatus } from './ConversationStatus'
 import { beginHandoff, newConversationFrom, renameConversation, useReuseConversationSupported } from './ConversationActions'
-import { CloseIcon, CopyIcon, InspectorIcon, SplitIcon } from './icons'
+import { ClockIcon, CloseIcon, CopyIcon, ForkIcon, InspectorIcon, SplitIcon } from './icons'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { TitleEditor } from './TitleEditor'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { CONVERSATION_DRAG_TYPE, draggedConversation } from '../conversation-drag'
 import type { ConversationPane } from './conversation-pane'
+import { ConversationHeaderContext } from './conversation-header-context'
 import { canReuseConversation, type AgentKind, type Conversation } from '@antumi/protocol'
 
 // Where a fork came from: a way back while the source is still here.
 function ForkOrigin({ id }: { id: string }) {
   const source = useCore((state) => state.conversations[id])
-  return (
-    <span className="muted conversation-origin">
-      {source
-        ? <>{tr('ConversationView.forkedFrom', { value1: <button type="button" className="link-button" onClick={() => selectConversation(id)}>{maskedCredentialTitle(source.title)}</button> })}</>
-        : t('ConversationView.forkedFromADeletedConversation')}
-    </span>
-  )
+  if (!source) return null
+  const label = t('ConversationView.forkedFrom', { value1: maskedCredentialTitle(source.title) })
+  return <button type="button" className="tool-button conversation-origin-icon" aria-label={label} data-tooltip={label} onClick={() => selectConversation(id)}><ForkIcon /></button>
 }
 
 // Whether the conversation has anything for the inspector to show, and what its button says.
@@ -71,6 +71,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
   const inspectorOpen = useCore((state) => state.conversationInspectorOpen)
   const [panelRatio, setPanelRatio] = useState(DEFAULT_SIDE_PANEL_RATIO)
   const { hasPanel, wire, todoLeft, hint } = useConversationPanel(conversation)
+  const showInspector = !pane && hasPanel && inspectorOpen
+  const inspectorPresent = useInspectorPresence(showInspector)
   // A conversation dragged from the list over the right half opens there, beside this one.
   const [dropping, setDropping] = useState(false)
   const routine = useCore((state) => state.routines.find((each) => each.id === conversation?.routineId) ?? null)
@@ -138,7 +140,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
       )}
       <div className="header-meta">
         <div className="conversation-heading">
-          <ConversationStatus conversation={conversation} />
+          <span className="chat-header-status"><ConversationStatus conversation={conversation} /></span>
           {groupMember ? <span className="terminal-view-title" title={maskedCredentialTitle(conversation.title)}>{maskedCredentialTitle(memberName)}</span> : renaming
             ? <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={rename} onDone={() => setRenaming(false)} />
             : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(conversation.title) })} disabled={busy} onClick={() => setRenaming(true)}>{maskedCredentialTitle(conversation.title)}</button>}
@@ -150,9 +152,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
         {conversation.profile && <span className="muted">{conversation.profile.name}</span>}
         {conversation.forkedFromId && <ForkOrigin id={conversation.forkedFromId} />}
         {conversation.source && <span className="muted conversation-origin">{tr('ConversationView.investigate', { value1: conversation.source.name, value2: <SourceLink source={conversation.source} /> })}</span>}
-        {conversation.routineId && (
-          <span className="muted conversation-origin">{tr('ConversationView.fromRoutine', { value1: routine ? `「${routine.title}」` : '', value2: null })}</span>
-        )}
+        {routine && <span className="conversation-origin-icon" role="img" tabIndex={0} aria-label={t('ConversationView.fromRoutine', { value1: maskedCredentialTitle(routine.title) })} data-tooltip={t('ConversationView.fromRoutine', { value1: maskedCredentialTitle(routine.title) })}><ClockIcon /></span>}
       </div>
       <div className="toolbar">
         {!groupMember && conversation.projectPaths.length > 0 && <BranchStatus target={{ kind: 'conversation', id }} updatedAt={conversation.updatedAt} compact />}
@@ -178,7 +178,9 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
       </div>
     </header>
     <div className="terminal-body">
-      <ConversationChat conversation={conversation} onHandoff={conversation.discussionId || conversation.parentConversationId ? undefined : openHandoff} />
+      <ConversationHeaderContext.Provider value={id}>
+        <ConversationChat conversation={conversation} onHandoff={conversation.discussionId || conversation.parentConversationId ? undefined : openHandoff} />
+      </ConversationHeaderContext.Provider>
     </div>
     {dropping && <div className="split-drop" aria-hidden="true"><SplitIcon /><strong>{t('ConversationView.releaseToOpenInARightSplitPane')}</strong></div>}
   </section>
@@ -186,8 +188,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
   // The inspector stands beside the whole conversation, header and all, as it does beside a split.
   return (
     <div className="conversation-split">
-      {view}
-      {hasPanel && inspectorOpen && <ConversationInspector conversation={conversation} widthRatio={panelRatio} onWidthRatioChange={setPanelRatio} wire={wire} />}
+      <div className="inspector-motion-primary">{view}</div>
+      {inspectorPresent && <ConversationInspector shown={showInspector} conversation={conversation} widthRatio={panelRatio} onWidthRatioChange={setPanelRatio} wire={wire} />}
     </div>
   )
 }

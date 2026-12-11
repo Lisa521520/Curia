@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 type Entry = { url: Promise<string | null>; refs: number; used: number; failed: boolean }
 
 // Object URLs for images, shared by everything showing the same one. Requests for an id are

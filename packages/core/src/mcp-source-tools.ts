@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AGENT_KINDS, agentDescriptor, AgentKind, MAX_SOURCE_REPORT, SourceTaskProposal, SOURCE_OUTCOMES, SOURCE_REPORT_LIMIT, SOURCE_REPORT_TOOL, SOURCE_TASK_CREATE_TOOL, SOURCE_TASK_READ_TOOLS, type RpcConnection } from '@antumi/protocol'
 import { reportRules, RESULT_FIELDS, type ReportAudience } from './source-report-prompt'

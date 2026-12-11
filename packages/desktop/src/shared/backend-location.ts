@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 
 // Where the app's backend (daemon and core) runs: on this machine, inside a WSL distro, or on a

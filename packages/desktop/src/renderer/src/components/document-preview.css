@@ -1,9 +1,9 @@
 .document-preview { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.document-preview-toolbar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); flex-shrink: 0; }
+.document-preview-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); flex-shrink: 0; }
 .document-preview-toolbar > span { white-space: nowrap; }
 .document-toolbar-spacer { flex: 1; }
 .document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; }
-.document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: var(--fill); position: relative; }
+.document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px; background: var(--fill); position: relative; }
 .document-pdf-paper { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 5px #0002; }
 .document-pdf-paper canvas { display: block; }
 .document-pdf-text { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
@@ -34,5 +34,45 @@
 .document-outline-list .document-outline-list { padding-left: 12px; }
 .document-outline-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-outline-item:hover { background: var(--fill); }
-.document-sort { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; }
-.document-table-filter { max-width: 160px; }
+.document-sort { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 28px; min-height: 24px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 2px 4px; }
+.document-sort:hover { background: var(--fill-2); color: var(--text); }
+.document-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.document-table-filter { max-width: 160px; min-width: 0; }
+
+/* One scale drives the sheet's scroll geometry and its raster/text pair. PDF.js renders into a
+   fresh canvas while the visible pair scales together, without ever clearing the old pixels. */
+@property --document-pdf-scale {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+.document-pdf-paper { overflow: clip; }
+.document-pdf-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  transform: scale(calc(var(--document-pdf-scale) / var(--document-pdf-render-scale, 1)));
+}
+.document-pdf-content > canvas { width: 100%; height: 100%; }
+:root[data-ui-motion='on'] .document-pdf-paper[data-zoom-motion='true'] {
+  transition: --document-pdf-scale var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+
+/* Disclosures retain their geometry and state until their animated boundary has closed. */
+.document-search-reveal { display: grid; grid-template-rows: 0fr; flex-shrink: 0; visibility: hidden; }
+.document-search-reveal[data-open] { grid-template-rows: 1fr; visibility: visible; }
+.document-search-clip { min-height: 0; overflow: hidden; }
+.document-outline { transform: translateX(-100%); visibility: hidden; }
+.document-outline[data-open] { transform: translateX(0); visibility: visible; }
+:root[data-ui-motion='on'] .document-search-reveal {
+  transition: grid-template-rows var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    visibility 0s linear var(--layout-motion-duration, 380ms);
+}
+:root[data-ui-motion='on'] .document-outline {
+  transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    visibility 0s linear var(--layout-motion-duration, 380ms);
+}
+:root[data-ui-motion='on'] :is(.document-search-reveal, .document-outline)[data-open] {
+  transition-delay: 0s;
+}

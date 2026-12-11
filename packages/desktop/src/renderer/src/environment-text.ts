@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from './i18n'
 import { AGENT_KINDS, agentDescriptor, isAgentKind, type EnvironmentCheck, type EnvironmentProblem, type EnvironmentTool } from '@antumi/protocol'
 import { agentLabel } from './labels'

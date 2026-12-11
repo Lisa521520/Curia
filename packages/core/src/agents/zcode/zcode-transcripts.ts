@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { stat } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'

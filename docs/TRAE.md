@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # TRAE CLI
 
 Curia 通过官方 `traecli acp serve` 接入字节跳动的 TRAE CLI 2.0，复用通用 ACP driver。支持聊天、任务、预约运行、原生会话恢复、图片输入、权限审批、提问和计划审批；模型读取 CLI 实际返回的选项。

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
 import { mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'

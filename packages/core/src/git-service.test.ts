@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, realpathSync, mkdirSync } from 'node:fs'
 import path from 'node:path'

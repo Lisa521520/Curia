@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { chmod, mkdtemp, rm } from 'node:fs/promises'

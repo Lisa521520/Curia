@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { Fragment } from 'react'
 import { conversationReferenceParts, validChatReferences, type ChatReference } from '@antumi/protocol'
 import { textLinks } from '../text-links'

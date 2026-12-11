@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef } from 'react'
 import { handGitProblemToAgent, type GitProblem } from '../git-handoff'
 import { t } from '../i18n'

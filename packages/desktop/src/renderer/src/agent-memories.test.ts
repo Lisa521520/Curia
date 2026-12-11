@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AgentMemory, MAX_EVERYWHERE_MEMORY_CHARS, MAX_PROJECT_MEMORY_CHARS, RpcRequest, createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { callMemories, callMemoriesText, callNotePlace, memoryAfter, memoryGroups, memoryNearlyFull, memoryProjectName, memoryProjectNames, memoryReplaced, memoryScopes, repeatedClick, saveAgentMemory, withAccepted, workedInProject, writingNext } from './agent-memories'

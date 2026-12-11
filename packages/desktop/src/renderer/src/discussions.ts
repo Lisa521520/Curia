@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import { create } from 'zustand'
 import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'

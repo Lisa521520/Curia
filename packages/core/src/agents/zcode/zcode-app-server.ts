@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { z } from 'zod'

@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('applies motion preferences, follows system changes, and syncs other windows', async () => {
   const storage = new Map<string, string>()
-  const root = { dataset: {}, style: { setProperty() {}, removeProperty() {} } }
+  const root = { dataset: {}, style: { setProperty: vi.fn(), removeProperty: vi.fn() } }
   const media = Object.assign(new EventTarget(), { matches: true })
   const windowEvents = new EventTarget()
   vi.stubGlobal('window', {
@@ -27,6 +27,16 @@ it('applies motion preferences, follows system changes, and syncs other windows'
   startAppearance()
   followPreferences()
   expect(root.dataset).toMatchObject({ uiMotion: 'off' })
+
+  // Transparency alone is a paint mask: don't reset any theme or typography variables.
+  root.style.setProperty.mockClear()
+  root.style.removeProperty.mockClear()
+  setPreference('translucentSidebar', true)
+  expect(root.dataset).toHaveProperty('translucentSidebar')
+  setPreference('translucentSidebar', false)
+  expect(root.dataset).not.toHaveProperty('translucentSidebar')
+  expect(root.style.setProperty).not.toHaveBeenCalled()
+  expect(root.style.removeProperty).not.toHaveBeenCalled()
 
   media.matches = false
   media.dispatchEvent(new Event('change'))

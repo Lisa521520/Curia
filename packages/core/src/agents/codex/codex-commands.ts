@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { CODEX_CHAT_COMMANDS, commandMatches, commandOf, type ChatCommand } from '@antumi/protocol'
 import { offeredCommand } from '../../agent-commands'
 

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { conversationRecordFeed } from './conversation-record-feed'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { AgentCall, ChatItem, Conversation, RpcConnection } from '@antumi/protocol'

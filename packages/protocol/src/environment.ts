@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AGENT_KINDS, AgentKind } from './agent'
 import { agentReadiness } from './agent-readiness'

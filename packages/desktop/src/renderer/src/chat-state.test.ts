@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { branchSwitchMessage, ChatItem, delegationWritingMessage, handoffMessage, type ConversationStage } from '@antumi/protocol'
 import {

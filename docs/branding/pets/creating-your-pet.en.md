@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Create your own pet
 
 Turn a favorite character into a desktop companion, drawn by hand or with an image generation tool. A pet needs sprite sheets and registration data; Curia provides walking, jumping, blinking, and mouse interaction.

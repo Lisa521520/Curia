@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Curia 技术架构与实现细节
 
 这份文档写给想弄清 Curia 怎么工作、或者准备参与开发的人。产品介绍、截图和上手方式见 [README](../README.md)。

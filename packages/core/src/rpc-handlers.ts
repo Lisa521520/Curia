@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { buildConversationExport, ConversationExportTransfers } from './conversation-export'
 import { realpath } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'

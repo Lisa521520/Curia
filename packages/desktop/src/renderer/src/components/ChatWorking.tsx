@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useEffect, useState } from 'react'
 import type { ChatItem } from '@antumi/protocol'
@@ -138,8 +139,11 @@ export function ChatWorking({ phase, tokens, background, since, onReveal }: {
     )
   // The count of tokens ticks up as the agent writes: each change lands with a small motion.
   const tick = useTick(tokens)
+  const turnDuration = since === null ? null : workedFor(Math.max(0, now - since))
+  const backgroundDuration = waiting && only ? workedFor(Math.max(0, now - only.at)) : null
+  const distinctDuration = turnDuration !== null && backgroundDuration !== null && turnDuration !== backgroundDuration
   const parts = [
-    ...(since === null ? [] : [workedFor(Math.max(0, now - since))]),
+    ...(turnDuration === null ? [] : [distinctDuration ? t('ChatWorking.turnElapsed', { duration: turnDuration }) : turnDuration]),
     ...(tokens !== null && tokens > 0 ? [<>↓ <span key={tick ?? 0} className="chat-working-tick">{formatTokens(tokens)}</span></>] : [])
   ]
   return (
@@ -158,7 +162,7 @@ export function ChatWorking({ phase, tokens, background, since, onReveal }: {
           ? <span className="chat-sheen chat-working-sheen">{tr('ChatWorking.runningInBackground', { out: named })}</span>
           : <span className={phase === 'asking' ? undefined : 'chat-sheen chat-working-sheen'}>{`${PHASE[phase]}${phase === 'asking' ? '' : t('ChatWorking.inProgressSuffix')}`}</span>}
       </span>
-      {waiting && only && <span className="chat-working-part" aria-hidden="true"><span className="chat-working-dot">·</span>{t('backgroundWork.ranFor', { time: workedFor(Math.max(0, now - only.at)) })}</span>}
+      {backgroundDuration !== null && backgroundDuration !== turnDuration && <span className="chat-working-part" aria-hidden="true"><span className="chat-working-dot">·</span>{distinctDuration ? t('ChatWorking.backgroundElapsed', { duration: backgroundDuration }) : t('backgroundWork.ranFor', { time: backgroundDuration })}</span>}
       {only && <BackgroundStopButton tool={only} />}
       {soon && <span className="chat-working-part chat-working-soon"><span className="chat-working-dot" aria-hidden="true">·</span>{soon}</span>}
     </div>

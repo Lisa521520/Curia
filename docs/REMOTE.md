@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 远程服务器（SSH）
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 > **Curia Lite（Windows 精简版）不提供远程后端。** 精简版的 core 与 daemon 只跑在本机（或本机 WSL 发行版）；「把后端放到远程 Linux 服务器」所依赖的 linux-backend 源码与安装脚本在本精简版中缺失，本文档描述上游完整版。
 

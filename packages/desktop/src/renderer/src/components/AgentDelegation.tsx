@@ -1,3 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { TeamAvatar } from './AgentAvatar'
+import { LayoutReveal } from './LayoutReveal'
 import { useTeamCalls } from '../team-calls'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { ChatItem, Conversation, DelegationTarget } from '@antumi/protocol'
@@ -109,7 +112,6 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
   return <dialog ref={dialog} className="modal delegation-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void dispatch() }}>
       <header className="modal-header"><h2 id={titleId}>{t('AgentProfiles.delegate')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
-      <p className="delegation-hint muted">{t('AgentProfiles.dispatchHint')}</p>
       <div className="delegation-field"><span>{t('AgentProfiles.role')}</span><ChatPicker label={t('AgentProfiles.role')} hideHeading value={profileId} placeholder={t('AgentProfiles.chooseRole')} size="field" placement="below" disabled={busy || loading} options={offered.map((item) => ({ value: valueOf(item), label: item.name, disabled: Boolean(fixed(item) && item.quota.state === 'exhausted') || (callerReads && !item.readOnly), icon: <ModelBrandIcon agent={item.agent} model={targetModel(item)} />,
         description: [item.teamMember ? [providerFor(providers, item.modelProvider, item.agent)?.name ?? (item.modelProvider ?? agentLabel(item.agent)), discussionModelId(item.agent, targetModel(item)), item.capability === 'develop' && !callerReads ? t('Squads.developmentTesting') : t('Squads.readOnlyAnalysis')].filter(Boolean).join(' · ') : item.profileId ? item.description || agentLabel(item.agent) : null, item === direct && modelProvider ? t('ProviderPicker.provider') : delegationQuotaText(item.quota, display, now)].filter(Boolean).join(' · ') }))}
         onChange={(value) => { setProfileId(value); setProviderPick(undefined); setModelChoice({}); requestRef.current = crypto.randomUUID() }} /></div>
@@ -126,7 +128,7 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
       <label className="delegation-field">{t('AgentProfiles.goal')}<textarea className="input" autoFocus required rows={3} maxLength={10000} placeholder={t('AgentProfiles.goalPlaceholder')} value={goal} disabled={busy} onChange={(event) => { setGoal(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
       <label className="delegation-field">{t('AgentProfiles.context')}<textarea className="input" rows={2} maxLength={9998} placeholder={t('AgentProfiles.contextPlaceholder')} value={context} disabled={busy} onChange={(event) => { setContext(event.target.value); requestRef.current = crypto.randomUUID() }} /></label>
       {error && <p className="modal-error" role="alert">{error}</p>}
-      <footer className="modal-footer"><button type="button" className="link-button delegation-history" disabled={busy} onClick={() => { onHistory(); onClose() }}>{t('AgentProfiles.history')}</button><button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={busy || !selected || !goal.trim() || conversation.archivedAt != null}>{busy ? t('AgentProfiles.starting') : t('AgentProfiles.dispatch')}</button></footer>
+      <footer className="modal-footer"><button type="button" className="link-button delegation-history" disabled={busy} onClick={() => { onHistory(); onClose() }}>{t('AgentProfiles.history')}</button><button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button><button type="submit" className="button primary" title={t('AgentProfiles.dispatchHint')} disabled={busy || !selected || !goal.trim() || conversation.archivedAt != null}>{busy ? t('AgentProfiles.starting') : t('AgentProfiles.dispatch')}</button></footer>
     </form>
   </dialog>
 }
@@ -151,7 +153,7 @@ export function AgentDelegationResult({ conversationId, item }: { conversationId
     const team = teams?.find((each) => each.id === id)
     const name = given?.name ?? call?.profile.name ?? team?.squad.name
     const model = call && (call.reportedModel || call.profile.model) ? callModelDetails(call, providers) : null
-    return name ? [{ id, name: model?.title ?? name, detail: model?.detail, agent: call?.profile.agent ?? null, model: call?.reportedModel ?? call?.profile.model ?? null, state: given?.state ?? call?.state ?? '', result: given?.result ?? null, error: given?.error ?? null }] : []
+    return name ? [{ id, name: model?.title ?? name, teamId: team?.squad.id, detail: model?.detail, agent: call?.profile.agent ?? null, model: call?.reportedModel ?? call?.profile.model ?? null, state: given?.state ?? call?.state ?? '', result: given?.result ?? null, error: given?.error ?? null }] : []
   })
   const show = (callId: string | null) => { pane?.focus(); showAgentCalls(surface.inspector, callId) }
   if (!results.length) {
@@ -163,20 +165,20 @@ export function AgentDelegationResult({ conversationId, item }: { conversationId
       <span className="chat-tool-name">{results.length > 1 ? t('AgentProfiles.resultsReceived', { count: results.length }) : t('AgentProfiles.resultReceived')}</span>
       <span className="chat-tool-summary">{results.map((each, index) => <Fragment key={each.id}>
         {index > 0 && ' · '}
-        <span className="delegation-delivery-agent" title={each.detail}><ModelBrandIcon agent={each.agent} model={each.model} />{each.name} <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span></span>
+        <span className="delegation-delivery-agent" title={each.detail}>{each.teamId ? <TeamAvatar id={each.teamId} /> : <ModelBrandIcon agent={each.agent} model={each.model} />}{each.name}{each.state !== 'completed' && each.state && <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span>}</span>
       </Fragment>)}</span>
       <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
     </button>
-    {open && <div className="delegation-delivery-body">{results.map((each) => <section key={each.id} className="delegation-delivery-result">
+    <LayoutReveal open={open}><div className="delegation-delivery-body">{results.map((each) => <section key={each.id} className="delegation-delivery-result">
       <header>
-        <ModelBrandIcon agent={each.agent} model={each.model} />
+        {each.teamId ? <TeamAvatar id={each.teamId} /> : <ModelBrandIcon agent={each.agent} model={each.model} />}
         <strong title={each.detail}>{each.name}</strong>
-        <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span>
+        {each.state !== 'completed' && each.state && <span className="delegation-delivery-state" data-state={each.state}>{endedText(each.state)}</span>}
         <button type="button" className="link-button" onClick={() => show(each.id)}>{t('AgentProfiles.details')}</button>
       </header>
       {each.result
         ? <ChatCopyRegion text={each.result}><div className="chat-subagent-result"><ChatMarkdown text={each.result} /></div></ChatCopyRegion>
-        : <div className="chat-subagent-text">{each.error ?? t('AgentProfiles.noResult')}</div>}
-    </section>)}</div>}
+        : each.error || each.state === 'failed' ? <div className="chat-subagent-text">{each.error ?? t('AgentProfiles.noResult')}</div> : null}
+    </section>)}</div></LayoutReveal>
   </div>
 }

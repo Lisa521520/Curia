@@ -1,0 +1,99 @@
+/* The inner ratio (rather than pixel width) interpolates for maximize/restore. Changes to the
+   containing width itself, such as a window resize or another dock opening, stay synchronous. */
+@property --inspector-motion-inner-ratio {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --inspector-motion-gap-ratio {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+/* A stable containing width is available even as the visible drawer narrows. */
+.conversation-split,
+.discussion-view .terminal-body {
+  container-type: inline-size;
+}
+
+.inspector-motion-primary,
+.conversation-split-panes {
+  flex: 1 1 0;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.inspector-motion-slot {
+  --inspector-motion-inner-ratio: var(--inspector-motion-ratio);
+  --inspector-motion-gap-ratio: var(--inspector-motion-ratio);
+  --inspector-motion-width: calc(100cqw * var(--inspector-motion-inner-ratio) - var(--side-panel-separator-size) * var(--inspector-motion-gap-ratio));
+  position: relative;
+  flex: 0 0 calc((100% - var(--side-panel-separator-size)) * var(--inspector-motion-ratio));
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+}
+
+.inspector-motion-slot[data-maximized] {
+  --inspector-motion-inner-ratio: 1;
+  --inspector-motion-gap-ratio: 0;
+  flex-basis: 100%;
+}
+.inspector-motion-slot[data-shown='false'] { flex-basis: 0px; }
+
+.inspector-motion-slot > :is(.inspector-panel, .discussion-roster-panel) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--inspector-motion-width);
+  flex: none;
+  animation: none;
+}
+
+.side-panel-separator:has(+ .inspector-motion-slot:is([data-shown='false'], [data-maximized])) {
+  flex-basis: 0px;
+  width: 0px;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.conversation-split:has(> .inspector-motion-slot[data-shown='true'][data-maximized])
+  > :is(.inspector-motion-primary, .conversation-split-panes) {
+  visibility: hidden;
+}
+
+:root[data-ui-motion='on'] .inspector-motion-slot {
+  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    --inspector-motion-inner-ratio var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    --inspector-motion-gap-ratio var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+
+/* The separator travels with the visible edge. It remains in the layout during the transition. */
+:root[data-ui-motion='on'] .side-panel-separator:has(+ .inspector-motion-slot) {
+  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    opacity var(--layout-motion-duration, 380ms) ease-in-out,
+    visibility var(--layout-motion-duration, 380ms);
+}
+
+:root[data-ui-motion='on'] .conversation-split > :is(.inspector-motion-primary, .conversation-split-panes) {
+  transition: visibility var(--layout-motion-duration, 380ms);
+}
+
+@starting-style {
+  :root[data-ui-motion='on'] .inspector-motion-slot[data-shown='true'] { flex-basis: 0px; }
+  :root[data-ui-motion='on'] .side-panel-separator:has(+ .inspector-motion-slot[data-shown='true']) {
+    flex-basis: 0px;
+    width: 0px;
+    opacity: 0;
+  }
+}
+
+:root[data-ui-motion='on'] body.side-panel-resizing .inspector-motion-slot,
+:root[data-ui-motion='on'] .side-panel-separator[data-dragging='true'] + .inspector-motion-slot {
+  transition: none;
+}

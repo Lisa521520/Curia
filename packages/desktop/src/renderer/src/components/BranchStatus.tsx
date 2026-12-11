@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { ProjectHead } from '@antumi/protocol'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { MAX_MEMORY_CHARS, MAX_PENDING_MEMORIES, MAX_REVIEW_PENDING, isHelper, memoryCapacity, memoryUse, type AgentMemory, type AgentMemorySource, type AgentProfile, type Conversation, type ConversationMemory, type MemoryScope, type MemoryWrite } from '@antumi/protocol'
 import type { AgentMemoryNote, AgentMemoryStore, MemoryFields } from './agent-memory-store'

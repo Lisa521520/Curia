@@ -1,0 +1,3 @@
+/* A saved identity image takes up the same slot as the picker's provider mark. */
+.chat-picker-icon > .agent-avatar { width: 16px; height: 16px; }
+.chat-picker-item .chat-picker-icon > .agent-avatar { width: 16px; height: 16px; }

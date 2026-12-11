@@ -1,0 +1,9 @@
+
+/* The saved-command menu can also be opened from a narrow detached window. */
+.terminal-command-form, .terminal-commands { box-sizing: border-box; width: min(360px, calc(100vw - 40px)); min-width: 0; }
+.terminal-command-form > .input { min-width: 0; width: 100%; box-sizing: border-box; }
+.terminal-command-actions { flex-wrap: wrap; }
+.terminal-command-run { align-items: flex-start; }
+.terminal-command-run > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.terminal-command-scope { max-width: 100%; flex-wrap: wrap; }
+.terminal-command-scope button { min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; }

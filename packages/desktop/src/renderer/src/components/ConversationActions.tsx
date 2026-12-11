@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialTitle } from '../credential-display'
 import { exportConversation } from '../conversation-export'
 import { editAgentProfile, openAgentProfile } from './AgentProfiles'
@@ -258,7 +259,7 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
       {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} hint={t('ConversationActions.click', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })} onSelect={pick(() => openBeside(conversation.id))} />}
       {pinnable && !archived && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
       <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />
-      {exportSupported && <MenuItem label={t('ConversationActions.export')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id))} />}
+      {exportSupported && <MenuItem label={t('ConversationActions.exportFull')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id))} />}
       {exportSupported && <MenuItem label={t('ConversationActions.exportBranch')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id, 'branch'))} />}
       {exportSupported && <MenuItem label={t('ConversationActions.exportDeliverables')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id, 'deliverables'))} />}
       {/* A chat with an agent the user saved leads to that agent; saving it again would only copy it

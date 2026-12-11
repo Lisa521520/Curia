@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .browser-panel { container: browser-panel / inline-size; }
 .browser-page-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .browser-page-actions:has(.browser-capture-status) { flex: 0 0 100%; flex-wrap: wrap; }
@@ -19,7 +20,7 @@
 .browser-diagnostics-page { flex-shrink: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-secondary-size); }
 .browser-diagnostics-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .browser-diagnostics-tabs { display: flex; gap: 4px; }
-.browser-diagnostics-tabs [aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
+.browser-diagnostics-tabs [aria-pressed="true"] { background: var(--fill-2); color: var(--text); }
 .browser-network-content { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
 .browser-network-list { flex-shrink: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
 .browser-network-list table { width: 100%; border-collapse: collapse; font-size: var(--ui-secondary-size); text-align: left; }

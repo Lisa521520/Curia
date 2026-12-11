@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -63,12 +64,12 @@ afterEach(() => {
 })
 
 describe('AgentProxySettings', () => {
-  it('renders global proxy modes, test action, and all registered CLIs dynamically from AGENT_KINDS', () => {
+  it('renders current global proxy setting, test action, and all registered CLIs dynamically from AGENT_KINDS', () => {
     const html = render()
     expect(html).toContain('全局代理')
     expect(html).toContain('不使用代理')
-    expect(html).toContain('跟随系统代理')
-    expect(html).toContain('手动配置代理')
+    expect(html).toContain('aria-haspopup="menu"')
+    expect(html).not.toContain('class="segmented"')
     expect(html).toContain('测试代理')
     expect(html).toContain('Codex')
     expect(html).toContain('Claude Code')
@@ -86,7 +87,7 @@ describe('AgentProxySettings', () => {
       })
     })
     const html = render()
-    expect(html).toContain('全局未配置有效代理')
+    expect(html).toContain('全局代理不可用，此 CLI 将直连')
     expect(html).toContain('移除子进程继承的代理环境变量')
   })
 
@@ -100,6 +101,7 @@ describe('AgentProxySettings', () => {
     })
     const simpleHtml = render()
     expect(simpleHtml).toContain('http://127.0.0.1:7897')
+    expect(simpleHtml).toContain('单一地址')
     expect(simpleHtml).not.toContain('id="proxy-http"')
 
     useCore.setState({
@@ -110,6 +112,7 @@ describe('AgentProxySettings', () => {
       })
     })
     const advancedHtml = render()
+    expect(advancedHtml).toContain('按协议配置')
     expect(advancedHtml).toContain('id="proxy-http"')
     expect(advancedHtml).toContain('id="proxy-https"')
     expect(advancedHtml).toContain('id="proxy-all"')
@@ -121,7 +124,7 @@ describe('AgentProxySettings', () => {
     setLocale('en')
     const html = render()
     expect(html).toContain('Global proxy')
-    expect(html).toContain('Follow system')
+    expect(html).toContain('No proxy')
     expect(html).toContain('Per-CLI proxy policies')
     expect(html).toContain('Test proxy')
   })

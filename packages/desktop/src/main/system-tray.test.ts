@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CLOSE_BEHAVIOR, supportsSystemTray, type CloseBehavior, type CloseConfirmResponse } from '../shared/close-behavior'

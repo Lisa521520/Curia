@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { applyActiveAgentProxy, blankProxyUnset, refreshActiveAgentProxy } from './agent-proxy'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'

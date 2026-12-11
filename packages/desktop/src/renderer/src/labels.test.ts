@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { setLocale } from './i18n'
 import { agoText, chatDayAndTime, messageTime, reasonText } from './labels'

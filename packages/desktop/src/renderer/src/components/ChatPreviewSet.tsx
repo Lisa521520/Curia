@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
 import { t, tr } from '../i18n'
 import { useContext, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { isPreviewPage, previewLayout, type ChatImage, type ChatToolStatus, type PreviewFile, type PreviewLayout } from '@antumi/protocol'
@@ -102,11 +104,11 @@ function Wipe({ files, srcs }: { files: readonly PreviewSetFile[]; srcs: readonl
 
 function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <span className="segmented" role="radiogroup" aria-label={label}>
+    <SlidingSegments as="span" className="segmented" selection={value} role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <button key={option.value} type="button" role="radio" aria-checked={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>
       ))}
-    </span>
+    </SlidingSegments>
   )
 }
 
@@ -204,7 +206,7 @@ export function ChatPreviewSet({ conversationId, name, status, title, files, lay
           {fileBody(current)}
         </div>
         <div className="chat-preview-foot">
-          <span>{t('ChatPreviewSet.position', { label: labelOf(current), index: index + 1, count: files.length })}</span>
+          <span>{t('ChatPreviewSet.position', { index: index + 1, count: files.length })}</span>
           <span className="chat-preview-path" title={current.path}>{shorten(current.path)}</span>
         </div>
       </>

@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Curia Plugin SDK
 
 为独立 Node 任务来源插件提供通信、协议校验、登录问答和标准错误。SDK 版本独立于 Curia；目前使用插件协议 v1，适配支持该协议的 Curia（插件自身在 manifest 中声明具体版本范围）。

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { AGENT_KINDS, type AgentKind, type LocalSkill, type LocalSkillFolder } from '@antumi/protocol'

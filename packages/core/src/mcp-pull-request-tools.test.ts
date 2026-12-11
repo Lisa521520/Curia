@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { Conversation, PULL_REQUEST_TOOLS, createRpcClient, type AgentPullRequestRun, type PullRequestLink, type RpcConnection } from '@antumi/protocol'

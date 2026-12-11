@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentKind } from './agent'
 import type { AnthropicEndpoint, ModelProviderPresetId, OpenAiEndpoint, ProviderModel } from './model-provider'
 

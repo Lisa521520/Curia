@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_DISCUSSION_REQUIREMENTS, type Discussion, type DiscussionPost } from '@antumi/protocol'
 import { draftPrompt, holdsPosition, openingPrompt, replyPrompt, reviewPrompt, reviewVerdict, revisePrompt, roundPrompt, speakerName, summaryPrompt, topicPrompt } from './discussion-prompt'

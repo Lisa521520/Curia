@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { agentDescriptor, conversationReferenceId, historyToolName, type AgentKind, type Conversation, type ConversationMessage, type Discussion, type DiscussionPost, type HistoryToolKind, type RpcConnection, type Task } from '@antumi/protocol'
 import { turnedOff } from './mcp-setting-gate'

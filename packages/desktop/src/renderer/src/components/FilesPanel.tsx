@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import { useEffect, useMemo, useState } from 'react'
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { openSearch, perform, setFilesMaximized, showFilesPanel, toggleFilesPanel, useCore, useFilesContextScope, useFilesScope } from '../core-store'
 import { fileScopeKey, type FileScope } from '../file-tabs'
 import { usePanelShortcut } from '../panel-shortcuts'
@@ -27,6 +28,10 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   const maximized = useCore((s) => s.filesMaximized)
   const contextScope = useFilesContextScope()
   const scope = useFilesScope()
+  const hiddenBySettings = useCore((s) => !windowed && s.settingsOpen)
+  const lastVisibleScope = useRef(scope)
+  useLayoutEffect(() => { if (!hiddenBySettings) lastVisibleScope.current = scope }, [hiddenBySettings, scope])
+  const editorScope = hiddenBySettings ? lastVisibleScope.current : scope
   const editor = useCore((s) => s.rpc?.features.includes('file-editor') ?? false)
   const projectFiles = useCore((s) => s.rpc?.features.includes('project-files') ?? false)
   const updatedAt = useCore((s) => scope?.conversationId ? s.conversations[scope.conversationId]?.updatedAt ?? 0 : 0)
@@ -43,7 +48,7 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   ], [contextScope, projects])
   const value = following && contextScope?.roots.length ? FOLLOW : scope?.roots.length === 1 && !scope.conversationId ? scope.roots[0] ?? null : null
   // A scope without a conversation reads through its folders, which an older core cannot.
-  const readable = scope && (scope.conversationId || projectFiles)
+  const readable = editorScope && (editorScope.conversationId || projectFiles)
 
   return (
     <aside className="side-panel files-panel" aria-label={t('FilesPanel.files')} data-maximized={maximized || undefined}>
@@ -55,14 +60,14 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
             : <span className="files-panel-name">{scope?.roots.length ? projectNames(scope.roots) : t('FilesPanel.files')}</span>}
           {branch && following && <span className="files-panel-branch mono" title={branch}>{branch}</span>}
         </div>
-        {readable && scope.roots.length > 0 && <button type="button" className="tool-button" aria-label={t('FilesPanel.goToFile')} data-tooltip={t('FilesPanel.goToFile')} onClick={() => openSearch('files')}><SearchIcon /></button>}
+        {scope && readable && scope.roots.length > 0 && <button type="button" className="tool-button" aria-label={t('FilesPanel.goToFile')} data-tooltip={t('FilesPanel.goToFile')} onClick={() => openSearch('files')}><SearchIcon /></button>}
         <PanelWindowButton kind="files" windowed={windowed} />
         {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setFilesMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
         <button type="button" className="tool-button" aria-label={t('FilesPanel.hideFiles')} data-tooltip={[t('FilesPanel.hideFiles'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : toggleFilesPanel}><CloseIcon /></button>
       </header>
       <div className="files-panel-body">
         {readable
-          ? <FileEditor key={fileScopeKey(scope)} scope={scope} updatedAt={updatedAt} editor={editor} />
+          ? <Activity mode={hiddenBySettings ? 'hidden' : 'visible'}><FileEditor key={fileScopeKey(editorScope)} scope={editorScope} updatedAt={updatedAt} editor={editor} /></Activity>
           : <p className="inspector-empty muted">{scope ? t('FilesPanel.updateCoreToBrowseProjects') : options.length ? t('FilesPanel.pickAProjectAbove') : t('FilesPanel.openAConversationWithAProject')}</p>}
       </div>
     </aside>

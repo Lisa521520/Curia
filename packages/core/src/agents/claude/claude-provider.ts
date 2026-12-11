@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatModel, ProviderModel } from '@antumi/protocol'
 import { PROVIDER_MARK_ENV, providerChatModels, type ProviderLaunch } from '../../provider-launch'
 import { anthropicBaseUrl, CLAUDE_1M_CONTEXT, parseClaudeModelId } from '../../provider-request'

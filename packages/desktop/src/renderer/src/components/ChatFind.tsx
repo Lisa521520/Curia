@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { hasKeyboardOverlay } from '../overlay-keyboard'
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { chatFindRanges, nextFindIndex } from '../chat-find'
@@ -98,7 +100,7 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
         onOpen()
         setOpen(true)
         requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
-      } else if (open && event.key === 'Escape') {
+      } else if (open && event.key === 'Escape' && !hasKeyboardOverlay()) {
         event.preventDefault()
         event.stopPropagation()
         close()

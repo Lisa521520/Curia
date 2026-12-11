@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AgentProfile, Conversation } from '@antumi/protocol'
 import { useCore } from './core-store'

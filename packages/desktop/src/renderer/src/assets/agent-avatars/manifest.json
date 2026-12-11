@@ -1,0 +1,2794 @@
+{
+  "version": 1,
+  "source": {
+    "repository": "https://github.com/microsoft/fluentui-emoji",
+    "commit": "1ffb34c752ecf5d402f04cfb4b392c77f57c54bc",
+    "license": "MIT",
+    "licenseFile": "LICENSE"
+  },
+  "processing": {
+    "canvas": [
+      128,
+      128
+    ],
+    "maxContent": [
+      104,
+      104
+    ],
+    "description": "Trim transparent margins by alpha bounding box, resize proportionately (Lanczos), center on transparent 128x128 canvas, encode WebP (quality 94, alpha quality 100). No changes to artwork colors or geometry."
+  },
+  "categories": [
+    {
+      "id": 1,
+      "name": {
+        "zh": "科研科技",
+        "en": "Science & technology"
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "zh": "宇宙探索",
+        "en": "Space & discovery"
+      }
+    },
+    {
+      "id": 3,
+      "name": {
+        "zh": "测量工具",
+        "en": "Tools & measurement"
+      }
+    },
+    {
+      "id": 4,
+      "name": {
+        "zh": "山川气象",
+        "en": "Landscapes & elements"
+      }
+    },
+    {
+      "id": 5,
+      "name": {
+        "zh": "植物景致",
+        "en": "Botanical subjects"
+      }
+    },
+    {
+      "id": 6,
+      "name": {
+        "zh": "海洋生灵",
+        "en": "Marine life"
+      }
+    },
+    {
+      "id": 7,
+      "name": {
+        "zh": "陆地飞禽",
+        "en": "Wildlife"
+      }
+    },
+    {
+      "id": 8,
+      "name": {
+        "zh": "艺术文化",
+        "en": "Art & culture"
+      }
+    },
+    {
+      "id": 9,
+      "name": {
+        "zh": "器物珍藏",
+        "en": "Objects & treasures"
+      }
+    },
+    {
+      "id": 10,
+      "name": {
+        "zh": "建筑交通",
+        "en": "Structures & transport"
+      }
+    }
+  ],
+  "avatars": [
+    {
+      "id": 1,
+      "category": 1,
+      "name": {
+        "zh": "显微镜",
+        "en": "Microscope"
+      },
+      "file": "001.webp",
+      "sourcePath": "assets/Microscope/3D/microscope_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Microscope/3D/microscope_3d.png",
+      "originalSha256": "cc4a8810c02f7cadd4687434d651733dded62579d5a9fadfda6163793ffcb913",
+      "assetSha256": "3a6579df2c356e2724cef7984c07ffae423b8b17847a86f58480e3b2cf115009",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        18,
+        240,
+        239
+      ],
+      "renderedSize": [
+        104,
+        103
+      ]
+    },
+    {
+      "id": 2,
+      "category": 1,
+      "name": {
+        "zh": "望远镜",
+        "en": "Telescope"
+      },
+      "file": "002.webp",
+      "sourcePath": "assets/Telescope/3D/telescope_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Telescope/3D/telescope_3d.png",
+      "originalSha256": "b4b243dae2a73f8b3da3d6b5089494baa5ee93709497241373443dddbb490551",
+      "assetSha256": "2015874ba4a48189a37d26cf597e9f0b1761881a9b5ebabda24c119af29194ae",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        18,
+        239,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 3,
+      "category": 1,
+      "name": {
+        "zh": "卫星天线",
+        "en": "Satellite antenna"
+      },
+      "file": "003.webp",
+      "sourcePath": "assets/Satellite antenna/3D/satellite_antenna_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Satellite%20antenna/3D/satellite_antenna_3d.png",
+      "originalSha256": "0d06d85fff90343e09ce91e75baaf3fe83f309d3f7866c4dc235fea6f706084a",
+      "assetSha256": "8443052038796c882c18edbf13bed0994693a1693e135fe939c1d702d3236615",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        49,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        89,
+        104
+      ]
+    },
+    {
+      "id": 4,
+      "category": 1,
+      "name": {
+        "zh": "试管",
+        "en": "Test tube"
+      },
+      "file": "004.webp",
+      "sourcePath": "assets/Test tube/3D/test_tube_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Test%20tube/3D/test_tube_3d.png",
+      "originalSha256": "60dc2ba1c1dd275624dc27a1a63548af6264c4288733b838af46e1ee31233668",
+      "assetSha256": "4be1f63266f4a5a37f2a6a1e9ea5ce7e4fa3abdbd341787ce9ba9e28c0239b0e",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        18,
+        17,
+        239,
+        238
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 5,
+      "category": 1,
+      "name": {
+        "zh": "蒸馏器",
+        "en": "Alembic"
+      },
+      "file": "005.webp",
+      "sourcePath": "assets/Alembic/3D/alembic_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Alembic/3D/alembic_3d.png",
+      "originalSha256": "03d4976535281a6be9af81f568566e5fe895dd6c45dde8bd0524a5426f8ded22",
+      "assetSha256": "9920d4b0537df933153ea9e8c30daa18212979a1cf64304af9e5dd3bc026d4fa",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        36,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        95
+      ]
+    },
+    {
+      "id": 6,
+      "category": 1,
+      "name": {
+        "zh": "磁铁",
+        "en": "Magnet"
+      },
+      "file": "006.webp",
+      "sourcePath": "assets/Magnet/3D/magnet_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Magnet/3D/magnet_3d.png",
+      "originalSha256": "56687f679214a76166acd38ce1431f3de003733f0e0c58a3a83cc2acf9c7f7cf",
+      "assetSha256": "ff85a6695a0685eaa5eb3dc622bf4aa607f7208aa6b0611284b86b97db02e6b7",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        24,
+        16,
+        232,
+        240
+      ],
+      "renderedSize": [
+        97,
+        104
+      ]
+    },
+    {
+      "id": 7,
+      "category": 1,
+      "name": {
+        "zh": "电脑",
+        "en": "Desktop computer"
+      },
+      "file": "007.webp",
+      "sourcePath": "assets/Desktop computer/3D/desktop_computer_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Desktop%20computer/3D/desktop_computer_3d.png",
+      "originalSha256": "f0ec12ccf1e9a2ff83f95cd8ba85e357e401d8dcdbc6bae596d23d77be7f74da",
+      "assetSha256": "509361b0c4bf6f4a1ad0b3c934ac41f378fa78a84b4c753d315e872311abf7df",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 8,
+      "category": 1,
+      "name": {
+        "zh": "齿轮",
+        "en": "Gear"
+      },
+      "file": "008.webp",
+      "sourcePath": "assets/Gear/3D/gear_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Gear/3D/gear_3d.png",
+      "originalSha256": "415296d4fadabc2e0f6593143ea632948fef20a1cd73fbbc3dbda571f0421988",
+      "assetSha256": "8311e1b6da0335b8664ecfd02b0c5fe4c0dd3de333fe9c331be48bd4efd712b5",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        17,
+        239,
+        239
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 9,
+      "category": 1,
+      "name": {
+        "zh": "收音机",
+        "en": "Radio"
+      },
+      "file": "009.webp",
+      "sourcePath": "assets/Radio/3D/radio_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Radio/3D/radio_3d.png",
+      "originalSha256": "026f123284db1a4d770e4c82f14012884704179e99ae70ae16d3db8f32a00dfb",
+      "assetSha256": "d2fe8668eed9511740f453e14c9e5a37972567d33737d512e6f648c46db11635",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        35,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        95
+      ]
+    },
+    {
+      "id": 10,
+      "category": 1,
+      "name": {
+        "zh": "电池",
+        "en": "Battery"
+      },
+      "file": "010.webp",
+      "sourcePath": "assets/Battery/3D/battery_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Battery/3D/battery_3d.png",
+      "originalSha256": "99af4c4b9f7ba0619c4692dafa8f64c0db46e5defc47932ff0fca25f4c707cbd",
+      "assetSha256": "b3b2874c99453b6890ad4a491db8f27bd2f141bcdcdb341fff0fe91aba18b36d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        63,
+        16,
+        193,
+        241
+      ],
+      "renderedSize": [
+        60,
+        104
+      ]
+    },
+    {
+      "id": 11,
+      "category": 2,
+      "name": {
+        "zh": "环形行星",
+        "en": "Ringed planet"
+      },
+      "file": "011.webp",
+      "sourcePath": "assets/Ringed planet/3D/ringed_planet_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Ringed%20planet/3D/ringed_planet_3d.png",
+      "originalSha256": "e810d03a3d347da5d0cf50cace209c413c963bae9a3c72d7e396ef858574087d",
+      "assetSha256": "63c11b3fee121c17f12205a1b3ce2e440560a671e0c5da02b856d1da4f0896df",
+      "originalSize": [
+        256,
+        264
+      ],
+      "alphaCropBox": [
+        33,
+        41,
+        223,
+        231
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 12,
+      "category": 2,
+      "name": {
+        "zh": "新月",
+        "en": "Crescent moon"
+      },
+      "file": "012.webp",
+      "sourcePath": "assets/Crescent moon/3D/crescent_moon_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Crescent%20moon/3D/crescent_moon_3d.png",
+      "originalSha256": "0a5b5192390983789d430e37582dfda343be19bf8246feda73108484771ba09d",
+      "assetSha256": "fe00d31f0754252deaad51ebec020de96d6edd470d16f9584cbe2acadbf34cb8",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        29,
+        39,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        99
+      ]
+    },
+    {
+      "id": 13,
+      "category": 2,
+      "name": {
+        "zh": "太阳",
+        "en": "Sun"
+      },
+      "file": "013.webp",
+      "sourcePath": "assets/Sun/3D/sun_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Sun/3D/sun_3d.png",
+      "originalSha256": "c9bb15d03d4b1e6151d97e12119ac93bbd2bcb5e713a49c1fcfc11ece54caec1",
+      "assetSha256": "5d6d0662efa303c32a4801613d2481662692b9ca9b3c23ba91366d5ca1d9933b",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        19,
+        15,
+        237,
+        241
+      ],
+      "renderedSize": [
+        100,
+        104
+      ]
+    },
+    {
+      "id": 14,
+      "category": 2,
+      "name": {
+        "zh": "彗星",
+        "en": "Comet"
+      },
+      "file": "014.webp",
+      "sourcePath": "assets/Comet/3D/comet_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Comet/3D/comet_3d.png",
+      "originalSha256": "542b2bcedfb07790ff373155f2655304fe72daa8cf92f7cb18f3a8210f51969d",
+      "assetSha256": "62175063a80ffdc415ad2bf8ff2a327a877dfe071ac0f256c8a66f2ac9c5135c",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        40,
+        216,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 15,
+      "category": 2,
+      "name": {
+        "zh": "银河",
+        "en": "Milky Way"
+      },
+      "file": "015.webp",
+      "sourcePath": "assets/Milky way/3D/milky_way_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Milky%20way/3D/milky_way_3d.png",
+      "originalSha256": "f15827e7e2ddc06e679fe5373072f7f62341e0b28e22e1d88ea419f4b3442cde",
+      "assetSha256": "5896858a532ac99ce9b13550ef9c23c535ec9aa79c2c6f946294bc6516b92e05",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 16,
+      "category": 2,
+      "name": {
+        "zh": "地球",
+        "en": "Earth"
+      },
+      "file": "016.webp",
+      "sourcePath": "assets/Globe showing asia-australia/3D/globe_showing_asia-australia_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Globe%20showing%20asia-australia/3D/globe_showing_asia-australia_3d.png",
+      "originalSha256": "2425b438be805a2e54bfc1a40f93418c484c6ec392a17090f18ab3fbf62868ac",
+      "assetSha256": "c6ed4e3bd0ed9eb461af72a9a0f1ece7c2bbb7b144b5c9c96cdb5d1b1aad760d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 17,
+      "category": 2,
+      "name": {
+        "zh": "火箭",
+        "en": "Rocket"
+      },
+      "file": "017.webp",
+      "sourcePath": "assets/Rocket/3D/rocket_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Rocket/3D/rocket_3d.png",
+      "originalSha256": "4636925a1dfc76a45dc83c08b983699d39143a0978f794a4e2dfb6cbffdcd7ab",
+      "assetSha256": "af976bbaa1c6ae1ccbd6c2ae15d9c13e203272e959a962b4db1b9a786ccf2c2f",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        18,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        103
+      ]
+    },
+    {
+      "id": 18,
+      "category": 2,
+      "name": {
+        "zh": "飞碟",
+        "en": "Flying saucer"
+      },
+      "file": "018.webp",
+      "sourcePath": "assets/Flying saucer/3D/flying_saucer_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Flying%20saucer/3D/flying_saucer_3d.png",
+      "originalSha256": "13e744b9e055c03fe4a5ca89d46ed17d8f33e169c4d928870e0d6886c77e61c7",
+      "assetSha256": "9b84440444c513562f0dbf2a571ba59495643fd8af5ae24e3cb8844635c1cb50",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        50,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        88
+      ]
+    },
+    {
+      "id": 19,
+      "category": 2,
+      "name": {
+        "zh": "卫星",
+        "en": "Satellite"
+      },
+      "file": "019.webp",
+      "sourcePath": "assets/Satellite/3D/satellite_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Satellite/3D/satellite_3d.png",
+      "originalSha256": "65e048cebea29abbac22e1b378184364ef59c3a345bd02c62e31bc0300d34769",
+      "assetSha256": "6b933df0a4438ca2f858bdee7b2cf198140ed2495328766b2c317948fbdf2e1f",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        12,
+        25,
+        236,
+        231
+      ],
+      "renderedSize": [
+        104,
+        96
+      ]
+    },
+    {
+      "id": 20,
+      "category": 2,
+      "name": {
+        "zh": "星星",
+        "en": "Star"
+      },
+      "file": "020.webp",
+      "sourcePath": "assets/Star/3D/star_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Star/3D/star_3d.png",
+      "originalSha256": "b935cdf502b69054bc2b08e7ba4e4eaba6499564a2041dd77d6291e21bf8cfe8",
+      "assetSha256": "b40c00a1ecdafdcc155c59c1ff4a540a1d38d52a90504480149c75a189b1d0ad",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 21,
+      "category": 3,
+      "name": {
+        "zh": "指南针",
+        "en": "Compass"
+      },
+      "file": "021.webp",
+      "sourcePath": "assets/Compass/3D/compass_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Compass/3D/compass_3d.png",
+      "originalSha256": "146e39368bbeb95049ca200ba6fca3ded48f0883bc042230d9fa1939b6aec2e7",
+      "assetSha256": "a7228074f7527fc807f23f08b4e01bb69e1f05a320a81a2845bf542d677a8d6b",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        15,
+        241,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 22,
+      "category": 3,
+      "name": {
+        "zh": "沙漏",
+        "en": "Hourglass"
+      },
+      "file": "022.webp",
+      "sourcePath": "assets/Hourglass done/3D/hourglass_done_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Hourglass%20done/3D/hourglass_done_3d.png",
+      "originalSha256": "3b5e903ed916a692cdb7db131d43f6fc6040ea21303809fd1bfc148cf4af531a",
+      "assetSha256": "fdb2b648491e4a27daf6c94f657be7ea1ebd96e110ab0753784b5301271e6138",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        49,
+        16,
+        207,
+        240
+      ],
+      "renderedSize": [
+        73,
+        104
+      ]
+    },
+    {
+      "id": 23,
+      "category": 3,
+      "name": {
+        "zh": "秒表",
+        "en": "Stopwatch"
+      },
+      "file": "023.webp",
+      "sourcePath": "assets/Stopwatch/3D/stopwatch_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Stopwatch/3D/stopwatch_3d.png",
+      "originalSha256": "8dc8f855072855723fde9ef8d6ce5b25db19102222b4a838bceea1e442bd78cf",
+      "assetSha256": "b3aaebda7178bc706283f035a236abffc88e3a5602c205b4989801fc1d69166a",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        40,
+        16,
+        217,
+        240
+      ],
+      "renderedSize": [
+        82,
+        104
+      ]
+    },
+    {
+      "id": 24,
+      "category": 3,
+      "name": {
+        "zh": "钥匙",
+        "en": "Key"
+      },
+      "file": "024.webp",
+      "sourcePath": "assets/Key/3D/key_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Key/3D/key_3d.png",
+      "originalSha256": "ae59ce2b8dcfaa1afcdfe91bde7cc88cf06a8493686a6676706d1c891bb349eb",
+      "assetSha256": "5bc1b8f3847120b7e99538d256f280ec6c1b77f662869e9ffa8041690d73ed7c",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 25,
+      "category": 3,
+      "name": {
+        "zh": "放大镜",
+        "en": "Magnifying glass"
+      },
+      "file": "025.webp",
+      "sourcePath": "assets/Magnifying glass tilted left/3D/magnifying_glass_tilted_left_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Magnifying%20glass%20tilted%20left/3D/magnifying_glass_tilted_left_3d.png",
+      "originalSha256": "e8fea91e4652a36486aa9392a67873c987a13389afdae06bbcdae78ab30b4f4f",
+      "assetSha256": "f98bf6c48ff641ec44c64a9a848189b1da98e8d68e33f95b38cd40da9d6b125f",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        17,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 26,
+      "category": 3,
+      "name": {
+        "zh": "扳手",
+        "en": "Wrench"
+      },
+      "file": "026.webp",
+      "sourcePath": "assets/Wrench/3D/wrench_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Wrench/3D/wrench_3d.png",
+      "originalSha256": "0a87edecc4a5f6c4e7dcf19d688044fe2c1ac7402929a35ac0e269a62d56f607",
+      "assetSha256": "b4a59cb1fa3e1df3b43f249cb084961ac492b4a9f80bec40963608a68329a626",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 27,
+      "category": 3,
+      "name": {
+        "zh": "锤子",
+        "en": "Hammer"
+      },
+      "file": "027.webp",
+      "sourcePath": "assets/Hammer/3D/hammer_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Hammer/3D/hammer_3d.png",
+      "originalSha256": "a021c0ea3c9525e9acbf61319b1da28f68dabb0db9e3b1e7415553045f87390c",
+      "assetSha256": "9eb94feccaaf6c914fd62f4223f8ebe2aa455edde91e4af259d942482fe5b573",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        22,
+        240,
+        239
+      ],
+      "renderedSize": [
+        104,
+        101
+      ]
+    },
+    {
+      "id": 28,
+      "category": 3,
+      "name": {
+        "zh": "直尺",
+        "en": "Ruler"
+      },
+      "file": "028.webp",
+      "sourcePath": "assets/Straight ruler/3D/straight_ruler_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Straight%20ruler/3D/straight_ruler_3d.png",
+      "originalSha256": "874ba44c52745cef96ce499b62e0953dd75ad5621b20e6da53bde5e97c9aea91",
+      "assetSha256": "19eb514b95f1b0a38d104c7f7981c04eff3ddd202b992e59a8c46323b11b0465",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 29,
+      "category": 3,
+      "name": {
+        "zh": "剪刀",
+        "en": "Scissors"
+      },
+      "file": "029.webp",
+      "sourcePath": "assets/Scissors/3D/scissors_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Scissors/3D/scissors_3d.png",
+      "originalSha256": "0e256f6c048e438cefd0bccdbd77ac9c58e3a0921aebb3c273ac402a31b97a5e",
+      "assetSha256": "ef02a706ecee0746eb375a61808a668c108c1ceef680bd1088f5702f1733410e",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        23,
+        241,
+        237
+      ],
+      "renderedSize": [
+        104,
+        99
+      ]
+    },
+    {
+      "id": 30,
+      "category": 3,
+      "name": {
+        "zh": "锁",
+        "en": "Lock"
+      },
+      "file": "030.webp",
+      "sourcePath": "assets/Locked/3D/locked_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Locked/3D/locked_3d.png",
+      "originalSha256": "8c8e9209b8420ac7caf8c94fde6586044d9b91e85728aaaf4b98c2482761ea16",
+      "assetSha256": "ba86972c2a22bf02c83453333bf2527335aa6b0b0258636c8213bb43773ae649",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        39,
+        16,
+        217,
+        240
+      ],
+      "renderedSize": [
+        83,
+        104
+      ]
+    },
+    {
+      "id": 31,
+      "category": 4,
+      "name": {
+        "zh": "雪山",
+        "en": "Snow-capped mountain"
+      },
+      "file": "031.webp",
+      "sourcePath": "assets/Snow-capped mountain/3D/snow-capped_mountain_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Snow-capped%20mountain/3D/snow-capped_mountain_3d.png",
+      "originalSha256": "d90e27d3ba0502337756afa1485977da8d5580b60f08c0fa9a1128b60f3f2035",
+      "assetSha256": "ab02aa07432b106bb689b0bb7fd63277ce0de24b424202a5d58db8e122b7d510",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        32,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        97
+      ]
+    },
+    {
+      "id": 32,
+      "category": 4,
+      "name": {
+        "zh": "火山",
+        "en": "Volcano"
+      },
+      "file": "032.webp",
+      "sourcePath": "assets/Volcano/3D/volcano_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Volcano/3D/volcano_3d.png",
+      "originalSha256": "fb44ceca45206af4f746699a52de3ef8f324c1827f64763dd2a9813871af5969",
+      "assetSha256": "9fd88cb3968960595f8ae6aaeac4ce02455fefd83725cbcbb41919c0090bc772",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        32,
+        16,
+        225,
+        240
+      ],
+      "renderedSize": [
+        90,
+        104
+      ]
+    },
+    {
+      "id": 33,
+      "category": 4,
+      "name": {
+        "zh": "岩石",
+        "en": "Rock"
+      },
+      "file": "033.webp",
+      "sourcePath": "assets/Rock/3D/rock_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Rock/3D/rock_3d.png",
+      "originalSha256": "181290912d7daacb0922c2b822463ce0d54b7bc04981207372851bfc20fed39d",
+      "assetSha256": "13dab287c364c5f5827a2288ed24b1e1629779b92e96a0fa7195c9d0121936c5",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 34,
+      "category": 4,
+      "name": {
+        "zh": "雪花",
+        "en": "Snowflake"
+      },
+      "file": "034.webp",
+      "sourcePath": "assets/Snowflake/3D/snowflake_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Snowflake/3D/snowflake_3d.png",
+      "originalSha256": "82f12779eb8658ebd4bae02c8136c4588bea55cdf60536d4d88f5eb530e7cb90",
+      "assetSha256": "c0dc9216185c986bd30973951fd8532c0f69dc43b8d3454699ffb943193aaabf",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        21,
+        16,
+        235,
+        240
+      ],
+      "renderedSize": [
+        99,
+        104
+      ]
+    },
+    {
+      "id": 35,
+      "category": 4,
+      "name": {
+        "zh": "云朵",
+        "en": "Cloud"
+      },
+      "file": "035.webp",
+      "sourcePath": "assets/Cloud/3D/cloud_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Cloud/3D/cloud_3d.png",
+      "originalSha256": "a4d4629711661a80f6b6b0081c0f84e65352518b2bf23f4c1bec55e297a9fafc",
+      "assetSha256": "521abbbc8fa3578b26472ce5c37d82cf85d1cea834e8c87c48e9c1ce8077fdcb",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        55,
+        240,
+        201
+      ],
+      "renderedSize": [
+        104,
+        68
+      ]
+    },
+    {
+      "id": 36,
+      "category": 4,
+      "name": {
+        "zh": "龙卷风",
+        "en": "Tornado"
+      },
+      "file": "036.webp",
+      "sourcePath": "assets/Tornado/3D/tornado_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Tornado/3D/tornado_3d.png",
+      "originalSha256": "48b06fdc54ce6f8debf9dd12e6e2afb2304859f7a3e6ce5b51b1180a317c06ce",
+      "assetSha256": "740d312931a4f33d40b12a1a0d5b6ce0f3b8a9a8418087527846f012210d2936",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        15,
+        16,
+        248,
+        240
+      ],
+      "renderedSize": [
+        104,
+        100
+      ]
+    },
+    {
+      "id": 37,
+      "category": 4,
+      "name": {
+        "zh": "海浪",
+        "en": "Wave"
+      },
+      "file": "037.webp",
+      "sourcePath": "assets/Water wave/3D/water_wave_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Water%20wave/3D/water_wave_3d.png",
+      "originalSha256": "b9e2164113966a33f547f336ba5e8b3517bdc28dca7a6646fc3ade9d99e2454c",
+      "assetSha256": "40295e54e9b9e97c68ff95eb0ac8b4c37cc16d4634e4c412fb02089e022c1d76",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        21,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        102
+      ]
+    },
+    {
+      "id": 38,
+      "category": 4,
+      "name": {
+        "zh": "火焰",
+        "en": "Fire"
+      },
+      "file": "038.webp",
+      "sourcePath": "assets/Fire/3D/fire_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Fire/3D/fire_3d.png",
+      "originalSha256": "d56355132d73df1741edcf37cb4e21ad54f1c46eeb76fa17224607abf4128c3f",
+      "assetSha256": "71c3665cdc6e83a534570b782120499232ad116ebe8b7acc05831cce64354e15",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        40,
+        16,
+        208,
+        240
+      ],
+      "renderedSize": [
+        78,
+        104
+      ]
+    },
+    {
+      "id": 39,
+      "category": 4,
+      "name": {
+        "zh": "水滴",
+        "en": "Droplet"
+      },
+      "file": "039.webp",
+      "sourcePath": "assets/Droplet/3D/droplet_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Droplet/3D/droplet_3d.png",
+      "originalSha256": "e5d71667f30307af984a42f204871b8eef0d3c3af7501e637b50472822c994da",
+      "assetSha256": "f402f5e6d1b3bef6ba4818399d11a9adcfda308eb68774fb34234b44f4c049f6",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        48,
+        16,
+        208,
+        240
+      ],
+      "renderedSize": [
+        74,
+        104
+      ]
+    },
+    {
+      "id": 40,
+      "category": 4,
+      "name": {
+        "zh": "彩虹",
+        "en": "Rainbow"
+      },
+      "file": "040.webp",
+      "sourcePath": "assets/Rainbow/3D/rainbow_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Rainbow/3D/rainbow_3d.png",
+      "originalSha256": "81c60a96369047dd287b9fb54d02d29fe1e9b7fe3f00924330037e861b1fbd81",
+      "assetSha256": "567c65da657cab759ef8749265d416c523fbb215666b251fd69a0cc84fc84b71",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 41,
+      "category": 5,
+      "name": {
+        "zh": "仙人掌",
+        "en": "Cactus"
+      },
+      "file": "041.webp",
+      "sourcePath": "assets/Cactus/3D/cactus_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Cactus/3D/cactus_3d.png",
+      "originalSha256": "29b605a5fe3559f5830192a5d73df0685f7b3961c49a2df1150880444f99f436",
+      "assetSha256": "32ecdb35313467baee2395a60e29b04b3d0d7b7f00394cd505594aff920079fd",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        23,
+        14,
+        233,
+        243
+      ],
+      "renderedSize": [
+        95,
+        104
+      ]
+    },
+    {
+      "id": 42,
+      "category": 5,
+      "name": {
+        "zh": "常青树",
+        "en": "Evergreen"
+      },
+      "file": "042.webp",
+      "sourcePath": "assets/Evergreen tree/3D/evergreen_tree_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Evergreen%20tree/3D/evergreen_tree_3d.png",
+      "originalSha256": "4a510cfc89722a73bbb79e2148ae0719a49bdc62eb67bccc0f9b475e354f87f2",
+      "assetSha256": "34a4482dac355c05d5a5967e78949f6733cee64595c81fa440a1dce248be4f5e",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        56,
+        51,
+        200,
+        240
+      ],
+      "renderedSize": [
+        79,
+        104
+      ]
+    },
+    {
+      "id": 43,
+      "category": 5,
+      "name": {
+        "zh": "幼苗",
+        "en": "Seedling"
+      },
+      "file": "043.webp",
+      "sourcePath": "assets/Seedling/3D/seedling_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Seedling/3D/seedling_3d.png",
+      "originalSha256": "b16c51b1b36c68b87bc05b92841d3cbd25d93919911057bb0eb3648717615cc1",
+      "assetSha256": "39dc70399da2950d036cdabf3ea032fb50aa8f71057dcbc08aa99ae427ae63c7",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 44,
+      "category": 5,
+      "name": {
+        "zh": "莲花",
+        "en": "Lotus"
+      },
+      "file": "044.webp",
+      "sourcePath": "assets/Lotus/3D/lotus_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Lotus/3D/lotus_3d.png",
+      "originalSha256": "68fa9716e5a993f9307637e5db422cd55392b35a4dd9be35242516858139470e",
+      "assetSha256": "204d74a467c6716990584f44ab9b8a2270063835d78479466f4f4033600962ce",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        30,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        98
+      ]
+    },
+    {
+      "id": 45,
+      "category": 5,
+      "name": {
+        "zh": "蘑菇",
+        "en": "Mushroom"
+      },
+      "file": "045.webp",
+      "sourcePath": "assets/Mushroom/3D/mushroom_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Mushroom/3D/mushroom_3d.png",
+      "originalSha256": "cd3d240093294db7a66b3aa9570b558405d0d31dc31604fe1be46c9b4e0f836a",
+      "assetSha256": "e30025b96ac3eb6ee1b4dfebf07e5ec918c54875426752362967546cea110657",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        33,
+        33,
+        222,
+        226
+      ],
+      "renderedSize": [
+        102,
+        104
+      ]
+    },
+    {
+      "id": 46,
+      "category": 5,
+      "name": {
+        "zh": "四叶草",
+        "en": "Four-leaf clover"
+      },
+      "file": "046.webp",
+      "sourcePath": "assets/Four leaf clover/3D/four_leaf_clover_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Four%20leaf%20clover/3D/four_leaf_clover_3d.png",
+      "originalSha256": "37b310abbb0914050cb033ffcb99fe25b09c4e47d1d0ef93988f60f6fd849d07",
+      "assetSha256": "52ad41efa4834081a4bd6551425f987b0dc0951fa29e60f841b332dca8640855",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        40,
+        16,
+        216,
+        240
+      ],
+      "renderedSize": [
+        82,
+        104
+      ]
+    },
+    {
+      "id": 47,
+      "category": 5,
+      "name": {
+        "zh": "棕榈树",
+        "en": "Palm tree"
+      },
+      "file": "047.webp",
+      "sourcePath": "assets/Palm tree/3D/palm_tree_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Palm%20tree/3D/palm_tree_3d.png",
+      "originalSha256": "c29dcf2e535992b76f5e400d18c0b5dfd6ad9c69f9351a394ac9d8dcc622591a",
+      "assetSha256": "7bb6ece9d4a173c964f30f791a5d9b9750a23c6d81de017d0e687502396e4926",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        32,
+        16,
+        224,
+        240
+      ],
+      "renderedSize": [
+        89,
+        104
+      ]
+    },
+    {
+      "id": 48,
+      "category": 5,
+      "name": {
+        "zh": "稻穗",
+        "en": "Sheaf of rice"
+      },
+      "file": "048.webp",
+      "sourcePath": "assets/Sheaf of rice/3D/sheaf_of_rice_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Sheaf%20of%20rice/3D/sheaf_of_rice_3d.png",
+      "originalSha256": "9b0ecc450838f858af68fc29eba95c14dec269785a2258b3c5520e312d5eeabb",
+      "assetSha256": "bb38e163c52d1269fa30420a2b43d6b9fc2eaf75e326feb8915771cb9dcba914",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        56,
+        16,
+        201,
+        240
+      ],
+      "renderedSize": [
+        67,
+        104
+      ]
+    },
+    {
+      "id": 49,
+      "category": 5,
+      "name": {
+        "zh": "枫叶",
+        "en": "Maple leaf"
+      },
+      "file": "049.webp",
+      "sourcePath": "assets/Maple leaf/3D/maple_leaf_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Maple%20leaf/3D/maple_leaf_3d.png",
+      "originalSha256": "28004dbde0c0a6622ed4e53df0b7c0c77c3c29ad4f5b66d91819c390bcfb4f8d",
+      "assetSha256": "7ce12a06b2c01e336a4c56668dbf4ca263648f0d250fecfd807b3de843fe465a",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        20,
+        16,
+        236,
+        240
+      ],
+      "renderedSize": [
+        100,
+        104
+      ]
+    },
+    {
+      "id": 50,
+      "category": 5,
+      "name": {
+        "zh": "向日葵",
+        "en": "Sunflower"
+      },
+      "file": "050.webp",
+      "sourcePath": "assets/Sunflower/3D/sunflower_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Sunflower/3D/sunflower_3d.png",
+      "originalSha256": "14eb41f2cb9afa1387e9b925a9458d8fc768be3bd32210e3064fb7f320e123ca",
+      "assetSha256": "0e8972fbca8d9ff676ed3cfadee98fc09b00355426c774a363f0b6798193aab9",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        41,
+        16,
+        217,
+        241
+      ],
+      "renderedSize": [
+        81,
+        104
+      ]
+    },
+    {
+      "id": 51,
+      "category": 6,
+      "name": {
+        "zh": "鲸鱼",
+        "en": "Whale"
+      },
+      "file": "051.webp",
+      "sourcePath": "assets/Whale/3D/whale_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Whale/3D/whale_3d.png",
+      "originalSha256": "f5c6da4e8e26ffff443017efec37f881b41c81f08320488ffa62bcbd1031b9ce",
+      "assetSha256": "5c47510b9beb865041c4e2a4b533ae066516949ebcfe37d9dbf3b4fe2ed541cc",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        13,
+        232,
+        240
+      ],
+      "renderedSize": [
+        99,
+        104
+      ]
+    },
+    {
+      "id": 52,
+      "category": 6,
+      "name": {
+        "zh": "水母",
+        "en": "Jellyfish"
+      },
+      "file": "052.webp",
+      "sourcePath": "assets/Jellyfish/3D/jellyfish_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Jellyfish/3D/jellyfish_3d.png",
+      "originalSha256": "b807bb54d0cffcf81ad27d8943fc03f2161e9359c7c24632c45fb24622a4962e",
+      "assetSha256": "6c5a96ccce5f29a93de7f4623fbe32990a8d1dceb709ab7f8a453d80803e1e85",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        25,
+        17,
+        231,
+        239
+      ],
+      "renderedSize": [
+        97,
+        104
+      ]
+    },
+    {
+      "id": 53,
+      "category": 6,
+      "name": {
+        "zh": "章鱼",
+        "en": "Octopus"
+      },
+      "file": "053.webp",
+      "sourcePath": "assets/Octopus/3D/octopus_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Octopus/3D/octopus_3d.png",
+      "originalSha256": "4dfd49959bc303d641dca3b36c35c3d4d3c4b248c9394aa5879fe2c5edfeb089",
+      "assetSha256": "8901b51b15744f0e5266cebf940d558416db2367e15269f4b8edc35b24f66d42",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        24,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        100
+      ]
+    },
+    {
+      "id": 54,
+      "category": 6,
+      "name": {
+        "zh": "鲨鱼",
+        "en": "Shark"
+      },
+      "file": "054.webp",
+      "sourcePath": "assets/Shark/3D/shark_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Shark/3D/shark_3d.png",
+      "originalSha256": "a60ab98d8fe5ee118fab6a3cdad32efbb6613aae35aa758604f901e9e5d1cac2",
+      "assetSha256": "09493db568ce97c60912fe632e1c7f8379c922abb23ea07cea2464411a26ee1a",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        16,
+        239,
+        239
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 55,
+      "category": 6,
+      "name": {
+        "zh": "热带鱼",
+        "en": "Tropical fish"
+      },
+      "file": "055.webp",
+      "sourcePath": "assets/Tropical fish/3D/tropical_fish_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Tropical%20fish/3D/tropical_fish_3d.png",
+      "originalSha256": "6179b36bbd40d25863d2dc7e9680a2e6d922f354fdada4fb707c5ebfae845808",
+      "assetSha256": "53e4bbe4a5d9cf98fd701567784cadf3dc3ea22ca4fcb0dccd376cbdd078388d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        56,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        85
+      ]
+    },
+    {
+      "id": 56,
+      "category": 6,
+      "name": {
+        "zh": "螃蟹",
+        "en": "Crab"
+      },
+      "file": "056.webp",
+      "sourcePath": "assets/Crab/3D/crab_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Crab/3D/crab_3d.png",
+      "originalSha256": "5dab35d6ebc98078d272885769d6621976582003886911a040c608b52c548177",
+      "assetSha256": "5ea18d51085847df37480492908060d6a75af912a5040b17c43df2befbff1bcc",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        40,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        93
+      ]
+    },
+    {
+      "id": 57,
+      "category": 6,
+      "name": {
+        "zh": "螺旋贝壳",
+        "en": "Spiral shell"
+      },
+      "file": "057.webp",
+      "sourcePath": "assets/Spiral shell/3D/spiral_shell_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Spiral%20shell/3D/spiral_shell_3d.png",
+      "originalSha256": "396cc96a0163458992ac8d5ed2e362eefdd7223067345723e776f437db2fb258",
+      "assetSha256": "e8d6278485a5ffe624ab805ef244dd3819f86d0fe2b75cf2124506b6379fedf4",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        24,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        100
+      ]
+    },
+    {
+      "id": 58,
+      "category": 6,
+      "name": {
+        "zh": "珊瑚",
+        "en": "Coral"
+      },
+      "file": "058.webp",
+      "sourcePath": "assets/Coral/3D/coral_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Coral/3D/coral_3d.png",
+      "originalSha256": "5155e159e72a019004966217eaba7849d0ef0be633827d60a47b658d235055a0",
+      "assetSha256": "353083359d73a760143f52eec1bb05d0cb98f595d2641faaf753c9f4e9bd70f7",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        241
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 59,
+      "category": 6,
+      "name": {
+        "zh": "海龟",
+        "en": "Turtle"
+      },
+      "file": "059.webp",
+      "sourcePath": "assets/Turtle/3D/turtle_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Turtle/3D/turtle_3d.png",
+      "originalSha256": "86486ad9e55664aad9e28af70a8b35dbbadd0678be5f0d1f0b1b5baba616649c",
+      "assetSha256": "ad89dcb47df9c68391509d78efa5079b512f2eed81be93ecf389702228496793",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        101,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        65
+      ]
+    },
+    {
+      "id": 60,
+      "category": 6,
+      "name": {
+        "zh": "海豹",
+        "en": "Seal"
+      },
+      "file": "060.webp",
+      "sourcePath": "assets/Seal/3D/seal_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Seal/3D/seal_3d.png",
+      "originalSha256": "c7d66e414fca2f014e2a0333e75cff1b6aa636f18223d2f226799d514a8d93b7",
+      "assetSha256": "37d64b865178aaf5be1cdb340f2a7ee27ed043322ffaf682de35df048238fd0d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        72,
+        239,
+        241
+      ],
+      "renderedSize": [
+        104,
+        79
+      ]
+    },
+    {
+      "id": 61,
+      "category": 7,
+      "name": {
+        "zh": "猫头鹰",
+        "en": "Owl"
+      },
+      "file": "061.webp",
+      "sourcePath": "assets/Owl/3D/owl_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Owl/3D/owl_3d.png",
+      "originalSha256": "7dfcdcdebd599787719d98f3057b0822522678e6752369ca3498a780ca7ba443",
+      "assetSha256": "f0531530fba0453e9294371de74f24c6a729c18bb7dc5b374d0255eab5252290",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        39,
+        16,
+        217,
+        240
+      ],
+      "renderedSize": [
+        83,
+        104
+      ]
+    },
+    {
+      "id": 62,
+      "category": 7,
+      "name": {
+        "zh": "鹰",
+        "en": "Eagle"
+      },
+      "file": "062.webp",
+      "sourcePath": "assets/Eagle/3D/eagle_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Eagle/3D/eagle_3d.png",
+      "originalSha256": "4ba56f4a18d6e9425809b67eaccd4133baca7bf388f0f36b4d3d6a301960c2d1",
+      "assetSha256": "8c0e744e99a297d008143a2a6c341522098a561f9c8690f27ba6d9c18c833117",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        48,
+        240,
+        208
+      ],
+      "renderedSize": [
+        104,
+        74
+      ]
+    },
+    {
+      "id": 63,
+      "category": 7,
+      "name": {
+        "zh": "鹿",
+        "en": "Deer"
+      },
+      "file": "063.webp",
+      "sourcePath": "assets/Deer/3D/deer_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Deer/3D/deer_3d.png",
+      "originalSha256": "82630f7c9d6fb6c87222267c901d1174b04faf5ac28af9b50c3bf44ae318e993",
+      "assetSha256": "2e6a272bbd05e32fa5268a75d48868eadf97403ac81931552aa95985224c78c6",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        15,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 64,
+      "category": 7,
+      "name": {
+        "zh": "大象",
+        "en": "Elephant"
+      },
+      "file": "064.webp",
+      "sourcePath": "assets/Elephant/3D/elephant_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Elephant/3D/elephant_3d.png",
+      "originalSha256": "d3046f53f45dc20b818484dec97f53634d5c71b277015fc96aebcdc0d49a8f91",
+      "assetSha256": "aaa6d3a5df49e44de585be7342ce3d4ad058322f78529b5b2878137e37cefce2",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        55,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        86
+      ]
+    },
+    {
+      "id": 65,
+      "category": 7,
+      "name": {
+        "zh": "老虎",
+        "en": "Tiger"
+      },
+      "file": "065.webp",
+      "sourcePath": "assets/Tiger/3D/tiger_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Tiger/3D/tiger_3d.png",
+      "originalSha256": "ebea0cb7d52cd5f16c053f05dce3fffd81275481bc44bc2d95812d3dc30a502a",
+      "assetSha256": "f169480e389069c706d3a259c77d0d02469a054653b6629d1f2543f07954e420",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        64,
+        239,
+        240
+      ],
+      "renderedSize": [
+        104,
+        82
+      ]
+    },
+    {
+      "id": 66,
+      "category": 7,
+      "name": {
+        "zh": "长颈鹿",
+        "en": "Giraffe"
+      },
+      "file": "066.webp",
+      "sourcePath": "assets/Giraffe/3D/giraffe_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Giraffe/3D/giraffe_3d.png",
+      "originalSha256": "bfe23a59e8b7f25b691403763f972f3da030edf199cb0665b21e01d1d1f6079c",
+      "assetSha256": "1a0f0854d77721feb7f3de1b9cc483ab7daaaf531d3ee6cd91937763ac96a5d5",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        24,
+        15,
+        235,
+        240
+      ],
+      "renderedSize": [
+        98,
+        104
+      ]
+    },
+    {
+      "id": 67,
+      "category": 7,
+      "name": {
+        "zh": "袋鼠",
+        "en": "Kangaroo"
+      },
+      "file": "067.webp",
+      "sourcePath": "assets/Kangaroo/3D/kangaroo_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Kangaroo/3D/kangaroo_3d.png",
+      "originalSha256": "48ee57cc6778f0a586d53fd0647173ae8ef45f3f775fe47adb476f1c2c385f8e",
+      "assetSha256": "69fe5027cf5dab0beb2cacc8b62a1c42b45429e713628e3d3ac768d8a5eba77c",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        31,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        97
+      ]
+    },
+    {
+      "id": 68,
+      "category": 7,
+      "name": {
+        "zh": "刺猬",
+        "en": "Hedgehog"
+      },
+      "file": "068.webp",
+      "sourcePath": "assets/Hedgehog/3D/hedgehog_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Hedgehog/3D/hedgehog_3d.png",
+      "originalSha256": "5c0d9bdeb079fb461fb670b09cbb844aab97860dd4a5a54eb6c62318c7f32f8d",
+      "assetSha256": "760372fb76577f97f21e9b148c712aead1ac5c2263bf40c4fa6ca67ffcfc072a",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        68,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        80
+      ]
+    },
+    {
+      "id": 69,
+      "category": 7,
+      "name": {
+        "zh": "斑马",
+        "en": "Zebra"
+      },
+      "file": "069.webp",
+      "sourcePath": "assets/Zebra/3D/zebra_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Zebra/3D/zebra_3d.png",
+      "originalSha256": "0048ee247960f872952293d6baf6fcc833de4b126db2131d8df9d1f07f1da619",
+      "assetSha256": "88a4af91d11101ebc0f3e56d6e2dac30a1a614353d24cbfe2725aa66c815dafb",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 70,
+      "category": 7,
+      "name": {
+        "zh": "蝴蝶",
+        "en": "Butterfly"
+      },
+      "file": "070.webp",
+      "sourcePath": "assets/Butterfly/3D/butterfly_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Butterfly/3D/butterfly_3d.png",
+      "originalSha256": "2ee52f94c6383dafdd29f471d04c17141563d7fff790d33e16781a751f72b397",
+      "assetSha256": "94a319c10737acd03d983cd25b22a022339b095194bbe4f3b6a79d635e08f295",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        15,
+        15,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 71,
+      "category": 8,
+      "name": {
+        "zh": "钢笔",
+        "en": "Fountain pen"
+      },
+      "file": "071.webp",
+      "sourcePath": "assets/Fountain pen/3D/fountain_pen_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Fountain%20pen/3D/fountain_pen_3d.png",
+      "originalSha256": "30a763b1def1fea0f443ee113ec5126bfa2187641e7bbcc8647117053f563b45",
+      "assetSha256": "1fa98b2904e94bc88ccfcdd2d2687852205a75611787fbf78428c4d0072deba7",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        21,
+        240,
+        239
+      ],
+      "renderedSize": [
+        104,
+        101
+      ]
+    },
+    {
+      "id": 72,
+      "category": 8,
+      "name": {
+        "zh": "书本",
+        "en": "Open book"
+      },
+      "file": "072.webp",
+      "sourcePath": "assets/Open book/3D/open_book_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Open%20book/3D/open_book_3d.png",
+      "originalSha256": "c6b7de9724d8ca47f900238d8cb34c2ac7346a12c8cea91c176b30f8a39d628d",
+      "assetSha256": "d94a88e372887e0d7a2bf2fc6c5b02fbb436a0da581cae5838675c3299ec9423",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        63,
+        240,
+        247
+      ],
+      "renderedSize": [
+        104,
+        85
+      ]
+    },
+    {
+      "id": 73,
+      "category": 8,
+      "name": {
+        "zh": "调色板",
+        "en": "Artist palette"
+      },
+      "file": "073.webp",
+      "sourcePath": "assets/Artist palette/3D/artist_palette_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Artist%20palette/3D/artist_palette_3d.png",
+      "originalSha256": "147e62f6523e7e923add4ed5497bf90982d22e04eb2e65ab916b743de2dbe1d2",
+      "assetSha256": "5aac7a6f964ff1dff01542f53436742dc192a87e7e11f2921acf2f47d1cac476",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        29,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        98
+      ]
+    },
+    {
+      "id": 74,
+      "category": 8,
+      "name": {
+        "zh": "卷轴",
+        "en": "Scroll"
+      },
+      "file": "074.webp",
+      "sourcePath": "assets/Scroll/3D/scroll_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Scroll/3D/scroll_3d.png",
+      "originalSha256": "b977018478e81cfe8f05e46753c8c053f4380e58f0d548c27e212928c84bd27c",
+      "assetSha256": "58e1d950c385e878a88b9e5c11d43931ec618c0d52d86a831062637a8dc6166c",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        14,
+        241,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 75,
+      "category": 8,
+      "name": {
+        "zh": "小提琴",
+        "en": "Violin"
+      },
+      "file": "075.webp",
+      "sourcePath": "assets/Violin/3D/violin_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Violin/3D/violin_3d.png",
+      "originalSha256": "8539f986974efb1e9fa7cfba61e9e9be91756058766f63822ca77347598d2e3f",
+      "assetSha256": "e0f7e57271384c7a271a2d8b4f3d3819ae9032e3e8ed1a83590efb5ba04c84d3",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        17,
+        238,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 76,
+      "category": 8,
+      "name": {
+        "zh": "鼓",
+        "en": "Drum"
+      },
+      "file": "076.webp",
+      "sourcePath": "assets/Drum/3D/drum_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Drum/3D/drum_3d.png",
+      "originalSha256": "490d2d2c795508b7059a73bf308dce18018155527f95ed2643546c60e6664549",
+      "assetSha256": "a8d80cc07745edae4ef838e6053de4e4594ba5a399eddec458370c61b7e82bd4",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 77,
+      "category": 8,
+      "name": {
+        "zh": "场记板",
+        "en": "Clapper board"
+      },
+      "file": "077.webp",
+      "sourcePath": "assets/Clapper board/3D/clapper_board_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Clapper%20board/3D/clapper_board_3d.png",
+      "originalSha256": "1a6e2d6681865c8834b29576398f82045b170177e4e745d7bce210e80cc98561",
+      "assetSha256": "a71468c6a901d1db4d4e9d5615c738627a042eebc0cd371187fad96ad4bf8734",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        30,
+        17,
+        226,
+        239
+      ],
+      "renderedSize": [
+        92,
+        104
+      ]
+    },
+    {
+      "id": 78,
+      "category": 8,
+      "name": {
+        "zh": "国际象棋棋子",
+        "en": "Chess pawn"
+      },
+      "file": "078.webp",
+      "sourcePath": "assets/Chess pawn/3D/chess_pawn_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Chess%20pawn/3D/chess_pawn_3d.png",
+      "originalSha256": "d8790d1ca7b8766c739fcdadcc89a5621d2a7747f4ea1c920f39959437a4c92e",
+      "assetSha256": "a3dc10e35a638f19f6594f296130739580fbc98f9ac6cd6cdc704fddf704056b",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        60,
+        16,
+        196,
+        240
+      ],
+      "renderedSize": [
+        63,
+        104
+      ]
+    },
+    {
+      "id": 79,
+      "category": 8,
+      "name": {
+        "zh": "折扇",
+        "en": "Folding fan"
+      },
+      "file": "079.webp",
+      "sourcePath": "assets/Folding hand fan/3D/folding_hand_fan_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Folding%20hand%20fan/3D/folding_hand_fan_3d.png",
+      "originalSha256": "5ea12b9a213d8c6d164dccb5787dcfa54530134dd9310ed88c3f9bc4db4abee1",
+      "assetSha256": "ee42e93af15c3fb82ac3e1754a44d014b3232d0024bc15622d86f890b43a8c7c",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        33,
+        25,
+        197,
+        228
+      ],
+      "renderedSize": [
+        84,
+        104
+      ]
+    },
+    {
+      "id": 80,
+      "category": 8,
+      "name": {
+        "zh": "水晶球",
+        "en": "Crystal ball"
+      },
+      "file": "080.webp",
+      "sourcePath": "assets/Crystal ball/3D/crystal_ball_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Crystal%20ball/3D/crystal_ball_3d.png",
+      "originalSha256": "f42c5484bea4f33f7ba8ee2b5c7e2a51d17a9fcec36f2ba92334f62b7f95eb43",
+      "assetSha256": "d38f06416889758bcb154b5e79ce8869e3cec6937806c27c6948e4bbef2deac2",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        33,
+        16,
+        223,
+        240
+      ],
+      "renderedSize": [
+        88,
+        104
+      ]
+    },
+    {
+      "id": 81,
+      "category": 9,
+      "name": {
+        "zh": "奖杯",
+        "en": "Trophy"
+      },
+      "file": "081.webp",
+      "sourcePath": "assets/Trophy/3D/trophy_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Trophy/3D/trophy_3d.png",
+      "originalSha256": "7c4a9805f354eb2aec35063a95a4043306efc726324c0d128883f24497857bbc",
+      "assetSha256": "84425195b2fa3f87a89facc7d6628b7d43f4380536e5260b54defb542ac6b73d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        35,
+        16,
+        220,
+        240
+      ],
+      "renderedSize": [
+        86,
+        104
+      ]
+    },
+    {
+      "id": 82,
+      "category": 9,
+      "name": {
+        "zh": "皇冠",
+        "en": "Crown"
+      },
+      "file": "082.webp",
+      "sourcePath": "assets/Crown/3D/crown_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Crown/3D/crown_3d.png",
+      "originalSha256": "817095bb1423468afa155317ba04ca333957d51757a8d3326856ee8707c0edd6",
+      "assetSha256": "964ac9b49734705abeb7c37197d3f5627f8b2e72e564aed51e93b0e44dfde5db",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        56,
+        240,
+        239
+      ],
+      "renderedSize": [
+        104,
+        85
+      ]
+    },
+    {
+      "id": 83,
+      "category": 9,
+      "name": {
+        "zh": "盾牌",
+        "en": "Shield"
+      },
+      "file": "083.webp",
+      "sourcePath": "assets/Shield/3D/shield_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Shield/3D/shield_3d.png",
+      "originalSha256": "3c1cc1b14f8dd43e8532f9fb751769cd68382a9f25c012b0549e352a8d953a94",
+      "assetSha256": "56f24fb6b93e6e01f0e6f081a35e97c624b35d4d339c86960ce2de0b04e741dc",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        43,
+        16,
+        222,
+        240
+      ],
+      "renderedSize": [
+        83,
+        104
+      ]
+    },
+    {
+      "id": 84,
+      "category": 9,
+      "name": {
+        "zh": "镜子",
+        "en": "Mirror"
+      },
+      "file": "084.webp",
+      "sourcePath": "assets/Mirror/3D/mirror_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Mirror/3D/mirror_3d.png",
+      "originalSha256": "7d3522d8a521298bc218f106e92ca58c1241810e4d72dcd24e03cccefbf9ffd8",
+      "assetSha256": "0b532685e5c13044da8c37e8d0aa28b00b650614ba58304a859f75dbbcbb0a2e",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        45,
+        17,
+        211,
+        239
+      ],
+      "renderedSize": [
+        78,
+        104
+      ]
+    },
+    {
+      "id": 85,
+      "category": 9,
+      "name": {
+        "zh": "铃铛",
+        "en": "Bell"
+      },
+      "file": "085.webp",
+      "sourcePath": "assets/Bell/3D/bell_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Bell/3D/bell_3d.png",
+      "originalSha256": "e1c9efed838326cb746462b824456ef382742237017871f4d0fe54c407a9d5bf",
+      "assetSha256": "46abeabe8c9252b9c4af8824bcd1fd4b38b95d23eb28dfe4d04e11e7871cc7cd",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        24,
+        16,
+        232,
+        240
+      ],
+      "renderedSize": [
+        97,
+        104
+      ]
+    },
+    {
+      "id": 86,
+      "category": 9,
+      "name": {
+        "zh": "烛火",
+        "en": "Candle"
+      },
+      "file": "086.webp",
+      "sourcePath": "assets/Candle/3D/candle_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Candle/3D/candle_3d.png",
+      "originalSha256": "0fd39849742ab1528d4e5f1e4e1c9ff869f90f08da08c70123b3448685b844fc",
+      "assetSha256": "9352fc65fd7883938146442bb7b8f2815736cc15541f927df66c7bf901fdf6f4",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        80,
+        16,
+        176,
+        240
+      ],
+      "renderedSize": [
+        45,
+        104
+      ]
+    },
+    {
+      "id": 87,
+      "category": 9,
+      "name": {
+        "zh": "陶罐",
+        "en": "Amphora"
+      },
+      "file": "087.webp",
+      "sourcePath": "assets/Amphora/3D/amphora_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Amphora/3D/amphora_3d.png",
+      "originalSha256": "8873f7a81f05194a4558e4bd84deac04da85737e23a98bc35fc2e52a8fcd08ba",
+      "assetSha256": "fb10b8fdf31e9987154de813030dc76bcc18913c23ca901fd4f09b9bda409722",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        55,
+        16,
+        201,
+        240
+      ],
+      "renderedSize": [
+        68,
+        104
+      ]
+    },
+    {
+      "id": 88,
+      "category": 9,
+      "name": {
+        "zh": "茶壶",
+        "en": "Teapot"
+      },
+      "file": "088.webp",
+      "sourcePath": "assets/Teapot/3D/teapot_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Teapot/3D/teapot_3d.png",
+      "originalSha256": "2784c6fdf222b0304e9a09bb7e53f9ec8183e7dcac58cbaf79b1cfbde1455d8d",
+      "assetSha256": "e80dabe1e5ab4b27fe4f72308f8b1c97736d1ad9cd0614f3c77f317c6b0b5be3",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        40,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        93
+      ]
+    },
+    {
+      "id": 89,
+      "category": 9,
+      "name": {
+        "zh": "宝石",
+        "en": "Gemstone"
+      },
+      "file": "089.webp",
+      "sourcePath": "assets/Gem stone/3D/gem_stone_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Gem%20stone/3D/gem_stone_3d.png",
+      "originalSha256": "50dd4109b524203fc9e208e24498f6f468c54f104b4eb41e914dec203e841820",
+      "assetSha256": "12b81d63b5f630b510dce255721d56de63256e41d92ca8834c83da15cb1cd344",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        64,
+        240,
+        241
+      ],
+      "renderedSize": [
+        104,
+        82
+      ]
+    },
+    {
+      "id": 90,
+      "category": 9,
+      "name": {
+        "zh": "天平",
+        "en": "Balance scale"
+      },
+      "file": "090.webp",
+      "sourcePath": "assets/Balance scale/3D/balance_scale_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Balance%20scale/3D/balance_scale_3d.png",
+      "originalSha256": "442cfa3f13a9052484475e388e021f248fc39d20a8a7f36b30ea70adcad0d217",
+      "assetSha256": "5a77eb92cc0c103d64cbaa81e8e39ad4ed3962cb15d753bcb7893338106f6f94",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 91,
+      "category": 10,
+      "name": {
+        "zh": "古典建筑",
+        "en": "Classical building"
+      },
+      "file": "091.webp",
+      "sourcePath": "assets/Classical building/3D/classical_building_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Classical%20building/3D/classical_building_3d.png",
+      "originalSha256": "b2a54a07b3f3bed1766254a37afd44f2237a3e5e76f88275215135cea994f8c3",
+      "assetSha256": "601d45d493b88386a0537ea9011b441432e82d0b6e43cae47410cbc5e6d26bbe",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        23,
+        24,
+        233,
+        240
+      ],
+      "renderedSize": [
+        101,
+        104
+      ]
+    },
+    {
+      "id": 92,
+      "category": 10,
+      "name": {
+        "zh": "城堡",
+        "en": "Castle"
+      },
+      "file": "092.webp",
+      "sourcePath": "assets/Castle/3D/castle_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Castle/3D/castle_3d.png",
+      "originalSha256": "4b4444c9397626ecbc6f1503b0ff3859156ded020d71986d0c2a1655e72cf5ca",
+      "assetSha256": "11a50360984655b249d798c186bd8cb4b4c33aa38686389c4f322a2e63f645e0",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        23,
+        16,
+        234,
+        240
+      ],
+      "renderedSize": [
+        98,
+        104
+      ]
+    },
+    {
+      "id": 93,
+      "category": 10,
+      "name": {
+        "zh": "喷泉",
+        "en": "Fountain"
+      },
+      "file": "093.webp",
+      "sourcePath": "assets/Fountain/3D/fountain_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Fountain/3D/fountain_3d.png",
+      "originalSha256": "9a613229a07f66effc8a32d950b9c02cdf063e7a67d9b011caf642e24166fc6c",
+      "assetSha256": "66155040460acfc4b6632df3120947cde56d0fc5249f61016015ba458a8cf990",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        31,
+        40,
+        225,
+        240
+      ],
+      "renderedSize": [
+        101,
+        104
+      ]
+    },
+    {
+      "id": 94,
+      "category": 10,
+      "name": {
+        "zh": "铁塔",
+        "en": "Tower"
+      },
+      "file": "094.webp",
+      "sourcePath": "assets/Tokyo tower/3D/tokyo_tower_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Tokyo%20tower/3D/tokyo_tower_3d.png",
+      "originalSha256": "0e6d9b613ec2079129bb85516ac707542a5f2b062aa5feabe32c4f828ca244a9",
+      "assetSha256": "8514257a575ef5b87a345d8625a22f6dbfef98113beead9b8e85e3243cd56a23",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        48,
+        16,
+        208,
+        240
+      ],
+      "renderedSize": [
+        74,
+        104
+      ]
+    },
+    {
+      "id": 95,
+      "category": 10,
+      "name": {
+        "zh": "摩天轮",
+        "en": "Ferris wheel"
+      },
+      "file": "095.webp",
+      "sourcePath": "assets/Ferris wheel/3D/ferris_wheel_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Ferris%20wheel/3D/ferris_wheel_3d.png",
+      "originalSha256": "f41b716bda7149f0fbe5885878b88d40de5602d9164c0189b905113a30b42937",
+      "assetSha256": "8aaf5c44078d60874957836315402ca0238a471f0a519d494d708eda109f151b",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        32,
+        16,
+        224,
+        240
+      ],
+      "renderedSize": [
+        89,
+        104
+      ]
+    },
+    {
+      "id": 96,
+      "category": 10,
+      "name": {
+        "zh": "高速列车",
+        "en": "Bullet train"
+      },
+      "file": "096.webp",
+      "sourcePath": "assets/Bullet train/3D/bullet_train_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Bullet%20train/3D/bullet_train_3d.png",
+      "originalSha256": "e5c422c1e1d1b502deb68197b0757842d0f2f701127ab1cf69ddfcf29965c046",
+      "assetSha256": "1725ba589dd8ac591aa36d519b79e18091962c929d3e0ed41665482a44f1f39d",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        56,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        85
+      ]
+    },
+    {
+      "id": 97,
+      "category": 10,
+      "name": {
+        "zh": "帆船",
+        "en": "Sailboat"
+      },
+      "file": "097.webp",
+      "sourcePath": "assets/Sailboat/3D/sailboat_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Sailboat/3D/sailboat_3d.png",
+      "originalSha256": "afac9f137599084a542bb68f11a7c56af4adc479ff2326b1184a0ea1af38276d",
+      "assetSha256": "0499de8cd1783948f053cd0829a2727917403cdde2c30066396933275b4eb8aa",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        16,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 98,
+      "category": 10,
+      "name": {
+        "zh": "飞机",
+        "en": "Airplane"
+      },
+      "file": "098.webp",
+      "sourcePath": "assets/Airplane/3D/airplane_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Airplane/3D/airplane_3d.png",
+      "originalSha256": "dda8d8e9ccaca71973f4ee75fcab085dcffbb89f3987a9d2cc5401f186268fa1",
+      "assetSha256": "b4d0affa107651d2cd7a2884a163ee039e50b53bee54161252d138b39ba9606a",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        17,
+        15,
+        241,
+        239
+      ],
+      "renderedSize": [
+        104,
+        104
+      ]
+    },
+    {
+      "id": 99,
+      "category": 10,
+      "name": {
+        "zh": "自行车",
+        "en": "Bicycle"
+      },
+      "file": "099.webp",
+      "sourcePath": "assets/Bicycle/3D/bicycle_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Bicycle/3D/bicycle_3d.png",
+      "originalSha256": "69f1b75015c8cbdff5fee66ec656e66697657bd56e63f05e0f2e7420cb38d1f7",
+      "assetSha256": "094eb2b856f1e360faaaa43aa50f4b9bbcc37707a4219687c0552d43ea866998",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        16,
+        71,
+        240,
+        240
+      ],
+      "renderedSize": [
+        104,
+        78
+      ]
+    },
+    {
+      "id": 100,
+      "category": 10,
+      "name": {
+        "zh": "船锚",
+        "en": "Anchor"
+      },
+      "file": "100.webp",
+      "sourcePath": "assets/Anchor/3D/anchor_3d.png",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-emoji/1ffb34c752ecf5d402f04cfb4b392c77f57c54bc/assets/Anchor/3D/anchor_3d.png",
+      "originalSha256": "79aeab71fca9cf6d4ce367ac3e1bb21a653204c22e1e3b415899124241bf2977",
+      "assetSha256": "4a73ab52742d8bb35fb05b81c87d203422da2cee9608000c324e71a28db22c03",
+      "originalSize": [
+        256,
+        256
+      ],
+      "alphaCropBox": [
+        23,
+        17,
+        233,
+        238
+      ],
+      "renderedSize": [
+        99,
+        104
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { MAX_MEMORY_CHARS, MemoryId, MemoryInput, MemoryScope, describeForgottenMemory, describeMemoryWrite, memoryToolName, type ConversationMemory, type MemoryToolKind, type MemoryWrite, type RpcConnection } from '@antumi/protocol'
 

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { t } from '../i18n'
 import { useState } from 'react'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AgentCalls } from './AgentCalls'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { t, tr } from '../i18n'
@@ -68,7 +69,8 @@ function ChangeList({ changes, onOpen }: { changes: RepoChanges[] | null; onOpen
 // review before accepting it.
 // A chat task's inspector also shows the plans its agent proposed, and has no git to show while the
 // task only plans.
-export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = [], planNote, wire = false, squadRuns = [], onMemberConversation }: {
+export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = [], planNote, wire = false, squadRuns = [], onMemberConversation, shown = true }: {
+  shown?: boolean
   task: Task
   squadRuns?: readonly SquadRun[]
   onMemberConversation?: (id: string) => void
@@ -106,6 +108,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const fileCount = changes?.reduce((sum, repo) => sum + repo.files.length, 0) ?? 0
   return (
     <InspectorPanel
+      shown={shown}
       label={t('TaskInspector.taskInspector')}
       maximized={tab === 'branch' && gitMaximized}
       ratio={widthRatio}

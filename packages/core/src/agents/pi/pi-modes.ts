@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatPermissionMode } from '@antumi/protocol'
 
 // Curia's modes for Pi, which has none of its own: ask and bypass are Pi as it comes; the rest are

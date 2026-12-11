@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -102,4 +103,22 @@ it('keeps skipping available without advertising Escape in a popup that uses it 
   expect(main).toContain('<kbd>Esc</kbd>')
   expect(popup).not.toContain('<kbd>Esc</kbd>')
   expect(popup).toContain('不回答')
+})
+
+
+it('keeps the full pending question in its tooltip and card, not as a duplicate timeline sentence', () => {
+  const item: Extract<ChatItem, { kind: 'question' }> = {
+    id: 'q:copy', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'copy',
+    questions: [{ id: 'q', header: '', question: '请选择输出形式', options: [{ label: '报告', description: null }], multiSelect: false }],
+    answers: null, resolution: null
+  }
+  const history = renderToStaticMarkup(createElement(ChatRequestLine, { item }))
+  const card = renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item }))
+  expect(history).toContain('title="待回答：请选择输出形式"')
+  expect(history).toContain('>等你回答</div>')
+  expect(history).not.toContain('下方回答')
+  expect(card).toContain('请选择输出形式')
+  const answered = renderToStaticMarkup(createElement(ChatRequestLine, { item: { ...item, resolution: 'answered', answers: { q: ['报告'] } } }))
+  expect(answered).not.toContain('chat-ask-receipt-title')
+  expect(answered).toContain('报告')
 })

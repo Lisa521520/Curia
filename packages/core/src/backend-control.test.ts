@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'

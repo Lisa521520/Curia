@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, expect, it, vi } from 'vitest'
 import { createRpcClient } from '@antumi/protocol'
 import { useCore } from './core-store'

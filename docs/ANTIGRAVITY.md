@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Antigravity
 
 Curia 通过 ACP 接入 Antigravity，兼容 **agy 原生 ACP** 和 **独立 Antigravity ACP Server**，两种后端共用账号池、额度监控和会话账号绑定。

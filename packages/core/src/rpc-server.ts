@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'

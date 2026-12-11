@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { WorkFailureReason } from './work-failure'
 import { z } from 'zod'
 

@@ -1,5 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { registerKeyboardOverlay } from '../overlay-keyboard'
 
 // A non-modal panel by its trigger. It must sit inside the same parent as the trigger (a
 // `.menu-anchor`), so a click on the trigger is not an outside click. It is laid out first where
@@ -11,6 +13,8 @@ import { useOccludesBrowser } from '../browser-occlusion'
 export function Popover({ label, onClose, align = 'start', side = 'below', children }: { label: string; onClose: () => void; align?: 'start' | 'end'; side?: 'below' | 'above'; children: ReactNode }) {
   useOccludesBrowser()
   const panel = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
 
   useLayoutEffect(() => {
     const element = panel.current
@@ -33,6 +37,19 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
     const place = () => {
       const { clientWidth: width, clientHeight: height } = document.documentElement
       const at = trigger.getBoundingClientRect()
+      // A form can specify its own preferred width. Cap both its minimum and maximum before
+      // measuring so an oversized menu still fits inside a narrow floating window.
+      element.style.minWidth = ''
+      element.style.maxWidth = ''
+      element.style.maxHeight = ''
+      const limits = getComputedStyle(element)
+      const availableWidth = Math.max(0, width - 16)
+      const availableHeight = Math.max(0, height - 16)
+      const maxWidth = Number.parseFloat(limits.maxWidth)
+      const maxHeight = Number.parseFloat(limits.maxHeight)
+      if (Number.parseFloat(limits.minWidth) > availableWidth) element.style.minWidth = `${availableWidth}px`
+      element.style.maxWidth = `${Math.min(availableWidth, Number.isFinite(maxWidth) ? maxWidth : availableWidth)}px`
+      element.style.maxHeight = `${Math.min(availableHeight, Number.isFinite(maxHeight) ? maxHeight : availableHeight)}px`
       const size = element.getBoundingClientRect()
       const under = at.bottom + gap
       const over = at.top - gap - size.height
@@ -44,14 +61,18 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
       Object.assign(element.style, {
         right: 'auto',
         bottom: 'auto',
-        left: `${Math.min(Math.max(8, left), width - 8 - size.width)}px`,
-        top: `${Math.min(Math.max(8, top), height - 8 - size.height)}px`
+        left: `${Math.max(8, Math.min(left, width - 8 - size.width))}px`,
+        top: `${Math.max(8, Math.min(top, height - 8 - size.height))}px`
       })
     }
     // Only now a popover: one not yet shown is not laid out, so could not be measured above.
     element.classList.add('menu-lifted')
     element.popover = 'manual'
     element.showPopover()
+    const releaseKeyboard = registerKeyboardOverlay(element, () => {
+      trigger.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
+      close.current()
+    })
     place()
     element.querySelector<HTMLElement>('input, textarea, button')?.focus()
     const observer = new ResizeObserver(place)
@@ -63,6 +84,7 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
     document.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', place)
     return () => {
+      releaseKeyboard()
       observer.disconnect()
       document.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', place)
@@ -72,7 +94,7 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
       element.classList.remove('menu-lifted')
       element.classList.toggle('menu-up', side === 'above')
       if (align !== 'end') element.classList.remove('menu-end')
-      for (const side of ['left', 'top', 'right', 'bottom'] as const) element.style[side] = ''
+      for (const side of ['left', 'top', 'right', 'bottom', 'minWidth', 'maxWidth', 'maxHeight'] as const) element.style[side] = ''
     }
   }, [])
 
@@ -86,19 +108,15 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
         onClose()
       }
     }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        // Inside a modal dialog, Escape should close only this panel.
-        event.preventDefault()
-        anchor?.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
-        onClose()
-      }
-    }
+    const containers = [anchor?.closest('.workspace'), anchor?.closest('.settings-inner'), anchor?.closest('.setup-guide')].filter((element): element is Element => Boolean(element))
+    const visibility = new MutationObserver(() => {
+      if (containers.some((element) => element.getAttribute('data-settings-hidden') === 'true' || element.getAttribute('data-blocked') === 'true')) onClose()
+    })
+    for (const element of containers) visibility.observe(element, { attributes: true, attributeFilter: ['data-settings-hidden', 'data-blocked'] })
     document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
     return () => {
+      visibility.disconnect()
       document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
     }
   }, [onClose])
 

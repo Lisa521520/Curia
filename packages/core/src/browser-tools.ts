@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { type BrowserToolKind } from '@antumi/protocol'
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null)

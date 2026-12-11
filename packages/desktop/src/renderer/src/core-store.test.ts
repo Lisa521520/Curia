@@ -1,8 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, Discussion, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems } from './attention'
 import {
-  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, filesContext,
+  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, filesContext,
   openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore,
   clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion
 } from './core-store'
@@ -84,7 +85,6 @@ describe('Git panel', () => {
 describe('side panels while navigating', () => {
   it.each([
     { page: 'home', navigate: () => openOverview() },
-    { page: 'settings', navigate: () => setSettingsOpen(true) },
     { page: 'worktrees', navigate: () => setWorktreesOpen(true) },
     { page: 'agents', navigate: () => selectSquad(null) },
     { page: 'task board', navigate: () => selectTask(null) },
@@ -106,15 +106,41 @@ describe('side panels while navigating', () => {
     expect(useCore.getState().filesPanelOpen).toBe(false)
   })
 
-  it('closes inspectors too, and closes tools manually opened on a page when leaving it', () => {
+  it('preserves dock order, maximization and inspector selection through settings', () => {
+    useCore.setState({ conversations: { chat } })
     selectConversation(chat.id)
     showConversationChanges()
     setSettingsOpen(true)
-    expect(useCore.getState().conversationInspectorOpen).toBe(false)
+    expect(useCore.getState().conversationInspectorOpen).toBe(true)
+    setSettingsOpen(false)
+    expect(useCore.getState().conversationInspectorOpen).toBe(true)
+    toggleBrowserPanel()
     toggleFilesPanel()
-    expect(useCore.getState().filesPanelOpen).toBe(true)
+    setFilesMaximized(true)
+    setSettingsOpen(true, 'accounts')
+    setSettingsOpen(true, 'appearance')
+    setSettingsOpen(false)
+    expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, filesPanelOpen: true, filesMaximized: true, utilityPanelOrder: ['browser', 'files'] })
+    setSettingsOpen(true)
     openOverview()
     expect(useCore.getState()).toMatchObject({ filesPanelOpen: false, utilityPanelOrder: [] })
+  })
+
+  it('restores a maximized browser after settings on the conversation overview', () => {
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    setSettingsOpen(true)
+    setSettingsOpen(false)
+    expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, browserMaximized: true, utilityPanelOrder: ['browser'] })
+  })
+
+  it('reveals an explicitly selected tool from settings even when it was already open', () => {
+    toggleBrowserPanel()
+    toggleFilesPanel()
+    setFilesMaximized(true)
+    setSettingsOpen(true)
+    toggleBrowserPanel()
+    expect(useCore.getState()).toMatchObject({ settingsOpen: false, browserPanelOpen: true, filesPanelOpen: true, filesMaximized: false })
   })
 
   it('keeps panels open between conversations, task chats, discussions and chat drafts', () => {
@@ -130,7 +156,7 @@ describe('side panels while navigating', () => {
 })
 
 describe('CLI installation terminal', () => {
-  it('keeps settings open while showing the daemon terminal without duplicating an announced tab', async () => {
+  it('reveals the daemon terminal from settings without duplicating an announced tab', async () => {
     const sent: Array<{ id: number; method: string; params: unknown }> = []
     const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
     const rpc: RpcConnection = { ...client, features: ['agent-cli-installation'], close: () => {}, closed: new Promise(() => {}) }
@@ -141,7 +167,7 @@ describe('CLI installation terminal', () => {
     expect(sent[0]).toMatchObject({ method: 'system.installAgentCli', params: { agent: 'cursor' } })
     rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, result: terminal }))
     expect(await opening).toEqual(terminal)
-    expect(useCore.getState()).toMatchObject({ settingsOpen: true, terminalPanelOpen: true, activeTerminalId: terminal.id, terminals: [terminal] })
+    expect(useCore.getState()).toMatchObject({ settingsOpen: false, terminalPanelOpen: true, activeTerminalId: terminal.id, terminals: [terminal] })
   })
 })
 
@@ -534,5 +560,39 @@ describe('plugin pages', () => {
     selectConversation(chat.id)
     receivePlugins([])
     expect(useCore.getState()).toMatchObject({ section: 'conversations', selectedConversationId: chat.id, pluginPage: null })
+  })
+})
+
+describe('settings RPC saves', () => {
+  it('sends settings in order and reports failures without blocking the next save', async () => {
+    const { setChatSettings } = await import('./core-store')
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: [], close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, chatSettings: { promptSuggestions: true, maxConcurrentAgents: 20 } })
+    const failed = setChatSettings({ maxConcurrentAgents: 21 })
+    const saved = setChatSettings({ agentConcurrency: { codex: 8 } })
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ method: 'system.setChatSettings', params: { maxConcurrentAgents: 21 } })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, error: { code: -32000, message: 'write failed' } }))
+    expect(await failed).toBe(false)
+    expect(useCore.getState().error).toBe('write failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]?.id, result: { promptSuggestions: true, maxConcurrentAgents: 20, agentConcurrency: { codex: 8 } } }))
+    expect(await saved).toBe(true)
+    expect(useCore.getState().chatSettings).toMatchObject({ maxConcurrentAgents: 20, agentConcurrency: { codex: 8 } })
+  })
+
+  it('reports account rename failures to the editing form', async () => {
+    const { renameAccount } = await import('./core-store')
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: [], close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc })
+    const result = renameAccount('codex', 'default', 'new name')
+    expect(sent[0]).toMatchObject({ method: 'accounts.rename', params: { agent: 'codex', id: 'default', label: 'new name' } })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, error: { code: -32000, message: 'rename failed' } }))
+    expect(await result).toBe(false)
+    expect(useCore.getState().error).toBe('rename failed')
   })
 })

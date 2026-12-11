@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { WebContents } from 'electron'
 import { adjustBrowserZoom } from './browser-zoom'
 import { ShortcutAction, matchesShortcut, shortcutWorksInBrowser, type ShortcutPlatform } from '../../shared/keyboard-shortcuts'

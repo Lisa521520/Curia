@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 export * from './task'
 export * from './handoff'
 export * from './branch-switch'

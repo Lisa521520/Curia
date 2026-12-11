@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BrowserCaptureMode, BrowserTab } from '@antumi/protocol'
 import { browserContextText, browserConversationChoices, browserConversationTarget, sendBrowserContextToComposer, shownChoices } from '../browser-context'

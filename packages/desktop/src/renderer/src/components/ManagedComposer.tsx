@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useState } from 'react'
 import { RpcError, type Conversation } from '@antumi/protocol'
 import { composerDraft, EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
@@ -50,7 +51,7 @@ export function ManagedComposer({ conversation, way }: { conversation: Conversat
       <textarea
         className="chat-input"
         aria-label={t('ManagedComposer.messageToMember')}
-        placeholder={t(way === 'redirect' ? 'ManagedComposer.redirectPlaceholder' : 'ManagedComposer.steerPlaceholder', { keys: sendKey ? `（${sendKey}）` : '' })}
+        placeholder={t(way === 'redirect' ? 'ManagedComposer.redirectPlaceholder' : 'ManagedComposer.steerPlaceholder')}
         value={text}
         readOnly={busy}
         onChange={(event) => {
@@ -67,7 +68,7 @@ export function ManagedComposer({ conversation, way }: { conversation: Conversat
       <div className="chat-options">
         <span className="chat-options-note managed-composer-note" role="status" data-failed={failed ? true : undefined}>{failed ?? t(way === 'redirect' ? 'ManagedComposer.redirectHint' : 'ManagedComposer.steerHint')}</span>
         <span className="chat-dock-spacer" />
-        <button type="button" className="button ghost chat-steer-button" disabled={busy || !said} onClick={() => void send()}>{t(way === 'redirect' ? 'ManagedComposer.redirect' : 'ChatComposer.insertNow')}</button>
+        <button type="button" className="button ghost chat-steer-button" disabled={busy || !said} title={sendKey || undefined} onClick={() => void send()}>{t(way === 'redirect' ? 'ManagedComposer.redirect' : 'ChatComposer.insertNow')}</button>
       </div>
     </div>
   )

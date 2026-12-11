@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useState, type ReactNode } from 'react'
@@ -8,10 +9,12 @@ import { checkStatusText } from '../environment-text'
 import { agentLabel, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
-import { AgentIcon, RefreshIcon } from './icons'
-import { Segmented, Toggle } from './SettingsControls'
+import { AgentIcon, ChevronDownIcon, RefreshIcon } from './icons'
+import { Toggle } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 import { agentReadinessText } from '../agent-readiness-text'
 import { useProviderProbes } from '../provider-probes'
+import './agents-account-settings.css'
 
 // Turning one off takes it out of every choice of agent for new work; the last one on stays on.
 function setEnabled(kind: AgentKind, enabled: boolean): void {
@@ -33,7 +36,6 @@ function Fix({ label, command }: { label: string; command: string }) {
 
 // For an agent with more than one backend: which new conversations run on (agent-backend.ts).
 function BackendControl({ kind, active }: { kind: AgentKind; active?: string | null }) {
-  const labelId = useId()
   const settings = useCore((s) => s.chatSettings)
   // An older core keeps no choice.
   if (!settings?.agentBackends) return null
@@ -42,10 +44,12 @@ function BackendControl({ kind, active }: { kind: AgentKind; active?: string | n
   return (
     <div>
       <div className="agent-install-actions">
-        <span id={labelId} className="settings-row-description">{t('InstalledAgentsSettings.backend')}</span>
-        <Segmented<string>
-          labelId={labelId}
+        <span>{t('InstalledAgentsSettings.backend')}</span>
+        <ChatPicker
+          label={t('InstalledAgentsSettings.backend')}
           value={backendChoice(settings, kind) ?? AUTO_BACKEND}
+          placeholder=""
+          size="large" placement="below" hideHeading
           options={backendChoices(kind).map((value) => ({ value, label: name(value) }))}
           onChange={(next) => void setChatSettings({ agentBackends: { [kind]: next } })}
         />
@@ -126,12 +130,13 @@ function CliMaintenance({ kind, check }: { kind: AgentKind; check: EnvironmentCh
         </button>
       )}
       <details className="agent-cli-details">
-        <summary>{t('InstalledAgentsSettings.details')}</summary>
+        <summary><span>{t('InstalledAgentsSettings.details')}</span><ChevronDownIcon /></summary>
         {check.signedIn === null && !agentDescriptor(kind).environment.verifyNativeModels && <p className="settings-row-description">{t('InstalledAgentsSettings.signInUnknown')}</p>}
         {(channelText || path) && (
-          <p className="settings-row-description mono agent-row-where" title={path ?? undefined}>
-            {channelText ? (path ? `${channelText} · ${path}` : channelText) : path}
-          </p>
+          <div className="settings-row-description agent-row-where" title={path ?? undefined}>
+            {channelText && <div>{channelText}</div>}
+            {path && <code>{path}</code>}
+          </div>
         )}
         {supported && <p className="settings-row-description">{status ? cliStatusText(status) : t('agentCli.checking')}</p>}
         {!operationVisible && error && <p className="settings-row-description">{error}<SupportActions error={error} /></p>}
@@ -224,7 +229,6 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
         <div className="agent-row-head">
           <span id={labelId} className="settings-row-label">{agentLabel(kind)}</span>
           {version && <span className="agent-row-version mono" title={check.path ?? undefined}>{version}</span>}
-          {!enabled && <span className="agent-row-pill">{t('InstalledAgentsSettings.disabled')}</span>}
           {enabled && (
             <span className="environment-pill" data-level={badge.level} aria-live={nativeBadge ? 'polite' : undefined}>
               {badge.text}
@@ -285,9 +289,9 @@ function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation
       <div className="settings-row-text">
         <div className="agent-row-head">
           <span className="settings-row-label">{agentLabel(kind)}</span>
-          <span className="agent-row-pill">{environment.missing?.status ?? (appFound ? t('InstalledAgentsSettings.cliNotFound') : t('AgentPicker.notInstalled'))}</span>
+          {(environment.missing?.status || appFound) && <span className="agent-row-pill">{environment.missing?.status ?? t('InstalledAgentsSettings.cliNotFound')}</span>}
         </div>
-        <p className="settings-row-description">{environment.missing?.hint ?? (appFound ? t('InstalledAgentsSettings.appDetectedInstallItsCliToUseIt', { value1: agentLabel(kind) }) : environment.role)}</p>
+        {environment.missing?.hint && <p className="settings-row-description">{environment.missing.hint}</p>}
         {backendChoices(kind).length > 0 && <BackendControl kind={kind} active={null} />}
         {!installation && <Fix label={t('InstalledAgentsSettings.install')} command={environment.install} />}
         {installation && (
@@ -301,7 +305,7 @@ function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation
         )}
         {installation && (
           <details className="agent-cli-details">
-            <summary>{t('InstalledAgentsSettings.details')}</summary>
+            <summary><span>{t('InstalledAgentsSettings.details')}</span><ChevronDownIcon /></summary>
             <Fix label={t('agentCli.orRunInTerminal')} command={installation.command} />
           </details>
         )}
@@ -336,15 +340,15 @@ function DetectedAgentRow({ agent }: { agent: DetectedAgent }) {
   )
 }
 
-// collapsible: the user can close it. It starts open, so what can be installed is in view.
+// Keep the installed list in view; optional installations can be expanded on demand.
 function Group({ title, count, collapsible = false, children }: { title: string; count: number; collapsible?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   if (count === 0) return null
   if (collapsible) return (
     <details className="agent-group" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="agent-group-head">
         <span className="agent-group-title">{title}</span>
-        <span className="agent-list-count">{count}</span>
+        <span className="agent-list-count">{count}</span><ChevronDownIcon />
       </summary>
       {children}
     </details>
@@ -400,7 +404,7 @@ export function InstalledAgentsSettings() {
         <div className="agent-cli-notice" role="status">
           <p className="settings-row-description">{t('agentCli.backendNotice')}</p>
           <details className="agent-cli-details">
-            <summary>{t('InstalledAgentsSettings.details')}</summary>
+            <summary><span>{t('InstalledAgentsSettings.details')}</span><ChevronDownIcon /></summary>
             <p className="settings-row-description">{t('agentCli.backendNoticeDetails')}</p>
           </details>
         </div>
@@ -419,7 +423,7 @@ export function InstalledAgentsSettings() {
       </Group>
       {environment && (
         <details className="environment-search-path">
-          <summary>{tr('InstalledAgentsSettings.antumiSearchesTheseDirectoriesForCommands', { value1: environment.searchPath.length })}</summary>
+          <summary><span>{tr('InstalledAgentsSettings.antumiSearchesTheseDirectoriesForCommands', { value1: environment.searchPath.length })}</span><ChevronDownIcon /></summary>
           <p className="settings-row-description">{t('InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon')}</p>
           <ul className="mono">
             {environment.searchPath.map((dir) => (

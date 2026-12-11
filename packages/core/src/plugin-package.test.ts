@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'

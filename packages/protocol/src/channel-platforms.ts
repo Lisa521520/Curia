@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChannelCredentialKey, ChannelPlatform } from './channel'
 
 // One of a platform's own tools an agent may be given to use as the bot (docs/CHANNEL-LOOP.md): its

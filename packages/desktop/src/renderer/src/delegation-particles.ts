@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentCall } from '@antumi/protocol'
 import { isDarkTheme, onThemeChange } from './appearance'
 import { useBackgroundRest } from './background-rest'

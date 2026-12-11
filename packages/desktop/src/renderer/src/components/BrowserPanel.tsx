@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
@@ -108,18 +109,35 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
   useLayoutEffect(() => {
     const element = stage.current
     if (!element || !canShowNativeBrowser()) return
-    showNativeBrowserTab(tab.id)
+    let shown = false
     let last = ''
     let handle = 0
     let until = 0
     const measure = () => {
       const rect = element.getBoundingClientRect()
-      const key = `${rect.x},${rect.y},${rect.width},${rect.height}`
+      // A native WebContentsView is independent of CSS overflow. Intersect its stage with any
+      // sliding dock/stack slot so the page cannot paint over the chat or its neighboring tool.
+      let left = rect.left, top = rect.top, right = rect.right, bottom = rect.bottom
+      for (const selector of ['.utility-panel-slot', '.utility-dock-motion']) {
+        const bounds = element.closest(selector)?.getBoundingClientRect()
+        if (!bounds) continue
+        left = Math.max(left, bounds.left)
+        top = Math.max(top, bounds.top)
+        right = Math.min(right, bounds.right)
+        bottom = Math.min(bottom, bounds.bottom)
+      }
+      const visible = { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) }
+      const key = `${visible.x},${visible.y},${visible.width},${visible.height}`
       if (key === last) return false
       last = key
-      reportBrowserBounds(rect)
-      if (held) {
-        const scale = Math.min(1, rect.width / held.width, rect.height / held.height)
+      const shouldShow = visible.width >= 1 && visible.height >= 1
+      if (shouldShow !== shown) {
+        shown = shouldShow
+        showNativeBrowserTab(shown ? tab.id : null)
+      }
+      if (shown) reportBrowserBounds(visible)
+      if (held && shown) {
+        const scale = Math.min(1, visible.width / held.width, visible.height / held.height)
         setFrame({ width: Math.round(held.width * scale), height: Math.round(held.height * scale) })
       }
       return true

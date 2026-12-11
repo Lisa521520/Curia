@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialText } from '../credential-display'
 import { appendComposerInsertion, useComposerInsertions } from '../composer-insertions'
 import { beginQueuedEdit, queueEditConnection, recoverQueuedEdit, recoverQueuedEdits } from '../queued-message-edits'
@@ -5,7 +6,7 @@ import { useComposerCommandRuns } from '../composer-command-runs'
 import { mergeComposerImages } from '../browser-context'
 import { getLocale, t, tr } from '../i18n'
 import { HelperStartOptions } from './HelperModelPicker'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { chatReferencesIn, chatReferencesFor, hasLeadingChatReference, commandOf, agentDescriptor, canDelegate, canReuseConversation, type ChatImage, type ChatItem, type ChatQueued, type Conversation, type SavedChatCommand } from '@antumi/protocol'
 import { perform, useChatImagesSupported, useChatOptionsSupported, useCore, useFileMentionsSupported, usePastedTextSupported } from '../core-store'
 import { useComposerFiles } from '../composer-files'
@@ -29,6 +30,7 @@ import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar, switchesProvider } from './ChatOptionsBar'
 import { RouteBadge } from './RouteBadge'
+import { ConversationHeaderContext } from './conversation-header-context'
 import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, HandoffProviderPicker, useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, CloseIcon, EnterIcon, PencilIcon, SendIcon, StopIcon } from './icons'
 import { composerDraft, composerPending, EMPTY_DRAFT, invalidateComposerWork, saveComposerDraft, updateComposerDraft, useQueuedEdits } from '../composer-drafts'
@@ -204,6 +206,8 @@ function SendCard({ rows, note, children }: { rows: readonly SendRow[]; note: st
       // As slow to come as a tooltip; a moment to go, so the pointer can cross to the card.
       onPointerEnter={() => later(true, open ? 0 : 300)}
       onPointerLeave={() => later(false, 120)}
+      onFocusCapture={() => later(true, 0)}
+      onBlurCapture={(event) => { if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) later(false, 0) }}
       onClickCapture={() => later(false, 0)}
     >
       {children}
@@ -315,6 +319,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const { id } = conversation
   const initialMessage = useInitialMessages((messages) => messages[id])
   const surface = useChatSurface()
+  const exceptionalRouteInHeader = useContext(ConversationHeaderContext) === id && Boolean(conversation.route && conversation.route.reason !== 'served')
   const { value, setText, setValue, attached, quotes } = input
   const { text } = value
   const [busy, setBusy] = useState(false)
@@ -643,8 +648,8 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
         autoFocus={!hidden && (compact || Boolean(editing))}
         placeholder={compact ? t('ChatComposer.askHelper') :
           handingOff ? t('ChatComposer.handOffToAddInstructionsOrPressEnter')
-          : surface.sendBlocker ?? initialHint ?? (switchingPermission ? t('ChatComposer.switchingPermission') : null) ?? suggestion ?? (!text && prediction.current ? prediction.current : null) ?? (memberEditing && delegationChat ? t('ChatComposer.memberEditing') : null) ?? (idle || stopped ? t('ChatComposer.messagePlaceholder')
-            : workingPlaceholder({ awaiting: turn === 'awaiting', queueable, steerable, interruptSendable }, { send: currentShortcutLabel('send-message', shortcuts), steer: steerKey, interrupt: currentShortcutLabel('interrupt-turn', shortcuts) }))
+          : surface.sendBlocker ?? (initialHint ? (initialMessage?.phase === 'failed' ? initialHint : '') : null) ?? (switchingPermission && !optionsBar ? t('ChatOptionsBar.switchingPermission') : null) ?? suggestion ?? (!text && prediction.current ? prediction.current : null) ?? (memberEditing && delegationChat ? t('ChatComposer.memberEditing') : null) ?? (idle || stopped ? t('ChatComposer.messagePlaceholder')
+            : workingPlaceholder({ awaiting: turn === 'awaiting' }))
         }
         setValue={(next) => {
           if (suggestion && next.text) setDismissed(suggestion)
@@ -682,7 +687,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
       {!hidden && <div className="chat-options">
         {(imagesSupported || files.picksFiles || manualDelegation) && <ChatAddMenu disabled={inputReadOnly} onAdd={attached.add} onFiles={files.picksFiles ? files.addPicked : undefined} allowAttachments={Boolean(imagesSupported || files.picksFiles)} onDelegate={manualDelegation ? mentionMenu.openAgents : undefined} />}
         {!editing && !compact && handoff.targets.length > 0 && <HandoffAgentPicker conversationId={id} handoff={handoff} disabled={busy || starting || switchingPermission} />}
-        {!compact && !handoff.target && !(optionsBar && providerSwitchable) && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} />}
+        {!compact && !handoff.target && !exceptionalRouteInHeader && !(optionsBar && providerSwitchable) && <RouteBadge conversation={conversation} locked={Boolean(conversation.profile || conversation.helperOf || conversation.squadRunId || conversation.discussionId)} />}
         {handingOff ? (
           <>
             <HandoffModePicker conversationId={id} handoff={handoff} />

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'

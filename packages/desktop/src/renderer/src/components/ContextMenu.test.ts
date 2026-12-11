@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readFileSync } from 'node:fs'
 import { generate, parse, walk } from 'css-tree'
 import { describe, expect, it, vi } from 'vitest'
@@ -186,6 +187,11 @@ describe('placeContextMenu', () => {
 
   it('clamps an upward placement to the top edge', () => {
     expect(placeContextMenu({ x: 240, y: 80 }, 'start', true, size, viewport)).toEqual({ x: 240, y: 8 })
+  })
+
+  it('keeps the origin inside the viewport even for oversized menus and edge clicks', () => {
+    expect(placeContextMenu({ x: 0, y: 0 }, 'start', false, size, viewport)).toEqual({ x: 8, y: 8 })
+    expect(placeContextMenu({ x: 240, y: 80 }, 'end', false, { width: 900, height: 700 }, viewport)).toEqual({ x: 8, y: 8 })
   })
 })
 

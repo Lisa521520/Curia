@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { base64ToBytes, bytesToBase64 } from './base64'
 import { ImageCache } from './image-cache'

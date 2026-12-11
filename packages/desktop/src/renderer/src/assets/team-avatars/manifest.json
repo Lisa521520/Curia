@@ -1,0 +1,1790 @@
+{
+  "version": 2,
+  "source": {
+    "repository": "https://github.com/microsoft/fluentui-system-icons",
+    "commit": "e4d15eae757a9b04c9b22186c0b1806f7a7134cc",
+    "license": "MIT",
+    "licenseFile": "LICENSE"
+  },
+  "processing": {
+    "canvas": [
+      128,
+      128
+    ],
+    "description": "10 original Fluent UI System Color collaboration motifs, 10 color treatments each. First color treatment is unmodified; other treatments use a uniform hue rotation and saturation change. Geometry, gradient paths and transparency are preserved. Rendered with Chromium to transparent 128px tiles, encoded as WebP."
+  },
+  "categories": [
+    {
+      "id": 1,
+      "name": {
+        "zh": "原色",
+        "en": "Original"
+      }
+    },
+    {
+      "id": 2,
+      "name": {
+        "zh": "配色 02",
+        "en": "Palette 02"
+      }
+    },
+    {
+      "id": 3,
+      "name": {
+        "zh": "配色 03",
+        "en": "Palette 03"
+      }
+    },
+    {
+      "id": 4,
+      "name": {
+        "zh": "配色 04",
+        "en": "Palette 04"
+      }
+    },
+    {
+      "id": 5,
+      "name": {
+        "zh": "配色 05",
+        "en": "Palette 05"
+      }
+    },
+    {
+      "id": 6,
+      "name": {
+        "zh": "配色 06",
+        "en": "Palette 06"
+      }
+    },
+    {
+      "id": 7,
+      "name": {
+        "zh": "配色 07",
+        "en": "Palette 07"
+      }
+    },
+    {
+      "id": 8,
+      "name": {
+        "zh": "配色 08",
+        "en": "Palette 08"
+      }
+    },
+    {
+      "id": 9,
+      "name": {
+        "zh": "配色 09",
+        "en": "Palette 09"
+      }
+    },
+    {
+      "id": 10,
+      "name": {
+        "zh": "配色 10",
+        "en": "Palette 10"
+      }
+    }
+  ],
+  "avatars": [
+    {
+      "id": 1,
+      "category": 1,
+      "name": {
+        "zh": "原色·多人团队",
+        "en": "Original people team"
+      },
+      "file": "001.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "20534831774abf79c3747d9304ee2b99743626f339fd1228a0551f042b9f805a"
+    },
+    {
+      "id": 2,
+      "category": 1,
+      "name": {
+        "zh": "原色·社区团队",
+        "en": "Original community team"
+      },
+      "file": "002.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "524096f23df24bf465b2ec987940f2e7139a14bb595e4dbac6da759a641eeee6"
+    },
+    {
+      "id": 3,
+      "category": 1,
+      "name": {
+        "zh": "原色·协作团队",
+        "en": "Original collaboration team"
+      },
+      "file": "003.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "7862a459402c13190f8545ed8bcd2387511395b1ccb5222fe6f15e9c150830a0"
+    },
+    {
+      "id": 4,
+      "category": 1,
+      "name": {
+        "zh": "原色·讨论团队",
+        "en": "Original discussion team"
+      },
+      "file": "004.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "8657b2d6633c8bf4e1a500728de5d90734d4db1fcab3e9f59a6efcf637ff9ede"
+    },
+    {
+      "id": 5,
+      "category": 1,
+      "name": {
+        "zh": "原色·组织团队",
+        "en": "Original organization team"
+      },
+      "file": "005.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "e876cc8c07971ff757196b1cd3d353c31394d0d8fb653328915d6f2f70bd952b"
+    },
+    {
+      "id": 6,
+      "category": 1,
+      "name": {
+        "zh": "原色·工作组团队",
+        "en": "Original working group team"
+      },
+      "file": "006.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "8a1bdac98a2f16ed643159b0f92dc37b68c0fe8ef4f8a8a1c63cbb02d4940a05"
+    },
+    {
+      "id": 7,
+      "category": 1,
+      "name": {
+        "zh": "原色·协同团队",
+        "en": "Original coordination team"
+      },
+      "file": "007.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "48668b1ead688bb5132d97326e5ac2936e5aeac5d990d247937ab63cb2123db7"
+    },
+    {
+      "id": 8,
+      "category": 1,
+      "name": {
+        "zh": "原色·成员团队",
+        "en": "Original members team"
+      },
+      "file": "008.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "08612facfc90e0e9de319cf767824a5a738b94ae38463d7932385bac8dfc1dd6"
+    },
+    {
+      "id": 9,
+      "category": 1,
+      "name": {
+        "zh": "原色·机构团队",
+        "en": "Original institution team"
+      },
+      "file": "009.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "193894afd27e839668b48050c22cfa6fb19a376797010a1544b1731eea6a7a97"
+    },
+    {
+      "id": 10,
+      "category": 1,
+      "name": {
+        "zh": "原色·招募团队",
+        "en": "Original recruitment team"
+      },
+      "file": "010.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 0,
+        "saturationPercent": 100
+      },
+      "sha256": "ccad8630dca088bb5cac330fc91cadf78b3aeb7043b735d506a348347863620e"
+    },
+    {
+      "id": 11,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·多人团队",
+        "en": "Palette 02 people team"
+      },
+      "file": "011.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "af61c112f81031c2e4a07b9c0a91e363e08cd78ab262ba0892f28e93b1d7987b"
+    },
+    {
+      "id": 12,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·社区团队",
+        "en": "Palette 02 community team"
+      },
+      "file": "012.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "a6e2a2626b8146bb4379eec447847d0a14a36018e416592a0daecd9cc4fa361e"
+    },
+    {
+      "id": 13,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·协作团队",
+        "en": "Palette 02 collaboration team"
+      },
+      "file": "013.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "54fa194f1f2747c8f075700639bd86a4a1e0a944f3874ff4eca7ee8be8cafdac"
+    },
+    {
+      "id": 14,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·讨论团队",
+        "en": "Palette 02 discussion team"
+      },
+      "file": "014.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "9b3275ea155d519c54590ff57a0f2d7edcf86865b9a7fe582fd71703c06ac6f1"
+    },
+    {
+      "id": 15,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·组织团队",
+        "en": "Palette 02 organization team"
+      },
+      "file": "015.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "fe272ce236fa9acb367bfc7b8dba43f0d5e6cc3e45c62a058a23510bba948d4c"
+    },
+    {
+      "id": 16,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·工作组团队",
+        "en": "Palette 02 working group team"
+      },
+      "file": "016.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "767c37fbdac6c51e075a8886e86035287d0af067b165222ff444f498e35d7331"
+    },
+    {
+      "id": 17,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·协同团队",
+        "en": "Palette 02 coordination team"
+      },
+      "file": "017.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "be13ccc0a25a6d4e138948676dee888db17c0e60b620803c9fa966a3e5f802a2"
+    },
+    {
+      "id": 18,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·成员团队",
+        "en": "Palette 02 members team"
+      },
+      "file": "018.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "d3008b2d2dfd4ffbbee41fba2206af090cba8d946d8079b21a8423038577b7b3"
+    },
+    {
+      "id": 19,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·机构团队",
+        "en": "Palette 02 institution team"
+      },
+      "file": "019.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "429c7ea9366c4be56ee5453d19ecd994a98d9d83678164af7a9778c468616946"
+    },
+    {
+      "id": 20,
+      "category": 2,
+      "name": {
+        "zh": "配色 02·招募团队",
+        "en": "Palette 02 recruitment team"
+      },
+      "file": "020.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 36,
+        "saturationPercent": 88
+      },
+      "sha256": "4aae65970b47e69c57cea0cab1a9b727abaaeb617d6851c89c8ae397caaf1f7d"
+    },
+    {
+      "id": 21,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·多人团队",
+        "en": "Palette 03 people team"
+      },
+      "file": "021.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "b057f48c4582e553445fb7f76cd774b420942b38bee5dc481943da9fa89f7a07"
+    },
+    {
+      "id": 22,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·社区团队",
+        "en": "Palette 03 community team"
+      },
+      "file": "022.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "80efe44fb61b2c7a19e62bd675c76e985f88c80ce4ca646cd8db58643b713c00"
+    },
+    {
+      "id": 23,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·协作团队",
+        "en": "Palette 03 collaboration team"
+      },
+      "file": "023.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "17aad422ca91b9104c74ecb6530af39e14d9bd7c07f343f8e4437f195cc5f54c"
+    },
+    {
+      "id": 24,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·讨论团队",
+        "en": "Palette 03 discussion team"
+      },
+      "file": "024.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "a7caab75a525c667968e30eda04ed1b6b7972bbc9aa3550bb39feaacc98d9830"
+    },
+    {
+      "id": 25,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·组织团队",
+        "en": "Palette 03 organization team"
+      },
+      "file": "025.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "58f639bbe338491eb5f5a9b2a380c602d7bb0cd094d6f18d01f110393d369904"
+    },
+    {
+      "id": 26,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·工作组团队",
+        "en": "Palette 03 working group team"
+      },
+      "file": "026.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "3ff2e5ea119960f43f836b16171909f04fdaf9eaf10393f2b4513c296c65f9a6"
+    },
+    {
+      "id": 27,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·协同团队",
+        "en": "Palette 03 coordination team"
+      },
+      "file": "027.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "505f78a048f54cb1c6f6bb3b80c729c8aa1a7b6d8d4fe5add118ba720f270f34"
+    },
+    {
+      "id": 28,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·成员团队",
+        "en": "Palette 03 members team"
+      },
+      "file": "028.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "39f866d819b0b971cb5e096b32a7ebbdeded3e07f3ea22c4ba517ae7ba6f6803"
+    },
+    {
+      "id": 29,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·机构团队",
+        "en": "Palette 03 institution team"
+      },
+      "file": "029.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "47f516db25af403949899a8d93eb50761c72bc6ae99e9f66f4d7dd55fe9d98dc"
+    },
+    {
+      "id": 30,
+      "category": 3,
+      "name": {
+        "zh": "配色 03·招募团队",
+        "en": "Palette 03 recruitment team"
+      },
+      "file": "030.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 72,
+        "saturationPercent": 88
+      },
+      "sha256": "b51416a69eb44dbe149c5d21040a6c3650fca57ad3eab07d165c849501e4a813"
+    },
+    {
+      "id": 31,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·多人团队",
+        "en": "Palette 04 people team"
+      },
+      "file": "031.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "5e10fabcfa24a5915a7d91d1aa95d8dca27d2760053a86b50f96d7340f547f2d"
+    },
+    {
+      "id": 32,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·社区团队",
+        "en": "Palette 04 community team"
+      },
+      "file": "032.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "ae97ccea92e6b76f411745e1136920c03e367346685e3a70e91927d93433b56a"
+    },
+    {
+      "id": 33,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·协作团队",
+        "en": "Palette 04 collaboration team"
+      },
+      "file": "033.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "099fdd75bce760ef6241c3c33458170c9e7551a72e98a4943219e397260f1ec5"
+    },
+    {
+      "id": 34,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·讨论团队",
+        "en": "Palette 04 discussion team"
+      },
+      "file": "034.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "18e2d56835c95184370f92389283cd2c0ee651ec2e2941bb2edd84408acb89e7"
+    },
+    {
+      "id": 35,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·组织团队",
+        "en": "Palette 04 organization team"
+      },
+      "file": "035.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "a1eec2409c2ad66eefd61eb5c30cfbbad49cc76aa467b6c66578d773126027c3"
+    },
+    {
+      "id": 36,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·工作组团队",
+        "en": "Palette 04 working group team"
+      },
+      "file": "036.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "62ec27d0dbf9edefd07e31333cec8e29ca907d9e85f605e9006d52161d979ac7"
+    },
+    {
+      "id": 37,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·协同团队",
+        "en": "Palette 04 coordination team"
+      },
+      "file": "037.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "8291dbcf55bd4b7977606007c22e3096c8fe2cb4947978d8c4c418ba95c9860d"
+    },
+    {
+      "id": 38,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·成员团队",
+        "en": "Palette 04 members team"
+      },
+      "file": "038.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "fdad85091f7a4356df4cc0e650a49c6edeb4174bf1c3d64ea46a888405a0d6b5"
+    },
+    {
+      "id": 39,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·机构团队",
+        "en": "Palette 04 institution team"
+      },
+      "file": "039.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "342514e7f9bc7b46329eb1ed71956295582f73794f4ebb0eed4cde5f054e6a36"
+    },
+    {
+      "id": 40,
+      "category": 4,
+      "name": {
+        "zh": "配色 04·招募团队",
+        "en": "Palette 04 recruitment team"
+      },
+      "file": "040.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 108,
+        "saturationPercent": 88
+      },
+      "sha256": "6abd2a7edb9f41e4a93da4a4e45ff7b6e49fc4872b2abb2c1b6bb7d0c8905dd8"
+    },
+    {
+      "id": 41,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·多人团队",
+        "en": "Palette 05 people team"
+      },
+      "file": "041.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "f54dc3616d34ea5adec53e10f66fac0081ac74c26f74e2dbe11fb9a9ad7562bc"
+    },
+    {
+      "id": 42,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·社区团队",
+        "en": "Palette 05 community team"
+      },
+      "file": "042.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "fb344e688c6ff634b49760ece60457940ef1a88c853d9640536cdacaffed8540"
+    },
+    {
+      "id": 43,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·协作团队",
+        "en": "Palette 05 collaboration team"
+      },
+      "file": "043.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "b053287db24eb091d07f8b431f6c54205c03adfbb8b780809f6b3e33a6db434e"
+    },
+    {
+      "id": 44,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·讨论团队",
+        "en": "Palette 05 discussion team"
+      },
+      "file": "044.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "5864fca58259b89743f607f250f82647592d42907a00c56b8df5e9d7ceb00f0c"
+    },
+    {
+      "id": 45,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·组织团队",
+        "en": "Palette 05 organization team"
+      },
+      "file": "045.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "5d29d5e68ce038b829d282ae4b3db3ae611afafd5e6bed547f5741de554c4fce"
+    },
+    {
+      "id": 46,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·工作组团队",
+        "en": "Palette 05 working group team"
+      },
+      "file": "046.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "ec7572f6d056dfc642b1c46a582f216b99009bca164fdadc6f86a1b9de40f255"
+    },
+    {
+      "id": 47,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·协同团队",
+        "en": "Palette 05 coordination team"
+      },
+      "file": "047.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "4123e8b688d8a73656418c1cd9ae8922589287b1b960c95aaf7836bf507071e4"
+    },
+    {
+      "id": 48,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·成员团队",
+        "en": "Palette 05 members team"
+      },
+      "file": "048.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "66bd0b1728756d9a7c592439d0bb3ab36e2d382df1503f6c2f88c28a3b3051a8"
+    },
+    {
+      "id": 49,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·机构团队",
+        "en": "Palette 05 institution team"
+      },
+      "file": "049.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "a7c0477adbc015603831776a654ba94fcfac49d80c7c04f50ea1666540f0e028"
+    },
+    {
+      "id": 50,
+      "category": 5,
+      "name": {
+        "zh": "配色 05·招募团队",
+        "en": "Palette 05 recruitment team"
+      },
+      "file": "050.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 144,
+        "saturationPercent": 88
+      },
+      "sha256": "9bd19cc9ba50a223e060cfff5841a30ec8e292dcb95fecb0f897660a4410b867"
+    },
+    {
+      "id": 51,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·多人团队",
+        "en": "Palette 06 people team"
+      },
+      "file": "051.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "c54b0ec191d6306dac30f9e31ef9afefa282503262ee510a06f80e659394be88"
+    },
+    {
+      "id": 52,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·社区团队",
+        "en": "Palette 06 community team"
+      },
+      "file": "052.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "7dee0dfe42f1aac8d5cd48a86a7281fd84adce49457ef0b07dac0d835b21655f"
+    },
+    {
+      "id": 53,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·协作团队",
+        "en": "Palette 06 collaboration team"
+      },
+      "file": "053.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "15143c28567016ae119d264bd18def86d502ea07eacf5af126e4acf89283fc1a"
+    },
+    {
+      "id": 54,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·讨论团队",
+        "en": "Palette 06 discussion team"
+      },
+      "file": "054.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "9eff7d4238fd98a87ee4025cbb49c01dc6f1066a46333bf52c994ff670e4a209"
+    },
+    {
+      "id": 55,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·组织团队",
+        "en": "Palette 06 organization team"
+      },
+      "file": "055.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "f121faa0d9df5235759a52cb8c32e9259a07185f258ec0a44830243b3b283bea"
+    },
+    {
+      "id": 56,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·工作组团队",
+        "en": "Palette 06 working group team"
+      },
+      "file": "056.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "c5b4b6a0600f930d2007fcc33f024a1e8f9fa6571edc304ae412b64bb98eb46c"
+    },
+    {
+      "id": 57,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·协同团队",
+        "en": "Palette 06 coordination team"
+      },
+      "file": "057.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "11bb2a03245a3bedf7076f9c7e500d5c2e0e1ada2f21a50dcf00d34d4cc4a82d"
+    },
+    {
+      "id": 58,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·成员团队",
+        "en": "Palette 06 members team"
+      },
+      "file": "058.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "601add2edd0f020b299d49a1041221e24ed1f34554bd48fe705dfb5d4539c857"
+    },
+    {
+      "id": 59,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·机构团队",
+        "en": "Palette 06 institution team"
+      },
+      "file": "059.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "f68bdc85a8c78d2cf3d61e764b528840eb27741c9537dd489e3259e0525d62e2"
+    },
+    {
+      "id": 60,
+      "category": 6,
+      "name": {
+        "zh": "配色 06·招募团队",
+        "en": "Palette 06 recruitment team"
+      },
+      "file": "060.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 180,
+        "saturationPercent": 88
+      },
+      "sha256": "8342064ce0862c29138cc72fe9b006d15bca6360d9b3b50fa9408a4f3221a047"
+    },
+    {
+      "id": 61,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·多人团队",
+        "en": "Palette 07 people team"
+      },
+      "file": "061.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "862c6c9ba3f9abfd29a5aaac08cac69e06ea56fac7105ad0a1ec027d613d5eab"
+    },
+    {
+      "id": 62,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·社区团队",
+        "en": "Palette 07 community team"
+      },
+      "file": "062.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "d09194e3ae88a8afa02e4365b071c35340391ea132536ee36e4172e6121d15a0"
+    },
+    {
+      "id": 63,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·协作团队",
+        "en": "Palette 07 collaboration team"
+      },
+      "file": "063.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "a8eb0689ca0d08124ba994dae3504404b23aba74b9fa7984e7d5d78cc2e9927a"
+    },
+    {
+      "id": 64,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·讨论团队",
+        "en": "Palette 07 discussion team"
+      },
+      "file": "064.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "d6dad7191410cc0b368aed4f3826fd45b4350abd2a3262533f12a81b08edaa13"
+    },
+    {
+      "id": 65,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·组织团队",
+        "en": "Palette 07 organization team"
+      },
+      "file": "065.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "f3639247fdc2c13cc2cdc67e23260c85ea1570894f1caf4249d65b8028b7010b"
+    },
+    {
+      "id": 66,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·工作组团队",
+        "en": "Palette 07 working group team"
+      },
+      "file": "066.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "5aa37fc610242bcc7991cb2c87f7b54df4a95dda621278dd2f1c029a9d44be25"
+    },
+    {
+      "id": 67,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·协同团队",
+        "en": "Palette 07 coordination team"
+      },
+      "file": "067.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "87c85611bfafb3cb35cc5bab2d1bf5079f721a162e81117ad93ec71592b1d2b2"
+    },
+    {
+      "id": 68,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·成员团队",
+        "en": "Palette 07 members team"
+      },
+      "file": "068.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "4a9eb7825033b920dea03f12ce9caf723528043a89478f8c5197e8e17454bada"
+    },
+    {
+      "id": 69,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·机构团队",
+        "en": "Palette 07 institution team"
+      },
+      "file": "069.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "c652e5006324e2f18b5e3e08892141d6143dcbce017a7fa8a84a8c6ebc34f503"
+    },
+    {
+      "id": 70,
+      "category": 7,
+      "name": {
+        "zh": "配色 07·招募团队",
+        "en": "Palette 07 recruitment team"
+      },
+      "file": "070.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 216,
+        "saturationPercent": 88
+      },
+      "sha256": "060072910893ffcbc21d4a253f90785100aed2921e2121a5b74c185a5b7b41e7"
+    },
+    {
+      "id": 71,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·多人团队",
+        "en": "Palette 08 people team"
+      },
+      "file": "071.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "4c37836fcfceaca06157d6b7735d0f4f4bcee651e7d8db35680e29156a0ae7ac"
+    },
+    {
+      "id": 72,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·社区团队",
+        "en": "Palette 08 community team"
+      },
+      "file": "072.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "6c241f766f8c8686cfbfd6b048b204237c0a9d9426f985d3308677b62225446b"
+    },
+    {
+      "id": 73,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·协作团队",
+        "en": "Palette 08 collaboration team"
+      },
+      "file": "073.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "9bd10a982bbb6a66e315451091adf5338d6f4d4bc03f773443ec3cef48514352"
+    },
+    {
+      "id": 74,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·讨论团队",
+        "en": "Palette 08 discussion team"
+      },
+      "file": "074.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "03812be1fc1320545899bfa8a5242ee9f190d4acc04015c724488f8154942177"
+    },
+    {
+      "id": 75,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·组织团队",
+        "en": "Palette 08 organization team"
+      },
+      "file": "075.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "694d74ee347b7362d69d652a624671f3cd4d7524e4387c2c37c51da3faa8eb53"
+    },
+    {
+      "id": 76,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·工作组团队",
+        "en": "Palette 08 working group team"
+      },
+      "file": "076.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "e0f0812e1739e75990273d298ece74459aaf95faaa6d42728962716ba7eede40"
+    },
+    {
+      "id": 77,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·协同团队",
+        "en": "Palette 08 coordination team"
+      },
+      "file": "077.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "fe3d1bb2917ca07dab61bb9421d5aa06173522a8e390619edf4ba346d19176bd"
+    },
+    {
+      "id": 78,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·成员团队",
+        "en": "Palette 08 members team"
+      },
+      "file": "078.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "1bc78e239284f7d46dc10927de91513c1e07472d695dccf7406cc1fea1787c14"
+    },
+    {
+      "id": 79,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·机构团队",
+        "en": "Palette 08 institution team"
+      },
+      "file": "079.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "7960bea68ced12ae9637a83e1e31f4cffd6c00a2ffbbdda32c2a9d8f7ce58f79"
+    },
+    {
+      "id": 80,
+      "category": 8,
+      "name": {
+        "zh": "配色 08·招募团队",
+        "en": "Palette 08 recruitment team"
+      },
+      "file": "080.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 252,
+        "saturationPercent": 88
+      },
+      "sha256": "8e6e49810b5319613c2050f5dbec91d014ab74d4f6b2afdc0332bf66bc4909d9"
+    },
+    {
+      "id": 81,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·多人团队",
+        "en": "Palette 09 people team"
+      },
+      "file": "081.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "7dd74aff0825b6f4be742592808dbb3fd5f559c607ff08fefe60ffb7de40caff"
+    },
+    {
+      "id": 82,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·社区团队",
+        "en": "Palette 09 community team"
+      },
+      "file": "082.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "162aec9c7f9df0793d31d4ec0ecab90a5335776930ddfdc8777894ea54c88bd5"
+    },
+    {
+      "id": 83,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·协作团队",
+        "en": "Palette 09 collaboration team"
+      },
+      "file": "083.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "18f1053a9dbbd3d940d598888b2a1d0af1476f25c8857026926a51edbb2832d5"
+    },
+    {
+      "id": 84,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·讨论团队",
+        "en": "Palette 09 discussion team"
+      },
+      "file": "084.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "91d0ca55ac3904f4cf2cdb7066509592a97a6ee0640d24af7e644335ebd69591"
+    },
+    {
+      "id": 85,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·组织团队",
+        "en": "Palette 09 organization team"
+      },
+      "file": "085.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "76736acdee7dbc1298d4bdd319ea5c321875a208a2cd4a37b4fa493908a00bca"
+    },
+    {
+      "id": 86,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·工作组团队",
+        "en": "Palette 09 working group team"
+      },
+      "file": "086.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "1abf2a543b0909ac3942fbff74f12f9455483f85bf6491389bf8f1e083e74db1"
+    },
+    {
+      "id": 87,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·协同团队",
+        "en": "Palette 09 coordination team"
+      },
+      "file": "087.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "333b04ae9f8a60bb94b60b2bad1158ff58a3d773773cc1883147525001b07ca5"
+    },
+    {
+      "id": 88,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·成员团队",
+        "en": "Palette 09 members team"
+      },
+      "file": "088.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "2a4e0ed7488d294121467eed9e5fda61a3cfc0b3594d9ac3778dfe9b7cc499b9"
+    },
+    {
+      "id": 89,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·机构团队",
+        "en": "Palette 09 institution team"
+      },
+      "file": "089.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "60e149f12257c95e2d68eb8f04c405ff85b7eaf5911bc6f3da848e61643d4bc4"
+    },
+    {
+      "id": 90,
+      "category": 9,
+      "name": {
+        "zh": "配色 09·招募团队",
+        "en": "Palette 09 recruitment team"
+      },
+      "file": "090.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 288,
+        "saturationPercent": 88
+      },
+      "sha256": "bf7a3da309a74c1ad5c200dc4c51c483849809aa166a1b40b0c19b39ed7b411e"
+    },
+    {
+      "id": 91,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·多人团队",
+        "en": "Palette 10 people team"
+      },
+      "file": "091.webp",
+      "sourcePath": "assets/People Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Team/SVG/ic_fluent_people_team_48_color.svg",
+      "sourceSha256": "581190a76d64a1b8ed82d2bcb292c023131c140227529f11f147ef71e03734e2",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "4817b84e4dfc1ae0b5165bccb85186906f4855708f61a2c6e4ef52e076ae0dba"
+    },
+    {
+      "id": 92,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·社区团队",
+        "en": "Palette 10 community team"
+      },
+      "file": "092.webp",
+      "sourcePath": "assets/People Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Community/SVG/ic_fluent_people_community_48_color.svg",
+      "sourceSha256": "6bad95912e0bed1900c779e91287654102782adf5d2510270ea98d52c704ee6f",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "9dd90f95c768c421cd4f1088a37cf86ee1045dc04078f4a6b145577d97d34e81"
+    },
+    {
+      "id": 93,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·协作团队",
+        "en": "Palette 10 collaboration team"
+      },
+      "file": "093.webp",
+      "sourcePath": "assets/People Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Interwoven/SVG/ic_fluent_people_interwoven_48_color.svg",
+      "sourceSha256": "f540429b6e5f68913de8b8e741b98dac3d896e9f1acab58bd7729ddf3ae4f8e9",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "9686205728eb50b777890043d305981b1bdcff4806a2e08543298faa7f8b1285"
+    },
+    {
+      "id": 94,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·讨论团队",
+        "en": "Palette 10 discussion team"
+      },
+      "file": "094.webp",
+      "sourcePath": "assets/People Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Chat/SVG/ic_fluent_people_chat_48_color.svg",
+      "sourceSha256": "7fc65f9f46e5352806d95faf51d1b11f0e870d3ac89afb7cb7a98e38ac81fb18",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "fdced3dc575ba0e1fcdc88410e8c57a939322df0ef67e0b1054542b5cac12e37"
+    },
+    {
+      "id": 95,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·组织团队",
+        "en": "Palette 10 organization team"
+      },
+      "file": "095.webp",
+      "sourcePath": "assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Org/SVG/ic_fluent_org_48_color.svg",
+      "sourceSha256": "1c745f1dfe4fc9f9756c2633c773125906c79da2b6d4d486f3674c172a45ab18",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "e0dc69c5aba89bf77c664371ca325fc58ae971d8bb8f904168ac5bb729b69f5d"
+    },
+    {
+      "id": 96,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·工作组团队",
+        "en": "Palette 10 working group team"
+      },
+      "file": "096.webp",
+      "sourcePath": "assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People/SVG/ic_fluent_people_48_color.svg",
+      "sourceSha256": "11145c908413f610935f552a3e6bfc1b7758d3f04407b76ff5d2dfbefc71d3fa",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "46ce17e53254e76ce74bab3f72f0e179b20d31eed4096efdf6b429f83938869f"
+    },
+    {
+      "id": 97,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·协同团队",
+        "en": "Palette 10 coordination team"
+      },
+      "file": "097.webp",
+      "sourcePath": "assets/People Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Sync/SVG/ic_fluent_people_sync_32_color.svg",
+      "sourceSha256": "120431a60b694561b155042c7b393c5d386d40f9e7e4ab375a8cd86d9e995121",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "cc5f06586246303830f9291680d13b9022b81dca125357d3fda8f099df120c2d"
+    },
+    {
+      "id": 98,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·成员团队",
+        "en": "Palette 10 members team"
+      },
+      "file": "098.webp",
+      "sourcePath": "assets/People List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20List/SVG/ic_fluent_people_list_32_color.svg",
+      "sourceSha256": "81ca53d75834766d05cb5adf45ab6b1e685ccc11cf1bddf530409c84535008a3",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "4ff7c0e54b0b04c9b3de9f04307cb6ddd7156f3c5e41601f54cb5addd4661f99"
+    },
+    {
+      "id": 99,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·机构团队",
+        "en": "Palette 10 institution team"
+      },
+      "file": "099.webp",
+      "sourcePath": "assets/Building People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/Building%20People/SVG/ic_fluent_building_people_24_color.svg",
+      "sourceSha256": "28db2d2e732cb52b39bd11127e99830b51aea04efdc2dc4845e1f2eb9636f351",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "ecd3013746ea7b186eab2b097e260f1cdb5659cb7d24638794446c89dbe21033"
+    },
+    {
+      "id": 100,
+      "category": 10,
+      "name": {
+        "zh": "配色 10·招募团队",
+        "en": "Palette 10 recruitment team"
+      },
+      "file": "100.webp",
+      "sourcePath": "assets/People Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceUrl": "https://raw.githubusercontent.com/microsoft/fluentui-system-icons/e4d15eae757a9b04c9b22186c0b1806f7a7134cc/assets/People%20Add/SVG/ic_fluent_people_add_32_color.svg",
+      "sourceSha256": "23cfeb2bb4289f6b3aa3dad387a5752e2282d80208553a1e2b62e1e313b3c9b9",
+      "palette": {
+        "hueRotationDegrees": 324,
+        "saturationPercent": 88
+      },
+      "sha256": "bb7d4a21ec6b61287da3d3a5a600ced26b44ad5f3769dcaebece9a49631c82f7"
+    }
+  ]
+}

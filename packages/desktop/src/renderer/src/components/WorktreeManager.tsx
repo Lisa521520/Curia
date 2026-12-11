@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { LayoutReveal } from './LayoutReveal'
 import { SupportActions } from './ContactAuthor'
 import { getLocale, localized, t, tr } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
@@ -189,7 +191,7 @@ export function WorktreeManager() {
                   </button>
                 )}
               </h3>
-              {!collapsed && (
+              <LayoutReveal open={!collapsed}>
                 <ul className="worktree-list">
                   {group.rows.map((row) => (
                     <Row
@@ -204,7 +206,7 @@ export function WorktreeManager() {
                     />
                   ))}
                 </ul>
-              )}
+              </LayoutReveal>
             </section>
           )
         })

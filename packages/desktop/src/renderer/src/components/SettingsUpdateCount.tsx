@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useBackendLocation } from '../backend-location-state'
 import { useCore } from '../core-store'
 import { t } from '../i18n'

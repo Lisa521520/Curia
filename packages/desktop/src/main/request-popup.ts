@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { app, screen, type BrowserWindow, type BrowserWindowConstructorOptions, type WebContents } from 'electron'
 import { islandDisplay, POPUP_WIDTH, popupArea, popupBounds, type PopupPlacement } from './popup-placement'
 

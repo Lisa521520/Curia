@@ -1,0 +1,121 @@
+.task-board.management-workspace { flex-direction: row; }
+.task-board .management-nav-item > .status-icon { color: var(--status-color); }
+
+/* The header belongs to the task workspace, not to a particular view. Keep the
+   centered reading measure of the list while letting the board use the full
+   width below it. A stable scrollbar gutter prevents the header shifting. */
+.task-workspace-content { scrollbar-gutter: stable; }
+.task-board .task-workspace-inner { max-width: none; }
+.task-workspace-inner > .task-workspace-header,
+.task-workspace-inner > .task-workspace-list {
+  width: 100%;
+  max-width: calc(var(--page-wide) - 80px);
+  margin-inline: auto;
+}
+.task-workspace-inner > .task-workspace-header { flex-shrink: 0; }
+
+
+.task-workspace-heading { display: flex; align-items: baseline; gap: 10px; }
+.task-workspace-heading > .count { font-size: var(--management-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.task-workspace-tools .task-board-search-wrap {
+  flex: 1 1 180px;
+  width: min(240px, 100%);
+  min-width: 140px;
+  height: var(--workspace-action-height, 34px);
+  order: initial;
+  border-color: var(--management-line);
+}
+.task-workspace-tools .task-board-search-wrap:focus-within { border-color: var(--accent); }
+.task-workspace-tools .task-board-filter { width: var(--workspace-action-height, 34px); height: var(--workspace-action-height, 34px); }
+.task-workspace-tools .task-board-new { order: initial; height: var(--workspace-action-height, 34px); }
+.task-workspace-view-switch { display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--management-line); border-radius: var(--radius-sm); }
+.task-workspace-view-switch button {
+  min-width: 30px;
+  height: calc(var(--workspace-action-height, 34px) - 6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.task-workspace-view-switch button > svg { width: 17px; height: 17px; flex-shrink: 0; }
+.task-workspace-view-switch button > span { font-size: var(--management-meta); white-space: nowrap; }
+.task-workspace-view-switch button:hover { background: var(--fill); color: var(--text); }
+.task-workspace-view-switch button[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
+
+.task-workspace-list { border-top: 1px solid var(--management-line); }
+.task-workspace-row.task-card {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 74px;
+  padding: 16px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--management-line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.task-workspace-row.task-card:hover,
+.task-workspace-row.task-card[data-menu-open] { background: var(--fill); }
+.task-workspace-mark { align-self: start; display: grid; place-items: center; padding-top: 3px; }
+.task-workspace-mark .status-icon { width: 18px; height: 18px; }
+.task-workspace-row-copy { display: flex; flex-direction: column; gap: 5px; min-width: 0; align-items: flex-start; }
+.task-workspace-row .task-card-title { max-width: 100%; font-size: var(--management-text); line-height: 1.45; font-weight: 500; }
+.task-workspace-row .title-editor { width: 100%; margin: 0; }
+.task-workspace-row .task-card-meta { width: 100%; justify-content: flex-start; gap: 8px; color: var(--text-muted); font-size: var(--management-meta); }
+.task-workspace-row .task-card-time { margin-left: 4px; }
+.task-workspace-row .task-card-tags { margin-top: 1px; }
+.task-workspace-row .task-card-activity { max-width: 100%; height: auto; }
+.task-workspace-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+.task-workspace-row-actions > .status-pill {
+  font-size: var(--management-meta);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.task-workspace-row-actions .task-card-action .button { min-height: 30px; height: auto; white-space: nowrap; font-size: var(--management-meta); }
+.task-workspace-empty { padding: 26px 4px; margin: 0; color: var(--text-muted); font-size: var(--management-meta); }
+.task-workspace-more { width: 100%; margin-top: 16px; min-height: 34px; border-style: solid; }
+
+/* Board mode still uses the existing columns and SVG dependency overlay. Let those columns
+   scroll independently, but keep the management navigation and header in the same layout. */
+.task-workspace-content[data-view='board'] { overflow: hidden; }
+.task-workspace-inner[data-view='board'] {
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 24px;
+}
+.task-workspace-inner[data-view='board'] .task-board-columns { padding: 0 0 12px; }
+.task-workspace-inner[data-view='board'] .task-board-columns[data-single] { grid-auto-columns: minmax(180px, min(100%, 360px)); justify-content: start; }
+.task-workspace-inner[data-view='board'] .task-board-column {
+  background: var(--bg);
+  border: 1px solid var(--management-line);
+}
+.task-workspace-inner[data-view='board'] .task-board-column-title { background: var(--bg); }
+.task-workspace-inner[data-view='board'] .task-card { box-shadow: none; }
+
+@container management-content (max-width: 760px) {
+  .task-workspace-tools { justify-content: flex-start; width: 100%; margin-left: 0; }
+  .task-workspace-tools .task-board-search-wrap { flex: 1 1 180px; width: auto; }
+  .task-workspace-row-actions { align-items: flex-end; flex-direction: column; gap: 6px; }
+}
+@container management-content (max-width: 460px) {
+  .task-workspace-row.task-card { grid-template-columns: 20px minmax(0, 1fr); gap: 8px 10px; }
+  .task-workspace-row-actions { grid-column: 2; flex-direction: row; justify-content: flex-start; align-items: center; }
+  .task-workspace-tools .task-board-search-wrap { flex-basis: 100%; }
+  .task-workspace-view-switch button { padding: 0 6px; }
+  .task-workspace-view-switch button > span { display: none; }
+  .task-workspace-row .task-card-meta { flex-wrap: wrap; row-gap: 2px; }
+}
+@media (max-width: 600px) {
+  .task-board.management-workspace { flex-direction: column; }
+}

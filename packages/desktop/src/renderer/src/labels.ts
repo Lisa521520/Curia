@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, localized, t } from './i18n'
 import { MAX_MEMORY_CHARS, MAX_PENDING_MEMORIES, agentDescriptor, type AgentKind, type MemoryOrigin, type PullRequestBlocker, type PullRequestEligibility, type PullRequestFailure, type PullRequestProblem, type SourceFailure, type SourceProblem, type TaskStatus } from '@antumi/protocol'
 

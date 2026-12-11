@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect } from 'react'
 import { agentSupportsReadOnly, forChannels, resolveLinkedSquadMember, type AgentKind, type ChatPermissionMode, type AgentProfile, type Squad, type SquadFields, type SquadMember, type SquadReadOnlyIssue, type SquadRun } from '@antumi/protocol'
 import { perform, selectSquad, useCore } from './core-store'

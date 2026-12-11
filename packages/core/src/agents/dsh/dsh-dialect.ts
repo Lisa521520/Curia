@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { DSH_RUNTIME_VERSION, DSH_MODES } from '@antumi/protocol'
 import type { AcpDialect } from '../acp/acp-dialect'

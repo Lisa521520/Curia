@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Curia
 
 Task-first multi-agent manager. See docs/ARCHITECTURE.md for the architecture diagram and implementation details.

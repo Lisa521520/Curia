@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { app, net, session, shell, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'

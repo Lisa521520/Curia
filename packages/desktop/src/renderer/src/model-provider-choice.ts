@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { providerEndpoint, type AgentKind, type ChatCatalog, type ModelProvider } from '@antumi/protocol'
 
 // The providers an agent can start on: ones with a key that serve it.

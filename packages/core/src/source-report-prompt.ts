@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SOURCE_REPORT_LIMIT, SOURCE_REPORT_TOOL, type SourceWritebackConfig } from '@antumi/protocol'
 
 // How the summary posted on an issue is written (docs/SOURCE-WRITEBACK.md): by the task's agent

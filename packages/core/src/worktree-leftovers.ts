@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFileAsync } from './hidden-exec'
 import { readProjectConfig } from './project-config'
 

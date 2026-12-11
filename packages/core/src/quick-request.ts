@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { refreshActiveAgentProxy, buildActiveAgentChildEnv } from './agent-proxy'
 import { agentCliAccess } from './agent-cli-access'
 import { spawn } from 'node:child_process'

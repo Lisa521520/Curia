@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { Conversation, ConversationMessage } from '@antumi/protocol'
 
 export function buildHandoff(

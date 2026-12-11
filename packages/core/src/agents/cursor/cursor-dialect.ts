@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { cursorProviderError } from '@antumi/protocol'
 import type { AcpDialect } from '../acp/acp-dialect'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PluginManifest, PluginMessage } from '../../protocol/src/plugin'

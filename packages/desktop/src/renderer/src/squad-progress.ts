@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
 import { squadWorkActive, squadWorkOpen, type Conversation, type ConversationDoing, type SquadMember, type SquadRun, type SquadWork } from '@antumi/protocol'
 import { toolLabel } from './chat-tools'

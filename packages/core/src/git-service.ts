@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import type { AgentKind, GitTarget, GitAction, GitResult, GitStatus, GitHistory, GitDetail, GitComparison, GitOutgoing, GitProject, FileDiff } from '@antumi/protocol'
 import { checkGitOperation, PLAN_TOOLS } from '@antumi/protocol'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { opencodeConfig, OPENCODE_AUTO_AGENT, OPENCODE_BYPASS_AGENT, OPENCODE_READ_ONLY_AGENT } from './opencode-config'

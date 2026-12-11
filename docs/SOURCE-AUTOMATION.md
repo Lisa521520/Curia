@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 来源事项自动化闭环（设计）
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 > 状态：回写地基及「分析 → 执行 → 检查 → PR（GitHub）→ 待验收 → 回写」已实现（2026-12-01），运行中对账、问答回路和下游回流已实现（2026-12-02；手动导入的任务被打回时的提示留待后续）；接单分级仍为设计。已实现的流程见 SOURCE-AUTO-INVESTIGATION.md，下一步的拆分见 [SOURCE-AUTOMATION-PLAN.md](SOURCE-AUTOMATION-PLAN.md)。
 

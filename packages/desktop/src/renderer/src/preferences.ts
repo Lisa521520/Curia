@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ModelProviderId, AgentKind, ChatPermissionMode, LanguagePreference, TranslateLanguage } from '@antumi/protocol'
 import { z } from 'zod'
 import { create } from 'zustand'
@@ -40,6 +41,7 @@ const Preferences = z.object({
   language: LanguagePreference.catch('system'),
   theme: z.enum(['system', 'light', 'dark']).catch('light'),
   uiMotion: z.enum(['system', 'on', 'off']).catch('system'),
+  translucentSidebar: z.boolean().catch(false),
   // The set of colours the interface is drawn in; each has a light and a dark side.
   palette: z.enum(PALETTES).catch('work'),
   appearanceColors: AppearanceColors,

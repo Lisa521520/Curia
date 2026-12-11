@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 手机端
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 > **Curia Lite（Windows 精简版）不提供手机端。** 本文档描述上游完整版；精简版仅保留本机会话、智能体、团队委派、任务与设置。
 

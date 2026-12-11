@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { agentDescriptor, agentSupportsReadOnly, AgentProfileFields, DELEGATION_MODES, forChannels, type AgentKind, type AgentProfile, type DelegationMode, type SkillRef, type SkillRepo } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { agentProfileTemplateModel, type AgentProfileTemplate } from '../agent-profile-templates'
@@ -11,8 +12,10 @@ import { t } from '../i18n'
 import { usePreferences } from '../preferences'
 import { useAgentProfileDraft } from '../agent-profile-drafts'
 import { askConfirm } from '../confirm-dialog'
-import { AgentAvatar } from './AgentAvatar'
-import { BookmarkIcon, PersonIcon, PlugIcon, SlidersIcon } from './icons'
+import { AvatarGlyph } from './AgentAvatar'
+import { AgentAvatarPicker } from './AgentAvatarPicker'
+import { automaticAvatarPreview, isAvatarId } from '../agent-avatar-assignment'
+import { BookmarkIcon, ChevronDownIcon, PersonIcon, PlugIcon, SlidersIcon } from './icons'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { AgentModelPicker } from './AgentModelPicker'
 import { DiscussionModels } from './DiscussionModels'
@@ -56,6 +59,8 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const [saved, setSaved] = useState(false)
   const profiles = useCore((state) => state.agentProfiles)
   const squads = useCore((state) => state.squads)
+  const automaticAvatar = automaticAvatarPreview(profiles, profile?.id ?? `draft:${template?.id ?? seed?.name ?? 'blank'}`)
+  const avatarPreview = isAvatarId(fields.avatarId) ? fields.avatarId : automaticAvatar
   const repos = useCore((state) => state.skillRepos)
   const servers = useCore((state) => state.mcpServers)
   const provider = useCore((state) => state.modelProviders.find((item) => item.id === fields.modelProvider) ?? null)
@@ -84,8 +89,10 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     setBusy(false)
     if (!saved) { setError(useCore.getState().error); return }
     useCore.setState((state) => ({ agentProfiles: { ...state.agentProfiles, [saved.id]: saved } }))
+    const unsupportedAvatar = isAvatarId(fields.avatarId) && saved.avatarId !== fields.avatarId
     draft.commit(saved, saved.id)
     setSaved(true)
+    if (unsupportedAvatar) setError(t('AgentAvatar.unsupported'))
     onSaved(saved)
   }
   const agents = installed.includes(fields.agent) ? installed : [fields.agent, ...installed]
@@ -102,6 +109,8 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   ]
   // A section this agent does not have, or no longer has, shows the first.
   const section = sections.some((item) => item.id === picked) ? picked : 'basics'
+  const content = useRef<HTMLDivElement>(null)
+  useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [section])
   const discard = async () => {
     if (!draft.dirty || !await askConfirm({ message: t('ProfileEditor.discardQuestion'), confirm: t('ProfileEditor.discard'), danger: true })) return
     draft.reset()
@@ -110,14 +119,16 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   }
   return <div className="squad-page-body profile-editor" onKeyDown={(event) => { if (event.target instanceof HTMLElement && event.target.closest('dialog')) return; if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!busy && (draft.dirty || !profile)) event.currentTarget.querySelector('form')?.requestSubmit() } }}>
     <header className="profile-editor-summary">
-      <span className="profile-editor-avatar">{profile ? <AgentAvatar id={profile.id} /> : <ModelBrandIcon agent={fields.agent} model={effectiveModel} />}</span>
+      <span className="profile-editor-avatar"><AvatarGlyph index={avatarPreview} /></span>
       <div><h3>{fields.name.trim() || t('AgentProfiles.create')}</h3><p>{[agentLabel(fields.agent), discussionModelId(fields.agent, fields.model)].filter(Boolean).join(' · ')}</p></div>
+      <AgentAvatarPicker profileId={profile?.id} selection={fields.avatarId} preview={automaticAvatar} disabled={busy}
+        onChange={(avatarId) => setFields((current) => ({ ...current, avatarId }))} />
     </header>
     <div className="profile-editor-layout">
       <nav className="profile-editor-nav" aria-label={t('ProfileEditor.navigation')}>
         {sections.map(({ id, title, detail, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)} title={detail}><Icon /><span><strong>{title}</strong>{id === 'memory' && (waiting > 0 || memory?.enabled === false) && <small>{detail}</small>}</span></button>)}
       </nav>
-      <div className="profile-editor-content">
+      <div className="profile-editor-content" ref={content}>
 
   <form id={formId} className="profile-editor-fields" onInvalidCapture={(event) => { event.preventDefault(); setSection('basics'); setError(t('ProfileEditor.nameRequired')); const field = event.target; if (field instanceof HTMLElement) requestAnimationFrame(() => field.focus()) }} onSubmit={(event) => { event.preventDefault(); void save() }}>
     <fieldset className="squad-fields" disabled={busy}>
@@ -148,19 +159,19 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     <div hidden={section !== 'tools'}>
       <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><PlugIcon /></span><div><h3>{t('AgentProfiles.sectionTools')}</h3><p>{t('AgentTemplates.toolsHint')}</p></div></header>
       <div className="profile-editor-resources">
-        <details className="profile-editor-resource"><summary>{t('AgentProfiles.callable')}<span>{fields.callableProfiles?.length ?? 0}</span></summary><div className="profile-editor-resource-body"><p className="muted">{t('AgentProfiles.callableHint')}</p>
+        <details className="profile-editor-resource"><summary>{t('AgentProfiles.callable')}<span>{fields.callableProfiles?.length ?? 0}</span><ChevronDownIcon /></summary><div className="profile-editor-resource-body"><p className="muted">{t('AgentProfiles.callableHint')}</p>
           {!Object.values(profiles).some((item) => item.archivedAt === null && !forChannels(item) && item.id !== profile?.id) && <p className="muted">{t('ProfileEditor.noAgents')}</p>}
           {Object.values(profiles).filter((item) => item.archivedAt === null && !forChannels(item) && item.id !== profile?.id).map((item) => <label key={item.id} className="agent-profile-check"><input type="checkbox" checked={fields.callableProfiles?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableProfiles: event.target.checked ? [...(fields.callableProfiles ?? []), item.id] : fields.callableProfiles?.filter((id) => id !== item.id) })} />{item.name}</label>)}
         </div></details>
-        <details className="profile-editor-resource"><summary>{t('TeamCalls.callable')}<span>{fields.callableSquads?.length ?? 0}</span></summary><div className="profile-editor-resource-body">
+        <details className="profile-editor-resource"><summary>{t('TeamCalls.callable')}<span>{fields.callableSquads?.length ?? 0}</span><ChevronDownIcon /></summary><div className="profile-editor-resource-body">
           {!Object.values(squads).some((item) => item.archivedAt === null) && <p className="muted">{t('ProfileEditor.noTeams')}</p>}
           {Object.values(squads).filter((item) => item.archivedAt === null).map((item) => <label key={item.id} className="agent-profile-check"><input type="checkbox" checked={fields.callableSquads?.includes(item.id) ?? false} onChange={(event) => setFields({ ...fields, callableSquads: event.target.checked ? [...(fields.callableSquads ?? []), item.id] : fields.callableSquads?.filter((id) => id !== item.id) })} />{item.name}</label>)}
         </div></details>
-        <details className="profile-editor-resource"><summary>{t('AgentProfiles.skills')}<span>{fields.skills == null ? t('ProfileEditor.inherited') : fields.skills.length}</span></summary><div className="profile-editor-resource-body">
+        <details className="profile-editor-resource"><summary>{t('AgentProfiles.skills')}<span>{fields.skills == null ? t('ProfileEditor.inherited') : fields.skills.length}</span><ChevronDownIcon /></summary><div className="profile-editor-resource-body">
           <label className="agent-profile-check"><input type="checkbox" checked={fields.skills == null} onChange={(event) => setFields({ ...fields, skills: event.target.checked ? null : [] })} />{t('AgentProfiles.inherit')}</label>
           {fields.skills != null && <GroupedChecklist groups={skillGroups(repos)} selected={fields.skills.map(skillId)} searchLabel={t('AgentProfiles.searchSkills')} onChange={(ids) => setFields({ ...fields, skills: skillRefs(ids, repos, fields.skills ?? []) })} />}
         </div></details>
-        <details className="profile-editor-resource"><summary>MCP<span>{fields.mcpServers == null ? t('ProfileEditor.inherited') : fields.mcpServers.length}</span></summary><div className="profile-editor-resource-body">
+        <details className="profile-editor-resource"><summary>MCP<span>{fields.mcpServers == null ? t('ProfileEditor.inherited') : fields.mcpServers.length}</span><ChevronDownIcon /></summary><div className="profile-editor-resource-body">
           <label className="agent-profile-check"><input type="checkbox" checked={fields.mcpServers == null} onChange={(event) => setFields({ ...fields, mcpServers: event.target.checked ? null : [] })} />{t('AgentProfiles.inherit')}</label>
           {fields.mcpServers != null && <GroupedChecklist groups={[{ id: 'mcp', label: '', items: servers.map((server) => ({ id: server.name, label: server.name })) }]} selected={fields.mcpServers} searchLabel={t('AgentProfiles.searchMcp')} onChange={(mcpServers) => setFields({ ...fields, mcpServers })} />}
         </div></details>

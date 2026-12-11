@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { ShortcutAction, ShortcutSettings, SHORTCUTS, matchesShortcut, reservedActionShortcut, shortcutBindings, shortcutConflict, withShortcut, type ShortcutBinding, type ShortcutInput, type ShortcutPlatform } from './keyboard-shortcuts'
 

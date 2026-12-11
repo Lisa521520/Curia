@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { parseArgs } from 'node:util'
 import { RpcError } from '@antumi/protocol'
 import { serveMcp } from './mcp-server'

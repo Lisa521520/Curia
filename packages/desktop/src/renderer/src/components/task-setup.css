@@ -14,8 +14,89 @@
 .task-launch-dialog .squad-launch-ways label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .task-launch-dialog .squad-launch-ways input { margin: 0; }
 .task-launch-dialog .task-launch-description { font-size: var(--ui-secondary-size); }
-.new-task-dialog .new-task-batch-setting { align-self: flex-start; }
-.new-task-dialog .new-task-property-chip[data-batch] { color: var(--accent); background: var(--fill); }
 @media (max-width: 480px) {
   .task-launch-summary { flex-wrap: wrap; }
+}
+
+/* Task setup exposes configuration as settings-style rows, not as unlabelled floating chips.
+   The scrolling body is independent of the footer; long forms keep both dismissal and submit visible. */
+.modal.new-task-dialog {
+  --task-form-line: color-mix(in srgb, var(--text) 9%, var(--surface));
+  width: min(760px, calc(100vw - 32px));
+  height: min(710px, calc(100dvh - 32px));
+}
+.modal.new-task-dialog[data-expanded] { width: calc(100vw - 32px); height: calc(100dvh - 32px); }
+.new-task-dialog .new-task-header { flex-shrink: 0; border-bottom: 1px solid var(--task-form-line); padding: 16px 28px; }
+.new-task-dialog .new-task-breadcrumb h2 { font-size: calc(var(--ui-font-size) * 1.35); font-weight: 500; letter-spacing: -.02em; }
+.new-task-dialog .new-task-window-actions { gap: 6px; }
+.new-task-dialog .new-task-window-actions .icon-button:hover { background: var(--fill); color: var(--text); }
+.new-task-dialog .new-task-content { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px 0 20px; }
+.new-task-dialog .new-task-editor { display: flex; flex: initial; gap: 8px; padding: 12px 28px 18px; }
+.new-task-dialog .task-field-heading { color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
+.new-task-dialog .task-field-heading:not(:first-child) { margin-top: 10px; }
+.new-task-dialog .new-task-title { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--ui-font-size); font-weight: 400; line-height: 1.4; background: var(--surface); }
+.new-task-dialog .new-task-title:focus-visible { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 1px; }
+.new-task-dialog .md-editor.new-task-details { flex: none; min-height: 150px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.new-task-dialog .md-editor.new-task-details:focus-within { border: 1px solid var(--focus); }
+.new-task-dialog .new-task-properties { display: block; padding: 6px 28px 0; }
+.new-task-dialog .task-form-section-title { margin: 0; padding: 0 0 10px; border-bottom: 1px solid var(--task-form-line); color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
+.new-task-dialog .task-form-row { display: grid; grid-template-columns: minmax(112px, 1fr) minmax(0, 1.65fr); align-items: center; width: 100%; gap: 12px; min-height: 52px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--task-form-line); }
+.new-task-dialog .task-form-label { color: var(--text); font-size: var(--ui-control-size); overflow-wrap: anywhere; }
+.new-task-dialog .task-form-control { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; }
+.new-task-dialog .task-form-control > .chat-picker[data-size='field'] { max-width: 240px; }
+.new-task-dialog .task-form-control .chip { border-radius: var(--radius-sm); min-height: 32px; max-width: 100%; }
+.new-task-dialog .task-form-control > .switch { flex-shrink: 0; }
+.new-task-dialog .new-task-images { max-height: 160px; padding: 8px 28px; }
+.new-task-dialog .new-task-footer { min-height: 60px; background: transparent; padding: 12px 28px; }
+.new-task-dialog .new-task-attach { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 0 8px; font: inherit; color: var(--text-muted); }
+.new-task-dialog .new-task-attach svg { width: 16px; height: 16px; }
+/* Equal columns keep the two creation choices the same size independent of their labels. */
+.new-task-submit-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  gap: 8px;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.new-task-submit-actions .button { min-width: 108px; width: 100%; }
+.new-task-dialog .new-task-attach {
+  height: var(--workspace-action-height, 34px);
+  border-radius: var(--workspace-action-radius, var(--radius-sm));
+}
+.new-task-dialog[data-expanded] :is(.new-task-editor, .new-task-images, .new-task-properties) { padding-inline: max(28px, calc((100% - var(--page-reading)) / 2)); }
+
+.modal.task-launch-dialog { --task-form-line: color-mix(in srgb, var(--text) 9%, var(--surface)); width: min(520px, calc(100vw - 32px)); }
+.task-launch-dialog > .modal-body { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; max-height: calc(100dvh - 34px); }
+.task-launch-dialog > .modal-body > .modal-header { padding: 20px 24px 14px; border-bottom: 1px solid var(--task-form-line); }
+.task-launch-dialog .modal-header .modal-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.task-launch-dialog .modal-header h2 { font-size: calc(var(--ui-font-size) * 1.35); font-weight: 500; letter-spacing: -.02em; }
+.task-launch-dialog .task-launch-content { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 16px 24px; }
+.task-launch-dialog .task-launch-summary { align-items: flex-start; gap: 16px; }
+.task-launch-dialog .task-launch-name { color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
+.task-launch-dialog .task-launch-fields { gap: 0; border-top: 1px solid var(--task-form-line); }
+.task-launch-dialog .task-launch-field { grid-template-columns: minmax(92px, 1fr) minmax(0, 1.65fr); gap: 12px; min-height: 50px; padding: 9px 0; border-bottom: 1px solid var(--task-form-line); }
+.task-launch-dialog .task-launch-field > span { color: var(--text); }
+.task-launch-dialog .task-launch-field .chat-picker { height: 34px; border-radius: var(--radius-sm); }
+.task-launch-dialog .task-launch-description { margin: 0; line-height: 1.55; }
+.task-launch-dialog .squad-launch-ways { margin: 0; padding: 0; border: 0; }
+.task-launch-dialog .squad-launch-ways label { min-height: 40px; margin: 0; }
+.task-launch-dialog > .modal-body > .modal-footer { flex-shrink: 0; justify-content: flex-end; border-top: 1px solid var(--task-form-line); padding: 12px 24px; }
+@media (max-width: 600px) {
+  .new-task-dialog .new-task-header, .new-task-dialog .new-task-editor, .new-task-dialog .new-task-properties, .new-task-dialog .new-task-images, .new-task-dialog .new-task-footer { padding-inline: 18px; }
+  .new-task-dialog[data-expanded] :is(.new-task-editor, .new-task-images, .new-task-properties) { padding-inline: 18px; }
+  .new-task-dialog .task-form-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+  .task-launch-dialog > .modal-body > .modal-header, .task-launch-dialog .task-launch-content, .task-launch-dialog > .modal-body > .modal-footer { padding-inline: 18px; }
+}
+
+@media (max-height: 760px) {
+  .new-task-dialog .new-task-content { padding-block: 6px 12px; }
+  .new-task-dialog .new-task-editor { padding-block: 8px 12px; }
+  .new-task-dialog .md-editor.new-task-details { min-height: 105px; }
+  .new-task-dialog .task-form-row { min-height: 44px; padding-block: 7px; }
+}
+
+@media (max-width: 480px) {
+  .new-task-submit-actions { width: 100%; grid-auto-columns: minmax(0, 1fr); }
+  .new-task-submit-actions .button { min-width: 0; white-space: normal; line-height: 1.25; height: auto; min-height: var(--workspace-action-height,34px); }
 }

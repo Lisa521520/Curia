@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { BROWSER_BOOKMARKS_TOOL, matchBookmarks, type Bookmark, type RpcConnection } from '@antumi/protocol'
 

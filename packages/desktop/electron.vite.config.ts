@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createRequire } from 'node:module'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'

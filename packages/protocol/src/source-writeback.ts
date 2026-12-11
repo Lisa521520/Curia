@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AgentKind } from './agent'
 import { ModelProviderId } from './model-provider-id'
 import { z } from 'zod'

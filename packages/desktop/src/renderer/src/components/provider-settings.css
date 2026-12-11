@@ -1,0 +1,107 @@
+/* Provider forms share the settings pane's type, line and surface tokens. */
+.settings .provider-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+.settings .provider-settings-form > .provider-form-heading { margin: 0 0 12px; }
+.settings .provider-form-heading h3 { margin: 10px 0 0; overflow-wrap: anywhere; }
+.settings .provider-settings-form > .settings-row { padding: 12px 0; }
+.settings .provider-settings-form > .settings-row .settings-row-control { flex: 0 1 44%; min-width: 0; }
+.settings .provider-settings-form > .settings-row .chat-picker { width: 100%; min-width: 0; }
+.settings .provider-form-section { display: grid; gap: 16px; min-width: 0; padding: 16px 0 20px; border-bottom: 1px solid var(--settings-line); }
+.settings .provider-form-section > .settings-subsection-title { margin: 0; padding: 0; border: 0; }
+.settings .provider-form-section > .chat-command-field { min-width: 0; margin: 0; }
+.settings .provider-form-section .input { min-width: 0; width: 100%; box-sizing: border-box; }
+.settings .provider-form-section .chat-command-hint { overflow-wrap: anywhere; }
+.settings .provider-form-section .provider-endpoints { overflow-wrap: anywhere; }
+.settings .provider-models-head { flex-wrap: wrap; align-items: center; }
+.settings .provider-model-table { overflow: visible; padding: 0; }
+.settings .provider-model-row { min-width: 0; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0,.65fr) minmax(0,.65fr) minmax(0,1fr) 24px; }
+.settings .provider-model-table[data-images='true'] .provider-model-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0,.65fr) minmax(0,.65fr) minmax(0,1fr) minmax(0,.65fr) 24px; }
+.settings .provider-model-row-head { overflow-wrap: anywhere; }
+.settings .provider-model-cell { display: flex; flex-direction: column; min-width: 0; }
+.settings .provider-model-cell .input[aria-invalid='true'] { border-color: var(--warning); }
+.settings .provider-mobile-label { display: none; font-size: var(--ui-secondary-size); color: var(--text-muted); }
+.settings .provider-model-actions { flex-wrap: wrap; }
+.settings .provider-model-listing {
+  padding: 10px 0;
+  border: 0;
+  border-block: 1px solid var(--settings-line);
+  border-radius: 0;
+  background: transparent;
+}
+.settings .provider-model-listed { max-height: 260px; font-size: var(--ui-control-size); }
+.settings .provider-model-listed li + li { border-top: 1px solid var(--settings-line); }
+.settings .provider-model-listed label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 6px 0; }
+.settings .provider-model-listed label > .muted { grid-column: 2; overflow-wrap: anywhere; }
+.settings .provider-model-listing .plugin-actions, .settings .provider-model-paste .plugin-actions { justify-content: flex-end; flex-wrap: wrap; }
+
+.settings .provider-form-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin-top: 0;
+  padding: 12px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--settings-line);
+}
+.settings .provider-checks { padding: 8px 0; }
+.settings .provider-check + .provider-check { padding-top: 6px; }
+.settings .provider-import .settings-section-toolbar { margin-top: 0; }
+.settings .provider-import .settings-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.settings .provider-import .settings-field .input { min-width: 0; width: 100%; }
+.settings .provider-import .provider-import-form { display: grid; gap: 8px; padding: 12px 0 16px; border-bottom: 1px solid var(--settings-line); }
+.settings .provider-import .provider-import-form .button { justify-self: end; }
+.settings .provider-import .settings-note { overflow-wrap: anywhere; }
+@container (max-width: 760px) {
+  .settings .provider-model-table .provider-model-row, .settings .provider-model-table[data-images='true'] .provider-model-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--settings-line); }
+  .settings .provider-model-table .provider-model-row-head { display: none; }
+  .settings .provider-mobile-label { display: block; margin-bottom: 4px; }
+  .settings .provider-model-images { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: start; min-height: 30px; }
+  .settings .provider-model-images .provider-mobile-label { margin: 0; }
+  .settings .provider-model-row > span:last-child { grid-column: 1 / -1; justify-self: end; }
+
+}
+
+@container (max-width: 480px) {
+  .settings .provider-settings-form > .settings-row .settings-row-control { flex: 1 1 100%; }
+}
+
+/* Settings controls and labels share one type rhythm, including the secondary form. */
+.settings :is(.provider-settings-form, .provider-settings) :is(.input, .chat-picker, .button, .link-button, .chat-command-field > span:first-child, .settings-field, .provider-models-head, .provider-mobile-label, .provider-model-row-head, .provider-model-listed, .provider-fixed-model, .mcp-agent, .settings-row-label) {
+  font-size: var(--settings-text, var(--ui-font-size));
+}
+.settings :is(.provider-settings-form, .provider-settings) :is(.settings-note, .settings-row-description, .settings-state-pill, .chat-command-hint, .provider-endpoints, .provider-checks, .provider-model-listed .muted) {
+  font-size: var(--settings-muted-size, var(--ui-control-size));
+}
+.settings .provider-settings-form .provider-form-heading h3,
+.settings .provider-import .provider-form-heading h3 {
+  font-size: var(--settings-text, var(--ui-font-size));
+  font-weight: 500;
+}
+.settings .provider-settings-form .provider-model-table .input { padding-inline: 8px; min-width: 0; }
+.settings .provider-settings-form .segmented { flex-wrap: wrap; }
+.settings .provider-settings-form .segmented button { min-height: 28px; height: auto; white-space: normal; font-size: var(--settings-text, var(--ui-font-size)); }
+.settings .provider-import .settings-row-text { flex: 1; min-width: 0; }
+.settings .provider-import .settings-row input[type=checkbox] { flex-shrink: 0; accent-color: var(--accent); }
+.settings .provider-import .provider-import-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin: 0;
+  padding: 12px 0;
+  background: var(--surface);
+  border-top: 1px solid var(--settings-line);
+}
+.settings .provider-import .provider-import-actions > button:only-child { margin-left: auto; }
+.settings .provider-form-section > .settings-row { min-height: 0; padding: 8px 0; gap: 8px 16px; }
+.settings .provider-form-section > .settings-row .settings-row-control { flex: 0 1 44%; min-width: 0; }
+.settings .provider-form-section > .settings-row .chat-picker { width: 100%; min-width: 0; }
+@container (max-width: 480px) {
+  .settings .provider-form-section > .settings-row .settings-row-control { flex: 1 1 100%; }
+}
+
+.settings .provider-fixed-model { min-width: 0; overflow-wrap: anywhere; text-align: end; }

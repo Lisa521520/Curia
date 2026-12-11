@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Kimi Code
 
 Curia 通过官方 `kimi acp` 接入 Kimi Code CLI，复用通用 ACP driver。支持聊天、任务、预约运行、原生会话恢复、图片输入、权限审批、提问和计划审批；模型及思考级别读取 CLI 实际返回的选项。

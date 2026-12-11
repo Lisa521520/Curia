@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import {
   AutoInvestigationConfig, AutoInvestigationRun, ChatPermissionMode, SOURCE_RUN_AWAITING_REPLY, SOURCE_RUN_STOPPED, agentDescriptor, isStartRef, sourceRunStop, type AgentKind, type ChatItem,

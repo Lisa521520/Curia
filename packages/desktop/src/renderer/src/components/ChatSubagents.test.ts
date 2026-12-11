@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -42,6 +43,15 @@ describe('subagent fan', () => {
     expect(count(html, 'class="chat-subagent-body"')).toBe(2)
   })
 
+  it('opens running instructions without a redundant empty result; failed missing reports stay explicit', () => {
+    const tool = subagent(null, 'running', 'running')
+    const html = renderToStaticMarkup(createElement(ChatFindExpansion.Provider, { value: true }, createElement(ChatSubagents, { tools: [tool] })))
+    expect(html).toContain('Read the settings code')
+    expect(html).not.toContain('>结果</h4>')
+    const failed = renderToStaticMarkup(createElement(ChatFindExpansion.Provider, { value: true }, createElement(ChatSubagents, { tools: [{ ...tool, status: 'failed' }] })))
+    expect(failed).toContain('>结果</h4>')
+  })
+
   it('draws a wire and a card for each subagent sent off together', () => {
     const html = fan([subagent(null, 'a'), subagent(null, 'b', 'running'), subagent(null, 'c', 'failed')])
     expect(count(html, '<path d="M0,50')).toBe(3)
@@ -51,7 +61,8 @@ describe('subagent fan', () => {
   })
   it('fans out to a lone subagent too', () => {
     const html = fan([subagent(null)])
-    expect(html).toContain('主 Agent')
+    expect(html).toContain('aria-label="主会话"')
+    expect(html).not.toContain('主 Agent')
     expect(count(html, '<path d="M0,50')).toBe(1)
   })
 })

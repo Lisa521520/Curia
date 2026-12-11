@@ -1,24 +1,15 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+// Modified for Curia; see MODIFICATIONS.md.
+import { useEffect, useId, useRef, useState } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { closeContactAuthor, contactAuthor, useContactAuthor } from '../contact-author'
 import { appVersion } from '../desktop-bridge'
 import { getLocale, t, useLocale } from '../i18n'
 import { githubIssueUrl, supportReport } from '../support-report'
-import wechatContact from '../assets/wechat-contact.jpg'
 import { CloseIcon } from './icons'
 
-export function useSupportIssueUrl(error = ''): string {
-  const version = useContactAuthor((state) => state.version)
-  const locale = useLocale((state) => state.locale)
-  const platform = typeof window !== 'undefined' ? window.antumi?.platform ?? navigator.platform : 'unknown'
-  return useMemo(() => githubIssueUrl(supportReport(error, version, platform, locale), error, locale), [error, version, platform, locale])
-}
-
 export function SupportActions({ error = '' }: { error?: string }) {
-  const issueUrl = useSupportIssueUrl(error)
   return <span className="support-actions">
     <button type="button" className="link-button" onClick={() => contactAuthor(error)}>{t('ContactAuthor.title')}</button>
-    <a className="link-button" href={issueUrl} target="_blank" rel="noopener noreferrer" aria-label={t('ContactAuthor.createIssue')}>GitHub Issue</a>
   </span>
 }
 
@@ -31,10 +22,10 @@ export function ContactAuthorDialog() {
     void appVersion().then((version) => { if (active) useContactAuthor.setState({ version }) })
     return () => { active = false }
   }, [])
-  return request ? <ContactForm key={request.error} error={request.error} /> : null
+  return request ? <ContactReportDialog key={request.error} error={request.error} /> : null
 }
 
-function ContactForm({ error }: { error: string }) {
+export function ContactReportDialog({ error }: { error: string }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -67,8 +58,7 @@ function ContactForm({ error }: { error: string }) {
         <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={closeContactAuthor}><CloseIcon /></button>
       </header>
       <p id={descriptionId} className="muted">{t('ContactAuthor.description')}</p>
-      <img className="contact-author-qr" src={wechatContact} alt={t('ContactAuthor.wechatQr')} width={240} height={240} />
-      <details className="contact-author-report">
+      <details className="contact-author-report" open>
         <summary>{t('ContactAuthor.preview')}</summary>
         <p className="muted">{t('ContactAuthor.reportHint')}</p>
         <textarea className="input" readOnly aria-label={t('ContactAuthor.preview')} value={report} rows={6} />
@@ -76,6 +66,7 @@ function ContactForm({ error }: { error: string }) {
       <div className="contact-author-actions">
         <span role="status" className="muted">{copied === 'done' ? t('ContactAuthor.copied') : copied === 'failed' ? t('ContactAuthor.copyFailed') : ''}</span>
         <button type="button" className="button" disabled={copying} onClick={() => void copy()}>{t('ContactAuthor.copy')}</button>
+        <a className="button primary" href={githubIssueUrl(report, error, getLocale())} target="_blank" rel="noopener noreferrer" aria-label={t('ContactAuthor.createIssue')}>GitHub Issue</a>
       </div>
     </div>
   </dialog>

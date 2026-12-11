@@ -1,0 +1,57 @@
+/* Primary navigation and toolbar controls use one visible state ladder in every palette. */
+:root {
+  --primary-control-hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --primary-control-selected: color-mix(in srgb, var(--text) 10%, transparent);
+  --primary-control-selected-hover: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open),
+:root .sidebar .conversation-list-toolbar :is(.sidebar-tool, .sidebar-add),
+:root :is(.title-bar, .statusbar) .utility-panel-button,
+:root .settings .settings-nav-item {
+  cursor: pointer;
+}
+
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):hover:not(:disabled),
+:root .sidebar .conversation-list-toolbar :is(.sidebar-tool, .sidebar-add):hover:not(:disabled),
+:root :is(.title-bar, .statusbar) .utility-panel-button:hover:not(:disabled),
+:root .settings .settings-nav-item:hover:not(:disabled) {
+  background: var(--primary-control-hover);
+  color: var(--text);
+}
+
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):is([aria-current='true'], [aria-pressed='true']),
+:root .sidebar .conversation-list-toolbar .sidebar-tool:is([aria-expanded='true'], [aria-pressed='true']),
+:root :is(.title-bar, .statusbar) .utility-panel-button:is([aria-expanded='true'], [aria-pressed='true']),
+:root .settings .settings-nav-item[aria-current='page'] {
+  background: var(--primary-control-selected);
+  color: var(--text);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):is([aria-current='true'], [aria-pressed='true']):hover:not(:disabled),
+:root .sidebar .conversation-list-toolbar .sidebar-tool:is([aria-expanded='true'], [aria-pressed='true']):hover:not(:disabled),
+:root :is(.title-bar, .statusbar) .utility-panel-button:is([aria-expanded='true'], [aria-pressed='true']):hover:not(:disabled),
+:root .settings .settings-nav-item[aria-current='page']:hover:not(:disabled) {
+  background: var(--primary-control-selected-hover);
+  color: var(--text);
+}
+
+/* The workbench icon's explicit resting colour must not mask the button's hover state. */
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings):is(:hover, [aria-current='true'], [aria-pressed='true']) > svg,
+:root .settings .settings-nav-item:is(:hover, [aria-current='page']) > svg {
+  color: inherit;
+}
+
+:root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):focus-visible,
+:root .sidebar .conversation-list-toolbar :is(.sidebar-tool, .sidebar-add):focus-visible,
+:root :is(.title-bar, .statusbar) .utility-panel-button:focus-visible,
+:root .settings .settings-nav-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+:root[data-ui-motion='on'] :is(.sidebar-navigation, .conversation-list-toolbar, .title-bar, .statusbar, .settings-nav) :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open, .sidebar-tool, .sidebar-add, .utility-panel-button, .settings-nav-item) {
+  transition: background-color 150ms ease-out, color 120ms ease-out;
+}

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { getLocale, localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'

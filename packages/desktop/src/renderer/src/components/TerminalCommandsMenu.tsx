@@ -1,3 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
+import './terminal-commands-menu.css'
 import { getLocale, t, tr } from '../i18n'
 import { useCallback, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { Terminal, TerminalCommand } from '@antumi/protocol'
@@ -119,10 +122,10 @@ function CommandForm({
         <span>{tr('TerminalCommandsMenu.runDirectly', { value1: <span className="muted">{run ? t('TerminalCommandsMenu.clickToRun') : t('TerminalCommandsMenu.insertIntoCommandLineEditBeforePressingEnter')}</span> })}</span>
       </label>
       {projectChoice && (
-        <div className="segmented terminal-command-scope" role="radiogroup" aria-label={t('TerminalCommandsMenu.showInTerminals')}>
+        <SlidingSegments className="segmented terminal-command-scope" selection={projectPath ?? 'all'} role="radiogroup" aria-label={t('TerminalCommandsMenu.showInTerminals')}>
           <button type="button" role="radio" aria-checked={projectPath === null} onClick={() => setProjectPath(null)}>{t('TerminalCommandsMenu.allTerminals')}</button>
           <button type="button" role="radio" aria-checked={projectPath !== null} title={projectChoice} onClick={() => setProjectPath(projectChoice)}>{tr('TerminalCommandsMenu.only', { value1: projectName(projectChoice) })}</button>
-        </div>
+        </SlidingSegments>
       )}
       <div className="terminal-command-actions">
         <button type="button" className="button ghost" onClick={onCancel}>{t('Common.cancel')}</button>

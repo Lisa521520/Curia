@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // Pi asks nothing before a tool runs, so ask and bypass are both Pi as it comes. acceptEdits, plan

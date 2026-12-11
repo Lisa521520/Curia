@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { CHAT_PERMISSION_MODES, type ChatPermissionMode, type ChatTodo } from '@antumi/protocol'
 import type { AcpModel } from './acp-schema'
 import type { ChatStageOptions } from '../../chat-driver'

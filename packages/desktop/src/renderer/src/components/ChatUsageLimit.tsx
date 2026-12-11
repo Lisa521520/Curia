@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useState } from 'react'
 import { quotaVerdict, type AgentKind, type ChatItem, type Conversation } from '@antumi/protocol'
@@ -90,7 +91,7 @@ export function ChatUsageLimitCard({ conversation, item }: { conversation: Conve
   const detail = switchedTo && (retrying || item.status === 'waiting')
     ? t('AgentAccounts.switchingTo', { value1: switchedTo })
     : retrying
-    ? t('ChatUsageLimit.retrying')
+    ? null
     : takenOver
       ? t('ChatUsageLimit.willResumeAsScheduledUnattendedInMode', { value1: takenOver.notBefore !== null ? t('ChatUsageLimit.at', { value1: scheduleTime(takenOver.notBefore, now) }) : t('ChatUsageLimit.whenQuotaResets'), value2: UNATTENDED_LABEL[mode] })
     : item.autoContinue && item.continueAt !== null
@@ -101,7 +102,7 @@ export function ChatUsageLimitCard({ conversation, item }: { conversation: Conve
   return (
     <div className="chat-request chat-usage-limit" role="status">
       <div className="chat-request-title">{t('ChatUsageLimit.conversationQuotaExhausted')}</div>
-      <p className="chat-request-detail muted">{detail}</p>
+      {detail && <p className="chat-request-detail muted">{detail}</p>}
       {item.error && !retrying && <p className="chat-request-detail chat-usage-limit-error">{tr('ChatUsageLimit.lastResumeFailed', { value1: item.error })}</p>}
       {item.autoContinueStopped && !item.autoContinue && !retrying && <p className="chat-request-detail chat-usage-limit-error">{t('ChatUsageLimit.autoResumeStopped')}</p>}
       <div className="chat-request-actions">

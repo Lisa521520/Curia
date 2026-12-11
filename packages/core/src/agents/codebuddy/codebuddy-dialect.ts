@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import type { AcpDialect } from '../acp/acp-dialect'
 

@@ -1,12 +1,24 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 /* The menu collapsed to icons, beside the conversation list. The entries are the sidebar's own,
    shown here by their icon, with names on hover. */
-.sidebar-navigation { width: var(--sidebar-navigation-width); flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 0 8px; }
-.sidebar-navigation-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 0; }
-.sidebar-navigation-footer { flex-shrink: 0; padding-top: 8px; display: flex; flex-direction: column; }
-/* Settings and help join the rail as one column, on the same axis and rhythm as the entries above. */
-.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) {
+.sidebar-navigation {
+  --rail-entry-size: 40px;
+  --rail-entry-gap: 4px;
+  width: var(--sidebar-navigation-width);
+  flex: 0 0 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 8px;
+}
+.sidebar-navigation-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
+.sidebar-navigation-items > * { flex-shrink: 0; }
+.sidebar-navigation-footer { flex-shrink: 0; padding-top: 12px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
+/* Settings is the rail’s only footer entry. */
+.sidebar-navigation-footer .statusbar-settings {
   width: calc(100% - 16px);
-  min-height: var(--sidebar-entry-height, 36px);
+  min-height: var(--rail-entry-size);
+  height: var(--rail-entry-size);
   margin: 0 8px;
   padding: 8px;
   display: flex;
@@ -17,24 +29,273 @@
   background: transparent;
   color: var(--text-muted);
 }
-.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help) svg { width: 18px; height: 18px; }
-.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help):hover { background: var(--fill); color: var(--text); }
-.sidebar-navigation-footer :is(.statusbar-settings[aria-pressed='true'], .statusbar-help[aria-expanded='true']) { background: var(--surface-muted); color: var(--text); }
-.sidebar-navigation-footer :is(.statusbar-settings, .statusbar-help)[data-tooltip]::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
-.sidebar-navigation .inbox-entry { position: relative; min-height: var(--sidebar-entry-height, 36px); justify-content: center; padding: 8px 8px; font-weight: 400; }
+.sidebar-navigation-footer .statusbar-settings svg { width: 18px; height: 18px; }
+.sidebar-navigation-footer .statusbar-settings:hover { background: var(--fill); color: var(--text); }
+.sidebar-navigation-footer .statusbar-settings[aria-pressed='true'] { background: var(--surface-muted); color: var(--text); }
+.sidebar-navigation-footer .statusbar-settings[data-tooltip]::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
+.sidebar-navigation .inbox-entry { position: relative; width: calc(100% - 16px); height: var(--rail-entry-size); min-height: var(--rail-entry-size); margin: 0 8px; justify-content: center; padding: 8px; font-weight: 400; flex-shrink: 0; }
 .sidebar-navigation .inbox-entry[aria-current='true'] { color: var(--accent); background: var(--accent-bg); border-color: transparent; box-shadow: none; }
 .sidebar-navigation .inbox-entry > svg { width: 18px; height: 18px; }
 .sidebar-navigation .inbox-entry[aria-current='true'] > svg { color: inherit; }
 .sidebar-navigation .sidebar-navigation-label { display: none; }
 .sidebar-navigation :is(.inbox-entry-count, .inbox-entry-alert) { position: absolute; top: -2px; right: -4px; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: var(--ui-secondary-size); }
-.sidebar-navigation .sidebar-tasks-entry .inbox-entry { padding: 8px 8px; }
+.sidebar-navigation .sidebar-tasks { margin: 0; }
 .sidebar-navigation [data-tooltip-side='right']::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation-footer [data-tooltip][aria-expanded='true']::after { display: block; }
 
 /* Scrollable menus clip CSS tooltips; native titles keep names available there. */
 .sidebar-navigation-items [data-tooltip]::after { display: none; }
-.sidebar-navigation .sidebar-pinned-agents { margin: 0 8px 4px; max-height: 30vh; overflow-y: auto; overflow-x: hidden; }
+.sidebar-navigation .sidebar-pinned-agents { margin: 0 8px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); max-height: 30vh; overflow-y: auto; overflow-x: hidden; }
 .sidebar-navigation .sidebar-pinned-agent::before,
 .sidebar-navigation .sidebar-pinned-agent::after { display: none; }
-.sidebar-navigation .sidebar-pinned-agent-open { min-height: var(--sidebar-entry-height, 36px); justify-content: center; padding: 8px 8px; }
+.sidebar-navigation .sidebar-pinned-agent-open { height: var(--rail-entry-size); min-height: var(--rail-entry-size); justify-content: center; padding: 8px; }
 .sidebar-navigation :is(.sidebar-pinned-agent-name, .sidebar-pinned-agent-menu) { display: none; }
+
+
+/* One stationary icon column; the drawer's text moves under its edge without relaying out the list. */
+.sidebar-conversations {
+  --conversation-rail-width: 44px;
+  --conversation-drawer-width: min(var(--sidebar-width, 264px), max(240px, calc(40vw - var(--sidebar-navigation-width))));
+  width: var(--conversation-drawer-width);
+}
+.sidebar-conversation-viewport {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border-radius: inherit;
+}
+.sidebar-conversation-viewport > .conversation-list {
+  width: var(--conversation-drawer-width);
+  flex-shrink: 0;
+}
+.sidebar .sidebar-conversations[data-icon-list='true']:not([hidden]) { width: var(--conversation-rail-width); }
+.sidebar-conversations[data-icon-list='true'] > .sidebar-resizer { display: none; }
+
+/* The toggle, project marks, conversation marks, and guides use the same axis in both modes. */
+.conversation-list-toolbar:has(.sidebar-list-toggle) {
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 4px 6px 0 4px;
+}
+.sidebar .sidebar-list-toggle {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 0 0;
+  padding: 0;
+  -webkit-app-region: no-drag;
+}
+.sidebar .sidebar-list-toggle > svg { width: 18px; height: 18px; }
+.conversation-list-toolbar:has(.sidebar-list-toggle) .sidebar-add { margin-right: 0; }
+
+.sidebar-conversation-viewport .conversation-list ul,
+.sidebar-conversation-viewport .conversation-group-title { padding-inline: 4px; }
+.sidebar-conversation-viewport .conversation-group-fold,
+.sidebar-conversation-viewport .conversation-group[data-tree] .conversation-group-fold { padding-inline: 8px; }
+.sidebar-conversation-viewport .conversation-group-fold:not(:has(.conversation-group-mark)) { padding-left: 12px; }
+.sidebar-conversation-viewport .conversation-row,
+.sidebar-conversation-viewport .conversation-group[data-tree] .conversation-row { padding-left: 9px; }
+/* One primary line and icon axis for project headings, sessions, tasks, and more/less.
+   Comfortable mode adds a secondary line; search results may add their matched snippet. */
+.sidebar-conversation-viewport .conversation-list {
+  --sidebar-title-line: max(22px, round(calc(var(--ui-font-size) * 1.375), 1px));
+  --sidebar-row-height: calc(var(--sidebar-title-line) + 10px);
+  --sidebar-meta-line: max(16px, round(calc(var(--ui-secondary-size) * 1.4), 1px));
+  --guide-row-mark-size: 16px;
+  --guide-row-mark-top: calc(5px + (var(--sidebar-title-line) - var(--guide-row-mark-size)) / 2);
+  --guide-mark-edge: 3px;
+  --guide-ink: var(--border);
+  font-family: var(--ui-font-family, var(--font));
+  font-size: var(--ui-font-size);
+  font-weight: 400;
+}
+:root .sidebar-conversation-viewport .conversation-list :is(.conversation-group-title, .conversation-group-fold, .conversation-group-label, .conversation-group-more, .conversation-row, .task-row-title) {
+  font-family: inherit;
+  font-size: var(--ui-font-size);
+  line-height: var(--sidebar-title-line);
+  font-weight: 400;
+}
+.sidebar-conversation-viewport .conversation-list ul { padding-block-end: 6px; }
+.sidebar-conversation-viewport .conversation-list .conversation-group-title {
+  min-height: var(--sidebar-row-height);
+}
+:root .sidebar-conversation-viewport .conversation-list .conversation-group-fold {
+  min-height: var(--sidebar-row-height);
+  padding-block: 5px;
+  gap: 6px;
+}
+:root .sidebar-conversation-viewport .conversation-list .conversation-group-fold:not(:has(.conversation-group-mark)) { gap: 10px; }
+.sidebar-conversation-viewport .conversation-list .conversation-group-mark {
+  width: var(--sidebar-icon-size, 20px);
+  height: var(--sidebar-icon-size, 20px);
+}
+:root .sidebar-conversation-viewport .conversation-list .conversation-row {
+  min-height: var(--sidebar-row-height);
+  grid-template-rows: var(--sidebar-title-line);
+  align-content: start;
+  padding-block: 4px;
+}
+.sidebar-conversation-viewport .conversation-list .conversation-row > :is(.agent-status-mark, .discussion-mark) {
+  margin-top: calc((var(--sidebar-title-line) - var(--guide-row-mark-size)) / 2);
+}
+.sidebar-conversation-viewport .conversation-list .conversation-row :is(.task-row-meta, .conversation-snippet, .conversation-age) {
+  font-family: inherit;
+  font-size: var(--ui-secondary-size);
+  line-height: var(--sidebar-meta-line);
+}
+.sidebar-conversation-viewport .conversation-list .conversation-age {
+  line-height: var(--sidebar-title-line);
+  padding-top: 0;
+}
+.sidebar-conversation-viewport .conversation-list .conversation-group-title > .title-editor,
+.sidebar-conversation-viewport .conversation-list .conversation-row .title-editor {
+  font-family: inherit;
+  font-size: var(--ui-font-size);
+  min-width: 0;
+}
+.sidebar-conversation-viewport .conversation-list .conversation-row .title-editor {
+  height: var(--sidebar-title-line);
+  margin: 0;
+  padding-block: 0;
+}
+.sidebar-conversation-viewport .conversation-list .sidebar-search .input {
+  font-family: inherit;
+  font-size: var(--ui-font-size);
+  line-height: var(--sidebar-title-line);
+}
+
+/* Join only consecutive marks. Each segment ends at the next mark, never past the last row. */
+.sidebar-conversation-viewport .conversation-group[data-tree] .conversation-row::before { display: none; }
+.sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row) {
+  position: relative;
+  --guide-clearance: 0px;
+  --guide-next-clearance: 0px;
+}
+.sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row .agent-status-mark:not([data-glyph='idle'])) {
+  --guide-clearance: 4px;
+}
+.sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(+ li > .conversation-row .agent-status-mark:not([data-glyph='idle'])),
+.sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul > li:first-child > .conversation-row .agent-status-mark:not([data-glyph='idle'])) > .conversation-group-title {
+  --guide-next-clearance: 4px;
+}
+.sidebar-conversation-viewport .conversation-group[data-tree] > .conversation-group-title { position: relative; }
+.sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row):has(+ li > .conversation-row)::after,
+.sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul > li:first-child > .conversation-row) > .conversation-group-title:has(.conversation-group-mark)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  width: 1.5px;
+  background: var(--guide-ink);
+  transform: translateX(-50%);
+  pointer-events: none;
+  bottom: calc(-1 * (var(--guide-row-mark-top) + var(--guide-mark-edge) - var(--guide-next-clearance, 0px)));
+}
+.sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row):has(+ li > .conversation-row)::after {
+  left: 18px;
+  top: calc(var(--guide-row-mark-top) + var(--guide-row-mark-size) - var(--guide-mark-edge) + var(--guide-clearance));
+}
+.sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul > li:first-child > .conversation-row) > .conversation-group-title:has(.conversation-group-mark)::after {
+  left: 22px;
+  top: calc(50% + var(--sidebar-icon-size, 20px) / 2 - 4px);
+}
+/* More/less keeps a stable icon and row even if both actions are available. */
+.sidebar-conversation-viewport .conversation-group-more-row { flex-direction: column; }
+.sidebar-conversation-viewport .conversation-group-more,
+.sidebar-conversation-viewport .conversation-group-more[data-beside] {
+  width: 100%;
+  min-height: var(--sidebar-row-height);
+  padding: 5px 12px;
+  gap: 10px;
+}
+
+/* These fields slide left and are masked at their original start, so text never crosses the icon.
+   Their space remains in the layout, including search/filter and the second line of a row. */
+.sidebar-conversation-viewport .conversation-list :is(
+  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
+  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
+  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+) { clip-path: inset(-4px -4px -4px -4px); }
+.sidebar-conversations[data-icon-list='true'] .conversation-list :is(
+  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
+  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
+  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+) {
+  transform: translateX(-32px);
+  clip-path: inset(-4px -4px -4px 28px);
+  opacity: 0;
+  visibility: hidden;
+}
+.sidebar-conversations[data-icon-list='true'] .conversation-list :is(
+  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search, .conversation-list-filter,
+  .task-list-empty, .conversation-group-activity, .conversation-group-new,
+  .conversation-group-fold:has(.conversation-group-mark) > svg
+) {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-16px);
+}
+
+:root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out); }
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
+  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
+  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
+  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
+  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search, .conversation-list-filter,
+  .task-list-empty, .conversation-group-activity, .conversation-group-new
+) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
+:root[data-ui-motion='on'] body.side-panel-resizing .sidebar-conversations,
+:root[data-ui-motion='on'] .sidebar-conversations:has(.sidebar-resizer[data-dragging='true']) { transition: none; }
+
+/* Keep the active/hover card rounded as its visible width moves, without touching its grid. */
+.sidebar-conversation-viewport .conversation-row:is([aria-current='true'], :hover, :focus-visible, [data-menu-open]) {
+  clip-path: inset(-2px -2px -2px -2px round var(--radius-sm));
+}
+.sidebar-conversations[data-icon-list='true'] .conversation-row:is([aria-current='true'], :hover, :focus-visible, [data-menu-open]) {
+  clip-path: inset(-2px calc(var(--conversation-drawer-width) - var(--conversation-rail-width) - 2px) -2px -2px round var(--radius-sm));
+}
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-row[aria-current='true'] {
+  transition: clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+
+/* Project and archive folds preserve their rows and only reveal their vertical extent. */
+.conversation-list ul[data-layout-fold][data-folded='true'] {
+  display: none;
+}
+.sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul[data-folded='true']) > .conversation-group-title::after {
+  opacity: 0;
+}
+:root[data-ui-motion='on'] .conversation-list ul[data-layout-fold]:not([data-immediate]) {
+  display: block;
+  interpolate-size: allow-keywords;
+  block-size: auto;
+  overflow: clip;
+  transition: block-size var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    padding-block-end var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    opacity var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    visibility var(--layout-motion-duration, 380ms);
+}
+:root[data-ui-motion='on'] .conversation-list ul[data-layout-fold][data-folded='true']:not([data-immediate]) {
+  block-size: 0;
+  padding-block-end: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-group-title::after {
+  transition: opacity var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+
+@starting-style {
+  :root[data-ui-motion='on'] .conversation-list ul[data-layout-fold][data-animate-enter='true'][data-folded='false']:not([data-immediate]) {
+    block-size: 0;
+    padding-block-end: 0;
+    opacity: 0;
+  }
+  :root[data-ui-motion='on'] .conversation-group[data-tree]:has(> ul[data-layout-fold][data-animate-enter='true'][data-folded='false']:not([data-immediate])) > .conversation-group-title::after {
+    opacity: 0;
+  }
+}

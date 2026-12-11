@@ -1,18 +1,23 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ReactNode } from 'react'
-import { openOverview } from '../core-store'
-import { t } from '../i18n'
-import { ArrowLeftIcon, CloseIcon } from './icons'
+import { ArrowLeftIcon } from './icons'
 
-export function AgentsPageHeader({ title, description, back, actions }: {
+export function AgentsPageHeader({ title, description, back, actions, identity }: {
   title: string
   description?: ReactNode
   back?: { label: string; onClick(): void }
   actions?: ReactNode
+  identity?: ReactNode
 }) {
-  return <header className="worktrees-header agents-page-header">
-    {back && <button type="button" className="tool-button" aria-label={back.label} data-tooltip={back.label} onClick={back.onClick}><ArrowLeftIcon /></button>}
-    <div className="worktrees-heading"><h2>{title}</h2>{description && <p className="muted">{description}</p>}</div>
-    {actions}
-    <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={openOverview}><CloseIcon /></button>
+  return <header className="management-header agents-page-header">
+    <div className="agents-heading">
+      <div className="agents-heading-title">
+        {back && <button type="button" className="tool-button agents-heading-back" aria-label={back.label} data-tooltip={back.label} onClick={back.onClick}><ArrowLeftIcon /></button>}
+        {identity}
+        <h2>{title}</h2>
+      </div>
+      {description && <p>{description}</p>}
+    </div>
+    {actions && <div className="management-header-actions">{actions}</div>}
   </header>
 }

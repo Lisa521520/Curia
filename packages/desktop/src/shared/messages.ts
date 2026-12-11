@@ -1,5 +1,32 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Application-owned text. Values and external content are passed separately.
 export const MESSAGES = {
+  "ChatProjects.primaryProjectLabel": {"zh": "主项目", "en": "Primary project"},
+  "composerPlaceholder.nextMessage": {"zh": "输入下一条消息…", "en": "Enter the next message…"},
+  "ConversationDraft.reuseShort": {"zh": "沿用配置 · 不继承历史", "en": "Reuse configuration · No history"},
+  "ArchivedBar.readOnly": {"zh": "只读", "en": "Read-only"},
+  "DiscussionView.discussThisDraftHint": {"zh": "讨论此稿", "en": "Discuss this draft"},
+  "DiscussionView.discussThisReportHint": {"zh": "讨论此报告", "en": "Discuss this report"},
+  "DiscussionView.draftFromThisHint": {"zh": "据此起草一份文稿", "en": "Draft a document from this"},
+  "DiscussionView.createTaskFromDraftHint": {"zh": "从定稿新建任务", "en": "Create task from draft"},
+  "DiscussionView.createTaskFromAnswerHint": {"zh": "从回答新建任务", "en": "Create task from answer"},
+  "DiscussionView.createTaskFromConclusionsHint": {"zh": "从结论新建任务", "en": "Create task from conclusions"},
+  "DiscussionView.namesWaitForResearch": {"zh": "调研中，暂不能 @成员", "en": "You can’t @ members during research"},
+  "DiscussionDraft.settingsLabel": {"zh": "讨论设置", "en": "Discussion settings"},
+  "ChatWorking.backgroundElapsed": {"zh": "后台 {duration}", "en": "Background {duration}"},
+  "ChatWorking.turnElapsed": {"zh": "本轮 {duration}", "en": "Turn {duration}"},
+  "AgentAvatar.change": {"zh": "更换图标", "en": "Change icon"},
+  "TeamAvatar.title": {"zh": "团队图标", "en": "Team icons"},
+  "TeamAvatar.availableHint": {"zh": "灰显徽标已被其他团队使用。", "en": "Dimmed badges are used by other teams."},
+  "AgentAvatar.title": {"zh": "智能体图标", "en": "Agent icons"},
+  "AgentAvatar.count": {"zh": "{count} 个", "en": "{count} icons"},
+  "AgentAvatar.automatic": {"zh": "自动分配", "en": "Assign automatically"},
+  "AgentAvatar.choose": {"zh": "选择图标", "en": "Choose icon"},
+  "AgentAvatar.number": {"zh": "图标 {number}", "en": "Icon {number}"},
+  "AgentAvatar.usedBy": {"zh": "已由 {name} 使用", "en": "Used by {name}"},
+  "AgentAvatar.availableHint": {"zh": "灰显图标已被其他智能体使用。", "en": "Dimmed icons are used by other agents."},
+  "AgentAvatar.unsupported": {"zh": "其他配置已保存，但当前连接的核心版本不支持保存图标。", "en": "Other settings were saved, but this core version cannot save the icon."},
+  "AgentAvatar.fullHint": {"zh": "全部图标已被使用；可重复选择。", "en": "All icons are in use; you may reuse one."},
   "AgentChannels.wecom-invalid-credentials": {"zh": "Bot ID 或 Secret 无效。", "en": "The Bot ID or Secret is invalid."},
   "AgentChannels.wecom-auth-timeout": {"zh": "企业微信未及时确认连接。", "en": "WeCom did not confirm the connection in time."},
   "AgentChannels.wecom-connection-replaced": {"zh": "机器人已在其他位置连接。", "en": "The bot is connected elsewhere."},
@@ -29,7 +56,6 @@ export const MESSAGES = {
   "Common.show": { "zh": "显示", "en": "Show" },
   "Common.default": { "zh": "默认", "en": "Default" },
   "backdrops.fromSlackTheme": { "zh": "取自 Slack 的 {name} 主题", "en": "From Slack's {name} theme" },
-  "ContactAuthor.wechatQr": { "zh": "作者微信二维码", "en": "The author's WeChat QR code" },
   "ResumableSessions.desktop": { "zh": "桌面", "en": "Desktop" },
   "ResumableSessions.handoff": { "zh": "历史移交", "en": "History handoff" },
   "ResumableSessions.handoffHint": { "zh": "下一条消息会通过已导入的历史继续，不恢复来源产品的原生会话。", "en": "Your next message continues from the imported history in a new native session." },
@@ -75,13 +101,13 @@ export const MESSAGES = {
   "ProjectChoices.copy": {"zh": "副本", "en": "Copy"},
   "ProjectChoices.detached": {"zh": "未关联分支", "en": "Detached HEAD"},
   "ProjectChoices.source": {"zh": "源项目：{path}", "en": "Source project: {path}"},
-  "ContactAuthor.createIssue": {"zh": "创建 GitHub Issue（预填问题信息）", "en": "Create a GitHub issue with problem details"},
-  "ContactAuthor.title": {"zh": "找作者", "en": "Contact the author"},
-  "ContactAuthor.description": {"zh": "遇到问题了？扫码联系作者，我来帮你看看。", "en": "Having trouble? Scan the WeChat QR code and I’ll help you out."},
+  "ContactAuthor.createIssue": {"zh": "在 Curia 的 GitHub 仓库创建问题（预填下方已预览信息）", "en": "Create an issue in Curia's GitHub repository with the previewed details"},
+  "ContactAuthor.title": {"zh": "问题反馈", "en": "Report a problem"},
+  "ContactAuthor.description": {"zh": "请先核对下方问题信息；点击 GitHub Issue 将打开 Curia 的反馈页，提交前仍可编辑。", "en": "Review the details below first. GitHub Issue opens Curia's feedback page, where you can edit them before submitting."},
   "ContactAuthor.preview": {"zh": "查看问题信息", "en": "Preview problem details"},
-  "ContactAuthor.reportHint": {"zh": "仅包含版本、系统、语言和本次错误，常见密钥字段已隐藏。复制前可以检查内容，再通过微信发给作者。", "en": "Includes the version, OS, language and this error only. Common secret fields are hidden. Review before copying and sharing via WeChat."},
+  "ContactAuthor.reportHint": {"zh": "仅包含版本、系统、语言和本次错误；常见密钥和本机绝对路径已隐藏。请在复制或打开 GitHub 前检查内容，不要分享私人数据。", "en": "Includes the version, OS, language and this error only. Common secrets and local absolute paths are hidden. Review before copying or opening GitHub, and do not share private data."},
   "ContactAuthor.copy": {"zh": "复制问题信息", "en": "Copy problem details"},
-  "ContactAuthor.copied": {"zh": "已复制，可通过微信发给作者。", "en": "Copied. You can send it to the author via WeChat."},
+  "ContactAuthor.copied": {"zh": "已复制，可在核对后用于反馈。", "en": "Copied. Review before sharing in a feedback issue."},
   "ContactAuthor.copyFailed": {"zh": "复制失败，请展开问题信息后手动复制。", "en": "Could not copy. Expand the problem details and copy them manually."},
   "ContactAuthor.crashed": {"zh": "界面遇到了异常，可以重新加载，或联系作者帮忙。", "en": "The interface encountered an error. Reload it or contact the author for help."},
   "ContactAuthor.reload": {"zh": "重新加载", "en": "Reload"},
@@ -243,9 +269,9 @@ export const MESSAGES = {
   "ConversationChat.editAndSendTooltip": {"zh": "编辑后作为新消息发送", "en": "Edit to send: back into the input, sent as a new message"},
   "ChatComposer.editingMessage": {"zh": "发送修改后，从此处继续并撤回后续对话。", "en": "Editing a message: sending starts again from here and takes back what followed"},
   "ChatComposer.cancelEdit": {"zh": "取消编辑", "en": "Cancel edit"},
-  "MessageEdit.forkInstead": {"zh": "这条消息不能在原处编辑：{reason}。要从它之前 fork 一个新会话，在那里改这条消息吗？", "en": "This message cannot be edited where it is: {reason}. Fork a new conversation before it and change the message there?"},
-  "MessageEdit.forkHandoff": {"zh": "这条消息不能在原处编辑：{reason}。要从它之前 fork 一个新会话，在那里改这条消息吗？\n原会话不会变。这个 Agent 接不上原会话，新会话靠聊天记录接上，之前工具调用等细节不在其中。确认后新会话会立即开始读记录，会消耗额度；这条消息会放进它的输入框，改好再发。", "en": "This message cannot be edited where it is: {reason}. Fork a new conversation before it and change the message there?\nThis conversation stays as it is. The agent cannot go on from its session here, so the new one picks up from the chat, without details such as earlier tool calls. It starts reading as soon as you confirm, which uses your quota; this message goes into its input to change and send."},
-  "MessageEdit.fork": {"zh": "fork 新会话", "en": "Fork"},
+  "MessageEdit.forkInstead": {"zh": "无法原地编辑：{reason}。从此消息前创建分支，并在其中编辑？", "en": "Cannot edit in place: {reason}. Create a branch before this message and edit it there?"},
+  "MessageEdit.forkHandoff": {"zh": "无法原地编辑：{reason}。从此消息前创建分支，并在其中编辑？\n原会话不会变。这个 Agent 接不上原会话，新会话靠聊天记录接上，之前工具调用等细节不在其中。确认后新会话会立即开始读记录，会消耗额度；这条消息会放进它的输入框，改好再发。", "en": "Cannot edit in place: {reason}. Create a branch before this message and edit it there?\nThis conversation stays as it is. The agent cannot go on from its session here, so the new one picks up from the chat, without details such as earlier tool calls. It starts reading as soon as you confirm, which uses your quota; this message goes into its input to change and send."},
+  "MessageEdit.fork": {"zh": "创建分支", "en": "Create branch"},
   "ChatComposer.restoreFiles": {"zh": "同时撤回之后的文件改动", "en": "Also restore the files changed since"},
   "ChatComposer.restoreFilesPreview": {"zh": "（{count} 个文件，+{insertions} −{deletions}）", "en": " ({count} files, +{insertions} −{deletions})"},
   "ChatComposer.restoreFilesNothing": {"zh": "（之后没有改过文件）", "en": " (no files changed since)"},
@@ -259,6 +285,12 @@ export const MESSAGES = {
   "composerPlaceholder.queueKey": {"zh": "，{keys} 排到回合结束后发送", "en": "; {keys} queues it after this turn"},
   "composerPlaceholder.steerKey": {"zh": "，{keys} 立刻插入", "en": ", {keys} to insert immediately"},
   "composerPlaceholder.interruptSendKey": {"zh": "，{keys} 打断并发送", "en": ", {keys} to interrupt and send"},
+  "KeyboardShortcuts.editBinding": {"zh": "修改「{action}」快捷键", "en": "Edit shortcut for {action}"},
+  "KeyboardShortcuts.recordBinding": {"zh": "请按新快捷键", "en": "Press new shortcut"},
+  "KeyboardShortcuts.resetBinding": {"zh": "恢复默认", "en": "Reset"},
+  "KeyboardShortcuts.unassigned": {"zh": "未设置", "en": "Unassigned"},
+  "KeyboardShortcuts.invalidBinding": {"zh": "此按键组合不可用，请尝试其他组合。", "en": "This key combination is unavailable. Try another."},
+  "KeyboardShortcuts.bindingConflict": {"zh": "已被「{action}」使用，请尝试其他组合。", "en": "Already used by {action}. Try another combination."},
   "KeyboardShortcuts.newTask": {"zh": "新建任务", "en": "New task"},
   "KeyboardShortcuts.quickAddTask": {"zh": "看板新建任务", "en": "New task from board"},
   "KeyboardShortcuts.openSettings": {"zh": "打开 / 关闭设置", "en": "Toggle settings"},
@@ -345,8 +377,7 @@ export const MESSAGES = {
   "SettingsPage.noAccountAgentsHint": {"zh": "尚未安装支持账号管理的 Agent。", "en": "Install an agent that supports account management to sign in and switch accounts here."},
   "SettingsPage.viewAgents": {"zh": "查看外部智能体", "en": "View external agents"},
   "SettingsPage.backToProviders": {"zh": "返回服务商", "en": "Back to providers"},
-  "SettingsPage.providerAdvanced": {"zh": "模型、适用智能体、接口地址", "en": "Models, agents and endpoints"},
-  "SettingsPage.providerCustomSetup": {"zh": "配置模型与连接地址", "en": "Configure models and endpoints"},
+  "SettingsPage.providerAdvanced": {"zh": "高级配置", "en": "Advanced configuration"},
   "SettingsPage.providerPresetHint": {"zh": "默认：{model} · 适用：{agents}", "en": "Default model: {model}. Available to {agents}."},
   "SettingsPage.providerTested": {"zh": "连接测试通过", "en": "Connection test passed"},
   "SettingsPage.providerTestFailed": {"zh": "连接测试失败", "en": "Connection test failed"},
@@ -417,7 +448,7 @@ export const MESSAGES = {
   "AgentProfiles.context": {"zh": "补充说明（可选）", "en": "Additional context (optional)"},
   "AgentProfiles.contextPlaceholder": {"zh": "背景、文件范围、交付要求", "en": "Background, file scope, expected output…"},
   "AgentProfiles.noAvailable": {"zh": "暂无可调用智能体，请新建或调整调用范围。", "en": "No agents are available to this conversation. Create an agent or adjust callable agents in Agents."},
-  "AgentProfiles.resultReturned": {"zh": "委派结果已回传，主会话继续", "en": "Delegation result returned; the main conversation will continue"},
+  "AgentProfiles.resultReturned": {"zh": "委派结果已回传", "en": "Delegation result returned"},
   "AgentProfiles.resultReceived": {"zh": "委派结果", "en": "Delegation result received"},
   "AgentProfiles.resultsReceived": {"zh": "{count} 个委派结果", "en": "{count} delegation results received"},
   "AgentProfiles.history": {"zh": "委派记录", "en": "Delegation history"},
@@ -479,11 +510,11 @@ export const MESSAGES = {
   "AgentProfiles.cancelCall": {"zh": "取消委派", "en": "Cancel delegation"},
   "AgentProfiles.parent": {"zh": "返回主会话", "en": "Back to main conversation"},
   "ManagedComposer.messageToMember": {"zh": "给成员的话", "en": "Message to the member"},
-  "ManagedComposer.steerPlaceholder": {"zh": "对正在工作的成员说一句，它会在这一轮里接住{keys}", "en": "Say something to the member at work; it takes it within this turn{keys}"},
+  "ManagedComposer.steerPlaceholder": {"zh": "补充指令…", "en": "Add instructions…"},
   "ManagedComposer.redirect": {"zh": "打断并纠偏", "en": "Interrupt and redirect"},
-  "ManagedComposer.redirectPlaceholder": {"zh": "写下要成员调整的地方，它会停下手里这一步，带着这句话接着做{keys}", "en": "Say what the member should change; it stops the step it is on and goes on with this{keys}"},
-  "ManagedComposer.redirectHint": {"zh": "会打断成员正在做的这一步，已改的文件保留", "en": "Interrupts the step the member is on; files it changed are kept"},
-  "ManagedComposer.steerHint": {"zh": "只插进成员正在进行的这一轮，不会另开回合", "en": "Goes into the turn the member is running; it never starts another"},
+  "ManagedComposer.redirectPlaceholder": {"zh": "输入调整指令…", "en": "Enter correction…"},
+  "ManagedComposer.redirectHint": {"zh": "将中断当前步骤，已改文件保留", "en": "Interrupts the current step; keeps changed files"},
+  "ManagedComposer.steerHint": {"zh": "插入本轮，不另开回合", "en": "Insert in this turn, not a new turn"},
   "ManagedComposer.notTaken": {"zh": "这一轮已经结束或现在插不进去，这句话没有发送", "en": "The turn has ended or takes no message right now; this was not sent"},
   "AgentProfiles.queued": {"zh": "排队中", "en": "Queued"},
   "AgentProfiles.starting": {"zh": "正在启动", "en": "Starting"},
@@ -493,18 +524,14 @@ export const MESSAGES = {
   "AgentProfiles.failed": {"zh": "失败", "en": "Failed"},
   "AgentProfiles.cancelled": {"zh": "已取消", "en": "Cancelled"},
   "Readiness.unknownProvider": { "zh": "已安装，本机服务商尚未确认。", "en": "Installed; native provider setup is not yet confirmed" },
-  "SetupGuide.title": {"zh": "检查使用环境", "en": "Check your setup"},
-  "SetupGuide.stepConnect": {"zh": "连接核心", "en": "Connect"},
-  "SetupGuide.stepAgent": {"zh": "配置智能体", "en": "Agent"},
-  "SetupGuide.stepSessions": {"zh": "历史会话", "en": "History"},
-  "SetupGuide.stepDone": {"zh": "完成", "en": "Done"},
+  "SetupGuide.title": {"zh": "历史会话", "en": "Session history"},
   "ShortcutsDialog.title": {"zh": "键盘快捷键", "en": "Keyboard shortcuts"},
   "SetupGuide.done": {"zh": "准备好了。", "en": "You’re all set."},
   "SetupGuide.waiting": {"zh": "正在读取环境和配置…", "en": "Reading your environment and configuration…"},
   "SetupGuide.disconnected": {"zh": "连接工作台后继续检查，进度已保留。", "en": "Reconnect to the workspace to continue. Your progress is saved."},
   "SetupGuide.chooseAgent": {"zh": "选择要使用的外部智能体", "en": "Choose an external agent"},
-  "SetupGuide.pause": {"zh": "退出引导", "en": "Exit guide"},
-  "SetupGuide.resumeHint": {"zh": "从左下角「帮助 → 检查使用环境」继续。", "en": "Resume from Help → Check your setup at the bottom left."},
+  "SetupGuide.pause": {"zh": "关闭", "en": "Close"},
+  "SetupGuide.resumeHint": {"zh": "可在设置的「引导」中打开历史会话。", "en": "Open Session history under Guide in Settings."},
   "SetupGuide.agents": {"zh": "打开外部智能体", "en": "Open external agents"},
   "SetupGuide.enable": {"zh": "启用这个外部智能体", "en": "Enable this external agent"},
   "SetupGuide.providers": {"zh": "配置服务商", "en": "Configure a provider"},
@@ -522,6 +549,9 @@ export const MESSAGES = {
   "SetupGuide.findingSessions": {"zh": "正在查找本机的外部会话…", "en": "Looking for external sessions on this computer…"},
   "SetupGuide.sessionsFound": {"zh": "找到 {count} 个会话", "en": "Found {count} {count, plural, one {conversation} other {conversations}}"},
   "SetupGuide.skipSessions": {"zh": "从新会话开始", "en": "Start fresh"},
+  "ResumableSessions.search": {"zh": "搜索历史会话", "en": "Search session history"},
+  "ResumableSessions.noMatches": {"zh": "没有匹配的历史会话。", "en": "No matching sessions."},
+  "ResumableSessions.empty": {"zh": "暂无可继续的历史会话。", "en": "No sessions available to continue."},
   "ResumableSessions.title": {"zh": "继续最近的会话", "en": "Continue recent conversations"},
   "ResumableSessions.found": {"zh": "在这台电脑上找到 {count} 个 {agents} 会话，挑一个接着聊吧。", "en": "Found {count} {agents} {count, plural, one {session} other {sessions}} on this computer. Pick one to continue."},
   "ResumableSessions.resume": {"zh": "接着聊", "en": "Continue"},
@@ -544,14 +574,14 @@ export const MESSAGES = {
   "Readiness.authorize-on-use": {"zh": "已安装，首次使用需在浏览器授权。", "en": "Installed; browser authorization is requested on first use"},
   "Readiness.nativeProviderReady": {"zh": "已就绪 · 本机服务商配置", "en": "Ready · Local provider configuration"},
   "Readiness.signedInReady": {"zh": "已就绪 · 登录账号", "en": "Ready · Signed-in account"},
-  "InstalledAgentsSettings.nativeProviderHint": {"zh": "沿用现有配置，无需登录官方账号或重新填写 Key。新进程生效。", "en": "Keep using the existing configuration without an official account login or entering the key again. Local configuration changes apply when a new agent process starts."},
-  "InstalledAgentsSettings.nativeModelsUnchecked": {"zh": "已安装 · 本机模型未验证", "en": "Installed · local models not checked"},
+  "InstalledAgentsSettings.nativeProviderHint": {"zh": "沿用本机配置，新进程生效。", "en": "Use the existing local configuration. Applies to new processes."},
+  "InstalledAgentsSettings.nativeModelsUnchecked": {"zh": "本机模型未验证", "en": "Local models not checked"},
   "InstalledAgentsSettings.nativeModelsChecking": {"zh": "正在读取本机模型…", "en": "Reading local models…"},
   "InstalledAgentsSettings.nativeModelsListed": {"zh": "已读到 {count} 个本机模型", "en": "Local model catalog: {count}"},
   "InstalledAgentsSettings.nativeModelsUnavailable": {"zh": "未读到本机模型", "en": "Could not read local models"},
   "InstalledAgentsSettings.verifyNativeModels": {"zh": "验证本机模型", "en": "Check local models"},
   "InstalledAgentsSettings.verifyNativeModelsAgain": {"zh": "重新验证", "en": "Check again"},
-  "InstalledAgentsSettings.nativeModelsHint": {"zh": "只读取模型列表，不发送消息。首次验证可能需要准备运行时。", "en": "Only lists models, without sending a message. The first check may prepare the runtime."},
+  "InstalledAgentsSettings.nativeModelsHint": {"zh": "仅读取模型列表，不发送消息。首次可能初始化运行时。", "en": "Only lists models, without sending a message. The first check may prepare the runtime."},
   "InstalledAgentsSettings.nativeModelsHelp": {"zh": "新会话沿用本机配置时可查看模型，也可检查 {agent} 的模型设置或选择其他服务商。", "en": "To view local models, start a new chat using the local configuration or check the {agent} model settings. You can also use an Curia provider."},
   "Readiness.accountReady": {"zh": "环境已就绪", "en": "Environment ready"},
   "Readiness.providerReady": {"zh": "服务商已配置", "en": "Provider configured"},
@@ -1507,8 +1537,8 @@ export const MESSAGES = {
     "en": "View screenshot"
   },
   "ChatBrowserCard.fullPageScreenshotClickToView": {
-    "zh": "长截图 · 点击看全图",
-    "en": "Full-page screenshot · Click to view"
+    "zh": "查看全图",
+    "en": "View full image"
   },
   "ChatBrowserCard.imageIsNoLongerAvailable": {
     "zh": "图片不在了：{path}",
@@ -2069,7 +2099,7 @@ export const MESSAGES = {
     "en": "Change model and reasoning effort after this turn ends"
   },
   "ChatOptionsBar.switchingPermission": {
-    "zh": "切换权限中…",
+    "zh": "正在切换权限…",
     "en": "Switching permissions…"
   },
   "ChatPicker.defaultModel": {
@@ -2165,8 +2195,8 @@ export const MESSAGES = {
     "en": "Execution permissions"
   },
   "ChatPlan.planAwaitingApprovalViewOnTheRightRespond": {
-    "zh": "计划待确认 · 右侧查看，下方回答",
-    "en": "Plan awaiting approval · View on the right, respond below"
+    "zh": "查看待确认计划",
+    "en": "View plan awaiting approval"
   },
   "ChatPlan.planView": {
     "zh": "计划 · {value1} · 查看",
@@ -2209,16 +2239,16 @@ export const MESSAGES = {
     "en": "Stop"
   },
   "ChatPlan.planAwaitingYourApproval": {
-    "zh": "计划等你确认{value1}{value2}{value3}{value4}",
-    "en": "Plan awaiting your approval{value1}{value2}{value3}{value4}"
+    "zh": "待确认{value1}{value2}{value3}{value4}",
+    "en": "Awaiting approval{value1}{value2}{value3}{value4}"
   },
   "ChatPlan.fullPlanOnTheRight": {
     "zh": "完整计划在右侧",
     "en": "Full plan on the right"
   },
   "ChatPlan.viewFullPlanInInspector": {
-    "zh": "在检查器里看完整计划",
-    "en": "View full plan in inspector"
+    "zh": "查看计划",
+    "en": "View plan"
   },
   "ChatPlan.assignToSquad": {
     "zh": "交给团队",
@@ -2233,8 +2263,8 @@ export const MESSAGES = {
     "en": "After approval, the team lead assigns work to members of “{value1}” using this plan."
   },
   "ChatPlan.dependenciesAreUnfinishedSaveThePlanNowThen": {
-    "zh": "依赖未完成，暂时仅能保存计划，待依赖完成后执行。",
-    "en": "Dependencies are unfinished. Save the plan now, then implement it when the dependencies finish."
+    "zh": "依赖未完成",
+    "en": "Dependencies unfinished"
   },
   "ChatPlan.collapse": {
     "zh": "收起",
@@ -2357,8 +2387,8 @@ export const MESSAGES = {
     "en": "More"
   },
   "ChatPreviewSet.position": {
-    "zh": "{label} · {index} / {count}",
-    "en": "{label} · {index} of {count}"
+    "zh": "{index} / {count}",
+    "en": "{index} of {count}"
   },
   "ChatPreviewCard.reload": {
     "zh": "重新加载",
@@ -2393,8 +2423,8 @@ export const MESSAGES = {
     "en": "Change task projects in task details"
   },
   "ChatProjects.appliesWhenTheMenuClosesAgentRestartsIn": {
-    "zh": "关闭菜单后重启当前会话的智能体，加载新目录。",
-    "en": "Applies when the menu closes. Agent restarts in the same conversation with the new directories"
+    "zh": "关闭菜单应用，随后重启智能体",
+    "en": "Applies on close; restarts the agent"
   },
   "ChatProjects.conversationProjects": {
     "zh": "会话的项目：{value1}",
@@ -2459,7 +2489,7 @@ export const MESSAGES = {
   "ChatRequestCards.allowSiteAlways": {"zh": "始终允许这个网站", "en": "Always allow this site"},
   "ChatRequestCards.allowedSiteAlways": {"zh": "已允许，所有会话都不再询问这个网站", "en": "Allowed in every conversation from now on"},
   "SettingsPage.alwaysAllowedSites": {"zh": "始终允许的网站", "en": "Always allowed sites"},
-  "SettingsPage.alwaysAllowedSitesDescription": {"zh": "列表中的主机名无需确认。可在确认卡选择始终允许。", "en": "Agents open these sites without asking, matched by the exact host name. Add one with “Always allow this site” on the confirmation card."},
+  "SettingsPage.alwaysAllowedSitesDescription": {"zh": "这些主机名无需逐次确认。可在确认卡中添加。", "en": "These exact hosts need no approval. Add sites from the confirmation card."},
   "SettingsPage.noAlwaysAllowedSites": {"zh": "还没有", "en": "None yet"},
   "SettingsPage.siteAllowedAgo": {"zh": "{ago}允许", "en": "Allowed {ago}"},
   "SettingsPage.removeSite": {"zh": "移除", "en": "Remove"},
@@ -2480,12 +2510,12 @@ export const MESSAGES = {
     "en": "Cancelled"
   },
   "ChatRequestCards.agentAsksAnswerBelow": {
-    "zh": "提问：{value1} · 下方回答",
-    "en": "Agent asks: {value1} · Answer below"
+    "zh": "待回答：{value1}",
+    "en": "Awaiting answer: {value1}"
   },
   "ChatRequestCards.approvalNeededRespondBelow": {
-    "zh": "待确认：{what} · 下方回答",
-    "en": "Approval needed: {what} · Respond below"
+    "zh": "待确认：{what}",
+    "en": "Awaiting approval: {what}"
   },
   "ChatRequestCards.agentWantsToOpen": {
     "zh": "请求打开 {value1}",
@@ -2584,8 +2614,8 @@ export const MESSAGES = {
     "en": "Next"
   },
   "ChatRequestCards.answeredQuestions": {
-    "zh": "回答了 {count} 个问题",
-    "en": "Answered {count} {count, plural, one {question} other {questions}}"
+    "zh": "{count} 个问题",
+    "en": "Questions: {count}"
   },
   "ChatRequestCards.answeredQuestion": {
     "zh": "回答了问题",
@@ -2715,6 +2745,8 @@ export const MESSAGES = {
     "zh": "删除 ",
     "en": "Delete "
   },
+  "ChatToolCard.toolInput": {"zh": "输入", "en": "Input"},
+  "ChatToolCard.toolOutput": {"zh": "输出", "en": "Output"},
   "ChatToolCard.edit": {
     "zh": "编辑:",
     "en": "Edit:"
@@ -2748,12 +2780,12 @@ export const MESSAGES = {
     "en": "Quota exhausted · Resuming…"
   },
   "ChatUsageLimit.quotaExhaustedResumed": {
-    "zh": "额度已用完 · 已继续",
-    "en": "Quota exhausted · Resumed"
+    "zh": "额度恢复后继续",
+    "en": "Resumed after quota reset"
   },
   "ChatUsageLimit.quotaExhaustedResumedAt": {
-    "zh": "额度已用完 · 已于{value1} 继续",
-    "en": "Quota exhausted · Resumed at {value1}"
+    "zh": "额度恢复后于{value1}继续",
+    "en": "Resumed at {value1} after quota reset"
   },
   "ChatUsageLimit.quotaExhaustedAutoResumeAt": {
     "zh": "额度已用完 · 将在{value1} 自动继续",
@@ -2915,13 +2947,17 @@ export const MESSAGES = {
     "zh": "导出会话",
     "en": "Export conversation"
   },
+  "ConversationActions.exportFull": {
+    "zh": "导出完整会话（含关联会话）",
+    "en": "Export full conversation (includes related chats)"
+  },
   "ConversationActions.exportBranch": {
-    "zh": "导出（仅当前会话）",
-    "en": "Export (this conversation only)"
+    "zh": "导出当前会话",
+    "en": "Export this conversation"
   },
   "ConversationActions.exportDeliverables": {
-    "zh": "导出（仅文件与附件）",
-    "en": "Export (files and attachments only)"
+    "zh": "导出文件与附件",
+    "en": "Export files and attachments"
   },
   "ConversationActions.exportSensitiveHint": {
     "zh": "归档含聊天原文，可能含敏感信息。仍要导出？",
@@ -3184,12 +3220,12 @@ export const MESSAGES = {
     "en": "Loading chat history"
   },
   "ConversationChat.forkBeforeThisMessageCreateAConversationUp": {
-    "zh": "从此消息前创建分支，原消息留在输入框；无法续接时读取聊天记录。",
-    "en": "Fork before this message: create a conversation up to it, with this message in the composer; an agent that cannot go on from this session reads the chat first"
+    "zh": "从此消息前创建分支（原消息待编辑；无法续接时读取历史）",
+    "en": "Branch before this message (edit the original message in the new chat; reads history if the session cannot be resumed)"
   },
   "ConversationChat.forkHereCreateAConversationThroughThisTurn": {
-    "zh": "从此轮创建会话分支",
-    "en": "Fork here: create a conversation through this turn"
+    "zh": "从本轮创建分支",
+    "en": "Branch from this turn"
   },
   "ConversationChat.copyMessage": {
     "zh": "复制消息",
@@ -3200,8 +3236,8 @@ export const MESSAGES = {
     "en": "Jump to original quote"
   },
   "ConversationChat.handedOffToWithNoAdditionalInstructions": {
-    "zh": "移交给 {value1}，无补充说明",
-    "en": "Handed off to {value1} with no additional instructions"
+    "zh": "已移交至 {value1}",
+    "en": "Handed off to {value1}"
   },
   "ConversationChat.additionalInstructions": {
     "zh": "追加指令",
@@ -3316,7 +3352,7 @@ export const MESSAGES = {
     "en": "Comment on this reply"
   },
   "ConversationDraft.newConversation": {
-    "zh": "新会话",
+    "zh": "新建会话",
     "en": "New conversation"
   },
   "ConversationDraft.openIn": {
@@ -3364,12 +3400,12 @@ export const MESSAGES = {
     "en": "Loading changes…"
   },
   "ConversationInspector.thisConversationSProjectIsNotInA": {
-    "zh": "这个会话的项目不在 git 仓库里，没有可以对比的改动。",
-    "en": "This conversation's project is not in a Git repository. There are no changes to compare."
+    "zh": "项目未纳入 Git，无法查看改动。",
+    "en": "Project is not in Git; changes unavailable."
   },
   "ConversationInspector.noStartingCommitWasRecordedForThisConversation": {
-    "zh": "会话开始时还没有记录起点，看不到这之后的提交",
-    "en": "No starting commit was recorded for this conversation, so later commits cannot be shown"
+    "zh": "未记录起始提交",
+    "en": "No starting commit recorded"
   },
   "ConversationInspector.commitsInThisConversation": {
     "zh": "本次会话的提交",
@@ -3384,8 +3420,8 @@ export const MESSAGES = {
     "en": "No uncommitted changes"
   },
   "ConversationInspector.youShareTheProjectDirectoryUncommittedChangesMay": {
-    "zh": "项目目录和你共用，未提交的改动里也可能有你自己的。",
-    "en": "You share the project directory. Uncommitted changes may include your own work."
+    "zh": "未提交改动可能包含你的修改。",
+    "en": "Uncommitted changes may include your own work."
   },
   "ConversationInspector.conversationInspector": {
     "zh": "会话检查器",
@@ -3455,9 +3491,9 @@ export const MESSAGES = {
   "ConversationList.kindsConversations": {"zh": "仅会话", "en": "Conversations only"},
   "ConversationList.kindsDiscussions": {"zh": "仅群聊", "en": "Group chats only"},
   "ConversationList.kindsTasks": {"zh": "仅任务", "en": "Tasks only"},
-  "ConversationList.noStartedTasksYet": {"zh": "暂无已开始任务。开始后会显示对应聊天。", "en": "No started tasks yet. A task's chat is listed here as soon as it starts."},
+  "ConversationList.noStartedTasksYet": {"zh": "暂无任务会话", "en": "No task conversations"},
   "ConversationList.showAllKinds": {"zh": "显示全部", "en": "Show all"},
-  "ConversationList.noGroupChatsYet": {"zh": "暂无群聊。点 ＋ 后选择「群聊讨论」。", "en": "No group chats yet. Click ＋ at the top right and switch to Group chat."},
+  "ConversationList.noGroupChatsYet": {"zh": "暂无群聊", "en": "No group chats"},
   "ConversationPeek.details": {"zh": "会话详情", "en": "Conversation details"},
   "DiscussionPeek.details": {"zh": "群聊详情", "en": "Group chat details"},
   "DiscussionPeek.chair": {"zh": "主持", "en": "Chair"},
@@ -3513,12 +3549,12 @@ export const MESSAGES = {
     "en": "Title, project name, or chat content"
   },
   "ConversationList.noConversationsYetClickAtTheTopRight": {
-    "zh": "还没有会话，点右上角的 ＋ 新建。",
-    "en": "No chats yet. Click ＋ at the top right to create one."
+    "zh": "暂无会话",
+    "en": "No conversations"
   },
   "ConversationList.noConversationsMatch": {
-    "zh": "没有找到匹配「{needle}」的会话。",
-    "en": "No chats match “{needle}”."
+    "zh": "未找到会话",
+    "en": "No matching conversations"
   },
   "ConversationList.newConversationIn": {
     "zh": "在 {value1} 新建会话",
@@ -3549,8 +3585,8 @@ export const MESSAGES = {
     "en": "New activity"
   },
   "ConversationView.forkedFrom": {
-    "zh": "从「{value1}」fork",
-    "en": "Forked from “{value1}”"
+    "zh": "分支来源：{value1}",
+    "en": "Branch source: {value1}"
   },
   "ConversationView.forkedFromADeletedConversation": {
     "zh": "fork 自一条已删除的会话",
@@ -3593,8 +3629,8 @@ export const MESSAGES = {
     "en": "Analyze {value1}{value2}"
   },
   "ConversationView.fromRoutine": {
-    "zh": "来自定时任务{value1} ·{value2}",
-    "en": "From routine {value1} ·{value2}"
+    "zh": "来自定时任务：{value1}",
+    "en": "From routine: {value1}"
   },
   "ConversationView.backToGroupChat": {
     "zh": "回到群聊",
@@ -3742,9 +3778,9 @@ export const MESSAGES = {
   "DiscussionView.allReviewersPassed": {"zh": "评审通过 {count}/{count}", "en": "Passed by all {count} reviewers"},
   "DiscussionView.notPassed": {"zh": "未全部通过评审", "en": "Not passed by every reviewer"},
   "DiscussionView.revisedTimes": {"zh": "修订 {count} 次", "en": "Revised {count} {count, plural, one {time} other {times}}"},
-  "DiscussionView.discussThisDraft": {"zh": "讨论此稿", "en": "Discuss this draft"},
+  "DiscussionView.discussThisDraft": {"zh": "继续讨论", "en": "Continue discussion"},
   "DiscussionView.discussThisDraftTopic": {"zh": "围绕下面这份稿子讨论：它有什么问题、怎么落地。\n\n{text}", "en": "Discuss the draft below: what is wrong with it, and how to carry it out.\n\n{text}"},
-  "DiscussionView.createTaskFromDraft": {"zh": "从定稿新建任务", "en": "Create a task from the draft"},
+  "DiscussionView.createTaskFromDraft": {"zh": "新建任务", "en": "New task"},
   "DiscussionView.reviewProgress": {"zh": "评审进度", "en": "Review progress"},
   "DiscussionView.passedCount": {"zh": "通过 {passed}/{total}", "en": "{passed}/{total} passed"},
   "DiscussionView.changeCount": {"zh": "需修改 {count}/{total}", "en": "{count}/{total} want changes"},
@@ -3754,9 +3790,9 @@ export const MESSAGES = {
   "DiscussionView.finalWithoutPass": {"zh": "第 {version} 版定稿（未全通过）", "en": "Draft {version} is final without every reviewer passing it"},
   "DiscussionView.author": {"zh": "作者", "en": "Author"},
   "DiscussionView.reviewer": {"zh": "评审", "en": "Reviewer"},
-  "DiscussionView.reviewComposerRunning": {"zh": "下步发送补充内容；评审中暂不能 @成员。", "en": "What you add goes to the members at the next step; members can't be named while reviews are out"},
+  "DiscussionView.reviewComposerRunning": {"zh": "补充意见…", "en": "Add feedback…"},
   "DiscussionView.reviewComposerStopped": {"zh": "补充意见后重新评审，或 @成员追问。", "en": "Add notes and the author revises again for review; @ a member to ask them alone"},
-  "DiscussionView.namesWaitForTheReview": {"zh": "评审进行中，点名要等这一步结束", "en": "Names wait until the reviews are in"},
+  "DiscussionView.namesWaitForTheReview": {"zh": "评审中，暂不能 @成员", "en": "You can’t @ members during review"},
   "discussionFormats.research": {"zh": "分工调研", "en": "Split research"},
   "discussionFormats.researchDescription": {"zh": "分头查证并汇总", "en": "Look into parts separately, then report"},
   "discussionFormats.researchFlow": {"zh": "拆题 → 分头调研 → 汇总", "en": "The chair splits the question → the others each look into a part → the chair reports"},
@@ -3773,14 +3809,14 @@ export const MESSAGES = {
   "DiscussionView.researchReport": {"zh": "汇总报告", "en": "Report"},
   "DiscussionView.researchProgress": {"zh": "调研进度", "en": "Research progress"},
   "DiscussionView.researchReportTitle": {"zh": "调研报告", "en": "Research report"},
-  "DiscussionView.discussThisReport": {"zh": "讨论报告", "en": "Discuss this report"},
+  "DiscussionView.discussThisReport": {"zh": "继续讨论", "en": "Continue discussion"},
   "DiscussionView.discussThisReportTopic": {"zh": "围绕下面这份调研报告讨论：该怎么做、先做什么。\n\n{text}", "en": "Discuss the research report below: what to do, and what first.\n\n{text}"},
   "DiscussionView.researcher": {"zh": "调研", "en": "Researcher"},
-  "DiscussionView.researchComposerRunning": {"zh": "下步发送补充内容；调研中暂不能 @成员。", "en": "What you add goes to the members at the next step; members can't be named while they look"},
+  "DiscussionView.researchComposerRunning": {"zh": "补充内容…", "en": "Add notes…"},
   "DiscussionView.researchComposerStopped": {"zh": "@ 成员可单独追问他查到的内容", "en": "@ a member to ask about what they found"},
-  "DiscussionView.draftFromThis": {"zh": "据此起草一份文稿", "en": "Draft a document from this"},
+  "DiscussionView.draftFromThis": {"zh": "起草文稿", "en": "Draft document"},
   "DiscussionView.draftFromThisTopic": {"zh": "根据下面的讨论结论起草一份文稿，把结论落成可以直接用的内容。\n\n{text}", "en": "Draft a document from the conclusions below, turning them into something ready to use.\n\n{text}"},
-  "DiscussionView.awaitingBelow": {"zh": "在等你确认，在下方处理", "en": "Waiting on you; answer below"},
+  "DiscussionView.awaitingBelow": {"zh": "等待确认", "en": "Awaiting approval"},
   "AgentRequests.membersLabel": {"zh": "成员等你处理的请求", "en": "Members' requests waiting on you"},
   "AgentRequests.delegationsLabel": {"zh": "委派等你处理的请求", "en": "Delegated agents' requests waiting on you"},
   "AgentRequests.waits": {"zh": "{name} 在等你", "en": "{name} is waiting on you"},
@@ -3803,8 +3839,8 @@ export const MESSAGES = {
   "AgentCallResume.blockedQuota": {"zh": "额度已用完，恢复后可继续。", "en": "This agent's quota is used up; resume once it resets."},
   "AgentCallResume.blockedGone": {"zh": "这项委派的子会话已不在，请重新委派。", "en": "This delegation's conversation is gone; delegate it again."},
   "DraftModeSwitch.label": {"zh": "新建", "en": "Start"},
-  "DraftModeSwitch.single": {"zh": "单人会话", "en": "One agent"},
-  "DraftModeSwitch.group": {"zh": "群聊讨论", "en": "Group chat"},
+  "DraftModeSwitch.single": {"zh": "单聊", "en": "Single chat"},
+  "DraftModeSwitch.group": {"zh": "群聊", "en": "Group chat"},
   "DraftModeSwitch.profileBlocks": {"zh": "群聊不支持直接使用已配置的智能体，移除后可切换。", "en": "Group chat members can't use an agent profile; remove it above to switch"},
   "DiscussionDraft.settingsSummary": {"zh": "讨论设置：最多 {rounds} 轮{anonymous}{requirements}", "en": "Settings: up to {rounds} rounds{anonymous}{requirements}"},
   "DiscussionDraft.membersReadOnly": {"zh": "只读", "en": "Read only"},
@@ -3865,12 +3901,12 @@ export const MESSAGES = {
     "en": "Start discussion"
   },
   "DiscussionMemberForm.addAMember": {
-    "zh": "加一位成员",
-    "en": "Add a member"
+    "zh": "添加成员",
+    "en": "Add member"
   },
   "DiscussionMemberForm.theySeeAllEarlierPostsAndJoinFrom": {
-    "zh": "它先看到之前的全部发言，从下一轮开始参与。",
-    "en": "They see all earlier posts and join from the next round."
+    "zh": "可查看全部历史发言，从下一轮参与。",
+    "en": "Can see all earlier posts and joins next round."
   },
   "DiscussionMemberForm.optionalEGCritic": {
     "zh": "选填，如：审查问题",
@@ -3889,16 +3925,16 @@ export const MESSAGES = {
     "en": "Add a member to speak from the next round"
   },
   "DiscussionMentions.askEveryMemberToAnswerNow": {
-    "zh": "每位成员现在都回答",
-    "en": "Ask every member to answer now"
+    "zh": "全员立即回答",
+    "en": "Everyone answers now"
   },
   "DiscussionMentions.stillSpeaking": {
     "zh": "还在发言",
     "en": "Still speaking"
   },
   "DiscussionMentions.askOnlyThem": {
-    "zh": "只问它 · {value1}",
-    "en": "Ask only them · {value1}"
+    "zh": "{value1}",
+    "en": "{value1}"
   },
   "DiscussionMentions.mentionMember": {
     "zh": "提到成员",
@@ -3929,8 +3965,8 @@ export const MESSAGES = {
     "en": "Shared requirements for length, style, reasoning, or output format"
   },
   "DiscussionRequirements.appliesToEveryMemberEveryRoundAndThe": {
-    "zh": "适用于所有成员的发言和总结。清空后不加额外要求，预设会替换当前内容。",
-    "en": "Applies to every member, every round, and the chair's summary. Clear to add no extra requirements. Choosing a preset replaces the current content."
+    "zh": "适用于全员发言及总结；清空后不加额外要求。",
+    "en": "Applies to every member’s posts and summary. Clear to add no extra requirements."
   },
   "DiscussionView.pause": {
     "zh": "暂停",
@@ -4084,12 +4120,12 @@ export const MESSAGES = {
     "en": "Discussion summary"
   },
   "DiscussionView.createTaskFromConclusions": {
-    "zh": "从结论新建任务",
-    "en": "Create task from conclusions"
+    "zh": "新建任务",
+    "en": "New task"
   },
   "DiscussionView.createTaskFromAnswer": {
-    "zh": "从回答新建任务",
-    "en": "Create task from answer"
+    "zh": "新建任务",
+    "en": "New task"
   },
   "DiscussionView.copyPost": {
     "zh": "复制发言",
@@ -5490,6 +5526,7 @@ export const MESSAGES = {
     "zh": "{by}填入{value2}。保存前请检查命令。",
     "en": "{by}filled {value2}. Review the commands before saving."
   },
+  "ProjectConfigDialog.saveFailed": { "zh": "保存失败，请重试。", "en": "Could not save. Try again." },
   "ProjectConfigDialog.projectConfiguration": {
     "zh": "项目配置",
     "en": "Project configuration"
@@ -5539,8 +5576,8 @@ export const MESSAGES = {
     "en": "No project"
   },
   "ProjectPicker.absoluteProjectPathEGIdeaprojectsApp": {
-    "zh": "项目的绝对路径，如 ~/IdeaProjects/app",
-    "en": "Absolute project path, e.g. ~/IdeaProjects/app"
+    "zh": "项目绝对路径",
+    "en": "Absolute project path"
   },
   "ProjectPicker.projectPath": {
     "zh": "项目路径",
@@ -5740,8 +5777,8 @@ export const MESSAGES = {
     "en": "Maximum concurrent Agents"
   },
   "SettingsPage.atTheLimitNewConversationsMustWaitAnd": {
-    "zh": "达到上限后新会话等待、预约任务排队；待确认会话计入。调低不停止当前任务，各智能体仍受总上限限制。",
-    "en": "At the limit, new conversations must wait and schedules queue. Agents awaiting approval count too. Lowering the limit does not stop running conversations. Per-Agent limits below also follow this total limit."
+    "zh": "满额时新会话与预约任务排队，待审批计入。调低不停止当前任务，各智能体仍受总上限约束。",
+    "en": "New chats and schedules queue at the limit. Awaiting approval counts. Lowering does not stop running tasks; the total still bounds each agent."
   },
   "SettingsPage.items": {
     "zh": "个",
@@ -5776,8 +5813,8 @@ export const MESSAGES = {
     "en": "Let Agents read your Curia records"
   },
   "SettingsPage.agentsCanListAndReadYourConversationsTasks": {
-    "zh": "允许智能体只读所有会话、任务和群聊（含其他智能体）。关闭立即生效。",
-    "en": "Agents can list and read your conversations, tasks, and group chats, including those of other Agents. For example, a routine can summarize your week. Disabling immediately blocks access, including for running Agents."
+    "zh": "可只读全部会话、任务和群聊。关闭立即生效。",
+    "en": "Read-only access to all chats, tasks and groups. Disabling immediately blocks access."
   },
   "SettingsPage.connecting": {
     "zh": "连接中…",
@@ -5807,6 +5844,7 @@ export const MESSAGES = {
     "zh": "集成",
     "en": "Integrations"
   },
+  "SettingsPage.groupGuide": { "zh": "引导", "en": "Guide" },
   "SettingsPage.groupPermissions": {
     "zh": "权限",
     "en": "Permissions"
@@ -5832,7 +5870,7 @@ export const MESSAGES = {
     "en": "Unexpected exit"
   },
   "SettingsPage.runAndPermissions": {"zh": "运行与权限", "en": "Run & permissions"},
-  "SettingsPage.perAgentLimits": {"zh": "各智能体的上限", "en": "Per-agent limits"},
+  "SettingsPage.perAgentLimits": {"zh": "各智能体并发上限", "en": "Per-agent limits"},
   "SettingsPage.adjust": {"zh": "调整", "en": "Adjust"},
   "SettingsPage.permissions": {"zh": "权限", "en": "Permissions"},
   "SettingsPage.localAgents": {
@@ -6532,6 +6570,10 @@ export const MESSAGES = {
     "zh": "回到任务看板 Esc",
     "en": "Back to task board Esc"
   },
+  "TaskBoard.allTasks": {"zh": "全部任务", "en": "All tasks"},
+  "TaskBoard.listView": {"zh": "列表", "en": "List"},
+  "TaskBoard.boardView": {"zh": "看板", "en": "Board"},
+  "TaskBoard.noTasks": {"zh": "暂无任务", "en": "No tasks yet"},
   "TaskBoard.filterSort": {"zh": "筛选与排序", "en": "Filter and sort"},
   "TaskBoard.showCancelled": {"zh": "显示已取消", "en": "Show cancelled"},
   "TaskBoard.byRecentActivity": {
@@ -6652,12 +6694,12 @@ export const MESSAGES = {
     "en": "Loading member conversation…"
   },
   "TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe": {
-    "zh": "成员的分工由主持人协调；请返回主持人交流。",
-    "en": "The team lead coordinates member assignments. Return to the team lead to discuss."
+    "zh": "由主持人协调分工。",
+    "en": "The team lead coordinates assignments."
   },
   "TaskChat.startingSyncingCodeAndPreparingWorkspaceThisMay": {
-    "zh": "正在同步代码并准备工作区，启动 {value1}…",
-    "en": "Starting {value1}: syncing code and preparing workspace. This may take a few seconds…"
+    "zh": "正在准备工作区…",
+    "en": "Preparing workspace…"
   },
   "TaskChat.loadingChatHistory": {
     "zh": "正在读取聊天记录…",
@@ -7470,8 +7512,8 @@ export const MESSAGES = {
     "en": "{PRIMARY_KEY_LABEL}click to open"
   },
   "composerPlaceholder.answerTheRequestAboveFirst": {
-    "zh": "先回答上面的请求",
-    "en": "Answer the request above first"
+    "zh": "请先处理待确认请求",
+    "en": "Respond to the pending request first"
   },
   "composerPlaceholder.answerTheRequestAboveFirst_2252": {
     "zh": "先回答上面的请求，",
@@ -8427,8 +8469,8 @@ export const MESSAGES = {
     "en": "Agent returned no text answer"
   },
   "labels.thisTurnIsUnfinishedWaitBeforeForking": {
-    "zh": "这一轮还没结束，等它结束再 fork",
-    "en": "This turn is unfinished. Wait before forking"
+    "zh": "本轮结束后可创建分支",
+    "en": "You can create a branch after this turn ends"
   },
   "labels.messageNotFound": {
     "zh": "找不到这条消息",
@@ -8606,43 +8648,43 @@ export const MESSAGES = {
     "zh": "下次 {value1}",
     "en": "Next {value1}"
   },
-  "palettes.work": { "zh": "工作台", "en": "Workbench" },
+  "palettes.work": { "zh": "灰绿色", "en": "Gray green" },
   "palettes.workDescription": { "zh": "柔和灰阶、衬线字体与暖色操作控件", "en": "Soft neutrals, serif type, and warm controls" },
   "palettes.terracotta": {
-    "zh": "赤陶",
-    "en": "Terracotta"
+    "zh": "暖橙色",
+    "en": "Warm orange"
   },
   "palettes.antumiDefaultNeutralGraysWithTerracotta": {
     "zh": "Curia 的默认，中性灰阶配赤陶色",
     "en": "Curia default: neutral grays with terracotta"
   },
   "palettes.indigo": {
-    "zh": "靛蓝",
-    "en": "Indigo"
+    "zh": "蓝紫色",
+    "en": "Indigo blue"
   },
   "palettes.fromLinearCoolGraysWithIndigo": {
     "zh": "取自 Linear：冷灰和一点靛蓝",
     "en": "From Linear: cool grays with indigo"
   },
   "palettes.nord": {
-    "zh": "极夜",
-    "en": "Nord"
+    "zh": "蓝灰色",
+    "en": "Blue gray"
   },
   "palettes.fromNordPolarBlueGraysAndFrost": {
     "zh": "取自 Nord：极地的蓝灰和霜色",
     "en": "From Nord: polar blue-grays and frost"
   },
   "palettes.paper": {
-    "zh": "宣纸",
-    "en": "Paper"
+    "zh": "米白色",
+    "en": "Warm ivory"
   },
   "palettes.warmPaperInspiredByNotionAndReadersWith": {
     "zh": "取自 Notion 和阅读器的暖纸色，配古铜",
     "en": "Warm paper inspired by Notion and readers, with bronze"
   },
   "palettes.catppuccin": {
-    "zh": "猫爪",
-    "en": "Catppuccin"
+    "zh": "淡紫色",
+    "en": "Lavender"
   },
   "palettes.fromCatppuccinLatteAndMochaWithLavender": {
     "zh": "取自 Catppuccin：Latte 与 Mocha，配淡紫",
@@ -9211,24 +9253,25 @@ export const MESSAGES = {
   "ModelProviderSettings.plan": { "zh": "套餐", "en": "Plan" },
   "ModelProviderSettings.custom": { "zh": "自定义", "en": "Custom" },
   "ModelProviderSettings.cliProxyHint": { "zh": "本机的 CLIProxyAPI，默认端口 8317", "en": "CLIProxyAPI on this machine, port 8317 by default" },
-  "ModelProviderSettings.cliProxyNote": { "zh": "Key 使用 CLIProxyAPI 配置中的 access.api-keys。默认端口 8317，可修改。填好后获取模型。代理使用 Claude、Gemini 等订阅可能违反服务条款并导致封号，无人值守或并发会增加风险。默认不通过代理处理标题、翻译等小任务。", "en": "Use one of the keys under access.api-keys in CLIProxyAPI's config. The addresses assume its default port 8317; change them below if you moved it. Then fetch the models from the endpoints. Note: using Claude, Gemini or other subscription accounts through a proxy may break their terms and get them banned, more so when left running unattended or with many conversations at once; so small jobs such as titles and translations are kept off it by default." },
+  "ModelProviderSettings.cliProxyNote": { "zh": "使用 CLIProxyAPI 配置中的 access.api-keys，默认端口 8317。代理订阅可能违反服务条款并导致封号，并发或无人值守会增加风险。", "en": "Use access.api-keys from CLIProxyAPI. Default port: 8317. Proxying subscriptions may violate terms and cause bans; concurrency or unattended use increases risk." },
   "ModelProviderSettings.customHint": { "zh": "自己填地址、Key 和模型", "en": "Your own address, key and models" },
   "ModelProviderSettings.verified": { "zh": "已验证", "en": "Verified" },
+  "ModelProviderSettings.verifiedPresetHint": { "zh": "预设已验证", "en": "Verified preset" },
   "ModelProviderSettings.unverified": { "zh": "未验证", "en": "Unverified" },
-  "ModelProviderSettings.unverifiedHint": { "zh": "预设按文档填写，尚未使用实际 Key 验证。", "en": "Unverified presets follow each vendor's docs and have not been tried with a real key in Curia yet." },
+  "ModelProviderSettings.unverifiedHint": { "zh": "此预设尚未使用实际 Key 验证。", "en": "This preset has not been verified with a real key." },
   "ModelProviderSettings.keyHint": { "zh": "仅存本机，不写入智能体配置、命令行或日志。", "en": "Kept only in Curia on this machine, never in an agent's configuration, command line or logs." },
   "ModelProviderSettings.smallJobs": { "zh": "标题、翻译、提交说明", "en": "Titles, translations and commit messages" },
   "ModelProviderSettings.smallJobsProvider": { "zh": "用服务商的小模型", "en": "On the provider's small model" },
   "ModelProviderSettings.smallJobsAccount": { "zh": "用 Agent 自己的账号", "en": "On the agent's own account" },
   "ModelProviderSettings.smallJobsOff": { "zh": "不做", "en": "Not done" },
-  "ModelProviderSettings.smallJobsHint": { "zh": "仅用于 Curia 请求；订阅账号建议关闭。不影响智能体自身请求（如 OpenCode 生成标题）。", "en": "Curia sends these small requests itself, not through the agent. Keep them off a provider that fronts subscription accounts. An agent's own side requests are not covered: OpenCode, for one, asks for a title in each new conversation." },
+  "ModelProviderSettings.smallJobsHint": { "zh": "仅控制 Curia 的小任务请求，订阅账号建议关闭；智能体自身请求不受影响。", "en": "Controls only Curia’s small requests. Disable for subscription accounts. Agent-initiated requests are unaffected." },
   "ModelProviderSettings.headers": { "zh": "额外请求头", "en": "Extra request headers" },
-  "ModelProviderSettings.headersHint": { "zh": "每行一个「名称: 值」，应用于发送给服务商的所有请求。禁止修改 Authorization、x-api-key 等密钥请求头，也不要在此填写密钥。", "en": "One “Name: value” a line, sent on every request agents and Curia make to this provider. Headers that carry the key, such as Authorization or x-api-key, cannot be set; keep secrets out of here." },
+  "ModelProviderSettings.headersHint": { "zh": "每行一个「名称: 值」，应用于全部请求。禁止填写密钥或 Authorization、x-api-key 等密钥请求头。", "en": "One “Name: value” per line, applied to all requests. Never enter secrets or key-bearing headers such as Authorization and x-api-key." },
   "ModelProviderSettings.headersInvalid": { "zh": "第 {value1} 行无效：格式为「名称: 值」，名称不可重复，不能填写密钥请求头，最多 20 个。", "en": "Line {value1} is wrong: write “Name: value”, not a header that carries the key, each name once, at most 20." },
   "ModelProviderSettings.keyAgain": { "zh": "换了接口地址，要重新填 API Key。", "en": "The address changed: enter the API key again." },
   "ModelProviderSettings.getKey": { "zh": "去控制台获取 ↗", "en": "Get one in the console ↗" },
   "ModelProviderSettings.models": { "zh": "模型", "en": "Models" },
-  "ModelProviderSettings.modelsHint": { "zh": "填写服务商模型 ID。上下文、最大输出按实际限制填写（支持 200k、1M），留空使用保守估算。推理档位逗号分隔；新会话可切换模型。", "en": "Name each model as the provider does. Enter the provider's real context and output limits, such as 200k or 1M; left empty, agents assume a cautious default. Separate efforts with commas. A new conversation can switch among these models." },
+  "ModelProviderSettings.modelsHint": { "zh": "上下文和最大输出支持 200k、1M 等格式，留空按保守值估算。思考档位用逗号分隔。新会话可切换模型。", "en": "Context and output limits accept forms like 200k and 1M; blank uses cautious estimates. Separate efforts with commas. Models can be switched in new conversations." },
   "ModelProviderSettings.modelId": { "zh": "模型 ID", "en": "Model ID" },
   "ModelProviderSettings.modelLabel": { "zh": "显示名称", "en": "Display name" },
   "ModelProviderSettings.efforts": { "zh": "思考档位", "en": "Efforts" },
@@ -9257,7 +9300,7 @@ export const MESSAGES = {
   "ModelProviderSettings.defaultModel": { "zh": "默认模型", "en": "Default model" },
   "ModelProviderSettings.smallModel": { "zh": "小模型", "en": "Small model" },
   "ModelProviderSettings.smallModelHint": { "zh": "标题、翻译、提交说明这类小任务用它。", "en": "Used for small jobs such as titles, translations and commit messages." },
-  "ModelProviderSettings.agents": { "zh": "给哪些 Agent 用", "en": "Agents that use it" },
+  "ModelProviderSettings.agents": { "zh": "适用智能体", "en": "Compatible agents" },
   "ModelProviderSettings.agentsNeed": { "zh": "还缺地址：{value1}。", "en": "Missing an address for {value1}." },
   "ModelProviderSettings.agentAddress": { "zh": "{value1}（{value2}）", "en": "{value1} ({value2})" },
   "ModelProviderSettings.listSeparator": { "zh": "、", "en": ", " },
@@ -9284,9 +9327,9 @@ export const MESSAGES = {
   "CcSwitchImport.invalidSelection": {"zh": "导入选项无效，请重新读取 CC Switch。", "en": "The import selection is invalid. Read CC Switch again."},
   "CcSwitchImport.title": {"zh": "从 CC Switch 导入", "en": "Import from CC Switch"},
   "CcSwitchImport.back": {"zh": "返回服务商", "en": "Back to providers"},
-  "CcSwitchImport.hint": {"zh": "一次性复制 Claude Code 和 Codex 的 API 服务商（含未启用项）。Key 直接存入 Curia，预览不可见。不修改 CC Switch 或覆盖现有服务商。官方订阅和 OAuth 账号仍用「本机配置」。", "en": "Read Claude Code and Codex API providers, including inactive entries. Import makes a one-time copy, so providers can then be selected independently in Curia. Keys are stored directly in Curia and are never shown in the preview. CC Switch and existing providers are left unchanged. Keep official subscriptions and managed OAuth entries on “Local configuration”."},
-  "CcSwitchImport.directory": {"zh": "CC Switch 数据目录（留空使用默认位置）", "en": "CC Switch data directory (leave blank for the default)"},
-  "CcSwitchImport.locationHint": {"zh": "默认读取后端主机用户目录下的 .cc-switch。若改过位置，请填写实际路径。", "en": "Reads from the computer running the Curia backend. The default is .cc-switch in its user home; enter the actual directory if you moved CC Switch data."},
+  "CcSwitchImport.hint": {"zh": "一次性复制 Claude Code、Codex 的 API 服务商（含未启用项）。密钥存入 Curia，预览不显示；保留原配置和已有服务商。订阅与 OAuth 账号沿用本机配置。", "en": "One-time copy of Claude Code and Codex API providers, including inactive entries. Curia stores keys without showing them in previews; original data and existing providers are preserved. Subscriptions and OAuth use local configuration."},
+  "CcSwitchImport.directory": {"zh": "数据目录", "en": "Data directory"},
+  "CcSwitchImport.locationHint": {"zh": "默认读取后端主机用户目录下的 .cc-switch。", "en": "Blank uses .cc-switch in the backend host’s user home."},
   "CcSwitchImport.read": {"zh": "读取服务商", "en": "Read providers"},
   "CcSwitchImport.reading": {"zh": "正在读取 CC Switch…", "en": "Reading CC Switch…"},
   "CcSwitchImport.importing": {"zh": "正在导入服务商…", "en": "Importing providers…"},
@@ -9295,7 +9338,7 @@ export const MESSAGES = {
   "CcSwitchImport.fetchModels": {"zh": "未配置模型名时会尝试获取列表，失败则跳过。", "en": "No saved model name. Import will try to list models from the API; the entry is skipped if this fails."},
   "CcSwitchImport.selected": {"zh": "已选择 {count} 项", "en": "{count} selected"},
   "CcSwitchImport.import": {"zh": "导入所选服务商", "en": "Import selected providers"},
-  "CcSwitchImport.imported": {"zh": "已导入。可在服务商列表编辑或测试。", "en": "Imported. Edit its models or test it from the provider list."},
+  "CcSwitchImport.imported": {"zh": "已导入", "en": "Imported"},
   "CcSwitchImport.summary": {"zh": "导入 {imported} 项，跳过 {skipped} 项，失败 {failed} 项。", "en": "Imported {imported}, skipped {skipped}, failed {failed}."},
   "CcSwitchImport.issue.unsupported": {"zh": "此应用或接口类型暂不支持导入。", "en": "This app or API type is not supported for import yet."},
   "CcSwitchImport.issue.managed-account": {"zh": "官方账号或 OAuth 托管配置，请继续沿用本机配置。", "en": "Official account or managed OAuth configuration. Keep using local configuration."},
@@ -9306,6 +9349,11 @@ export const MESSAGES = {
   "CcSwitchImport.issue.models-unavailable": {"zh": "模型列表获取失败，已跳过。补充模型配置后重试。", "en": "Could not list models. This entry was not imported; add its model configuration in CC Switch and read it again."},
   "CcSwitchImport.issue.save-failed": {"zh": "未能保存本项，其他已成功导入的服务商不受影响。", "en": "Could not save this entry. Successfully imported providers are unaffected."},
   "ModelProviderSettings.add": { "zh": "添加服务商", "en": "Add provider" },
+  "ModelProviderSettings.edit": { "zh": "编辑服务商", "en": "Edit provider" },
+  "ModelProviderSettings.noCompatibleAgents": { "zh": "请先填写兼容的接口地址。", "en": "Enter a compatible endpoint first." },
+  "CcSwitchImport.unsupportedCore": { "zh": "当前核心不支持 CC Switch 导入。", "en": "This core does not support CC Switch import." },
+  "CcSwitchImport.done": { "zh": "完成", "en": "Done" },
+  "CcSwitchImport.readAgain": { "zh": "继续导入", "en": "Import more" },
   "SettingsPage.modelProviders": { "zh": "服务商", "en": "Model providers" },
   "ProviderPicker.provider": { "zh": "服务商", "en": "Provider" },
   "ProviderPicker.ownAccount": { "zh": "本机配置", "en": "Local configuration" },
@@ -9324,13 +9372,14 @@ export const MESSAGES = {
   "AgentAccounts.signIn": { "zh": "登录", "en": "Sign in" },
   "AgentAccounts.signInAgain": { "zh": "重新登录", "en": "Sign in again" },
   "AgentAccounts.add": { "zh": "添加 {value1} 账号", "en": "Add {value1} account" },
-  "AgentAccounts.namePlaceholder": { "zh": "名称（可选），比如「工作」", "en": "Name (optional), such as Work" },
+  "AgentAccounts.optionalName": { "zh": "名称（可选）", "en": "Name (optional)" },
+  "AgentAccounts.namePlaceholder": { "zh": "例如「工作」", "en": "e.g. Work" },
   "AgentAccounts.addAndSignIn": { "zh": "添加并登录", "en": "Add and sign in" },
   "AgentAccounts.signInHint": { "zh": "按终端提示登录或在浏览器授权，完成后自动更新状态。", "en": "Follow the terminal below to sign in or authorize in your browser; the account status updates when finished." },
   "AgentAccounts.rename": { "zh": "改名", "en": "Rename" },
   "AgentAccounts.removeWarning": { "zh": "删除会退出账号并清除其配置目录，会话历史保留。", "en": "Signs this account out and deletes its config folder; conversation history stays with your own." },
-  "AgentAccounts.autoSwitch": { "zh": "额度用完时自动换下一个账号", "en": "Move to the next account when one runs out" },
-  "AgentAccounts.autoSwitchDescription": { "zh": "额度用完时立即切换到有额度的账号，状态栏同步更新；全部用完则等待最早重置。", "en": "A conversation goes on at once on an account with quota, which becomes the active one; with every account spent, it waits for the earliest reset." },
+  "AgentAccounts.autoSwitch": { "zh": "额度用尽时自动切换账号", "en": "Switch accounts when quota runs out" },
+  "AgentAccounts.autoSwitchDescription": { "zh": "全部账号额度耗尽时，等待最早重置。", "en": "When every account is spent, wait for the earliest reset." },
   "AgentAccounts.manage": { "zh": "管理账号…", "en": "Manage accounts…" },
   "AgentAccounts.switchTo": { "zh": "切换到 {value1}", "en": "Switch to {value1}" },
   "AgentAccounts.noUsage": { "zh": "还没有额度数据", "en": "No usage yet" },

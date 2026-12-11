@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
 import { conversationAlert, conversationAsking, conversationCrashed, conversationWaiting, conversationWorking, isHelper, plainTeamMentions } from '@antumi/protocol'
 import { isScheduleOpen, limitOf, PLAN_TOOLS, type ConversationAlert, type AgentKind, type Conversation, type ConversationRequest, type Routine, type ScheduledRun, type SquadRun, type Task } from '@antumi/protocol'

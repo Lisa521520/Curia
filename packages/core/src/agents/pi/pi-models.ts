@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import type { ChatModel, ProviderModel } from '@antumi/protocol'
 import { providerChatModels, type ProviderLaunch } from '../../provider-launch'

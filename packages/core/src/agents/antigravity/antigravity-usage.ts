@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { fetchWithAgentProxy } from '../../agent-proxy'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'

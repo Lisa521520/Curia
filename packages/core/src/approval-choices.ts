@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import type { ApprovalChoice, ApprovalGrant, ApprovalScope, ChatDecision } from '@antumi/protocol'
 import { commandPrefixes } from './command-rules'

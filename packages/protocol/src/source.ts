@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { SourceCommentState } from './source-comments'
 import { TextTranslations, type UiLocale } from './localization'

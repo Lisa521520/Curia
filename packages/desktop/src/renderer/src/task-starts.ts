@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import { START_HEAD, type RepoStartOptions, type StartNote, type TaskRepo } from '@antumi/protocol'
 

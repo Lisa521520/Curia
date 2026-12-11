@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # CodeArts
 
 Curia 接入华为云码道（CodeArts）代码智能体的 CLI：经 Curia 自带的桥运行它官方文档里的本地服务 `codearts serve`，再用通用 ACP driver 和它对话。支持聊天、任务、预约运行、恢复和分叉会话、图片输入、命令审批，以及 Curia 的 MCP 工具；模型列表读取服务实际提供的选项。

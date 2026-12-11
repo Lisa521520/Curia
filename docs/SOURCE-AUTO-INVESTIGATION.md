@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 事项自动化
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 来源里新进来的事项，先由你选的 Agent 分析一遍，需要改代码时在同一条会话里接着执行，做完交给你验收。这里写已经实现的流程；整体设计、各对象的关系和叫法见 [SOURCE-AUTOMATION.md](SOURCE-AUTOMATION.md)。
 

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from '../i18n'
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { imageLabel, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@antumi/protocol'
@@ -5,10 +6,27 @@ import { useImageUrl } from '../attachment-images'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { clampPan, FITTED, fitScale, MAX_SCALE, MIN_SCALE, overhangs, scaleOf, turn, ZOOM_STEP, zoomBy, type ImageView, type Point, type Size } from '../image-view'
 import { CloseIcon, RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
+import './image-viewer-motion.css'
 
 // A wheel notch is about 100 pixels of delta; a trackpad pinch arrives as small ones with ctrlKey.
 const WHEEL_ZOOM = 0.0015
 const PINCH_ZOOM = 0.01
+
+// A continuous gesture can interrupt a button zoom. Start from what is actually on screen, rather
+// than from the button's target size. A quarter-turn still uses the viewer's discrete orientation.
+function visibleView(element: HTMLElement, view: ImageView, natural: Size, stage: Size): ImageView {
+  if (element.dataset.viewMotion !== 'zoom') return view
+  const image = element.querySelector('img')
+  if (!image) return view
+  const transform = getComputedStyle(image).transform
+  if (transform === 'none') return view
+  const matrix = new DOMMatrixReadOnly(transform)
+  const scale = Math.hypot(matrix.a, matrix.b)
+  const angle = view.turns * Math.PI / 2
+  if (!scale || Math.abs(matrix.a / scale - Math.cos(angle)) > 0.001 || Math.abs(matrix.b / scale - Math.sin(angle)) > 0.001) return view
+  const zoom = scale / fitScale(natural, stage, view.turns)
+  return { ...view, zoom, pan: clampPan({ x: matrix.e + natural.width / 2, y: matrix.f + natural.height / 2 }, natural, stage, { ...view, zoom }) }
+}
 
 // An image kept in core, or with `src`, one read from elsewhere (a file a reply names), whose size
 // is learned as it loads.
@@ -43,6 +61,11 @@ export function ImageViewer({
   const stageRef = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<Size>({ width: 0, height: 0 })
   const [view, setView] = useState<ImageView>(FITTED)
+  const [viewMotion, setViewMotion] = useState<'zoom' | 'rotate' | null>(null)
+  const motion = useRef(false)
+  const currentView = useRef(view)
+  currentView.current = view
+  const stopViewMotion = () => { motion.current = false; setViewMotion(null) }
   const [drag, setDrag] = useState<{ pointer: number; from: Point; pan: Point } | null>(null)
   const natural: Size | null = image && image.width > 0 ? { width: image.width, height: image.height } : loaded
   // What the wheel listener, attached once, reads.
@@ -64,13 +87,20 @@ export function ImageViewer({
   useEffect(() => {
     setLoaded(null)
     setFailed(false)
+    stopViewMotion()
     setView(FITTED)
   }, [url])
 
   useEffect(() => {
     const element = stageRef.current
     if (!element) return
-    const observer = new ResizeObserver(() => setStage({ width: element.clientWidth, height: element.clientHeight }))
+    const observer = new ResizeObserver(() => {
+      const next = { width: element.clientWidth, height: element.clientHeight }
+      if (sizes.current.stage.width !== next.width || sizes.current.stage.height !== next.height) {
+        stopViewMotion()
+        setStage(next)
+      }
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -87,7 +117,9 @@ export function ImageViewer({
       const bounds = element.getBoundingClientRect()
       const at = { x: event.clientX - bounds.left - bounds.width / 2, y: event.clientY - bounds.top - bounds.height / 2 }
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? PINCH_ZOOM : WHEEL_ZOOM))
-      setView((view) => zoomBy(view, factor, natural, stage, at))
+      const rebased = motion.current ? visibleView(element, currentView.current, natural, stage) : undefined
+      stopViewMotion()
+      setView((view) => zoomBy(rebased ?? view, factor, natural, stage, at))
     }
     element.addEventListener('wheel', onWheel, { passive: false })
     return () => element.removeEventListener('wheel', onWheel)
@@ -98,14 +130,22 @@ export function ImageViewer({
   }
   const go = (step: number) => onIndex((index + step + images.length) % images.length)
   const scale = natural ? scaleOf(view, natural, stage) : 1
-  const zoom = (factor: number) => natural && setView((view) => zoomBy(view, factor, natural, stage))
-  const rotate = (by: 1 | -1) => setView((view) => turn(view, by))
-  const fit = () => setView((view) => ({ ...view, zoom: 1, pan: { x: 0, y: 0 } }))
+  const changeView = (change: (view: ImageView) => ImageView, kind: 'zoom' | 'rotate' = 'zoom') => {
+    motion.current = true
+    setViewMotion(kind)
+    setView(change)
+  }
+  const zoom = (factor: number) => natural && changeView((view) => zoomBy(view, factor, natural, stage))
+  const rotate = (by: 1 | -1) => changeView((view) => turn(view, by), 'rotate')
+  const fit = () => changeView((view) => ({ ...view, zoom: 1, pan: { x: 0, y: 0 } }))
   const movable = natural !== null && overhangs(natural, stage, view)
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!movable || event.button !== 0 || event.target !== event.currentTarget.querySelector('img')) return
+    if (!movable || !natural || event.button !== 0 || event.target !== event.currentTarget.querySelector('img')) return
+    const current = visibleView(event.currentTarget, view, natural, stage)
+    stopViewMotion()
+    setView(current)
     event.currentTarget.setPointerCapture(event.pointerId)
-    setDrag({ pointer: event.pointerId, from: { x: event.clientX, y: event.clientY }, pan: view.pan })
+    setDrag({ pointer: event.pointerId, from: { x: event.clientX, y: event.clientY }, pan: current.pan })
   }
   const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag || drag.pointer !== event.pointerId || !natural) return
@@ -121,7 +161,7 @@ export function ImageViewer({
     }
     const bounds = stageRef.current?.getBoundingClientRect()
     const at = bounds ? { x: event.clientX - bounds.left - bounds.width / 2, y: event.clientY - bounds.top - bounds.height / 2 } : undefined
-    setView((view) => zoomBy(view, 1 / fitScale(natural, stage, view.turns), natural, stage, at))
+    changeView((view) => zoomBy(view, 1 / fitScale(natural, stage, view.turns), natural, stage, at))
   }
   const commitName = () => {
     if (onRename && name.trim() !== image.name) {
@@ -191,6 +231,7 @@ export function ImageViewer({
         className="image-viewer-stage"
         data-movable={movable || undefined}
         data-dragging={drag ? true : undefined}
+        data-view-motion={viewMotion ?? undefined}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
         onPointerUp={() => setDrag(null)}

@@ -1,5 +1,7 @@
-import { useState } from 'react'
+// Modified for Curia; see MODIFICATIONS.md.
+import { useEffect, useState } from 'react'
 import { AGENT_KINDS, agentDescriptor, agentReadiness, agentSetupIdentity, isAgentKind } from '@antumi/protocol'
+import { useOccludesBrowser } from '../browser-occlusion'
 import { agentReadinessText } from '../agent-readiness-text'
 import { refreshEnvironment, setSettingsOpen, useCore } from '../core-store'
 import { getLocale, t, useLocale } from '../i18n'
@@ -11,7 +13,7 @@ import { preferredSetupAgent, setupResumable, setupStep } from '../setup-progres
 import { useExternalSessionsWhen } from '../external-sessions'
 import { ChatPicker } from './ChatPicker'
 import { ResumableSessionList } from './ResumableSessions'
-import { AgentIcon, CloseIcon } from './icons'
+import { AgentIcon } from './icons'
 import './setup-guide.css'
 
 export function SetupGuide() {
@@ -31,6 +33,17 @@ export function SetupGuide() {
   const [showAllSessions, setShowAllSessions] = useState(false)
   // Looked for from the start, so it is there by the time the agent is.
   const sessions = useExternalSessionsWhen(progress.status === 'active')
+  const blocked = loginOpen || newTaskOpen || taskLaunchId !== null || settingsOpen
+  useOccludesBrowser(progress.status === 'active' && !blocked)
+  // An owned picker menu lives in a portal outside the card.
+  useEffect(() => {
+    if (progress.status !== 'active' || blocked) return
+    const onDown = (event: MouseEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.setup-guide, [data-setup-guide-menu]')) updateSetup({ status: 'paused' })
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [progress.status, blocked])
 
   if (progress.status !== 'active') return null
   const situation = { environment, disabled, providers, sources: [], probes, sessions }
@@ -59,16 +72,10 @@ export function SetupGuide() {
     : t('SetupGuide.done')
 
   return (
-    <aside className="setup-guide" aria-label={t('SetupGuide.title')} data-blocked={loginOpen || newTaskOpen || taskLaunchId !== null || settingsOpen || undefined}>
+    <aside className="setup-guide" aria-label={t('SetupGuide.title')} data-blocked={blocked || undefined}>
       <div className="setup-guide-inner">
         <div className="setup-guide-speech">
           <div className="setup-guide-content">
-            <ol className="setup-guide-steps">
-              {(['waiting', 'agent', 'sessions', 'done'] as const).map((s, i) => {
-                const at = ['waiting', 'agent', 'sessions', 'done'].indexOf(step)
-                return <li key={s} data-state={i < at ? 'done' : i === at ? 'current' : 'todo'}>{t(s === 'waiting' ? 'SetupGuide.stepConnect' : s === 'agent' ? 'SetupGuide.stepAgent' : s === 'sessions' ? 'SetupGuide.stepSessions' : 'SetupGuide.stepDone')}</li>
-              })}
-            </ol>
             <div className="setup-guide-heading">
               {step === 'agent' && agent && <ChatPicker
                 label={t('SetupGuide.chooseAgent')} value={agent} placeholder={t('SetupGuide.chooseAgent')} placement="above"
@@ -76,7 +83,6 @@ export function SetupGuide() {
                 onChange={(value) => { if (isAgentKind(value)) updateSetup({ agent: value, confirmed: null }) }}
               />}
               <span role="status">{text}</span>
-              <button type="button" className="icon-button setup-guide-close" aria-label={t('SetupGuide.pause')} title={t('SetupGuide.pause')} onClick={pause}><CloseIcon /></button>
             </div>
             <div className="setup-guide-details">
               {step === 'agent' && descriptor && <p>{readiness?.state === 'missing' || readiness?.state === 'cli-missing' ? descriptor.environment.missing?.hint ?? descriptor.environment.install

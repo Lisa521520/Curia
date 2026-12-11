@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { DSH_CONFIG_ENV, DSH_MODE_ENV, DshRuntimeConfig, DshMode } from '@antumi/protocol'

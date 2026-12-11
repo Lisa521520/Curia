@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { PluginPageFrameMessage, PluginPageHostMessage } from '../../protocol/src/plugin-page.js'
 
 export type PageTheme = { scheme: 'light' | 'dark'; variables: Record<string, string> }

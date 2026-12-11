@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Pet 角色与动作素材
 
 > Lite 不提供桌面宠物：宠物界面与 `PetLibrary`/`pets.*` 后端均已移除。本目录素材规范仅属上游历史，供参考。

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { canHaveHelper, LANGUAGE_NAMES, MAX_DETAILS_LENGTH, type Conversation, type ResolvedFile } from '@antumi/protocol'

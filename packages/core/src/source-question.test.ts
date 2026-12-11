@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { SourceComment, type SourceUser } from '@antumi/protocol'
 import { askable, postedQuestion, replies, wakes, type AskedQuestion, type ReplyPolicy } from './source-question'

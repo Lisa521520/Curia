@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
 import { getLocale, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
-import { AGENT_KINDS, type AgentKind, type Task } from '@antumi/protocol'
+import { AGENT_KINDS, type AgentKind, type Task, type TaskStatus } from '@antumi/protocol'
 import { timeAgo } from '../conversation-state'
 import { selectTask, setNewTaskOpen, useCore } from '../core-store'
 import { agentLabel, STATUS_LABEL } from '../labels'
@@ -12,7 +14,7 @@ import { waitingOn } from '../task-waiting'
 import { saveTaskText } from '../unsaved-edits'
 import { ChatPicker } from './ChatPicker'
 import { menuPoint, type MenuPoint } from './ContextMenu'
-import { AgentIcon, FilterIcon, SearchIcon } from './icons'
+import { AgentIcon, BoardIcon, FilterIcon, ListIcon, SearchIcon } from './icons'
 import { Popover } from './Popover'
 import { projectName, projectNames } from './ProjectPicker'
 import { StatusIcon } from './StatusIcon'
@@ -24,6 +26,8 @@ import { TaskDependencies } from './TaskDependencies'
 import { useTaskActivity } from '../work-activity'
 import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
+import './management-workspace.css'
+import './task-workspace.css'
 
 // The way back from a task to the board, at the start of its header; Esc goes there too.
 export function BoardCrumb() {
@@ -38,7 +42,18 @@ export function BoardCrumb() {
 const SORT_LABEL: Record<TaskSort, string> = localized(() => ({ recent: t('TaskBoard.byRecentActivity'), created: t('TaskBoard.byCreationTime'), title: t('TaskBoard.byTitle') }))
 
 // Kept while a task is open, so going back finds the board as it was left.
-const useBoardFilter = create<BoardFilter & { allDone: boolean }>(() => ({ query: '', project: null, agent: null, allDone: false }))
+type TaskCategory = 'all' | TaskStatus
+type TaskView = 'list' | 'board'
+const useBoardFilter = create<BoardFilter & { allDone: boolean; category: TaskCategory; view: TaskView }>(() => ({
+  query: '', project: null, agent: null, allDone: false, category: 'all', view: 'list'
+}))
+
+// A list applies the same sort across statuses; the board keeps one sorted column per status.
+function listTasks(columns: readonly BoardColumn[], sort: TaskSort) {
+  return columns.flatMap((column) => column.tasks).sort((a, b) => sort === 'recent'
+    ? b.updatedAt - a.updatedAt : sort === 'created'
+      ? b.createdAt - a.createdAt : a.title.localeCompare(b.title, getLocale()))
+}
 
 // The tasks, one column per status. Each card offers the step that moves its task on; the rest is
 // in the task itself, which a click opens.
@@ -53,6 +68,13 @@ export function TaskBoard() {
     () => boardColumns(list, filter, sort, { abandoned, allDone: filter.allDone }),
     [list, filter, sort, abandoned, getLocale()]
   )
+  const category = filter.category === 'abandoned' && !abandoned ? 'all' : filter.category
+  const shownColumns = category === 'all' ? columns : columns.filter((column) => column.status === category)
+  const shownTasks = listTasks(shownColumns, sort)
+  const total = columns.reduce((sum, column) => sum + column.total, 0)
+  const shownTotal = shownColumns.reduce((sum, column) => sum + column.total, 0)
+  const earlier = shownTotal - shownTasks.length
+  const heading = category === 'all' ? t('TaskBoard.allTasks') : STATUS_LABEL[category]
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -65,7 +87,7 @@ export function TaskBoard() {
   // N and the header button open the same task form.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || recordingShortcut() || !isShortcut('quick-add-task', event)) return
+      if (useCore.getState().settingsOpen || event.repeat || recordingShortcut() || !isShortcut('quick-add-task', event)) return
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')) return
       if (document.querySelector('dialog[open]')) return
       event.preventDefault()
@@ -75,60 +97,107 @@ export function TaskBoard() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  const renderTask = (task: Task, appearance: 'row' | 'card') => (
+    <TaskCard
+      key={task.id}
+      task={task}
+      tasks={tasks}
+      now={now}
+      appearance={appearance}
+      renaming={renamingId === task.id}
+      menuOpen={menu?.id === task.id}
+      onRenamed={() => setRenamingId(null)}
+      onMenu={(at) => setMenu({ id: task.id, at })}
+    />
+  )
+
   return (
-    <section className="task-board" aria-label={t('GitInspector.task')}>
-      <header className="task-board-header">
-        <h2>{t('GitInspector.task')}</h2>
-        <div className="task-board-tools">
-          <label className="task-board-search-wrap">
-            <SearchIcon />
-            <input
-              className="task-board-search"
-              type="search"
-              aria-label={t('DependencyPicker.searchTasks')}
-              placeholder={t('TaskBoard.titleSourceKeyOrTaskId')}
-              value={filter.query}
-              onChange={(event) => useBoardFilter.setState({ query: event.target.value })}
-            />
-          </label>
-          <span className="menu-anchor">
-            <button type="button" className="tool-button task-board-filter"
-              aria-label={t('TaskBoard.filterSort')} aria-haspopup="dialog" aria-expanded={filtersOpen}
-              data-active={filter.project !== null || filter.agent !== null || abandoned || sort !== 'created' || undefined}
-              data-tooltip={t('TaskBoard.filterSort')} onClick={() => setFiltersOpen((open) => !open)}><FilterIcon /></button>
-            {filtersOpen && <Popover align="end" label={t('TaskBoard.filterSort')} onClose={closeFilters}>
-              <div className="task-board-filter-menu">
-                <ProjectFilter tasks={list} value={filter.project} />
-                <AgentFilter tasks={list} value={filter.agent} />
-                <SortButton value={sort} />
-                <button type="button" className="task-board-chip" aria-pressed={abandoned}
-                  onClick={() => setPreference('showAbandonedTasks', !abandoned)}>{t('TaskBoard.showCancelled')}</button>
-              </div>
-            </Popover>}
-          </span>
-          <button type="button" className="button primary task-board-new" data-tooltip={newTaskKey} onClick={() => setNewTaskOpen(true)}>{t('NewTaskDialog.createdManually')}</button>
-        </div>
-      </header>
-      <TaskDependencies columns={columns}>
-        <div className="task-board-columns">
+    <section className="task-board management-workspace" aria-label={t('GitInspector.task')}>
+      <nav className="management-nav" aria-label={t('GitInspector.task')}>
+        <h2 className="management-nav-heading">{t('GitInspector.task')}</h2>
+        <div className="management-nav-group">
+          <button type="button" className="management-nav-item" aria-current={category === 'all' ? 'page' : undefined}
+            onClick={() => useBoardFilter.setState({ category: 'all' })}>
+            <ListIcon />
+            <span>{t('TaskBoard.allTasks')}</span>
+            <span className="count">{total}</span>
+          </button>
           {columns.map((column) => (
-            <Column key={column.status} column={column} narrowed={narrowed}>
-              {column.tasks.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  tasks={tasks}
-                  now={now}
-                  renaming={renamingId === task.id}
-                  menuOpen={menu?.id === task.id}
-                  onRenamed={() => setRenamingId(null)}
-                  onMenu={(at) => setMenu({ id: task.id, at })}
-                />
-              ))}
-            </Column>
+            <button key={column.status} type="button" className="management-nav-item"
+              aria-current={category === column.status ? 'page' : undefined}
+              onClick={() => useBoardFilter.setState({ category: column.status })}>
+              <StatusIcon status={column.status} decorative />
+              <span>{STATUS_LABEL[column.status]}</span>
+              <span className="count">{column.total}</span>
+            </button>
           ))}
         </div>
-      </TaskDependencies>
+      </nav>
+      <div className="management-content task-workspace-content" data-view={filter.view}>
+        <div className="management-inner task-workspace-inner" data-view={filter.view}>
+          <header className="management-header task-workspace-header">
+            <div className="task-workspace-heading">
+              <h2>{heading}</h2>
+              <span className="count">{shownTotal}</span>
+            </div>
+            <div className="management-header-actions task-workspace-tools">
+              <label className="task-board-search-wrap">
+                <SearchIcon />
+                <input
+                  className="task-board-search"
+                  type="search"
+                  aria-label={t('DependencyPicker.searchTasks')}
+                  placeholder={t('TaskBoard.titleSourceKeyOrTaskId')}
+                  value={filter.query}
+                  onChange={(event) => useBoardFilter.setState({ query: event.target.value })}
+                />
+              </label>
+              <span className="menu-anchor">
+                <button type="button" className="tool-button task-board-filter"
+                  aria-label={t('TaskBoard.filterSort')} aria-haspopup="dialog" aria-expanded={filtersOpen}
+                  data-active={filter.project !== null || filter.agent !== null || abandoned || sort !== 'created' || undefined}
+                  data-tooltip={t('TaskBoard.filterSort')} onClick={() => setFiltersOpen((open) => !open)}><FilterIcon /></button>
+                {filtersOpen && <Popover align="end" label={t('TaskBoard.filterSort')} onClose={closeFilters}>
+                  <div className="task-board-filter-menu">
+                    <ProjectFilter tasks={list} value={filter.project} />
+                    <AgentFilter tasks={list} value={filter.agent} />
+                    <SortButton value={sort} />
+                    <button type="button" className="task-board-chip" aria-pressed={abandoned}
+                      onClick={() => {
+                        setPreference('showAbandonedTasks', !abandoned)
+                        if (abandoned && category === 'abandoned') useBoardFilter.setState({ category: 'all' })
+                      }}>{t('TaskBoard.showCancelled')}</button>
+                  </div>
+                </Popover>}
+              </span>
+              <SlidingSegments className="task-workspace-view-switch" selection={filter.view} role="group">
+                <button type="button" aria-label={t('TaskBoard.listView')} aria-pressed={filter.view === 'list'}
+                  data-tooltip={t('TaskBoard.listView')} onClick={() => useBoardFilter.setState({ view: 'list' })}><ListIcon /><span>{t('TaskBoard.listView')}</span></button>
+                <button type="button" aria-label={t('TaskBoard.boardView')} aria-pressed={filter.view === 'board'}
+                  data-tooltip={t('TaskBoard.boardView')} onClick={() => useBoardFilter.setState({ view: 'board' })}><BoardIcon /><span>{t('TaskBoard.boardView')}</span></button>
+              </SlidingSegments>
+              <button type="button" className="button primary task-board-new" aria-label={t('NewTaskDialog.createdManually')} data-tooltip={newTaskKey} onClick={() => setNewTaskOpen(true)}>{t('NewTaskDialog.createdManually')}</button>
+            </div>
+          </header>
+          {filter.view === 'list' ? (
+            <div className="task-workspace-list" aria-label={heading}>
+              {shownTasks.length === 0 ? <p className="task-workspace-empty">{narrowed ? t('DependencyPicker.noMatchingTasks') : t('TaskBoard.noTasks')}</p>
+                : shownTasks.map((task) => renderTask(task, 'row'))}
+              {earlier > 0 && <button type="button" className="task-board-more task-workspace-more" onClick={() => useBoardFilter.setState({ allDone: true })}>{tr('TaskBoard.showEarlier', { hidden: earlier })}</button>}
+            </div>
+          ) : (
+            <TaskDependencies columns={shownColumns}>
+              <div className="task-board-columns" data-single={shownColumns.length === 1 || undefined}>
+                {shownColumns.map((column) => (
+                  <Column key={column.status} column={column} narrowed={narrowed || category !== 'all'}>
+                    {column.tasks.map((task) => renderTask(task, 'card'))}
+                  </Column>
+                ))}
+              </div>
+            </TaskDependencies>
+          )}
+        </div>
+      </div>
       {menu && menuTask && (
         <TaskContextMenu task={menuTask} at={menu.at} onClose={closeMenu} onRename={() => setRenamingId(menuTask.id)} />
       )}
@@ -153,10 +222,11 @@ function Column({ column, narrowed, children }: { column: BoardColumn; narrowed:
   )
 }
 
-function TaskCard({ task, tasks, now, renaming, menuOpen, onRenamed, onMenu }: {
+function TaskCard({ task, tasks, now, appearance, renaming, menuOpen, onRenamed, onMenu }: {
   task: Task
   tasks: Readonly<Record<string, Task>>
   now: number
+  appearance: 'row' | 'card'
   renaming: boolean
   menuOpen: boolean
   onRenamed: () => void
@@ -170,9 +240,48 @@ function TaskCard({ task, tasks, now, renaming, menuOpen, onRenamed, onMenu }: {
   // A chat task that has not started its work: planning, or holding the plan it saved.
   const planning = task.status === 'pending' && task.conversationId !== null
   const agent = task.agent ? agentLabel(task.agent) : 'Agent'
+  const title = renaming ? (
+    <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={onRenamed} />
+  ) : (
+    <button type="button" className="task-card-title" title={task.title}>
+      {task.title}
+      {dependencies.length > 0 && <span className="visually-hidden">{t('TaskBoard.dependencies', { titles: dependencies.map((dependency) => dependency.title).join(getLocale() === 'en' ? ', ' : '、') })}</span>}
+    </button>
+  )
+  const tags = (planning || task.source || pullRequests.length > 0 || waitingOn(task, tasks) > 0) && (
+    <span className="task-card-tags">
+      {task.source && <span className="task-tag mono">{task.source.key}</span>}
+      {task.sourceInvestigationOnly && task.status === 'pending' && <span className="task-tag">{t('TaskBoard.sourceInvestigation')}</span>}
+      {pullRequests.map((link) => <PullRequestChip key={link.repoPath} link={link} />)}
+      {planning && <span className="task-tag task-tag-refining">{task.plan && !task.plan.approved ? t('TaskBoard.planSaved') : t('TaskBoard.planning')}</span>}
+      {waitingOn(task, tasks) > 0 && <span className="task-tag">{t('TaskBoard.waitingForDependencies')}</span>}
+    </span>
+  )
+  const meta = (
+    <span className="task-card-meta">
+      <span className="task-card-agent" title={agent}><AgentIcon agent={task.agent} /></span>
+      <span className="task-card-project">{projectNames(task.repos.map((repo) => repo.path))}</span>
+      <span className="task-card-time">{timeAgo(task.updatedAt, now)}</span>
+    </span>
+  )
+  const actionButton = action && (
+    <span className="task-card-action">
+      <button
+        type="button"
+        className="button"
+        aria-disabled={action.reason !== null}
+        data-tooltip={action.reason ? t('TaskBoard.cannotYet', { value1: action.label, value2: action.reason }) : action.hint}
+        onClick={() => {
+          if (!action.reason) action.run()
+        }}
+      >
+        {action.label}
+      </button>
+    </span>
+  )
   return (
     <article
-      className="task-card"
+      className={appearance === 'row' ? 'task-card task-workspace-row' : 'task-card'}
       data-task-id={task.id}
       data-menu-open={menuOpen || undefined}
       data-abandoned={task.status === 'abandoned' || undefined}
@@ -184,44 +293,30 @@ function TaskCard({ task, tasks, now, renaming, menuOpen, onRenamed, onMenu }: {
         onMenu(menuPoint(event))
       }}
     >
-      {renaming ? (
-        <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={onRenamed} />
+      {appearance === 'row' ? (
+        <>
+          <div className="task-workspace-mark"><StatusIcon status={task.status} waiting={waitingOn(task, tasks)} decorative /></div>
+          <div className="task-workspace-row-copy">
+            {title}
+            {meta}
+            {tags}
+            <TaskAlerts task={task} />
+            {activity && <TaskActivity activity={activity} />}
+          </div>
+          <div className="task-workspace-row-actions">
+            <span className="status-pill" data-status={task.status}>{STATUS_LABEL[task.status]}</span>
+            {actionButton}
+          </div>
+        </>
       ) : (
-        <button type="button" className="task-card-title" title={task.title}>
-          {task.title}
-          {dependencies.length > 0 && <span className="visually-hidden">{t('TaskBoard.dependencies', { titles: dependencies.map((dependency) => dependency.title).join(getLocale() === 'en' ? ', ' : '、') })}</span>}
-        </button>
-      )}
-      {(planning || task.source || pullRequests.length > 0 || waitingOn(task, tasks) > 0) && (
-        <span className="task-card-tags">
-          {task.source && <span className="task-tag mono">{task.source.key}</span>}
-          {task.sourceInvestigationOnly && task.status === 'pending' && <span className="task-tag">{t('TaskBoard.sourceInvestigation')}</span>}
-          {pullRequests.map((link) => <PullRequestChip key={link.repoPath} link={link} />)}
-          {planning && <span className="task-tag task-tag-refining">{task.plan && !task.plan.approved ? t('TaskBoard.planSaved') : t('TaskBoard.planning')}</span>}
-          {waitingOn(task, tasks) > 0 && <span className="task-tag">{t('TaskBoard.waitingForDependencies')}</span>}
-        </span>
-      )}
-      <TaskAlerts task={task} />
-      {activity && <TaskActivity activity={activity} />}
-      <span className="task-card-meta">
-        <span className="task-card-agent" title={agent}><AgentIcon agent={task.agent} /></span>
-        <span className="task-card-project">{projectNames(task.repos.map((repo) => repo.path))}</span>
-        <span className="task-card-time">{timeAgo(task.updatedAt, now)}</span>
-      </span>
-      {action && (
-        <span className="task-card-action">
-          <button
-            type="button"
-            className="button"
-            aria-disabled={action.reason !== null}
-            data-tooltip={action.reason ? t('TaskBoard.cannotYet', { value1: action.label, value2: action.reason }) : action.hint}
-            onClick={() => {
-              if (!action.reason) action.run()
-            }}
-          >
-            {action.label}
-          </button>
-        </span>
+        <>
+          {title}
+          {tags}
+          <TaskAlerts task={task} />
+          {activity && <TaskActivity activity={activity} />}
+          {meta}
+          {actionButton}
+        </>
       )}
     </article>
   )

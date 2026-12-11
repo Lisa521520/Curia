@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { ModelProviderId } from './model-provider-id'
 import { AgentProfile } from './agent-profile'
@@ -31,6 +32,7 @@ export function resolveLinkedSquadMember(member: SquadMember, profile: AgentProf
 
 export const SquadFields = z.object({
   name: z.string().trim().min(1).max(200),
+  avatarId: z.number().int().min(1).max(100).nullable().optional(),
   description: z.string().trim().max(2000).default(''),
   instructions: z.string().trim().max(10000).default(''),
   members: z.array(SquadMember).min(2),

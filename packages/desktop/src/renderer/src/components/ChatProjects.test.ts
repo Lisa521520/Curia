@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { Children, isValidElement, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { Conversation, createRpcClient, RpcRequest, type ProjectChoice, type RpcConnection } from '@antumi/protocol'

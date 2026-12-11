@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useContext, useId, useState } from 'react'
 import type { ChatItem } from '@antumi/protocol'
@@ -6,7 +7,7 @@ import { itemKey } from '../chat-state'
 import { formatTokens, subagentBrief } from '../chat-tools'
 import { durationText } from '../stat-format'
 import { ChatMarkdown } from './ChatMarkdown'
-import { CheckIcon } from './icons'
+import { CheckIcon, ChatIcon } from './icons'
 import { Spinner } from './Spinner'
 import { ChatToolIcon } from './ChatToolIcon'
 import { useJustFinished } from '../chat-motion'
@@ -95,12 +96,12 @@ function SubagentDetail({ tool, id }: { tool: ToolItem; id: string }) {
           <ChatCopyRegion text={brief.prompt}><div className="chat-subagent-text">{brief.prompt}</div></ChatCopyRegion>
         </section>
       )}
-      <section>
+      {(tool.output || failed(tool)) && <section>
         <h4 className="chat-subagent-label">{t('ChatSubagents.result')}</h4>
         {tool.output
           ? <ChatCopyRegion text={tool.output}><div className="chat-subagent-result"><ChatMarkdown text={tool.output} /></div></ChatCopyRegion>
-          : <p className="muted">{tool.status === 'running' ? t('ChatSubagents.stillRunning') : t('ChatSubagents.noResult')}</p>}
-      </section>
+          : <p className="muted">{t('ChatSubagents.noResult')}</p>}
+      </section>}
     </div>
   )
 }
@@ -128,7 +129,7 @@ export function ChatSubagents({ tools, fresh }: { tools: readonly ToolItem[]; fr
     <div className="chat-subagents" data-fresh={fresh || undefined}>
       <div className="chat-subagents-graph">
         <div className="chat-subagents-root" data-live={running > 0 || undefined}>
-          <span className="chat-subagents-root-name">{t('ChatSubagents.mainAgent')}</span>
+          <span className="chat-subagents-root-name" role="img" aria-label={t('AgentProfiles.mainConversation')} title={t('AgentProfiles.mainConversation')}><ChatIcon /></span>
           <span className="chat-subagents-summary">{tr('ChatSubagents.dispatched', { value1: tools.length, value2: running > 0 && t('ChatSubagents.running', { running: running }), value3: broken > 0 && <span className="chat-tool-status" data-status="failed">{tr('ChatSubagents.unfinished_512', { broken: broken })}</span> })}</span>
         </div>
         <div className="chat-subagents-fan">

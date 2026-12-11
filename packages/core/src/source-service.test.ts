@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SourceInvestigationService } from './source-investigation-service'
 import { SourceInvestigationStore } from './source-investigation-store'
 import { randomUUID } from 'node:crypto'

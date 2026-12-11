@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
@@ -66,10 +67,14 @@ it('opens an agent-specific draft without agent selection or group chat controls
 
   useCore.setState({ draftProfileId: null })
   const ordinary = renderToStaticMarkup(createElement(ConversationDraft))
-  expect(ordinary).toContain('aria-label="agent"')
+  expect(ordinary).toContain('role="radiogroup" aria-label="外部智能体"')
+  expect(ordinary).toContain('class="chat-draft-section-title">外部智能体</h3>')
   expect(ordinary).toContain('chat-draft-mode')
   expect(ordinary).not.toContain('团队会话')
-  expect(ordinary.indexOf('单人会话')).toBeLessThan(ordinary.indexOf('群聊讨论'))
+  expect(ordinary).toContain('新建会话</h2>')
+  expect(ordinary).toContain('单聊')
+  expect(ordinary).toContain('群聊')
+  expect(ordinary.indexOf('单聊')).toBeLessThan(ordinary.indexOf('群聊'))
   expect(ordinary).not.toContain('chat-draft-invite')
 })
 

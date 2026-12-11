@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useId } from 'react'
 import { t } from '../i18n'
 import { MARKDOWN_THEMES, MARKDOWN_THEME_LABEL } from '../markdown-themes'

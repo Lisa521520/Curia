@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialTitle, type ChatReferenceTarget } from '@antumi/protocol'
 import { useSyncExternalStore, type MouseEventHandler, type ReactNode } from 'react'
 import { isDarkTheme, onThemeChange } from '../appearance'
@@ -10,9 +11,9 @@ import { showChatFile } from '../file-actions'
 import { t } from '../i18n'
 import { useChatFiles } from './ChatContextMenu'
 import { openAgentProfile } from './AgentProfiles'
-import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatar, TeamAvatar } from './AgentAvatar'
 import { FileTypeIcon } from './FileTypeIcon'
-import { AgentIcon, ChatIcon, FolderIcon, GlobeIcon, SquadIcon } from './icons'
+import { AgentIcon, ChatIcon, FolderIcon, GlobeIcon } from './icons'
 import './chat-reference.css'
 
 // The icon the mention menu showed for it: an agent's own mark, a file's type.
@@ -20,7 +21,7 @@ export function ReferenceIcon({ target }: { target: ChatReferenceTarget }) {
   const agent = useCore((state) => target.kind === 'agent' ? state.agentProfiles[target.id]?.agent ?? null : null)
   const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
   if (target.kind === 'conversation') return <ChatIcon />
-  if (target.kind === 'squad') return <SquadIcon />
+  if (target.kind === 'squad') return <TeamAvatar id={target.id} />
   // A saved agent's face; one no longer saved keeps the plain agent mark.
   if (target.kind === 'agent') return agent ? <AgentAvatar id={target.id} /> : <AgentIcon agent={null} />
   if (target.kind === 'project') return <FolderIcon />

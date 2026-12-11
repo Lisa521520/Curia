@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { BranchHolder } from '@antumi/protocol'
 import { t } from '../i18n'
 import { selectConversation, useCore } from '../core-store'

@@ -1,4 +1,5 @@
-import { t, tr } from '../i18n'
+// Modified for Curia; see MODIFICATIONS.md.
+import { t } from '../i18n'
 import { useState } from 'react'
 
 // Where an archived chat's input was: it is read-only, and this is the way back.
@@ -11,7 +12,7 @@ export function ArchivedBar({ what, onRestore }: { what: string; onRestore: () =
   }
   return (
     <div className="chat-archived" role="status">
-      <span className="chat-archived-note">{tr('ArchivedBar.thisIsArchivedAndCanOnlyBeViewed', { what: what })}</span>
+      <span className="chat-archived-note" title={t('ArchivedBar.thisIsArchivedAndCanOnlyBeViewed', { what })}>{t('ArchivedBar.readOnly')}</span>
       <button type="button" className="button" disabled={busy} onClick={() => void restore()}>{t('ArchivedBar.unarchive')}</button>
     </div>
   )

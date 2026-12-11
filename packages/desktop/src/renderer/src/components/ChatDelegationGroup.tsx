@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentCall } from '@antumi/protocol'
 import { DelegationParticles, fanoutMood, lineOver, lineState, type FanoutLayout } from '../delegation-particles'
@@ -116,12 +117,11 @@ export function ChatDelegationGroup({ calls, fresh = false }: { calls: readonly 
   return <section ref={root} className="chat-delegation-group" data-single={single || undefined} aria-label={t('AgentProfiles.groupLabel', { count: ordered.length })}>
     <canvas ref={canvas} className="chat-delegation-lines" aria-hidden="true" />
     <div ref={caller} className="chat-delegation-caller" data-mood={mood} data-flash={(!over && flash) || undefined} style={lift ? { marginTop: lift } : undefined}>
-      <div ref={core} className="chat-delegation-core" aria-hidden="true">
+      <div ref={core} className="chat-delegation-core" role="img" aria-label={t('AgentProfiles.mainConversation')} title={t('AgentProfiles.mainConversation')}>
         <svg className="chat-delegation-rings" viewBox="0 0 84 84"><circle className="ticks" cx="42" cy="42" r="40" /><circle className="outer" cx="42" cy="42" r="35" /><circle className="inner" cx="42" cy="42" r="29.5" /></svg>
         <span className="chat-delegation-orb" />
       </div>
-      <span className="chat-delegation-caller-name">{t('AgentProfiles.mainConversation')}</span>
-      {first && <time className="chat-delegation-caller-meta" dateTime={new Date(first.createdAt).toISOString()}>{t('AgentProfiles.dispatchedAt', { time: messageTime(first.createdAt) })}</time>}
+      {first && <time className="chat-delegation-caller-meta" dateTime={new Date(first.createdAt).toISOString()} title={t('AgentProfiles.dispatchedAt', { time: messageTime(first.createdAt) })}>{messageTime(first.createdAt)}</time>}
       {!single && <span className="chat-delegation-caller-meta" role="status">{summary(ordered)}</span>}
     </div>
     <div className="chat-delegation-cards">

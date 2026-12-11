@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Gemini CLI
 
 Curia 通过官方 `gemini --acp` 接入 Gemini CLI。支持聊天、任务、预约运行、图片输入、工具审批、计划审批、MCP、每轮 token 用量及 Google 账号的每日额度。模型列表来自 CLI，不提供推理强度选项。

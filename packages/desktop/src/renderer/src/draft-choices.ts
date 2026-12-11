@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentKind, ChatPermissionMode } from '@antumi/protocol'
 
 // What was last picked for an agent on the new conversation page.

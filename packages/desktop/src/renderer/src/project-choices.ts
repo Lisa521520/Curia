@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectChoice, RpcConnection } from '@antumi/protocol'
 import { perform, useCore } from './core-store'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readdir, realpath, rmdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { checkCleanWorktree, shortTaskId, type Conversation, type ManagedWorktree, type PullRequestLink, type Task, type WorktreeCleanResult } from '@antumi/protocol'

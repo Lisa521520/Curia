@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .files-panel-header { gap: 4px; }
 .files-panel-where { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; }
 .files-panel-name { padding: 4px 8px; font-size: var(--ui-secondary-size); font-weight: 500; color: var(--text); }
@@ -12,3 +13,12 @@
 .file-selection-send:hover { background: var(--fill-2); }
 .file-selection-send:focus-visible { outline: 2px solid var(--focus); }
 .file-selection-send:disabled { opacity: 0.5; cursor: default; }
+
+/* Dock width, rather than the whole window, determines the room for a path and mode controls. */
+.file-editor-pane { container: file-editor-pane / inline-size; }
+.file-editor-location .file-editor-crumb-current { flex-shrink: 1; min-width: 0; }
+.file-editor-location .file-editor-crumb-button { min-width: 24px; }
+@container file-editor-pane (max-width: 360px) {
+  .file-editor-location { flex-wrap: wrap; justify-content: flex-end; }
+  .file-editor-location .file-editor-crumbs { flex: 1 1 100%; min-height: 28px; }
+}

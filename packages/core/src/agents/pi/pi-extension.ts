@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PROVIDER_KEY_ENV } from '../../provider-launch'

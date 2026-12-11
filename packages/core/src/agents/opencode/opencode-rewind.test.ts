@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { opencodeApi } from './opencode-cli'
 import { opencodeRewind, placeMessage } from './opencode-rewind'

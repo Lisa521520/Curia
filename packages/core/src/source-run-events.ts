@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 

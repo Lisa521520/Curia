@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 来源回写
+
+> **上游历史参考（不是当前 Curia 功能指南）**：本文保留了 Antumi 上游的设计或使用说明。这里的手机端、聊天平台、事项来源或远程后端等相关功能不属于当前 Curia Windows 桌面发布线的验证范围；不要按本文配置当前版本。请使用[当前新手指南](GETTING-STARTED.md)。
+
 
 从 GitHub、Jira、Linear、禅道、TAPD、飞书项目 / Meegle 导入的任务，可以把进展写回原事项：改状态、发评论。手动随时可写；也可以按来源打开自动规则，在任务开始执行、提交验收、验收通过时写。和[来源评论同步](SOURCE-COMMENTS.md)一起，事项和任务两边就接上了。
 

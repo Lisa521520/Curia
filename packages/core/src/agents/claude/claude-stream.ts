@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ClaudeTokenUsage, claudeMetering, withoutCost } from '../../model-metering'
 import type { FileRewind, ModelMetering } from '@antumi/protocol'
 import { randomUUID } from 'node:crypto'

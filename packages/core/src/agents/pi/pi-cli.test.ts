@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { piCompatible, piInstallation } from './pi-cli'
 import { PI_LOCKDOWN_MIN_VERSION } from './pi-lockdown'

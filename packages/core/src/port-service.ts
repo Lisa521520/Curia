@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { parseProcessOwner, PortLabels, type Conversation, type HostedPort, type ListeningPort, type PortList, type PortRef, type Task, type Terminal } from '@antumi/protocol'

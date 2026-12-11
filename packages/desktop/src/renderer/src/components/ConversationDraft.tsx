@@ -1,3 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { maskedCredentialTitle } from '../credential-display'
+import './conversation-workspace.css'
 import { clearTransferredDiscussionDraft } from '../discussion-drafts'
 import { appendComposerInsertion, useComposerInsertions } from '../composer-insertions'
 import { mergeComposerImages } from '../browser-context'
@@ -279,7 +282,7 @@ export function ConversationDraft() {
     setBusy(false)
   }
   return (
-    <section className="detail terminal-view conversation-view" aria-label={t('ConversationDraft.newConversation')}>
+    <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('ConversationDraft.newConversation')}>
       <header className="detail-header conversation-header chat-draft-header">
         <div className="toolbar">
           <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
@@ -287,17 +290,23 @@ export function ConversationDraft() {
       </header>
       <div className="terminal-body">
         <div className="chat-view" data-width={width} {...typeface}>
-          {!profile && <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy || attached.uploading > 0 || files.pasting > 0} />}
           <div className="chat-list chat-draft">
             <div className="chat-draft-start">
               {profile ? (
                 <div className="chat-draft-profile">
                   <AgentAvatar id={profile.id} />
-                  <h2 className="chat-draft-title">{profile.name}</h2>
-                  {profile.description && <p className="chat-draft-profile-description muted">{profile.description}</p>}
+                  <div className="chat-draft-profile-identity">
+                    <h2 className="chat-draft-title">{profile.name}</h2>
+                    {profile.description && <p className="chat-draft-profile-description muted">{profile.description}</p>}
+                  </div>
                 </div>
-              ) : <h2 className="chat-draft-title">{from ? t('ConversationDraft.startANewConversation') : t('ConversationDraft.chooseAnAgentToStart')}</h2>}
-              {!profile && <div className="chat-draft-agents" role="radiogroup" aria-label="agent">
+              ) : <div className="chat-draft-heading">
+                <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
+                <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy || attached.uploading > 0 || files.pasting > 0} />
+              </div>}
+              {!profile && <div className="chat-draft-selection">
+                <h3 className="chat-draft-section-title">{t('AgentProfiles.engine')}</h3>
+                <div className="chat-draft-agents" role="radiogroup" aria-label={t('AgentProfiles.engine')}>
                 {installed.map((kind) => (
                   <button
                     key={kind}
@@ -313,8 +322,9 @@ export function ConversationDraft() {
                     {!providerOf(kind) && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
                   </button>
                 ))}
+                </div>
               </div>}
-              {from && <p className="chat-draft-hint muted">{t('ConversationDraft.usingTheConfigurationOfWithAFreshConversation', { value1: from.title })}</p>}
+              {from && <p className="chat-draft-hint muted" title={t('ConversationDraft.usingTheConfigurationOfWithAFreshConversation', { value1: maskedCredentialTitle(from.title) })}>{t('ConversationDraft.reuseShort')}</p>}
               <OtherProjectsHint agent={agent} projectCount={projectPaths.length} />
             </div>
           </div>
@@ -359,7 +369,7 @@ export function ConversationDraft() {
                 readOnly={busy}
                 prediction={prediction.current}
                 aria-label={t('ConversationDraft.firstMessage')}
-                placeholder={!agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ConversationDraft.messagePlaceholder', { name: profile?.name ?? agentLabel(agent) })}
+                placeholder={!agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ChatComposer.messagePlaceholder')}
                 onPasteCapture={(event) => {
                   if (imagesSupported && !busy) attached.handlers.onPaste(event)
                   files.onPasteCapture(event)

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { ResolvedFile } from '@antumi/protocol'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialText } from '@antumi/protocol'
 
 const BEFORE = 20

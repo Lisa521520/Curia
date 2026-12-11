@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { forChannels } from '@antumi/protocol'
 import type { AgentProfile, Conversation } from '@antumi/protocol'
 import { openConversationDraft, selectConversation, useCore } from './core-store'

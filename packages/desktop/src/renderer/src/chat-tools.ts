@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import { BROWSER_HOST_TOOL, browserToolKind, isBrowserBookmarksTool, CODEX_IMAGE_GENERATION, historyToolKind, isCommandTool, isPreviewTool, isTerminalRunTool, mcpToolParts, terminalToolKind, todoToolKind, type TodoToolKind, type BrowserToolKind, type ChatItem, type ChatToolStatus, type TerminalToolKind } from '@antumi/protocol'
 import { browserOperation } from './browser-activity'

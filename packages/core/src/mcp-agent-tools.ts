@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AGENT_CALL_TOOLS, AgentCallScope, AgentCallWorkspace, DirectAgentCall, TeamMemberRef, MAX_MEMORY_CHARS, MEMORY_NOTE_TOOL, MemoryInput, MemoryScope, type ChatCatalog, type DelegationQuota, type DelegationTarget, type RpcConnection } from '@antumi/protocol'
 import { memoryNoteText } from './mcp-memory-tools'

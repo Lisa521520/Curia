@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ChildProcess, type SpawnOptions } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

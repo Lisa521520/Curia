@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, DEFAULT_ACCOUNT, accountUsage, accountsSupported, activeAccount, agentDescriptor, type AccountKey, type AgentAccount, type AgentKind } from '@antumi/protocol'
@@ -13,6 +14,7 @@ import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, MoreIcon, PersonIcon } from './icons'
 import { SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
 import { ChatPicker } from './ChatPicker'
+import './agents-account-settings.css'
 
 function UsageSummary({ account }: { account: AgentAccount }) {
   const usage = useCore((s) => accountUsage(s.accountUsage, account.agent, account.id))
@@ -46,13 +48,15 @@ function KeyForm({ agent, withLabel, edition: initial, submit, onCancel }: {
     }
   }
   return (
-    <form className="chat-command-actions account-add account-key-form" onSubmit={(event) => void save(event)}>
-      {withLabel && <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />}
-      <ChatPicker label={t('AgentAccounts.edition')} value={edition} placeholder="" placement="below"
-        options={editions.map((each) => ({ value: each.id, label: each.label }))} onChange={setEdition} />
-      <input className="input mono" type="password" autoComplete="new-password" spellCheck={false} aria-label={t('AgentAccounts.apiKey')} placeholder={t('AgentAccounts.apiKey')} autoFocus={!withLabel} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
-      <button type="button" className="button ghost" onClick={onCancel}>{t('Common.cancel')}</button>
-      <button type="submit" className="button primary" disabled={busy || !apiKey.trim()}>{withLabel ? t('AgentAccounts.addKey') : t('FileEditor.save')}</button>
+    <form className="account-form account-key-form" onSubmit={(event) => void save(event)}>
+      {withLabel && <label className="account-form-field"><span>{t('AgentAccounts.optionalName')}</span><input className="input" autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} /></label>}
+      <div className="account-form-field"><span>{t('AgentAccounts.edition')}</span><ChatPicker label={t('AgentAccounts.edition')} value={edition} placeholder="" placement="below"
+        options={editions.map((each) => ({ value: each.id, label: each.label }))} onChange={setEdition} /></div>
+      <label className="account-form-field"><span>{t('AgentAccounts.apiKey')}</span><input className="input mono" type="password" autoComplete="new-password" spellCheck={false} aria-label={t('AgentAccounts.apiKey')} autoFocus={!withLabel} value={apiKey} onChange={(event) => setApiKey(event.target.value)} /></label>
+      <div className="account-form-actions">
+        <button type="button" className="button ghost" disabled={busy} onClick={onCancel}>{t('Common.cancel')}</button>
+        <button type="submit" className="button primary" disabled={busy || !apiKey.trim()}>{withLabel ? t('AgentAccounts.addKey') : t('FileEditor.save')}</button>
+      </div>
     </form>
   )
 }
@@ -64,8 +68,15 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
   const [busy, setBusy] = useState(false)
   const own = account.id === DEFAULT_ACCOUNT
   const keyed = Boolean(account.edition)
+  const editing = renaming !== null || removing || rekeying
   // A key account signs in again by being given a key.
-  const signIn = () => keyed ? setRekeying(true) : void act(() => signInAccount(account.agent, account.id))
+  const signIn = () => {
+    if (keyed) {
+      setRekeying(true)
+      setRenaming(null)
+      setRemoving(false)
+    } else void act(() => signInAccount(account.agent, account.id))
+  }
   const detail = [accountDetail(account), account.plan].filter(Boolean).join(' · ')
   const trigger = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<MenuPoint | null>(null)
@@ -76,9 +87,13 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
   }
   const rename = async (event: FormEvent) => {
     event.preventDefault()
-    if (renaming === null) return
-    await act(() => renameAccount(account.agent, account.id, renaming.trim() || null))
-    setRenaming(null)
+    if (renaming === null || busy) return
+    setBusy(true)
+    try {
+      if (await renameAccount(account.agent, account.id, renaming.trim() || null)) setRenaming(null)
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <article className="account-entry">
@@ -93,26 +108,29 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
 
         </div>
         <div className="account-entry-actions">
-          {!account.signedIn ? <button type="button" className="button" disabled={busy} onClick={signIn}>{keyed ? t('AgentAccounts.changeKey') : t('AgentAccounts.signIn')}</button>
-            : !active && <button type="button" className="button" disabled={busy} onClick={() => void act(() => activateAccount(account.agent, account.id))}>{t('AgentAccounts.makeActive')}</button>}
-          <button type="button" className="icon-button" ref={trigger} disabled={busy} aria-label={t('SettingsPage.manageNamedAccount', { name: accountName(account) })} aria-haspopup="menu" aria-expanded={menu !== null} onClick={(event) => {
+          {!account.signedIn ? <button type="button" className="button" disabled={busy || editing} onClick={signIn}>{keyed ? t('AgentAccounts.changeKey') : t('AgentAccounts.signIn')}</button>
+            : !active && <button type="button" className="button" disabled={busy || editing} onClick={() => void act(() => activateAccount(account.agent, account.id))}>{t('AgentAccounts.makeActive')}</button>}
+          <button type="button" className="icon-button" ref={trigger} disabled={busy || editing} aria-label={t('SettingsPage.manageNamedAccount', { name: accountName(account) })} aria-haspopup="menu" aria-expanded={menu !== null} onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
             setMenu(menu ? null : { x: box.right, y: box.bottom + 4 })
           }}><MoreIcon /></button>
           {menu && <ContextMenu at={menu} align="end" trigger={trigger.current} label={t('SettingsPage.manageNamedAccount', { name: accountName(account) })} onClose={closeMenu}>
             {account.signedIn && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); signIn() }}>{keyed ? t('AgentAccounts.changeKey') : t('AgentAccounts.signInAgain')}</button>}
-            <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRenaming(account.label ?? '') }}>{t('AgentAccounts.rename')}</button>
-            {!own && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRemoving(true) }}>{t('Common.delete')}</button>}
+            <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRekeying(false); setRemoving(false); setRenaming(account.label ?? '') }}>{t('AgentAccounts.rename')}</button>
+            {!own && <button type="button" role="menuitem" className="menu-item" onClick={() => { closeMenu(); setRekeying(false); setRenaming(null); setRemoving(true) }}>{t('Common.delete')}</button>}
           </ContextMenu>}
         </div>
       </div>
       <UsageSummary account={account} />
       {rekeying && <KeyForm agent={account.agent} withLabel={false} edition={account.edition} submit={(_label, key) => setAccountKey(account.agent, account.id, key)} onCancel={() => setRekeying(false)} />}
       {renaming !== null && (
-        <form className="chat-command-actions" onSubmit={(event) => void rename(event)}>
-          <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={renaming} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setRenaming(event.target.value)} />
-          <button type="button" className="button ghost" onClick={() => setRenaming(null)}>{t('Common.cancel')}</button>
-          <button type="submit" className="button primary" disabled={busy}>{t('FileEditor.save')}</button>
+        <form className="account-form" onSubmit={(event) => void rename(event)}>
+          <label className="account-form-field"><span>{t('AgentAccounts.optionalName')}</span>
+            <input className="input" autoFocus value={renaming} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setRenaming(event.target.value)} /></label>
+          <div className="account-form-actions">
+            <button type="button" className="button ghost" disabled={busy} onClick={() => setRenaming(null)}>{t('Common.cancel')}</button>
+            <button type="submit" className="button primary" disabled={busy}>{t('FileEditor.save')}</button>
+          </div>
         </form>
       )}
       {removing && <div className="account-remove-confirm">
@@ -199,8 +217,9 @@ function TerminalAccount({ agent }: { agent: AgentKind }) {
     setBusy(true)
     try {
       const added = await addAccount(agent, label.trim() || null, undefined, site || undefined)
-      if (added?.signingIn) setSigningIn(added.id)
-      setStarted(true)
+      if (!added) return
+      setSigningIn(added.signingIn ? added.id : null)
+      setStarted(added.signingIn)
       setLabel(null)
     } finally {
       setBusy(false)
@@ -216,15 +235,15 @@ function TerminalAccount({ agent }: { agent: AgentKind }) {
     )
   }
   return (
-    <form className="chat-command-actions account-add account-add-form" onSubmit={(event) => void add(event)}>
-      <div className="account-add-fields">
+    <form className="account-form account-add-form" onSubmit={(event) => void add(event)}>
       {sites.length > 1 && (
-        <ChatPicker label={t('AgentAccounts.site')} value={site} placeholder="" placement="below"
-          options={sites.map((each) => ({ value: each.id, label: each.label }))} onChange={setSite} />
+        <div className="account-form-field"><span>{t('AgentAccounts.site')}</span><ChatPicker label={t('AgentAccounts.site')} value={site} placeholder="" placement="below"
+          options={sites.map((each) => ({ value: each.id, label: each.label }))} onChange={setSite} /></div>
       )}
-      <input className="input" aria-label={t('AgentAccounts.namePlaceholder')} autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} />
-      <button type="button" className="button ghost" onClick={() => setLabel(null)}>{t('Common.cancel')}</button>
-      <button type="submit" className="button primary" disabled={busy}>{t('AgentAccounts.addAndSignIn')}</button>
+      <label className="account-form-field"><span>{t('AgentAccounts.optionalName')}</span><input className="input" autoFocus value={label} maxLength={60} placeholder={t('AgentAccounts.namePlaceholder')} onChange={(event) => setLabel(event.target.value)} /></label>
+      <div className="account-form-actions">
+        <button type="button" className="button ghost" disabled={busy} onClick={() => setLabel(null)}>{t('Common.cancel')}</button>
+        <button type="submit" className="button primary" disabled={busy}>{t('AgentAccounts.addAndSignIn')}</button>
       </div>
       {sites.length > 0 && <p className="settings-note account-add-note">{t('AgentAccounts.freshBrowserHint', { value1: accountServiceName(agent) })}</p>}
     </form>

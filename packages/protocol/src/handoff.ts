@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // The message that starts an agent on a handoff: Curia's instruction to read the handoff file, then
 // what the user added for the new agent. Clients show the user's part alone, and core keeps only
 // that as said, so Curia's wording stays out of the chat, its title and its search.

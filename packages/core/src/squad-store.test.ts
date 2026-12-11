@@ -1,11 +1,19 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { rpcSchemas, SquadFields } from '@antumi/protocol'
 import { SquadStore } from './squad-store'
 import { MIGRATIONS, TaskStore } from './task-store'
 import { applyLegacyMigrations } from './legacy-database'
+
+const lead = '00000001-0000-4000-8000-000000000000'
+const team = { name: 'Team', leaderId: lead, members: [
+  { id: lead, name: 'Lead', agent: 'claude' as const, capability: 'readOnly' as const },
+  { id: '00000002-0000-4000-8000-000000000000', name: 'Dev', agent: 'codex' as const, capability: 'develop' as const }
+] }
 
 describe('squad persistence', () => {
   let root: string
@@ -23,6 +31,41 @@ describe('squad persistence', () => {
     const squads = new SquadStore(file)
     expect(squads.list()).toEqual([])
     squads.close(); tasks.close()
+  })
+  it('accepts numbered team icons and explicit automatic selection through RPC without adding a default', () => {
+    for (let avatarId = 1; avatarId <= 100; avatarId++) {
+      expect(rpcSchemas['squads.create'].params.parse({ ...team, avatarId }).avatarId).toBe(avatarId)
+      expect(rpcSchemas['squads.update'].params.parse({ ...team, id: lead, avatarId }).avatarId).toBe(avatarId)
+    }
+    expect(SquadFields.parse({ ...team, avatarId: null }).avatarId).toBeNull()
+    expect(SquadFields.parse(team)).not.toHaveProperty('avatarId')
+  })
+  it.each([0, -1, 101, 1.5, '1', NaN, Infinity])('rejects invalid team icon identifiers %s', (avatarId) => {
+    expect(rpcSchemas['squads.create'].params.safeParse({ ...team, avatarId }).success).toBe(false)
+    expect(rpcSchemas['squads.update'].params.safeParse({ ...team, id: lead, avatarId }).success).toBe(false)
+  })
+  it('persists team icon choices across restart and archive, preserves old client edits, and resets explicitly', () => {
+    const file = path.join(root, 'db')
+    new TaskStore(file).close()
+    let squads = new SquadStore(file)
+    try {
+      const old = squads.create(team)
+      expect(old).not.toHaveProperty('avatarId')
+      expect(squads.get(old.id)).not.toHaveProperty('avatarId')
+      expect(squads.update(old.id, { ...team, avatarId: 100 }).avatarId).toBe(100)
+      squads.close(); squads = new SquadStore(file)
+      expect(squads.list()).toMatchObject([{ id: old.id, avatarId: 100 }])
+
+      const { id, ...legacyEdit } = rpcSchemas['squads.update'].params.parse({ ...team, id: old.id, description: 'Edited' })
+      expect(legacyEdit).not.toHaveProperty('avatarId')
+      expect(squads.update(id, legacyEdit)).toMatchObject({ description: 'Edited', avatarId: 100 })
+      expect(squads.update(id, { ...team, avatarId: undefined }).avatarId).toBe(100)
+      expect(squads.archive(id, true).avatarId).toBe(100)
+      expect(squads.archive(id, false).avatarId).toBe(100)
+      expect(squads.update(id, { ...team, avatarId: null }).avatarId).toBeNull()
+      squads.close(); squads = new SquadStore(file)
+      expect(squads.get(id).avatarId).toBeNull()
+    } finally { squads.close() }
   })
   it('persists archive and restore independently of stored task runs', () => {
     const file = path.join(root, 'db')

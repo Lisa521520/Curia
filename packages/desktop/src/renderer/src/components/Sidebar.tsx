@@ -1,8 +1,10 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { setPreference, usePreferences } from '../preferences'
 import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
-import { SidebarNavigation, useConversationListHidden } from './SidebarNavigation'
+import { SidebarNavigation } from './SidebarNavigation'
+import { useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
 
 // The lists down the window's left. Its right edge drags to resize it between the limits in
 // sidebar-width.ts, the arrow keys nudge it, and a double-click puts it back. While dragging only
@@ -13,6 +15,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   // The menu is always the icon rail beside the conversation list; there is no expanded mode.
   const widthKey = 'conversationListWidth' as const
   const saved = usePreferences((p) => p[widthKey])
+  const available = useConversationListAvailable()
   const hidden = useConversationListHidden()
   const navigationWidth = COLLAPSED_NAVIGATION_WIDTH
   const [windowWidth, setWindowWidth] = useState(() => typeof window === 'undefined' ? 1280 : window.innerWidth)
@@ -69,8 +72,8 @@ export function Sidebar({ children }: { children: ReactNode }) {
   return (
     <aside id="sidebar" className="sidebar" data-menu-collapsed="true" data-list-hidden={hidden} style={{ '--sidebar-width': `${width}px` }}>
       <SidebarNavigation />
-      <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" hidden={hidden}>
-      {children}
+      <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" data-icon-list={hidden && available || undefined} hidden={!available}>
+      <div className="sidebar-conversation-viewport">{children}</div>
       <div
         className="sidebar-resizer"
         data-dragging={dragging}

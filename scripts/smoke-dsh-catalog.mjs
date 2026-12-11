@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Exercise an installed runtime tarball, just as Curia does on first use.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'

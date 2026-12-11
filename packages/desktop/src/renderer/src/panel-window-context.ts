@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { PanelContext } from '../../shared/panel-window'
 import type { CoreState } from './core-store'
 

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AppearanceColor, DEFAULT_PREFERENCES, UI_FONTS, updateAppearanceColors, usePreferences, type AppearanceColors, type Preferences } from './preferences'
 import { PALETTES, type Palette } from './palettes'
@@ -7,7 +8,7 @@ export const APPEARANCE_SECTIONS = ['colors', 'chat', 'markdown', 'terminal', 'l
 export type AppearanceSection = typeof APPEARANCE_SECTIONS[number]
 
 const SECTION_PREFERENCES = {
-  colors: ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit'],
+  colors: ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'translucentSidebar', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit'],
   chat: ['chatFontSize', 'chatLineHeight', 'chatParagraphSpacing', 'chatFont', 'chatFontFamily', 'chatCjkFontFamily', 'chatWidth', 'foldTurns'],
   markdown: ['markdownTheme'],
   terminal: ['codeFontFamily', 'codeCjkFontFamily', 'terminalFontSize', 'terminalLineHeight', 'colorPrompt'],
@@ -141,8 +142,8 @@ export function uiFontStack(font: Preferences['uiFont']): string {
 }
 
 export function resetVisualAppearance(): void {
-  const { theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = DEFAULT_PREFERENCES
-  usePreferences.setState({ theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily })
+  const { theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = DEFAULT_PREFERENCES
+  usePreferences.setState({ theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily })
 }
 
 const colorSet = z.object({ accent: AppearanceColor.optional(), surface: AppearanceColor.optional(), ink: AppearanceColor.optional() }).strict()
@@ -152,14 +153,17 @@ const visualTransfer = z.object({
   appearanceColors: z.object({ light: colorSet, dark: colorSet }),
   uiFont: z.enum(UI_FONTS),
   uiFontSize: z.number().int().min(10).max(22),
+  uiMotion: z.enum(['system', 'on', 'off']).optional(),
+  translucentSidebar: z.boolean().optional(),
+  chatLineHeight: z.number().min(1.4).max(2.4).optional(),
   chatFontSize: z.number().int().min(10).max(20),
   terminalFontSize: z.number().int().min(10).max(20),
   codeFontFamily: z.string().max(200).optional()
 }).strict()
 
 export function exportVisualAppearance(_mode: ColorMode): string {
-  const { palette, theme, appearanceColors, uiFont, uiFontSize, chatFontSize, terminalFontSize, codeFontFamily } = usePreferences.getState()
-  return JSON.stringify({ palette, theme, appearanceColors, uiFont, uiFontSize, chatFontSize, terminalFontSize, codeFontFamily }, null, 2)
+  const { palette, theme, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = usePreferences.getState()
+  return JSON.stringify({ palette, theme, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily }, null, 2)
 }
 
 export function importVisualAppearance(raw: string, mode: ColorMode): boolean {

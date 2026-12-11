@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import type { Conversation } from '@antumi/protocol'
 import { agentLabel } from '../labels'

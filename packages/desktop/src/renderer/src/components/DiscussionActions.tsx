@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { t } from '../i18n'
 import { checkArchiveDiscussion, type Discussion } from '@antumi/protocol'
@@ -23,7 +24,11 @@ function discussionTone(discussion: Discussion): { tone: 'awaiting' | 'working' 
 
 export function DiscussionDot({ discussion }: { discussion: Discussion }) {
   const { tone, label } = discussionTone(discussion)
-  return <span className="discussion-dot" data-tone={tone} role="img" aria-label={label} title={label} />
+  // The title is the conversation name only. Keep the format/status and the
+  // anonymous/archived context available on the existing status indicator.
+  const format = t(discussion.format === 'research' ? 'discussionFormats.research' : discussion.format === 'review' ? 'discussionFormats.review' : 'discussionFormats.roundtable')
+  const detail = [format, label, discussion.anonymous ? t('DiscussionView.anonymousPeerReview') : null, discussion.archivedAt != null ? t('ConversationList.archived') : null].filter(Boolean).join(' · ')
+  return <span className="discussion-dot" data-tone={tone} role="img" aria-label={detail} title={detail} />
 }
 
 // In a list beside conversations, the same state on the group chat mark, so the kind reads from the

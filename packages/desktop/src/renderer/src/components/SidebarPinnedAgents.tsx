@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { maskedCredentialTitle } from '../credential-display'
 import { useState, type MouseEvent } from 'react'
 import { useCore } from '../core-store'

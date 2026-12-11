@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { PullRequestCheck, PullRequestLink, PullRequestReview, SourceTransitions } from '@antumi/protocol'
 import { PULL_HANDBACKS, REWORK_CYCLES, decide, handoffFacts, reworkAlone, reworkIntro, type ReworkInput } from './source-rework'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import type { ApprovalChoice, ApprovalGrant, ApprovalScope, ChatItem } from '@antumi/protocol'
 import { modeLabel } from './components/ChatOptionsBar'

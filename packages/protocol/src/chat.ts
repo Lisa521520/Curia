@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { WorkFailureReason } from './work-failure'
 import { AgentProxySettings } from './agent-proxy'
 import { z } from 'zod'

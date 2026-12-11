@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { MAX_DISCUSSION_CONCURRENCY, MAX_DISCUSSION_FILES, DEFAULT_DISCUSSION_REQUIREMENTS, DiscussionCreate, DiscussionFormatAsk, DiscussionMember, MAX_DISCUSSION_REQUIREMENTS, checkAddDiscussionMember, checkDiscussionAction, checkEditDiscussionProjects, checkArchiveDiscussion, checkNewDiscussionTopic, checkRemoveDiscussionMember, checkDiscussionMention, checkDiscussionPost, currentTopic, memberLetter, reviewRound, reviewSteps } from './discussion'
 import { rpcSchemas } from './rpc'

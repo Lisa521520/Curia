@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .chat-delegation { --delegation-tone: var(--text-3); position: relative; width: 100%; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius-lg); overflow: hidden; font-size: var(--chat-font-small); }
 .chat-delegation[data-active] { --delegation-tone: var(--status-running); }
 .chat-delegation[data-state='completed'] { --delegation-tone: var(--status-done); }

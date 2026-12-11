@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
-import { AGENT_KINDS, agentDescriptor, type AgentKind, type GlobalReset, type GlobalResets } from '@antumi/protocol'
+import { AGENT_KINDS, agentDescriptor, PROJECT_GITHUB_URL, type AgentKind, type GlobalReset, type GlobalResets } from '@antumi/protocol'
 import { fetchUsageJson } from './usage-source'
 
 // limitreset.net: a free, keyless community API that gathers the resets services announce for
@@ -10,7 +11,7 @@ const STATUS_URL = 'https://limitreset.net/api/v1/status'
 const CODEX_RESETS_URL = 'https://codex-resets.com/api/v1/status'
 // limitreset.net checks Codex Resets often; this long without a success, its Codex news is stale.
 const SOURCE_STALE_MS = 6 * 60 * 60_000
-const HEADERS = { 'User-Agent': 'Curia (+https://github.com/flyhero/antumi)' }
+const HEADERS = { 'User-Agent': `Curia (+${PROJECT_GITHUB_URL})` }
 // Announcements come every few days, and land hours after; an hour apart misses nothing worth having.
 const POLL_MS = 60 * 60_000
 // Asking by hand (the usage card's 立即刷新) goes no faster than this.

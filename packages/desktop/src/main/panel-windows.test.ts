@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { coalesce, PanelWindows } from './panel-windows'

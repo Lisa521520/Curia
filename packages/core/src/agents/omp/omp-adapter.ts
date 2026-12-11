@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { Rejection } from '../../rejection'
 import { launchDir, launchRoot, privateDir, writePrivateFile } from '../../stage-launch'

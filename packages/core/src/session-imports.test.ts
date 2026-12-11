@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, readFileSync, readdirSync } from 'node:fs'
 import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'

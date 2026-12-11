@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { chmod, mkdir } from 'node:fs/promises'
 import net from 'node:net'
 import {

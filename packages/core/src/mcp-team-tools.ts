@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AttachmentId, MAX_TASK_IMAGES, SQUAD_CALL_TOOLS, type RpcConnection } from '@antumi/protocol'
 

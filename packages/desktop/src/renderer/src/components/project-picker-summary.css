@@ -14,3 +14,63 @@
   width: 14px;
   height: 14px;
 }
+
+/* Shared task/conversation project chooser: keep a project's name legible and its path secondary. */
+.menu:has(.project-picker-choice-row) {
+  width: 400px;
+  min-width: min(280px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+}
+.project-picker-choice-row {
+  min-height: 46px;
+  gap: 4px;
+}
+.project-picker-choice-row > .menu-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  min-height: 46px;
+  line-height: 1.35;
+}
+.project-picker-choice-row > .menu-item > :first-child {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  place-self: center;
+}
+.project-picker-choice-row .project-choice-name {
+  grid-column: 2;
+  grid-row: 1;
+  max-width: none;
+  font-weight: 500;
+}
+.project-picker-choice-row .project-copy-badge { grid-column: 3; grid-row: 1; }
+.project-picker-choice-row .project-location {
+  grid-column: 2 / -1;
+  grid-row: 2;
+}
+.project-picker-choice-row > .icon-button {
+  visibility: visible;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+.project-picker-choice-row > .icon-button > svg { width: 14px; height: 14px; }
+.project-picker-choice-row > .icon-button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--primary-control-hover, var(--fill));
+}
+.project-picker-choice-row > .icon-button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.menu:has(.project-picker-choice-row) > .menu-item > svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--text-muted);
+}

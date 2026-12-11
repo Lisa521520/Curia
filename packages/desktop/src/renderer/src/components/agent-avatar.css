@@ -1,0 +1,6 @@
+/* The same quiet, rounded surface follows a local 3D avatar into the list, composer and menus. */
+.agent-avatar {
+  background: var(--fill);
+  border-radius: 23%;
+  object-fit: contain;
+}

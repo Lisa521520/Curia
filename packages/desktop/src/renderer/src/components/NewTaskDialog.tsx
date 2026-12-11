@@ -1,9 +1,11 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { useLayoutSizeMotion } from './LayoutReveal'
 import { SupportActions } from './ContactAuthor'
 import { ProviderPicker } from './ProviderPicker'
 import { usePreferences } from '../preferences'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { AgentKind, checkStart, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@antumi/protocol'
+import { agentDescriptor, AgentKind, checkStart, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@antumi/protocol'
 import { dismissError, perform, selectTask, setNewTaskOpen, useCore } from '../core-store'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
@@ -14,13 +16,13 @@ import { ProjectPicker } from './ProjectPicker'
 import { ImageStrip } from './ImageStrip'
 import { ImageViewer } from './ImageViewer'
 import { imageFilesOf, uploadImageFiles } from '../attachment-images'
-import { CloseIcon, MaximizeIcon, MoreIcon, RestoreIcon } from './icons'
-import { Popover } from './Popover'
+import { CloseIcon, MaximizeIcon, RestoreIcon } from './icons'
 import { ChatPicker } from './ChatPicker'
 import { executorOptions } from './TaskExecutorPicker'
 import { MarkdownEditor } from './MarkdownEditor'
 import { SourceLink } from './SourceLink'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { servingProviders } from '../model-provider-choice'
 import './task-setup.css'
 
 function PaperclipIcon() {
@@ -49,6 +51,7 @@ export function NewTaskDialog() {
   const [repos, setRepos] = useState<string[]>(() => [...(draft?.repos ?? [])])
   const [agent, setAgent] = useState<AgentKind | null>(() => (draft ? draft.agent : defaultAgent(tasks, useCore.getState().conversations)))
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
+  const providers = useCore((state) => state.modelProviders)
   const defaults = usePreferences((state) => state.defaultProviders)
   const [providerOverrides, setProviderOverrides] = useState<Partial<Record<AgentKind, string | null>>>({})
   const defaultProvider = agent ? defaults[agent] ?? null : null
@@ -66,8 +69,8 @@ export function NewTaskDialog() {
   const [images, setImages] = useState<TaskImage[]>([])
   const [uploading, setUploading] = useState(0)
   const [viewing, setViewing] = useState<number | null>(null)
-  const [moreOpen, setMoreOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const { sizing, begin: beginSizeMotion } = useLayoutSizeMotion()
   const [createMore, setCreateMore] = useState(false)
   const [lastCreated, setLastCreated] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -170,6 +173,7 @@ export function NewTaskDialog() {
       ref={dialog}
       className="modal new-task-dialog"
       data-expanded={expanded || undefined}
+      data-layout-sizing={sizing || undefined}
       aria-labelledby={`${ids}-heading`}
       onCancel={(event) => {
         event.preventDefault()
@@ -200,7 +204,7 @@ export function NewTaskDialog() {
             {sourceDraft && <SourceLink source={sourceDraft.source} />}
           </div>
           <div className="new-task-window-actions">
-            <button type="button" className="icon-button" aria-label={expanded ? t('NewTaskDialog.restoreWindow') : t('NewTaskDialog.expandWindow')} onClick={() => setExpanded((value) => !value)}>
+            <button type="button" className="icon-button" aria-label={expanded ? t('NewTaskDialog.restoreWindow') : t('NewTaskDialog.expandWindow')} onClick={() => { beginSizeMotion(); setExpanded((value) => !value) }}>
               {expanded ? <RestoreIcon /> : <MaximizeIcon />}
             </button>
             <button type="button" className="icon-button" aria-label={t('Common.close')} onClick={close}>
@@ -209,86 +213,96 @@ export function NewTaskDialog() {
           </div>
         </header>
 
-        <div className="new-task-editor">
-          <input
-            ref={titleInput}
-            className="new-task-title"
-            aria-label={t('NewTaskDialog.taskTitle')}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => {
-              // ⌘↵ is handled by the dialog; composing Enter only commits the IME input.
-              if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && !e.repeat) {
-                e.preventDefault()
-                void submit()
-              }
-            }}
-            placeholder={t('NewTaskDialog.taskTitle')}
-            maxLength={200}
-          />
-          <MarkdownEditor
-            key={detailsKey}
-            className="new-task-details"
-            value={details}
-            onChange={setDetails}
-            onSubmit={() => void submit()}
-            label={t('NewTaskDialog.taskDetails')}
-            hint={t('NewTaskDialog.addDetailsMarkdownSupported')}
-          />
-        </div>
-
-        {(images.length > 0 || uploading > 0) && (
-          <div className="new-task-images">
-            <ImageStrip
-              images={images}
-              uploading={uploading}
-              onOpen={setViewing}
-              onRemove={(id) => setImages((current) => current.filter((image) => image.id !== id))}
+        <div className="new-task-content">
+          <div className="new-task-editor">
+            <label className="task-field-heading" htmlFor={`${ids}-title`}>{t('NewTaskDialog.taskTitle')}</label>
+            <input
+              id={`${ids}-title`}
+              ref={titleInput}
+              className="new-task-title"
+              aria-label={t('NewTaskDialog.taskTitle')}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                // ⌘↵ is handled by the dialog; composing Enter only commits the IME input.
+                if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && !e.repeat) {
+                  e.preventDefault()
+                  void submit()
+                }
+              }}
+              maxLength={200}
+            />
+            <div className="task-field-heading">{t('NewTaskDialog.taskDetails')}</div>
+            <MarkdownEditor
+              key={detailsKey}
+              className="new-task-details"
+              value={details}
+              onChange={setDetails}
+              onSubmit={() => void submit()}
+              label={t('NewTaskDialog.taskDetails')}
+              hint=""
             />
           </div>
-        )}
 
-        <div className="new-task-properties">
-          <ProjectPicker
-            projects={repos.map((repoPath) => ({ path: repoPath, worktreePath: null }))}
-            onChange={setRepos}
-            summary
-          />
-          <span className="new-task-agent-chip">
-            <ChatPicker
-              label={t('NewTaskDialog.assignee')}
-              value={squadId ? `squad:${squadId}` : agent ?? ''}
-              placeholder={squadId ? t('NewTaskDialog.developmentSquad') : t('AgentPicker.chooseAgent')}
-              options={executorOptions(installed, squads, squadId, recommended)}
-              size="large"
-              placement="below"
-              onChange={(value) => {
-                if (value.startsWith('squad:')) { setSquadId(value.slice(6)); return }
-                setSquadId(null)
-                const parsed = AgentKind.safeParse(value)
-                setAgent(parsed.success ? parsed.data : null)
-              }}
-            />
-          </span>
-          {providersSupported && agent && !squadId && <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
-            if (sourceDraft) setProviderOverrides((known) => ({ ...known, [agent]: provider }))
-          }} size="large" placement="below" />}
-          <span className="menu-anchor">
-            <button type="button" className="new-task-property-chip" data-batch={createMore || undefined} aria-label={t('NewTaskDialog.moreOptions')} aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
-              <MoreIcon />
-            </button>
-            {moreOpen && (
-              <Popover label={t('NewTaskDialog.moreTaskOptions')} onClose={() => setMoreOpen(false)}>
-                <div className="new-task-more-content">
-                  <span className="modal-label">{t('NewTaskDialog.dependencies')}</span>
-                  <DependencyPicker taskId={null} dependsOn={dependsOn} onChange={setDependsOn} />
-                  {!sourceDraft && <label className="switch new-task-batch-setting">{tr('NewTaskDialog.createMore', { value1: <input type="checkbox" role="switch" checked={createMore} onChange={(e) => setCreateMore(e.target.checked)} />, value2: <span className="switch-track" aria-hidden="true" /> })}</label>}
-                  {agent && <AgentQuotaHint agent={agent} />}
+          {(images.length > 0 || uploading > 0) && (
+            <div className="new-task-images">
+              <ImageStrip
+                images={images}
+                uploading={uploading}
+                onOpen={setViewing}
+                onRemove={(id) => setImages((current) => current.filter((image) => image.id !== id))}
+              />
+            </div>
+          )}
+
+          <section className="new-task-properties" aria-label={t('TaskDetail.taskProperties')}>
+            <h3 className="task-form-section-title">{t('TaskDetail.taskProperties')}</h3>
+            <div className="task-form-row">
+              <span className="task-form-label">{t('ChatMentionMenu.project')}</span>
+              <div className="task-form-control">
+                <ProjectPicker
+                  projects={repos.map((repoPath) => ({ path: repoPath, worktreePath: null }))}
+                  onChange={setRepos}
+                  summary
+                />
+              </div>
+            </div>
+            <div className="task-form-row">
+              <span className="task-form-label">{t('NewTaskDialog.assignee')}</span>
+              <div className="task-form-control">
+                <ChatPicker
+                  label={t('NewTaskDialog.assignee')}
+                  value={squadId ? `squad:${squadId}` : agent ?? ''}
+                  placeholder={squadId ? t('NewTaskDialog.developmentSquad') : t('AgentPicker.chooseAgent')}
+                  options={executorOptions(installed, squads, squadId, recommended)}
+                  size="field"
+                  placement="below"
+                  onChange={(value) => {
+                    if (value.startsWith('squad:')) { setSquadId(value.slice(6)); return }
+                    setSquadId(null)
+                    const parsed = AgentKind.safeParse(value)
+                    setAgent(parsed.success ? parsed.data : null)
+                  }}
+                />
+              </div>
+            </div>
+            {providersSupported && agent && !squadId && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (providerId !== null || servingProviders(providers, agent).length > 0) && (
+              <div className="task-form-row">
+                <span className="task-form-label">{t('ProviderPicker.provider')}</span>
+                <div className="task-form-control">
+                  <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
+                    if (sourceDraft) setProviderOverrides((known) => ({ ...known, [agent]: provider }))
+                  }} size="field" placement="below" />
                 </div>
-              </Popover>
+              </div>
             )}
-          </span>
-          {dependsOn.length > 0 && <span className="new-task-dependency-count">{tr('NewTaskDialog.dependencies_1266', { value1: dependsOn.length })}</span>}
+            <div className="task-form-row">
+              <span className="task-form-label">{t('NewTaskDialog.dependencies')}</span>
+              <div className="task-form-control"><DependencyPicker taskId={null} dependsOn={dependsOn} onChange={setDependsOn} /></div>
+            </div>
+            {!sourceDraft && <label className="task-form-row new-task-batch-setting"><span className="task-form-label">{t('NewTaskDialog.createMore', { value1: '', value2: '' })}</span><span className="task-form-control"><span className="switch"><input type="checkbox" role="switch" checked={createMore} onChange={(e) => setCreateMore(e.target.checked)} /><span className="switch-track" aria-hidden="true" /></span></span></label>}
+            {agent && <AgentQuotaHint agent={agent} />}
+          </section>
         </div>
         {viewing !== null && images.length > 0 && (
           <ImageViewer
@@ -309,7 +323,7 @@ export function NewTaskDialog() {
 
         <footer className="modal-footer new-task-footer">
           <button type="button" className="new-task-attach" aria-label={t('ChatImages.addImages')} title={t('NewTaskDialog.addImagesOrPasteOrDragThemHere')} onClick={() => imageInput.current?.click()}>
-            <PaperclipIcon />
+            <PaperclipIcon /><span>{t('ChatImages.addImages')}</span>
           </button>
           <input
             ref={imageInput}
@@ -325,8 +339,10 @@ export function NewTaskDialog() {
           />
           <span className="new-task-footer-spacer" />
           {createMore && lastCreated && <span className="muted modal-created">{tr('NewTaskDialog.created', { lastCreated: lastCreated })}</span>}
-          <button type="button" className={`button ${createMore || !canLaunch ? 'primary' : 'ghost'} modal-submit`} disabled={!canSubmit} data-tooltip={submitKey} onClick={() => void submit()}>{t('NewTaskDialog.saveTask')}</button>
-          {!createMore && <button type="button" className="button primary" disabled={!canLaunch} data-tooltip={!repos.length ? t('NewTaskDialog.chooseProjectToLaunch') : undefined} onClick={() => void submit(true)}>{t('NewTaskDialog.createAndLaunch')}</button>}
+          <div className="new-task-submit-actions">
+            <button type="button" className={`button${createMore || !canLaunch ? ' primary' : ''}`} aria-label={t('NewTaskDialog.saveTask')} disabled={!canSubmit} data-tooltip={submitKey} onClick={() => void submit()}>{t('NewTaskDialog.saveTask')}</button>
+            {!createMore && <button type="button" className="button primary" aria-label={t('NewTaskDialog.createAndLaunch')} disabled={!canLaunch} data-tooltip={!repos.length ? t('NewTaskDialog.chooseProjectToLaunch') : undefined} onClick={() => void submit(true)}>{t('NewTaskDialog.createAndLaunch')}</button>}
+          </div>
         </footer>
       </div>
     </dialog>

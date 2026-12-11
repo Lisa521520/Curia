@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
 import { localized, t, tr } from '../i18n'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff } from '@antumi/protocol'
@@ -10,7 +12,7 @@ import type { BranchTarget } from './BranchStatus'
 import { CommentableDiff, DiffCommentConversation } from './DiffComments'
 import { DiffLines } from './DiffLines'
 import { ArrowLeftIcon, BranchIcon, CheckIcon, ChevronRightIcon, CloseIcon, CodeIcon, DocumentIcon, FileChangesIcon, HandoffIcon, InboxIcon, ListIcon, MergeIcon, RefreshIcon, SparkIcon, SquadIcon, TreeIcon } from './icons'
-import { PanelSeparator } from './PanelSeparator'
+import { InspectorMotionPane } from './InspectorMotionPane'
 
 // The pieces both inspectors are built from: a task's, beside its terminal, and a conversation's.
 
@@ -65,7 +67,8 @@ const TAB_LABEL: Record<InspectorTab, string> = localized(() => ({ changes: t('I
 const TAB_ICON: Record<InspectorTab, () => ReactNode> = { changes: FileChangesIcon, branch: BranchIcon, pullRequest: MergeIcon, source: InboxIcon, plan: DocumentIcon, todos: CheckIcon, wire: CodeIcon, squad: SquadIcon, helper: SparkIcon, delegation: HandoffIcon }
 export const GIT_TABS: readonly InspectorTab[] = ['changes', 'branch']
 
-export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, maximized = false, owner, children }: {
+export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, children }: {
+  shown?: boolean
   maximized?: boolean
   // Above the tabs, whose it is where that is not plain: a split's column.
   owner?: ReactNode
@@ -86,13 +89,11 @@ export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, t
   children: ReactNode
 }) {
   return (
-    <>
-      {!maximized && <PanelSeparator panelName={t('ConversationView.inspector')} ratio={ratio} onRatioChange={onRatioChange} />}
+    <InspectorMotionPane shown={shown} maximized={maximized} ratio={ratio} onRatioChange={onRatioChange} label={t('ConversationView.inspector')}>
       <aside
         className="side-panel inspector-panel"
         data-maximized={maximized || undefined}
         aria-label={label}
-        style={{ flexBasis: maximized ? '100%' : `calc((100% - var(--side-panel-separator-size)) * ${ratio})` }}
       >
         {owner && <div className="inspector-owner">{owner}</div>}
         <header className="inspector-header">
@@ -124,7 +125,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, t
           {children}
         </div>
       </aside>
-    </>
+    </InspectorMotionPane>
   )
 }
 
@@ -304,13 +305,13 @@ export function FileDiffView({ file, loadKey, commentKey, load, onBack, edit }: 
           <ArrowLeftIcon />
         </button>
         <span className="mono file-diff-path" title={file}>{file}</span>
-        <div className="segmented diff-layout-toggle" role="radiogroup" aria-label={t('Inspector.diffLayout')}>
+        <SlidingSegments className="segmented diff-layout-toggle" selection={layout} role="radiogroup" aria-label={t('Inspector.diffLayout')}>
           {DIFF_LAYOUTS.map((value) => (
             <button key={value} type="button" role="radio" aria-checked={layout === value} title={value === 'auto' ? t('Inspector.diffLayoutAutoHint') : undefined} onClick={() => setPreference('diffLayout', value)}>
               {DIFF_LAYOUT_LABEL[value]}
             </button>
           ))}
-        </div>
+        </SlidingSegments>
       </div>
       {!shown ? (
         <p className="inspector-empty muted">{t('Inspector.loadingDiff')}</p>

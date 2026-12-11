@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './chat-picker-avatar.css'
 import { t } from '../i18n'
 import type { ChatModel } from '@antumi/protocol'
 import { useCallback, useRef, useState, type ReactNode } from 'react'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { DEFAULT_INVESTIGATION_PROMPT, SOURCE_REPORT_TOOL, SOURCE_TASK_CREATE_TOOL, SOURCE_TASK_READ_TOOLS, untrustedSource, type SnapshotImagePath, type SourceSnapshot, type TaskSource } from '@antumi/protocol'
 
 // What a conversation opened from an inbox issue reads first: the issue, fenced off as the

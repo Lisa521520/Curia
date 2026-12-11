@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { DiscussionPost } from '@antumi/protocol'
 import { defaultMemberName, discussionMemberNames, freeDiscussionName, discussionProgress, EVERYONE, mentionChoices, mentionedMembers, mentionQuery, mergePosts } from './discussions'

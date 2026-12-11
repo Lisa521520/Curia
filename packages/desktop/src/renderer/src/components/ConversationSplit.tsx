@@ -1,9 +1,11 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { closeSplitPane, selectConversation, useCore } from '../core-store'
 import type { SplitPanes } from '../conversation-split'
 import { setPreference, usePreferences } from '../preferences'
 import { ConversationInspector } from './ConversationInspector'
+import { useInspectorPresence } from './InspectorMotionPane'
 import { ConversationPaneContext, type ConversationPane } from './conversation-pane'
 import { ConversationView, useConversationPanel } from './ConversationView'
 import { PanelSeparator } from './PanelSeparator'
@@ -21,6 +23,8 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const inspectorOpen = useCore((s) => s.conversationInspectorOpen)
   const front = useCore((s) => s.conversations[active])
   const { hasPanel, wire } = useConversationPanel(front)
+  const showInspector = Boolean(front && hasPanel && inspectorOpen)
+  const inspectorPresent = useInspectorPresence(showInspector)
   const box = useRef<HTMLDivElement>(null)
   const [narrow, setNarrow] = useState(false)
   useEffect(() => {
@@ -57,9 +61,10 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
           </ConversationPaneContext.Provider>
         ))}
       </div>
-      {front && hasPanel && inspectorOpen && (
+      {front && inspectorPresent && (
         <ConversationInspector
           key={front.id}
+          shown={showInspector}
           conversation={front}
           widthRatio={inspectorRatio}
           onWidthRatioChange={setInspectorRatio}

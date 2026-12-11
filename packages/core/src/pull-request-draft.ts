@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'

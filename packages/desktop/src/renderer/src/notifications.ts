@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
 import { attentionCount, noticesBetween, unseenConversations } from './attention'
 import { openConversationTarget, openUsageCard, selectTask, setInspectorOpen, setTaskInspectorTab, useCore } from './core-store'

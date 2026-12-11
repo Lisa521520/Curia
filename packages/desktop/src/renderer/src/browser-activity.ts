@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import { browserToolKind, type ChatItem } from '@antumi/protocol'
 

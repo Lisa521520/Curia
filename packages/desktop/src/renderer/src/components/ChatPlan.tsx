@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, localized, t, tr } from '../i18n'
 import { useCallback, useEffect, useState, useRef, type KeyboardEvent } from 'react'
 import { itemKey, type PlanItem } from '../chat-state'
@@ -107,8 +108,8 @@ export function ChatPlanLine({ item }: { item: PlanItem }) {
   const waiting = item.resolution === null
   const note = surface.planNote(item)
   return (
-    <button type="button" className="chat-request-line chat-plan-line" data-waiting={waiting || undefined} onClick={() => surface.showPlan(itemKey(item))}>
-      {waiting ? t('ChatPlan.planAwaitingApprovalViewOnTheRightRespond') : t('ChatPlan.planView', { value1: note ?? status(item) })}
+    <button type="button" className="chat-request-line chat-plan-line" data-waiting={waiting || undefined} title={waiting ? t('ChatPlan.awaitingYourApproval') : undefined} onClick={() => surface.showPlan(itemKey(item))}>
+      {waiting ? t('ChatPlan.viewFullPlanInInspector') : t('ChatPlan.planView', { value1: note ?? status(item) })}
     </button>
   )
 }
@@ -218,13 +219,13 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
   return (
     <div className="chat-request chat-plan" data-waiting onKeyDown={onKeyDown}>
       <div className="chat-request-title">{tr('ChatPlan.planAwaitingYourApproval', { value1: inView
-          ? <span className="chat-plan-aside">{t('ChatPlan.fullPlanOnTheRight')}</span>
+          ? null
           : <button type="button" className="link-button" onClick={() => surface.showPlan(key)}>{t('ChatPlan.viewFullPlanInInspector')}</button>, value2: surface.handoffPlan && <button type="button" className="link-button" disabled={busy || saving} onClick={() => surface.handoffPlan?.(item)}>{t('ChatPlan.assignToSquad')}</button>, value3: null, value4: !inView && translated.foreign && <TranslateButton translated={translated} what={t('ChatPlan.thisPlan')} /> })}</div>
       {squadStart
         ? <p className="chat-request-detail muted">{tr('ChatPlan.afterApprovalTheLeaderAssignsWorkToMembers', { value1: squadStart.name })}</p>
         : savePlan && <p className="chat-request-detail muted">{t('ChatPlan.dependenciesAreUnfinishedSaveThePlanNowThen')}</p>}
       {item.detail && !inView && (
-        <div className="chat-plan-preview" ref={preview} data-clipped={(long && !open) || undefined}>
+        <div className="chat-plan-preview" ref={preview} data-size-fold={long || undefined} data-clipped={(long && !open) || undefined}>
           <ChatMarkdown text={translated.shown} />
           {long && (
             <button type="button" className="link-button chat-plan-preview-more" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -350,17 +351,16 @@ export function ChatPlanView({ conversationId, plans, selected, onSelect, note =
               value={itemKey(plan)}
               placeholder={t('ChatPlan.version', { version: version })}
               placement="below"
-              options={plans.map((each, index) => ({ value: itemKey(each), label: t('ChatPlan.version_427', { value1: index + 1, value2: said(each) }) }))}
+              options={plans.map((each, index) => ({ value: itemKey(each), label: each.resolution === null ? t('ChatPlan.version', { version: index + 1 }) : t('ChatPlan.version_427', { value1: index + 1, value2: said(each) }) }))}
               onChange={onSelect}
             />
-          ) : said(plan)}
-          {plan.resolution === null && <span className="muted">{t('ChatPlan.confirmBelowTheChat')}</span>}
+          ) : plan.resolution === null ? t('ChatPlan.version', { version }) : said(plan)}
         </div>
         {translated.foreign && <TranslateButton translated={translated} what={t('ChatPlan.thisPlan')} />}
         {plan.detail && <PlanMarkdownActions markdown={plan.detail} filename={planMarkdownFilename(plan.detail, version, plans.length)} />}
       </div>
       {conversationId && plan.detail && comments > 0 && (
-        <p className="chat-plan-view-hint">{tr('ChatPlan.comments', { comments: comments, value2: plan.resolution === null ? t('ChatPlan.chooseContinuePlanningBelowToSendThemTo') : t('ChatPlan.inTheComposerSendThemSoAgentCan') })}</p>
+        <p className="chat-plan-view-hint">{tr('ChatPlan.comments', { comments: comments, value2: null })}</p>
       )}
       {plan.detail
         ? <div className="chat-plan-body" ref={body}><ChatMarkdown text={translated.shown} /></div>

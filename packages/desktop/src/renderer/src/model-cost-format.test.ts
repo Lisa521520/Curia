@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { SmallModelCost } from '@antumi/protocol'
 import { coverage, dollars, headlineDollars, smallModelExplanation, tickDollars } from './model-cost-format'

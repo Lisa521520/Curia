@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // Google's Antigravity runs over either agy's native ACP (default, accept-edits, auto, plan, plus

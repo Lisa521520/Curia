@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { MAX_PLATFORM_TEXT, agentToolName, callTarget, createdDoc, givenTools, placed, platformSpecs, platformToolOf, resultText, writesWith } from './platform'
 

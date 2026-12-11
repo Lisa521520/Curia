@@ -1,0 +1,8 @@
+/* Discrete zooms have a transition; a wheel, pinch, resize or pointer drag follows the input. */
+:root .image-viewer-stage img { transition: none; }
+:root[data-ui-motion='on'] .image-viewer-stage[data-view-motion='zoom']:not([data-dragging]) img {
+  transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+:root[data-ui-motion='on'] .image-viewer-stage[data-view-motion='rotate']:not([data-dragging]) img {
+  transition: transform 120ms ease-out;
+}

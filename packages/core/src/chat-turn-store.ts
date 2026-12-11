@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { AGENT_KINDS, AgentKind, type ChatItem, type ConversationStats } from '@antumi/protocol'

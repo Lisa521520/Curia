@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 /* Tokens. One block per palette, every colour given for light and dark at once with light-dark();
    which half shows follows color-scheme, set further down from the system or a pinned theme. The
    default palette is also the fallback for a name the stylesheet no longer knows. A palette
@@ -57,18 +58,10 @@
   --status-done: #3b8a4f;
   --status-review: var(--warning);
 
-  --radius: 8px;
-  --radius-sm: 6px;
-  --radius-xs: 4px;
-  --radius-lg: 12px;
   /* Dark has no shadows: a transparent one reads as none. */
   --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 6%), transparent);
   /* Something floating over other apps' windows (the card of waiting requests). */
   --shadow-float: 0 6px 20px light-dark(rgb(0 0 0 / 16%), transparent);
-  /* Latin fonts before Chinese ones: Microsoft YaHei has Latin letters of its own, and ahead of
-     Segoe UI it would set Windows' English in them. */
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-reading-serif: Georgia, 'Times New Roman', 'Songti SC', SimSun, serif;
   /* Document accents are independent; paper and body text keep the workspace's palette. */
   --md-newsprint-accent: light-dark(#8b4b31, #e2a17e);
   --md-quiet-accent: light-dark(#6850a1, #b8a0e6);
@@ -79,6 +72,23 @@
   --md-ocean-secondary: light-dark(#9c4c13, #ffc578);
   --md-neon-accent: light-dark(#a32180, #ff81d5);
   --md-neon-secondary: light-dark(#4c42c9, #65ede0);
+  color-scheme: light;
+}
+
+/* Geometry and type defaults belong to the application, not to a palette. Nested palette
+   swatches may recolour their previews without resetting the inherited interface scale. */
+:root {
+  --radius: 10px;
+  --radius-sm: 8px;
+  --radius-xs: 4px;
+  --radius-lg: 14px;
+  --ui-font-size: 16px;
+  --chat-primary-title-size: calc(var(--ui-font-size, 16px) * 1.25);
+  --code-size: 16px;
+  /* Latin fonts before Chinese ones: Microsoft YaHei has Latin letters of its own, and ahead of
+     Segoe UI it would set Windows' English in them. */
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-reading-serif: Georgia, 'Times New Roman', 'Songti SC', SimSun, serif;
   /* Kept in step with code-font.ts, which overrides it when the user picks a font. */
   --mono: 'Geist Mono Variable', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace;
   /* Page widths on a wide window, by what a page is for (DESIGN.md, 页面宽度): what is read keeps
@@ -89,7 +99,6 @@
   --page-wide: 1152px;
   /* A group chat reads a little wider than a single chat's measure. */
   --page-discussion: 1000px;
-  color-scheme: light;
 }
 
 /* A quiet workbench palette, with the local user's warm accent and reading typography. */
@@ -124,14 +133,8 @@
   --diff-added: #00c853;
   --diff-removed: #ff5f38;
 
-  --font: ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Noto Serif SC', 'SimSun', serif;
-  --ui-font-size: 16px;
-  --code-size: 16px;
   --user-bubble: light-dark(#efefed, #343430);
   --composer-bg: light-dark(#fafaf9, #2e2e2b);
-  --radius: 10px;
-  --radius-sm: 8px;
-  --radius-lg: 14px;
 }
 
 /* Indigo, after Linear: cool near-black greys and a single indigo for action. */
@@ -447,6 +450,9 @@ textarea {
   display: flex;
   min-height: 0;
 }
+
+/* Keep drafts and panel state mounted while settings temporarily own the window. */
+.workspace[data-settings-hidden] { display: none; }
 
 /* A maximized utility hides the ordinary workspace but keeps its dock alive. */
 .workspace[data-utility-maximized] > :not(.utility-panel-dock) {
@@ -963,9 +969,29 @@ body.stacked-panel-resizing * {
 }
 
 
+/* The title may shrink before it pushes the common action bar onto another row.
+   Extra metadata can still wrap, and narrow split/member headers keep their own constraints. */
+.conversation-header > .header-meta { flex: 1 1 180px; min-width: 0; align-items: center; }
+.conversation-header > .header-meta > .conversation-heading { flex: 0 1 auto; }
+.conversation-header > .toolbar { flex: 0 1 auto; min-width: 0; justify-content: flex-end; flex-wrap: wrap; }
+
 /* Keep the conversation's status and title together when the metadata wraps. */
-.conversation-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.conversation-heading > .conversation-status { align-self: center; margin-top: 0; flex-shrink: 0; }
+.conversation-heading { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.conversation-header .chat-header-status {
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+  width: 16px;
+  height: calc(var(--chat-primary-title-size) * 1.35);
+  align-self: flex-start;
+}
+.conversation-header .chat-header-status > :is(.conversation-status, .discussion-dot, .status-icon) {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  align-self: center;
+}
+.conversation-header .chat-header-status .chat-spinner { width: 14px; height: 14px; }
 /* Renaming keeps the title as it reads: same size, weight and line, as wide as its text, so the
    header neither grows nor shifts what follows. A ring and a wash say it is being edited. */
 .conversation-header .title-editor { field-sizing: content; flex: 0 1 auto; width: auto; min-width: 4em; max-width: 100%; margin: 0 -4px; padding: 0 4px; border: 0; border-radius: var(--radius-xs); background: var(--fill); font-size: inherit; font-weight: 600; line-height: inherit; }
@@ -2458,9 +2484,9 @@ button.task-tag:hover {
   left: 0;
   z-index: 10;
   width: max-content;
-  min-width: 280px;
-  max-width: 520px;
-  max-height: 340px;
+  min-width: min(280px, calc(100vw - 16px));
+  max-width: min(520px, calc(100vw - 16px));
+  max-height: min(340px, calc(100dvh - 16px));
   overflow-y: auto;
   padding: 4px;
   background: var(--surface);
@@ -2736,18 +2762,53 @@ button.task-tag:hover {
   overflow-wrap: anywhere;
 }
 
-/* One control height and the default radius; the text is the page's, not the browser's button
-   font. Default: a surface with an edge. Primary: the one accent-filled action in a view. Ghost:
-   text that fills on hover. A key hint inside reads as part of the label. */
+/* Workspaces share one quiet action family. Settings keeps its own independently scoped styles,
+   including shared dialogs opened from it; compact row controls may still use their own height. */
+:where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu, .usage-card, .setup-guide) {
+  --workspace-action-height: max(34px, round(calc(var(--ui-font-size, 16px) * 2.125), 1px));
+  --workspace-action-radius: var(--radius-sm);
+  --workspace-action-primary-bg: color-mix(in srgb, var(--text) 10%, transparent);
+  --workspace-action-primary-hover: color-mix(in srgb, var(--text) 15%, transparent);
+  --workspace-action-primary-ink: var(--text);
+  --workspace-action-primary-border: transparent;
+  --workspace-action-hover-ink: var(--accent-text);
+  --workspace-action-hover-fill: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  --workspace-action-hover-edge: color-mix(in srgb, var(--accent) 58%, transparent);
+  --workspace-action-hover-glow: 0 0 13px color-mix(in srgb, var(--accent) 29%, transparent);
+  /* Color and shadow interpolate monotonically; a spring easing is only for spatial motion. */
+  --workspace-action-hover-transition: background-color 320ms cubic-bezier(.2,.8,.2,1),
+    border-color 320ms cubic-bezier(.2,.8,.2,1), color 320ms cubic-bezier(.2,.8,.2,1),
+    box-shadow 320ms cubic-bezier(.2,.8,.2,1), scale 100ms ease-out;
+}
+
+/* Do not allow a workspace's inherited values to reach a settings surface. */
+:where(.settings) {
+  --workspace-action-height: initial;
+  --workspace-action-radius: initial;
+  --workspace-action-primary-bg: initial;
+  --workspace-action-primary-hover: initial;
+  --workspace-action-primary-ink: initial;
+  --workspace-action-primary-border: initial;
+  --workspace-action-hover-ink: initial;
+  --workspace-action-hover-fill: initial;
+  --workspace-action-hover-edge: initial;
+  --workspace-action-hover-glow: initial;
+  --workspace-action-hover-transition: initial;
+}
+
+/* Standard buttons follow the workspace control family when present; settings and other surfaces
+   retain the existing defaults. */
+
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 32px;
+  height: var(--workspace-action-height, 32px);
   padding: 0 12px;
   border: 1px solid var(--border-2);
-  border-radius: var(--radius);
+  border-radius: var(--workspace-action-radius, var(--radius));
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -2773,14 +2834,14 @@ button.task-tag:hover {
 }
 
 .button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--workspace-action-primary-bg, var(--accent));
+  border-color: var(--workspace-action-primary-border, var(--accent));
+  color: var(--workspace-action-primary-ink, var(--accent-text));
   font-weight: 500;
 }
 
 .button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  background: var(--workspace-action-primary-hover, color-mix(in srgb, var(--accent) 88%, var(--text)));
   border-color: transparent;
 }
 
@@ -2793,6 +2854,50 @@ button.task-tag:hover {
 .button.ghost:hover:not(:disabled) {
   background: var(--fill);
   color: var(--text);
+}
+
+
+/* Reference-style fill and halo on hover only; resting controls stay neutral and do not move. */
+:root :where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog) .button:not(.danger, .settings .button),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu, .usage-card, .setup-guide) .button:not(.danger, .settings .button) {
+  transition: var(--workspace-action-hover-transition);
+}
+:root :where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog) .button:hover:not(:disabled, [aria-disabled='true'], .danger, .settings .button),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu, .usage-card, .setup-guide) .button:hover:not(:disabled, [aria-disabled='true'], .danger, .settings .button) {
+  background: var(--workspace-action-hover-fill);
+  border-color: var(--workspace-action-hover-edge);
+  color: var(--text);
+  box-shadow: var(--workspace-action-hover-glow);
+}
+:root :where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog) .button.primary:hover:not(:disabled, [aria-disabled='true'], .danger, .settings .button),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu, .usage-card, .setup-guide) .button.primary:hover:not(:disabled, [aria-disabled='true'], .danger, .settings .button) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--workspace-action-hover-ink);
+  box-shadow: var(--workspace-action-hover-glow);
+}
+/* The seam of a split action is still a seam, never two competing outer glows. */
+:root .split-button .button:hover:not(:disabled, [aria-disabled='true'], .danger, .settings .button),
+:root .chat-approve-footer :is(.plan-run-main, .plan-run-arrow):hover:not(:disabled, [aria-disabled='true'], .settings .button) {
+  box-shadow: none;
+}
+:root .split-button .button.split-button-toggle:hover:not(:disabled, [aria-disabled='true'], .settings .button) {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 25%, transparent);
+}
+
+/* Disabled actions must not acquire a hover or leave a faded accent-colored fill. */
+:root :where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog) .button:is(:disabled, [aria-disabled='true']):not(.danger, .settings .button),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu, .usage-card, .setup-guide) .button:is(:disabled, [aria-disabled='true']):not(.danger, .settings .button) {
+  background: var(--fill);
+  color: var(--text-muted);
+  border-color: transparent;
+  opacity: .65;
+  cursor: not-allowed;
+}
+/* Standard paired actions have a shared minimum footprint; long localized labels may grow. */
+:root :where(.workspace:not(:has(> .settings)), .panel-window, .request-popup-frame, .new-task-dialog, .task-launch-dialog, .agent-template-dialog, .delegation-dialog) :is(.modal-footer, .confirm-dialog-footer, .server-folder-footer, .profile-editor-save, .squad-editor-footer, .note-form-actions) > .button:not(.settings .button),
+:root:not(:has(.workspace:not([data-settings-hidden]) > .settings)):not(:has(.settings:not(.workspace .settings))) :where(.modal, .confirm-dialog, .menu-lifted, .context-menu) :is(.modal-footer, .confirm-dialog-footer, .server-folder-footer, .note-form-actions) > .button:not(.settings .button) {
+  min-width: 88px;
 }
 
 .button kbd {
@@ -4182,7 +4287,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 22px;
+  height: 26px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -4205,11 +4310,16 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .usage-agent {
   display: grid;
   place-items: center;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
 }
 
-.usage-agent svg {
-  width: 14px;
-  height: 14px;
+/* AgentIcon is shared by every provider shown in the quota status bar. */
+.usage-agent > svg,
+.usage-agent > .agent-mark {
+  width: 20px;
+  height: 20px;
 }
 
 [data-level='normal'] { --level-color: var(--text-muted); }
@@ -4234,6 +4344,25 @@ div.inspector-empty > p { margin: 0 0 8px; }
 
 .usage-meter[data-level='normal'] > span {
   opacity: 0.6;
+}
+
+/* Quota meters and values use the active theme independent of thresholds.
+   Actual warnings and pace/forecast labels retain their semantic colours. */
+.usage-segment > .usage-meter {
+  flex: 0 0 auto;
+  width: clamp(56px, 5vw, 72px);
+  height: 8px;
+  background: var(--border-2);
+}
+.usage-segment > .usage-meter > span {
+  background: var(--accent);
+  opacity: 1;
+}
+.usage-segment .usage-window[data-level] {
+  color: var(--accent);
+}
+.usage-segment .usage-window[data-level='normal'] {
+  font-weight: 500;
 }
 
 .usage-window[data-level='warning'],
@@ -4307,11 +4436,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   /* Wide enough for 本周 and 5h alike, so their meters start in line. */
   min-width: 32px;
   font-weight: 600;
-  color: var(--level-color);
-}
-
-.usage-card-row[data-level='normal'] .usage-card-label {
-  color: var(--text);
+  color: var(--accent);
 }
 
 .usage-card-row .usage-meter {
@@ -4319,6 +4444,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 100%;
   height: 6px;
   overflow: visible;
+}
+.usage-card-row .usage-meter > span:not(.usage-meter-time) {
+  background: var(--accent);
+  opacity: 1;
 }
 
 /* How much of the window's time has gone: a fill past it is spending ahead of the clock. */
@@ -4338,6 +4467,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  color: var(--accent);
 }
 
 .usage-card-reset {
@@ -4375,11 +4505,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .usage-card-meter-info:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .usage-card-meter-tooltip { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1; visibility: hidden; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-muted); font-weight: 400; line-height: 1.5; }
 .usage-card-meter-hint:hover .usage-card-meter-tooltip, .usage-card-meter-info:focus-visible + .usage-card-meter-tooltip { visibility: visible; }
-
-.usage-card-row[data-level='critical'] .usage-card-value,
-.usage-card-row[data-level='warning'] .usage-card-value {
-  color: var(--level-color);
-}
 
 /* Credits follow the windows in one block with announced resets: one divider, not one per part. */
 .usage-card-credits + .usage-card-global {
@@ -4442,9 +4567,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   flex-direction: column;
   gap: 4px;
   margin-top: 4px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
 }
 
 .usage-card-credit-row {
@@ -4570,6 +4694,30 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 .usage-card-global-quote:hover .usage-card-global-quote-tooltip,
 .usage-card-global-quote:focus-within .usage-card-global-quote-tooltip { visibility: visible; }
+
+/* A tall quota popup scrolls within the viewport. Expanded help stays in the scroll flow
+   so it can be read even when its anchor sits at a clipped edge. */
+.usage-card > * { flex-shrink: 0; }
+.usage-card[data-scrollable] { overflow-y: auto; overscroll-behavior: contain; }
+.usage-card[data-scrollable] .usage-card-title, .usage-card[data-scrollable] .usage-card-global-heading { flex-wrap: wrap; }
+.usage-card[data-scrollable] .usage-card-meter-hint { display: contents; }
+.usage-card[data-scrollable] .usage-card-meter-info { margin-left: auto; }
+.usage-card[data-scrollable] :is(.usage-card-meter-tooltip, .usage-card-global-tooltip) {
+  position: static;
+  display: none;
+  flex-basis: 100%;
+  visibility: visible;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.usage-card[data-scrollable] .usage-card-global-tooltip::after { content: none; }
+.usage-card[data-scrollable] .usage-card-global-attribution:is(:hover, :focus-within) { display: flex; flex-wrap: wrap; }
+.usage-card[data-scrollable] .usage-card-meter-hint:hover .usage-card-meter-tooltip,
+.usage-card[data-scrollable] .usage-card-meter-info:focus-visible + .usage-card-meter-tooltip,
+.usage-card[data-scrollable] .usage-card-global-attribution:is(:hover, :focus-within) .usage-card-global-tooltip,
+.usage-card[data-scrollable] .usage-card-global-quote:is(:hover, :focus-within) .usage-card-global-quote-tooltip { display: block; }
 
 .usage-card-credits-hint a {
   color: inherit;
@@ -4724,24 +4872,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.modal-submit {
-  margin-left: auto;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 10px;
-}
-
-.modal-submit kbd {
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
-  border-radius: 6px;
-  font: 12px var(--mono);
 }
 
 .new-task-dialog {
@@ -4989,29 +5119,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
   flex: 1;
 }
 
-.new-task-footer .modal-submit {
-  margin-left: 0;
-}
-
-.new-task-dialog .button.primary.modal-submit {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--palette-surface);
-}
-
-.new-task-dialog .button.primary.modal-submit:hover:not(:disabled) {
-  border-color: var(--text);
-  background: var(--text);
-  opacity: 0.85;
-}
-
-.new-task-dialog .button.primary.modal-submit:disabled {
-  border-color: var(--border);
-  background: var(--fill-2);
-  color: var(--text-muted);
-  opacity: 1;
-}
-
 .new-task-dialog .modal-error {
   padding: 0 28px 8px;
 }
@@ -5023,7 +5130,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
   .new-task-images { padding-inline: 16px; }
   .new-task-properties { padding-inline: 12px; }
   .new-task-footer { flex-wrap: wrap; padding-inline: 12px; }
-  .new-task-footer .modal-submit kbd { display: none; }
 }
 
 .switch {
@@ -5615,9 +5721,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .session-import-badge.updated { background: var(--accent-bg); color: var(--accent); }
 .session-import-actions { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 12px 0; border-top: 1px solid var(--border); background: var(--surface); }
 
-.provider-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.provider-preset { display: flex; flex-direction: column; min-width: 0; gap: 4px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; }
-/* A vendor's mark in its own colour, the one colour a preset card carries. */
+/* The provider mark uses the vendor's own colour. */
 .provider-mark { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-xs); background: var(--vendor); color: var(--vendor-ink, #ffffff); font-size: var(--ui-secondary-size); font-weight: 600; line-height: 1; }
 .provider-mark[data-vendor='volcengine'] { --vendor: var(--vendor-volcengine); }
 .provider-mark[data-vendor='zhipu'] { --vendor: var(--vendor-zhipu); }
@@ -5627,11 +5731,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .provider-mark[data-vendor='deepseek'] { --vendor: var(--vendor-deepseek); }
 .provider-mark[data-vendor='local'] { --vendor: var(--surface-muted); --vendor-ink: var(--text); border: 1px solid var(--border-2); }
 .provider-mark[data-vendor='custom'] { --vendor: transparent; --vendor-ink: var(--text-muted); border: 1px dashed var(--border-2); font-size: var(--ui-secondary-size); font-weight: 400; }
-.provider-preset:hover { border-color: var(--border-2); }
-.provider-preset[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.provider-preset-name { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-/* One line: the form under the cards shows the whole address once a card is picked. */
-.provider-preset-host { overflow: hidden; color: var(--text-muted); font-size: var(--ui-secondary-size); white-space: nowrap; text-overflow: ellipsis; }
 .provider-badge { flex-shrink: 0; margin-left: 8px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 400; }
 .provider-badge[data-verified='true'] { border-color: var(--status-done); color: var(--status-done); }
 .provider-model-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -7531,7 +7630,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* While the run goes, its line is a rail that fills top down as the calls finish; it rests once
    the run is over. */
 @property --chat-rail { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
-.chat-tool-run[data-live] > .chat-tool-run-lines {
+.chat-tool-run[data-live] .chat-tool-run-lines {
   border-left-color: transparent;
   background: linear-gradient(to bottom, var(--status-done) var(--chat-rail), var(--border-2) 0) 0 0 / 1px 100% no-repeat border-box;
 }
@@ -9654,7 +9753,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .branch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .branch-actions-blocked { color: var(--text-3); font-size: var(--ui-secondary-size); }
 
-/* Small filled buttons; only the Commit & Push that can run right now takes the accent. */
+/* Compact branch actions retain their own size and the same neutral emphasis. */
 .branch-action-button {
   display: inline-flex;
   align-items: center;
@@ -9672,9 +9771,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .branch-action-button:hover:not(:disabled),
 .branch-action-button[aria-expanded='true'] { background: var(--fill-2); }
 .branch-action-button:disabled { opacity: 0.4; cursor: default; }
-.branch-action-button[data-primary] { background: var(--accent); color: var(--accent-text); }
+.branch-action-button[data-primary] { background: var(--workspace-action-primary-bg, var(--fill-2)); color: var(--workspace-action-primary-ink, var(--text)); }
 .branch-action-button[data-primary]:hover:not(:disabled),
-.branch-action-button[data-primary][aria-expanded='true'] { background: color-mix(in srgb, var(--accent) 88%, black); }
+.branch-action-button[data-primary][aria-expanded='true'] { background: var(--workspace-action-primary-hover, var(--fill-2)); }
 /* One column held to the box: an auto track grew to its widest row (the commit buttons, in
    English) and pushed the message field past the dialog's edge with it. */
 .branch-action { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 4px; }
@@ -10563,16 +10662,10 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-view .toolbar .discussion-action svg { width: 14px; height: 14px; }
 
 .discussion-view { container-type: inline-size; container-name: discussion-view; }
-.discussion-view > .detail-header { flex-wrap: nowrap; }
-.discussion-view > .detail-header .header-meta { flex: 1 1 0; flex-wrap: nowrap; align-items: center; min-width: 0; overflow: hidden; }
-.discussion-view > .detail-header .header-meta > :not(.conversation-title, .title-editor) { flex-shrink: 0; white-space: nowrap; }
-.discussion-view > .detail-header .toolbar { flex-shrink: 0; white-space: nowrap; }
-/* When the pane is narrow, keep the title readable rather than squeezing it behind the actions. */
-@container discussion-view (max-width: 700px) {
-  .discussion-view > .detail-header { flex-wrap: wrap; row-gap: 4px; }
-  .discussion-view > .detail-header .header-meta { flex: 1 1 calc(100% - 28px); }
-  .discussion-view > .detail-header .toolbar { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
-}
+.discussion-view > .conversation-header { flex-wrap: wrap; row-gap: 4px; }
+.discussion-view > .conversation-header .header-meta { flex: 1 1 180px; flex-wrap: nowrap; align-items: center; min-width: 0; overflow: hidden; }
+.discussion-view > .conversation-header .conversation-heading { flex: 1 1 auto; min-width: 0; }
+.discussion-view > .conversation-header .toolbar { flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap; min-width: 0; }
 
 .discussion-view .terminal-body { --side-panel-separator-size: 6px; }
 .discussion-view .side-panel-separator::after { width: 1px; top: 0; bottom: 0; }
@@ -11547,60 +11640,71 @@ button.squad-member-main { cursor: pointer; }
 }
 
 
-/* These refinements stay inside the workbench palette; the layout and other palettes still use
-   Curia's own controls and dimensions. */
+/* Palette-specific paint only. Geometry and typography below are shared by every palette. */
 :root[data-palette='work'] .chat-user { background: var(--user-bubble); }
 :root[data-palette='work'] .chat-input-card { background: var(--composer-bg); }
 :root[data-palette='work'] .sidebar :is(.inbox-entry, .task-row)[aria-current='true'] {
   background: var(--fill-2); border-color: transparent; box-shadow: none;
 }
-:root[data-palette='work'] .sidebar .inbox-entry { font-weight: 400; }
-:root[data-palette='work'] .chat-input-button { background: var(--text); color: var(--surface); border-radius: 50%; }
+:root .sidebar .inbox-entry { font-weight: 400; }
+:root[data-palette='work'] .chat-input-button { background: var(--text); color: var(--surface); }
+:root .chat-input-button { border-radius: 50%; }
 
 
 /* Separate navigation, reading and control type. The brand wordmark keeps its bookish serif in
    every palette; the native title bar keeps its OS font. */
-:root[data-palette='work'] .window-brand-name {
+:root .window-brand-name {
   font-family: 'Curia Brand', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   font-size: 22px;
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: 0.01em;
 }
-:root[data-palette='work'] .sidebar :is(.inbox-entry, .sidebar-section-title) {
+:root .sidebar :is(.inbox-entry, .sidebar-section-title) {
   font-size: var(--ui-font-size);
   font-weight: 400;
   line-height: 22px;
   color: color-mix(in srgb, var(--text) 77%, var(--bg));
 }
-:root[data-palette='work'] .sidebar-section-title { min-height: 32px; }
-:root[data-palette='work'] .conversation-group[data-tree] > .conversation-group-title {
+:root .sidebar-section-title { min-height: 32px; }
+:root .conversation-group[data-tree] > .conversation-group-title {
   font-size: var(--ui-control-size);
   color: var(--text-muted);
 }
-:root[data-palette='work'] .conversation-row {
+:root .conversation-row {
   padding-block: 4px;
   line-height: 1.4;
 }
-:root[data-palette='work'] .conversation-header .terminal-view-title {
-  font-size: var(--ui-control-size);
+/* Shared header action slots and feedback. Only the action semantics differ. */
+:root .conversation-header .toolbar { gap: 2px; }
+:root .conversation-header .tool-button:not(:disabled):is(:hover, [aria-expanded='true'], [aria-pressed='true']) {
+  background: var(--fill-2);
+  color: var(--text);
+}
+:root .conversation-header .tool-button:focus-visible { outline-offset: -2px; }
+
+/* Every conversation header, regardless of its task/group/individual context,
+   uses the same primary title typography and retains it while renaming. */
+:root .conversation-header :is(.terminal-view-title, .title-editor) {
+  font-size: var(--chat-primary-title-size);
+  line-height: 1.35;
   font-weight: 500;
 }
-:root[data-palette='work'] .chat-user {
+:root .chat-user {
   padding: 8px 16px;
   border-radius: 18px;
   line-height: 1.6;
 }
-:root[data-palette='work'] .chat-input-card {
+:root .chat-input-card {
   border-color: var(--border);
   border-radius: 21px;
   box-shadow: 0 3px 16px color-mix(in srgb, var(--text) 6%, transparent);
 }
-:root[data-palette='work'] .chat-input-field .cm-scroller { min-height: 58px; line-height: 1.6; }
-:root[data-palette='work'] .chat-input { min-height: 58px; line-height: 1.6; }
-:root[data-palette='work'] :is(.chat-input-field .cm-content, .chat-input) { padding: 8px 12px 4px; }
-:root[data-palette='work'] .chat-options { padding: 0 8px 8px; }
-:root[data-palette='work'] .chat-options .chat-picker {
+:root .chat-input-field .cm-scroller { min-height: 58px; line-height: 1.6; }
+:root .chat-input { min-height: 58px; line-height: 1.6; }
+:root :is(.chat-input-field .cm-content, .chat-input) { padding: 8px 12px 4px; }
+:root .chat-options { padding: 0 8px 8px; }
+:root .chat-options .chat-picker {
   font-size: var(--chat-font-small);
   font-weight: 500;
   font-variant-numeric: lining-nums;

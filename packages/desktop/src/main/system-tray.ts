@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { join } from 'node:path'
 import type { UiLocale } from '@antumi/protocol'
 import type { CloseBehavior, CloseConfirmResponse } from '../shared/close-behavior'

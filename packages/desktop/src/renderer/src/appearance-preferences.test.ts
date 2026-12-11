@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_PREFERENCES, parsePreferences, usePreferences } from './preferences'
 import { activeColorMode, appearanceStyle, visualColorVariables, changedAppearancePreferences, withAppearanceDefaults, setAppearanceColor, setAppearancePalette, resetVisualAppearance, exportVisualAppearance, importVisualAppearance, uiFontStack } from './appearance-preferences'
@@ -127,7 +128,7 @@ describe('editable visual styles', () => {
   })
 
   it('exports both modes and imports atomically without taking over unrelated preferences', () => {
-    usePreferences.setState({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, codeFontFamily: 'Consolas', notifications: false })
+    usePreferences.setState({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, uiMotion: 'off', codeFontFamily: 'Consolas', notifications: false })
     setAppearanceColor('dark', 'ink', '#e1e1e1')
     setAppearanceColor('light', 'surface', '#f0f0f0')
     const data = exportVisualAppearance('dark')
@@ -135,9 +136,10 @@ describe('editable visual styles', () => {
     expect(usePreferences.getState().uiFont).toBe('serif')
     expect(usePreferences.getState().codeFontFamily).toBe(DEFAULT_PREFERENCES.codeFontFamily)
     expect(importVisualAppearance(data, 'light')).toBe(true)
-    expect(usePreferences.getState()).toMatchObject({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, codeFontFamily: 'Consolas', notifications: false, appearanceColors: { light: { surface: '#f0f0f0' }, dark: { ink: '#e1e1e1' } } })
+    expect(usePreferences.getState()).toMatchObject({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, uiMotion: 'off', codeFontFamily: 'Consolas', notifications: false, appearanceColors: { light: { surface: '#f0f0f0' }, dark: { ink: '#e1e1e1' } } })
     const legacy = JSON.parse(data)
     delete legacy.codeFontFamily
+    delete legacy.uiMotion
     usePreferences.setState({ codeFontFamily: 'Courier New' })
     expect(importVisualAppearance(JSON.stringify(legacy), 'light')).toBe(true)
     expect(usePreferences.getState().codeFontFamily).toBe('Courier New')

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { turnedOff } from './mcp-setting-gate'
 import { openTodoCount, todoToolName, TodoOwner, TodoText, TodoTitle, type RpcConnection, type TodoGroup, type TodoToolKind } from '@antumi/protocol'

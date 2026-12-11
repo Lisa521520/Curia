@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'

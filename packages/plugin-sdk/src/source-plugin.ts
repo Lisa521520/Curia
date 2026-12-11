@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { LoginNotice, LoginPrompt, SourceIssue } from '../../protocol/src/source.js'
 import type { SourceCommentOptions, SourceCommentPage } from '../../protocol/src/source-comments.js'
 import type { PluginCredential, PluginResult } from '../../protocol/src/plugin.js'

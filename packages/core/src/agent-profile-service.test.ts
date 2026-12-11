@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { DelegationDeliveryService } from './delegation-delivery-service'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

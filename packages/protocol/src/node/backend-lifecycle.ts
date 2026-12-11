@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import net from 'node:net'
 import { z } from 'zod'
 import type { AgentKind } from '../agent'

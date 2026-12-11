@@ -1,9 +1,12 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { tidyProjectConfig, type ProjectConfig } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { perform, useCore } from '../core-store'
 import { CloseIcon, SparkIcon } from './icons'
+import './project-config-dialog.css'
+import './secondary-project-dialogs.css'
 
 type Loaded =
   | { state: 'loading' }
@@ -51,6 +54,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const [saving, setSaving] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close() }, [])
   useEffect(() => {
@@ -70,21 +74,25 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   }, [rpc, projectPath])
 
   const save = async () => {
-    if (saving) return
+    if (saving || suggesting || loaded.state === 'loading') return
     setSaving(true)
+    setSaveError(null)
     try {
       const config = configOf(draft)
-      const saved = await perform((connection) => connection.call('projects.writeConfig', { path: projectPath, config }))
-      if (saved !== null || Object.keys(config).length === 0) {
-        onSaved?.(saved?.config ?? null)
+      // The RPC also returns null when it successfully removes an empty config.
+      const result = await perform(async (connection) => ({ saved: await connection.call('projects.writeConfig', { path: projectPath, config }) }))
+      if (result !== null) {
+        onSaved?.(result.saved?.config ?? null)
         onClose()
+      } else {
+        setSaveError(useCore.getState().error ?? t('ProjectConfigDialog.saveFailed'))
       }
     } finally {
       setSaving(false)
     }
   }
   const suggest = async () => {
-    if (suggesting) return
+    if (suggesting || saving || loaded.state === 'loading') return
     setSuggesting(true)
     try {
       const suggestion = await perform((connection) => connection.call('projects.suggestConfig', { path: projectPath }))
@@ -96,36 +104,41 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
       setSuggesting(false)
     }
   }
+  const busy = suggesting || saving || loaded.state === 'loading'
+  const close = () => { if (!saving) onClose() }
   const field = (name: keyof Draft) => ({
     value: draft[name],
     onChange: (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [name]: event.target.value }))
   })
 
-  return <dialog ref={dialog} className="modal project-config-dialog" aria-labelledby="project-config-title" onCancel={(event) => { event.preventDefault(); onClose() }}>
+  return <dialog ref={dialog} className="modal project-config-dialog" aria-labelledby="project-config-title" onCancel={(event) => { event.preventDefault(); close() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void save() }}>
-      <header className="modal-header"><h2 id="project-config-title">{t('ProjectConfigDialog.projectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={onClose}><CloseIcon /></button></header>
-      <div className="project-config-source">
-        <p className="project-trust-path">{loaded.state === 'ready' && loaded.file ? loaded.file : `${projectPath}/.antumi/project.json`}</p>
-        <button type="button" className="button" disabled={loaded.state === 'loading' || suggesting} onClick={() => void suggest()}>
-          <SparkIcon />{suggesting ? t('ProjectConfigDialog.inspectingProject') : t('ProjectConfigDialog.suggestFromProject')}
-        </button>
+      <header className="modal-header"><h2 id="project-config-title">{t('ProjectConfigDialog.projectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={saving} onClick={close}><CloseIcon /></button></header>
+      <div className="project-config-content">
+        <div className="project-config-source">
+          <p className="project-trust-path">{loaded.state === 'ready' && loaded.file ? loaded.file : `${projectPath}/.antumi/project.json`}</p>
+          <button type="button" className="button" disabled={busy} onClick={() => void suggest()}>
+            <SparkIcon />{suggesting ? t('ProjectConfigDialog.inspectingProject') : t('ProjectConfigDialog.suggestFromProject')}
+          </button>
+        </div>
+        {note && <p className="project-config-note" role="status">{note}</p>}
+        {loaded.state === 'broken' && <p className="modal-error">{tr('ProjectConfigDialog.cannotReadExistingFileSavingOverwritesItWith', { value1: loaded.message })}</p>}
+        <label className="modal-field">
+          <span className="modal-label">{tr('ProjectConfigDialog.filesToCopyIntoANewWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onePerLineRelativeToProjectRootE')}</span> })}</span>
+          <textarea className="input modal-textarea mono project-config-copy" rows={2} spellCheck={false} placeholder=".env" disabled={busy} {...field('copy')} />
+        </label>
+        <label className="modal-field">
+          <span className="modal-label">{tr('ProjectConfigDialog.setupRunOnceAfterCreatingAWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.forExampleInstallDependencies')}</span> })}</span>
+          <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder="pnpm install、go mod download、uv sync…" disabled={busy} {...field('setup')} />
+        </label>
+        <label className="modal-field">
+          <span className="modal-label">{tr('ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo')}</span> })}</span>
+          <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder="pnpm test、go test ./...、mvn -q test…" disabled={busy} {...field('check')} />
+        </label>
+        <p className="project-trust-note">{t('ProjectConfigDialog.commandsRunInYourLoginShellAtThe')}</p>
       </div>
-      {note && <p className="project-config-note" role="status">{note}</p>}
-      {loaded.state === 'broken' && <p className="modal-error">{tr('ProjectConfigDialog.cannotReadExistingFileSavingOverwritesItWith', { value1: loaded.message })}</p>}
-      <label className="modal-field">
-        <span className="modal-label">{tr('ProjectConfigDialog.filesToCopyIntoANewWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onePerLineRelativeToProjectRootE')}</span> })}</span>
-        <textarea className="input modal-textarea mono project-config-copy" rows={2} spellCheck={false} placeholder=".env" disabled={loaded.state === 'loading'} {...field('copy')} />
-      </label>
-      <label className="modal-field">
-        <span className="modal-label">{tr('ProjectConfigDialog.setupRunOnceAfterCreatingAWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.forExampleInstallDependencies')}</span> })}</span>
-        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder="pnpm install、go mod download、uv sync…" disabled={loaded.state === 'loading'} {...field('setup')} />
-      </label>
-      <label className="modal-field">
-        <span className="modal-label">{tr('ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo')}</span> })}</span>
-        <textarea className="input modal-textarea mono" rows={2} spellCheck={false} placeholder="pnpm test、go test ./...、mvn -q test…" disabled={loaded.state === 'loading'} {...field('check')} />
-      </label>
-      <p className="project-trust-note">{t('ProjectConfigDialog.commandsRunInYourLoginShellAtThe')}</p>
-      <footer className="modal-footer"><button type="button" className="button ghost" onClick={onClose}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={loaded.state === 'loading' || saving}>{saving ? t('Common.saving') : t('FileEditor.save')}</button></footer>
+      {saveError && <p className="modal-error" role="alert">{saveError}</p>}
+      <footer className="modal-footer"><button type="button" className="button ghost" disabled={saving} onClick={close}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={busy}>{saving ? t('Common.saving') : t('FileEditor.save')}</button></footer>
     </form>
   </dialog>
 }

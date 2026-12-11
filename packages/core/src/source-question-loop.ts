@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import type { SourceDelivery, SourceReport, SourceRunQuestion, SourceUpdateTarget, SourceWrite, TaskSource, WritebackOptions } from '@antumi/protocol'
 import { Rejection } from './rejection'

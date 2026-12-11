@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatCommand, ChatPermissionMode } from '../chat'
 import type { ModelPrice } from '../model-cost'
 import type { ProviderWire } from '../model-provider'

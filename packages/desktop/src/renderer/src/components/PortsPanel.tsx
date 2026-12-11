@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { agentLabel } from '../labels'
 import { useCallback, useEffect, useState } from 'react'
@@ -31,7 +32,7 @@ function PortRow({ port }: { port: ListeningPort }) {
         {port.terminalId && <button type="button" className="link-button" disabled={busy || !terminalExists} onClick={() => port.terminalId && showTerminal(port.terminalId)}>{tr('PortsPanel.terminal', { value1: <TerminalIcon /> })}</button>}
         <span className="menu-anchor">
           <button type="button" className="link-button port-stop" aria-haspopup="dialog" aria-expanded={confirm} disabled={busy || !connected || !port.canStop} data-tooltip={!port.canStop ? t('PortsPanel.thisIsAnAgentProcessAndCannotBe') : undefined} onClick={() => setConfirm(!confirm)}>{busy ? t('ConversationChat.stopping') : t('DiscussionView.stop')}</button>
-          {confirm && <Popover label={t('PortsPanel.stopServiceOnPort', { value1: port.port })} onClose={closeConfirm} side="above"><div className="port-confirm"><span>{tr('PortsPanel.stop', { value1: port.label ?? t('PortsPanel.service'), value2: port.port })}</span><span className="muted">{t('PortsPanel.theTerminalTabWillBeKept')}</span><div><button type="button" className="button danger small" disabled={busy} onClick={() => void stop()}>{t('PortsPanel.stopService')}</button><button type="button" className="button ghost small" disabled={busy} onClick={closeConfirm}>{t('Common.cancel')}</button></div></div></Popover>}
+          {confirm && <Popover label={t('PortsPanel.stopServiceOnPort', { value1: port.port })} onClose={closeConfirm} side="above"><div className="port-confirm"><span>{tr('PortsPanel.stop', { value1: port.label ?? t('PortsPanel.service'), value2: port.port })}</span><span className="muted">{t('PortsPanel.theTerminalTabWillBeKept')}</span><div><button type="button" className="button ghost small" disabled={busy} onClick={closeConfirm}>{t('Common.cancel')}</button><button type="button" className="button danger small" disabled={busy} onClick={() => void stop()}>{t('PortsPanel.stopService')}</button></div></div></Popover>}
         </span>
       </div>
     </div>

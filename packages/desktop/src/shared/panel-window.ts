@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { BrowserTab, ChatImage, ResolvedFile } from '@antumi/protocol'
 

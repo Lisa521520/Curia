@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # omp
 
 Curia 通过官方 `omp acp` 接入 omp（oh-my-pi，[omp.sh](https://omp.sh)，Pi 的分支），复用通用 ACP driver。支持聊天、任务、定时和例程、会话恢复与分叉、插话、提问和计划审批；模型读取 omp 会话实际提供的选项。

@@ -1,0 +1,123 @@
+/* The moving edge is anchored at the right. A separate, identically sized spacer keeps the
+   ordinary workspace in flow; maximizing can cover the workspace without crushing its sidebar. */
+.workspace.utility-workspace {
+  position: relative;
+  --utility-frame-top: 0px;
+  --utility-frame-inset: 0px;
+}
+:root .app[data-framed] .workspace.utility-workspace {
+  --utility-frame-top: var(--window-brand-height);
+  --utility-frame-inset: 8px;
+}
+.utility-dock-spacer {
+  flex: 0 0 auto;
+  min-width: 0;
+  pointer-events: none;
+}
+:root .app[data-framed] .utility-workspace > .utility-dock-spacer {
+  background: transparent;
+}
+.utility-workspace > .side-panel-separator:has(+ .utility-dock-spacer[data-open='false']) {
+  visibility: hidden;
+  flex-basis: 0;
+  pointer-events: none;
+}
+.utility-workspace > .utility-panel-dock.utility-dock-motion {
+  position: absolute;
+  top: var(--utility-frame-top);
+  bottom: 0;
+  right: var(--utility-frame-inset);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: clip;
+  z-index: 1;
+  background: var(--surface);
+}
+.utility-workspace > .utility-dock-motion[data-maximized] { top: 0; right: 0; }
+.utility-workspace > .utility-dock-motion[data-covering] { z-index: 4; }
+.utility-workspace > .utility-dock-motion[data-present='false'] { visibility: hidden; pointer-events: none; }
+.utility-workspace > .utility-dock-motion[data-open='false'] { pointer-events: none; }
+:root .app[data-framed] .utility-workspace:has(> .utility-dock-motion[data-present='false']) > :not(.sidebar, .side-panel-separator, .utility-dock-spacer, .utility-dock-motion) {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+.utility-dock-motion .utility-panel-slot {
+  min-width: 0;
+  flex: 0 0 var(--utility-slot-basis);
+  min-height: 0;
+  align-self: flex-end;
+  width: 100%;
+  display: flex;
+  overflow: clip;
+}
+.utility-dock-motion .utility-panel-slot > .side-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  animation: none;
+  overflow: hidden;
+}
+.utility-dock-motion .utility-panel-slot[data-visible='false'] { pointer-events: none; }
+.utility-dock-motion > .stacked-panel-separator {
+  flex: 0 0 var(--stacked-panel-separator-size);
+  min-height: 0;
+  overflow: hidden;
+}
+.utility-dock-motion > .stacked-panel-separator[data-visible='false'] {
+  flex-basis: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot > .side-panel {
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: none;
+}
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot:first-child > .side-panel {
+  border-top: 0;
+  border-top-left-radius: 0;
+}
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot:last-child > .side-panel {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+}
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion[data-maximized] .utility-panel-slot > .side-panel {
+  border-radius: 0;
+  border-left: 0;
+}
+:root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .utility-dock-motion .utility-panel-slot > .side-panel {
+  --bg: var(--palette-bg);
+  --surface: var(--palette-surface);
+  --surface-elevated: var(--palette-surface);
+  --surface-sticky: var(--palette-surface);
+  --surface-float: var(--palette-surface);
+  --border: var(--palette-border);
+  --border-2: var(--palette-border-2);
+}
+
+:root[data-ui-motion='on'] .utility-workspace > .utility-dock-motion {
+  transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    top var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    right var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+:root[data-ui-motion='on'] .utility-dock-spacer,
+:root[data-ui-motion='on'] .utility-dock-motion > :is(.utility-panel-slot, .stacked-panel-separator) {
+  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), visibility var(--layout-motion-duration, 380ms);
+}
+@starting-style {
+  :root[data-ui-motion='on'] .utility-dock-motion[data-stacked] .utility-panel-slot,
+  :root[data-ui-motion='on'] .utility-dock-motion > .stacked-panel-separator[data-visible='true'] {
+    flex-basis: 0;
+  }
+}
+:root[data-ui-motion='on'] body.side-panel-resizing .utility-workspace > .utility-dock-motion,
+:root[data-ui-motion='on'] body.side-panel-resizing .utility-dock-spacer,
+:root[data-ui-motion='on'] body.stacked-panel-resizing .utility-dock-motion > :is(.utility-panel-slot, .stacked-panel-separator),
+:root[data-ui-motion='on'] .utility-workspace:has(> .side-panel-separator[data-dragging='true']) > :is(.utility-dock-motion, .utility-dock-spacer),
+:root[data-ui-motion='on'] .utility-dock-motion:has(> .stacked-panel-separator[data-dragging='true']) > :is(.utility-panel-slot, .stacked-panel-separator) {
+  transition: none;
+}

@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { LayoutFoldList } from './LayoutReveal'
 import { maskedCredentialText, maskedCredentialTitle } from '../credential-display'
 import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
-import { localized, t, tr } from '../i18n'
+import { localized, t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { sourceLabel, type Conversation, type Discussion, type Task } from '@antumi/protocol'
 import { openBeside, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes, useTaskRowsSupported } from '../core-store'
@@ -32,6 +34,7 @@ import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { projectName, projectNames } from './ProjectPicker'
 import { SidebarSearchField, SidebarSearchToggle } from './SidebarSearch'
 import { TitleEditor } from './TitleEditor'
+import { ConversationListToggle, useConversationListHidden } from './ConversationListToggle'
 import { renameProject } from '../project-names'
 
 type GroupBy = Preferences['conversationGroup']
@@ -115,16 +118,19 @@ function ConversationIdentity({ profile }: { profile: Conversation['profile'] })
 function ConversationMeta({ conversation, heading = 'none' }: { conversation: Conversation; heading?: GroupBy }) {
   const agent = agentLabel(conversation.agent)
   const activity = conversationActivity(conversation, conversation.agent)
-  const state = activity?.detail ?? conversationState(conversation).label
+  const label = conversationState(conversation).label
+  const state = activity?.detail ?? (label === t('SquadWorkPanel.idle') ? null : label)
   const projects = metaProjects(conversation.projectPaths, heading === 'project')
+  const agentMark = heading !== 'agent' && Boolean(conversation.profile || conversation.source)
+  const afterSource = Boolean(conversation.autoInvestigationId || agentMark || projects !== null || state)
   return (
     <>
-      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{sourceLabel(conversation.source)}</span><span aria-hidden="true">·</span></>}
+      {conversation.source && <><span className="conversation-source-info" title={sourceLabel(conversation.source)}>{sourceLabel(conversation.source)}</span>{afterSource && <span aria-hidden="true">·</span>}</>}
       {conversation.autoInvestigationId && <span className="conversation-auto-label">{t('AutoInvestigation.automatic')}</span>}
       {/* The source or a saved agent's avatar can take the main icon's place. */}
-      {heading !== 'agent' && (conversation.profile || conversation.source) && <span className="conversation-agent" role="img" aria-label={agent} title={agent}><AgentIcon agent={conversation.agent} /></span>}
-      {projects !== null && <><span className="conversation-projects">{projects}</span>{' · '}</>}
-      <span className="conversation-live" data-state={activity?.state}>{state}</span>
+      {agentMark && <span className="conversation-agent" role="img" aria-label={agent} title={agent}><AgentIcon agent={conversation.agent} /></span>}
+      {projects !== null && <><span className="conversation-projects">{projects}</span>{state && ' · '}</>}
+      {state && <span className="conversation-live" data-state={activity?.state}>{state}</span>}
     </>
   )
 }
@@ -148,16 +154,17 @@ function TaskMark({ task, conversation }: { task: Task; conversation: Conversati
 function TaskMeta({ task, conversation, heading = 'none' }: { task: Task; conversation: Conversation; heading?: GroupBy }) {
   const agent = agentLabel(conversation.agent)
   const activity = conversationActivity(conversation, conversation.agent)
-  const state = activity?.detail ?? conversationState(conversation).label
+  const label = conversationState(conversation).label
+  const state = activity?.detail ?? (label === t('SquadWorkPanel.idle') ? null : label)
   const projects = metaProjects(task.repos.map((repo) => repo.path), heading === 'project')
   const pullRequest = livePullRequests(usePullRequests(task.id))[0]
   return (
     <>
       {heading !== 'agent' && <span className="conversation-agent" role="img" aria-label={agent} title={agent}><AgentIcon agent={conversation.agent} /></span>}
       {projects !== null && <>{projects}{' · '}</>}
-      <span className="status-pill conversation-task-status" data-status={task.status}>{STATUS_LABEL[task.status]}</span>{' · '}
-      {pullRequest && <><PullRequestChip link={pullRequest} />{' · '}</>}
-      <span className="conversation-live" data-state={activity?.state}>{state}</span>
+      <span className="status-pill conversation-task-status" data-status={task.status}>{STATUS_LABEL[task.status]}</span>{(pullRequest || state) && ' · '}
+      {pullRequest && <><PullRequestChip link={pullRequest} />{state && ' · '}</>}
+      {state && <span className="conversation-live" data-state={activity?.state}>{state}</span>}
     </>
   )
 }
@@ -260,6 +267,7 @@ function ViewMenu({ at, trigger, archived, kinds, onClose }: { at: MenuPoint; tr
 }
 
 export function ConversationList() {
+  const listHidden = useConversationListHidden()
   const now = useMinute()
   const conversations = useCore((s) => s.conversations)
   const discussions = useCore((s) => s.discussions)
@@ -373,6 +381,8 @@ export function ConversationList() {
           data-conversation-id={conversation.id}
           data-menu-open={menu?.id === conversation.id || undefined}
           aria-current={section === 'conversations' && selected === conversation.id}
+          aria-label={listHidden ? maskedCredentialTitle(conversation.title) : undefined}
+          title={listHidden ? maskedCredentialTitle(conversation.title) : undefined}
           draggable={canSplit(conversation)}
           {...rowProps(conversation.id)}
           onDragStart={(event) => startConversationDrag(event.dataTransfer, conversation.id)}
@@ -412,6 +422,8 @@ export function ConversationList() {
           data-discussion-id={discussion.id}
           data-menu-open={menu?.id === discussion.id || undefined}
           aria-current={section === 'discussions' && selectedDiscussion === discussion.id}
+          aria-label={listHidden ? maskedCredentialTitle(discussion.title) : undefined}
+          title={listHidden ? maskedCredentialTitle(discussion.title) : undefined}
           {...rowProps(discussion.id)}
           onClick={() => selectDiscussion(discussion.id)}
           onContextMenu={openMenu(discussion.id)}
@@ -443,6 +455,8 @@ export function ConversationList() {
           data-task-id={task.id}
           data-menu-open={menu?.id === task.id || undefined}
           aria-current={section === 'tasks' && selectedTask === task.id}
+          aria-label={listHidden ? task.title : undefined}
+          title={listHidden ? task.title : undefined}
           {...rowProps(task.id)}
           onClick={() => selectTask(task.id, 'chat')}
           onContextMenu={openMenu(task.id)}
@@ -469,8 +483,9 @@ export function ConversationList() {
   }
 
   return (
-    <nav className="conversation-list" data-density={density} aria-label={t('ConversationList.conversations')}>
+    <nav className="conversation-list" data-density={density} data-icon-list={listHidden || undefined} aria-label={t('ConversationList.conversations')}>
       <header className="task-list-header conversation-list-toolbar">
+        <ConversationListToggle shown={!listHidden} />
         <SidebarSearchToggle
           label={t('ConversationList.searchConversations')}
           query={query}
@@ -504,7 +519,7 @@ export function ConversationList() {
       )}
       <div id="sidebar-conversations" className="sidebar-section-content">
       {free.length === 0 ? <p className="task-list-empty">{kinds === 'discussions' ? t('ConversationList.noGroupChatsYet') : kinds === 'tasks' ? t('ConversationList.noStartedTasksYet') : t('ConversationList.noConversationsYetClickAtTheTopRight')}</p> :
-        visible.length === 0 && archived.length === 0 ? searching && snippets && <p className="task-list-empty">{tr('ConversationList.noConversationsMatch', { needle: needle })}</p> :
+        visible.length === 0 && archived.length === 0 ? searching && snippets && <p className="task-list-empty">{t('ConversationList.noConversationsMatch')}</p> :
         groups.map((group) => {
           if (group.label === null) return <ul key={group.key}>{group.items.map((item) => row(item))}</ul>
           const mark = groupMark(group, groupBy)
@@ -516,6 +531,7 @@ export function ConversationList() {
                   type="button"
                   className="conversation-group-fold"
                   aria-expanded={!isFolded(group.key)}
+                  aria-label={listHidden ? group.label : undefined} title={listHidden ? group.label : undefined}
                   onClick={() => toggleFold(group.key)}
                   onContextMenu={group.project ? (event) => {
                     event.preventDefault()
@@ -539,7 +555,7 @@ export function ConversationList() {
                 </button>
               )}
             </h3>
-            {!isFolded(group.key) && <ul>
+            <LayoutFoldList open={!isFolded(group.key)} immediate={searching}>
               {shownRows(group.items, current, limitOf(group.key)).map((item) => row(item, group.key === 'pinned' ? 'none' : groupBy))}
               {!searching && group.items.length > GROUP_LIMIT && (() => {
                 const hidden = group.items.length - shownRows(group.items, current, limitOf(group.key)).length
@@ -547,29 +563,29 @@ export function ConversationList() {
                 return (
                   <li className="conversation-group-more-row">
                     {hidden > 0 && (
-                      <button type="button" className="conversation-group-more" onClick={() => showMore(group.key)}>
-                        {t('ConversationList.showMore', { hidden })}
+                      <button type="button" className="conversation-group-more" title={listHidden ? t('ConversationList.showMore', { hidden }) : undefined} aria-label={listHidden ? t('ConversationList.showMore', { hidden }) : undefined} onClick={() => showMore(group.key)}>
                         <ChevronDownIcon />
+                        <span className="conversation-group-more-label">{t('ConversationList.showMore', { hidden })}</span>
                       </button>
                     )}
                     {more && (
-                      <button type="button" className="conversation-group-more" data-beside={hidden > 0 || undefined} aria-expanded onClick={() => showLess(group.key)}>
-                        {t('ConversationList.showLess')}
-                        {hidden === 0 && <ChevronDownIcon />}
+                      <button type="button" className="conversation-group-more" data-beside={hidden > 0 || undefined} aria-expanded title={listHidden ? t('ConversationList.showLess') : undefined} aria-label={listHidden ? t('ConversationList.showLess') : undefined} onClick={() => showLess(group.key)}>
+                        <ChevronDownIcon />
+                        <span className="conversation-group-more-label">{t('ConversationList.showLess')}</span>
                       </button>
                     )}
                   </li>
                 )
               })()}
-            </ul>}
+            </LayoutFoldList>
           </section>
         })}
       {archived.length > 0 && (
         <section className="conversation-group conversation-archive" aria-label={t('ConversationList.archived')}>
           <h3 className="conversation-group-title">
-            <button type="button" className="conversation-group-fold" aria-expanded={searching || archivedOpen} onClick={() => setArchivedOpen(!archivedOpen)}>{tr('ConversationList.archived_718', { value1: <ChevronDownIcon />, value2: <span className="count">{archived.length}</span> })}</button>
+            <button type="button" className="conversation-group-fold" aria-expanded={searching || archivedOpen} title={listHidden ? t('ConversationList.archived') : undefined} aria-label={listHidden ? t('ConversationList.archived') : undefined} onClick={() => setArchivedOpen(!archivedOpen)}><span className="conversation-group-mark"><FolderIcon /></span><span className="conversation-group-label">{t('ConversationList.archived')} <span className="count">{archived.length}</span></span><ChevronDownIcon /></button>
           </h3>
-          {(searching || archivedOpen) && <ul>{archived.map((item) => row(item))}</ul>}
+          <LayoutFoldList open={searching || archivedOpen} immediate={searching}>{archived.map((item) => row(item))}</LayoutFoldList>
         </section>
       )}
       </div>
@@ -580,6 +596,7 @@ export function ConversationList() {
         <ContextMenu at={projectMenu.at} label={t('GitInspector.actionsFor', { value1: projectName(projectMenu.path) })} onClose={closeProjectMenu}>
           <MenuItem label={t('ConversationList.renameProject')} icon={<PencilIcon />} onSelect={() => {
             closeProjectMenu()
+            setPreference('sidebarHidden', false)
             setRenamingProject(projectMenu.path)
           }} />
           {projectConfigSupported && <MenuItem label={t('ProjectConfigDialog.projectConfiguration')} icon={<SlidersIcon />} onSelect={() => {
@@ -594,16 +611,16 @@ export function ConversationList() {
           conversation={menuItem.conversation}
           at={menu.at}
           onClose={closeMenu}
-          onRename={() => setRenamingId(menuItem.id)}
+          onRename={() => { setPreference('sidebarHidden', false); setRenamingId(menuItem.id) }}
           onHandoff={() => beginHandoff(menuItem.conversation)}
           split={splitWith(menuItem.conversation)}
         />
       )}
       {menu && menuItem?.kind === 'discussion' && (
-        <DiscussionContextMenu discussion={menuItem.discussion} at={menu.at} onClose={closeMenu} onRename={() => setRenamingId(menuItem.id)} />
+        <DiscussionContextMenu discussion={menuItem.discussion} at={menu.at} onClose={closeMenu} onRename={() => { setPreference('sidebarHidden', false); setRenamingId(menuItem.id) }} />
       )}
       {menu && menuItem?.kind === 'task' && (
-        <TaskContextMenu task={menuItem.task} chat={menuItem.conversation} at={menu.at} onClose={closeMenu} onRename={() => setRenamingId(menuItem.id)} />
+        <TaskContextMenu task={menuItem.task} chat={menuItem.conversation} at={menu.at} onClose={closeMenu} onRename={() => { setPreference('sidebarHidden', false); setRenamingId(menuItem.id) }} />
       )}
     </nav>
   )

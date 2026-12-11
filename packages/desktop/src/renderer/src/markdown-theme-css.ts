@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { generate, ident, parse, walk, type Atrule } from 'css-tree'
 
 export const MAX_THEME_CSS = 32_768

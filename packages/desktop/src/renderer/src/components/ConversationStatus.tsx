@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from '../i18n'
 import { sourceLabel, type Conversation } from '@antumi/protocol'
 import { useCore } from '../core-store'

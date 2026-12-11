@@ -1,0 +1,21 @@
+.project-config-dialog .modal-body {
+  max-height: calc(100dvh - 34px);
+  box-sizing: border-box;
+  padding: 20px 24px;
+  gap: 12px;
+}
+.project-config-dialog .modal-header,
+.project-config-dialog .modal-footer { flex: 0 0 auto; }
+.project-config-dialog .modal-header h2 { font-weight: 500; }
+.project-config-dialog .project-config-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 4px 4px 0;
+}
+.project-config-dialog .project-config-source { flex-wrap: wrap; gap: 8px; }
+.project-config-dialog .project-config-source .project-trust-path { flex: 1 1 25ch; font: var(--ui-secondary-size)/1.5 var(--mono); }
+.project-config-dialog .modal-textarea { min-height: 56px; background: var(--surface); }
+.project-config-dialog .modal-footer { border-top: 1px solid var(--border); padding-top: 12px; margin: 0; }

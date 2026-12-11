@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentProfile } from '@antumi/protocol'
 
 // The whole system prompt of an agent answering from a chat platform. The rules come first and are

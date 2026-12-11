@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { RpcConnection } from '@antumi/protocol'
 
 // What every call answers when the server is not under its conversation's agent: an agent's own

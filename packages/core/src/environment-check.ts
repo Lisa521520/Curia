@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { agentCliAccess } from './agent-cli-access'
 import { execFile } from 'node:child_process'
 import { access, constants, stat } from 'node:fs/promises'

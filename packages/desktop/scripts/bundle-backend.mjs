@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Bundles daemon, core, Antumi's MCP server and the phone and channel gateways into out/backend for a packaged app: one ESM file
 // each, run by Electron's binary as plain Node (ELECTRON_RUN_AS_NODE), so users need no Node
 // install. node-pty stays external: its prebuilt binding is copied beside the bundles.
@@ -63,7 +64,7 @@ if (platform === 'linux' && process.platform !== 'linux') throw new Error('[bund
 const requireDaemon = createRequire(path.join(repo, 'packages/daemon/package.json'))
 const ptyRoot = path.dirname(requireDaemon.resolve('node-pty/package.json'))
 const ptyOut = path.join(out, 'node_modules', 'node-pty')
-for (const piece of ['package.json', 'lib', ...prebuilds]) {
+for (const piece of ['package.json', 'LICENSE', 'lib', ...prebuilds]) {
   const from = path.join(ptyRoot, piece)
   if (!existsSync(from)) throw new Error(`[bundle-backend] node-pty has no ${piece}`)
   cpSync(from, path.join(ptyOut, piece), { recursive: true, filter: (file) => !file.endsWith('.pdb') })

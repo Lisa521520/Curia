@@ -1,3 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './conversation-workspace.css'
+import { LayoutReveal } from './LayoutReveal'
 import { t, tr } from '../i18n'
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { browserToolKind, CODEX_IMAGE_GENERATION, toolImagePath, type ChatItem } from '@antumi/protocol'
@@ -42,7 +45,7 @@ function BrowserShot({ image, onOpen }: { image: NonNullable<ToolItem['images']>
   return (
     <button ref={frame} type="button" className="chat-browser-shot" data-cropped={cropped || undefined} style={{ aspectRatio: `${image.width} / ${image.height}` }} aria-label={cropped ? t('ChatBrowserCard.viewFullPageScreenshot') : t('ChatBrowserCard.viewScreenshot')} onClick={onOpen}>
       {url && <img src={url} alt="" draggable={false} />}
-      {cropped && <span className="chat-browser-shot-more">{t('ChatBrowserCard.fullPageScreenshotClickToView')}</span>}
+      {cropped && <span className="chat-browser-shot-more" title={t('ChatBrowserCard.viewFullPageScreenshot')}>{t('ChatBrowserCard.fullPageScreenshotClickToView')}</span>}
     </button>
   )
 }
@@ -111,9 +114,12 @@ export function ChatShotCard({ item }: { item: ToolItem }) {
       </button>
       {item.status === 'running' && <ChatBrowserWindow tools={[item]} />}
       {images.map((image, index) => <BrowserShot key={image.id} image={image} onOpen={() => setViewing(index)} />)}
-      {path && (open || drawn) && <FileShot path={path} />}
-      {open && item.input && <ChatToolInput name={item.name} input={item.input} />}
-      {open && output && <pre className="chat-tool-io">{searching ? output : clipped(output)}</pre>}
+      {path && drawn && <FileShot path={path} />}
+      <LayoutReveal open={open && details} immediate={searching}>
+        {path && !drawn && <FileShot path={path} />}
+        {item.input && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span><ChatToolInput name={item.name} input={item.input} /></div>}
+        {output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><pre className="chat-tool-io">{searching ? output : clipped(output)}</pre></div>}
+      </LayoutReveal>
       {viewing !== null && images.length > 0 && (
         <ImageViewer
           images={images.map((image) => ({ ...image, name: '' }))}

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'

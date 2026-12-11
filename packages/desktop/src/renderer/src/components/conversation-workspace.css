@@ -1,0 +1,362 @@
+/* Conversation setup adopts the management pages' flat selection and form rhythm,
+ * without changing the familiar transcript and bottom composer ergonomics. */
+:root .conversation-draft-page {
+  --conversation-form-line: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --conversation-form-text: var(--ui-font-size, 16px);
+}
+:root .conversation-draft-page .chat-list.chat-draft {
+  justify-content: flex-start;
+  padding: clamp(20px, 6vh, 52px) max(16px, calc((100% - var(--chat-width)) / 2)) 20px;
+  scroll-padding-top: 16px;
+}
+:root .conversation-draft-page .chat-draft-start {
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+  gap: 24px;
+  text-align: left;
+  font-family: var(--ui-font-family, var(--font));
+  font-size: var(--conversation-form-text);
+}
+:root .conversation-draft-page .chat-draft-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+:root .conversation-draft-page .chat-draft-title {
+  font-size: calc(var(--conversation-form-text) * 1.5);
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: -.015em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+:root .conversation-draft-page .chat-draft-mode-bar {
+  flex: none;
+  min-width: 0;
+  padding: 0;
+  justify-content: flex-start;
+}
+:root .conversation-draft-page .chat-draft-section-title {
+  margin: 0;
+  padding: 0 0 9px;
+  border-bottom: 1px solid var(--conversation-form-line);
+  color: var(--text);
+  font-size: var(--conversation-form-text);
+  font-weight: 600;
+}
+:root .conversation-draft-page .chat-draft-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  justify-content: stretch;
+  gap: 4px 14px;
+  align-items: stretch;
+  padding-top: 6px;
+}
+:root .conversation-draft-page .chat-draft-agents.draft-choice-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+}
+:root .conversation-draft-page .chat-draft-agent {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 48px;
+  justify-content: flex-start;
+  align-items: center;
+  flex-direction: row;
+  text-align: left;
+  column-gap: 10px;
+  row-gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+}
+:root .conversation-draft-page .chat-draft-agent:hover:not(:disabled) {
+  background: var(--primary-control-hover, var(--fill));
+}
+:root .conversation-draft-page .chat-draft-agent[aria-checked='true'] {
+  border-color: transparent;
+  background: var(--primary-control-selected, var(--fill-2));
+}
+:root .conversation-draft-page .chat-draft-agent[aria-checked='true']:hover:not(:disabled) {
+  background: var(--primary-control-selected-hover, var(--fill-2));
+}
+:root .conversation-draft-page .chat-draft-agent:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+:root .conversation-draft-page .chat-draft-agent[role='radio']::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--border-2);
+  border-radius: 50%;
+  margin-left: auto;
+}
+:root .conversation-draft-page .chat-draft-agent[aria-checked='true']::after {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+:root .conversation-draft-page .chat-draft-agent > :is(.agent-mark, svg) {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+:root .conversation-draft-page .chat-draft-agent > span:not(.agent-mark, .draft-team-marks, .draft-team-avatar, .agent-recommended) {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+:root .conversation-draft-page .chat-draft-agent .agent-recommended {
+  position: static;
+  flex: none;
+  border: 0;
+  background: var(--fill-2);
+  color: var(--status-done);
+  line-height: 1.4;
+  font-size: var(--ui-secondary-size);
+}
+:root .conversation-draft-page .draft-team-marks,
+:root .conversation-draft-page .draft-team-marks[data-count='4'] {
+  display: flex;
+  width: auto;
+  max-width: 64px;
+  min-height: 0;
+  justify-content: flex-start;
+  gap: 3px;
+}
+:root .conversation-draft-page .draft-team-marks > :is(svg, .agent-mark) {
+  width: 17px;
+  height: 17px;
+}
+:root .conversation-draft-page .draft-choice-name { width: auto; flex: 1; }
+:root .conversation-draft-page .draft-choice-new { margin-top: 6px; white-space: normal; }
+:root .conversation-draft-page .chat-draft-profile {
+  max-width: none;
+  display: flex;
+  flex-direction: row;
+  gap: 16px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--conversation-form-line);
+  padding: 0 0 20px;
+}
+:root .conversation-draft-page .chat-draft-profile > .agent-avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius);
+}
+.chat-draft-profile-identity { min-width: 0; display: grid; gap: 8px; }
+:root .conversation-draft-page .chat-draft-profile-description,
+:root .conversation-draft-page .chat-draft-hint { max-width: none; text-align: left; line-height: 1.5; }
+:root .conversation-draft-page .discussion-draft-settings {
+  border-radius: 0;
+  border-top: 1px solid var(--conversation-form-line);
+  background: transparent;
+}
+:root .conversation-draft-page .discussion-draft-settings-body { padding: 0; gap: 0; }
+:root .conversation-draft-page .discussion-draft-format {
+  justify-content: space-between;
+  gap: 10px 16px;
+  min-height: 48px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--conversation-form-line);
+}
+:root .conversation-draft-page .discussion-draft-format-label { color: var(--text); font-size: var(--conversation-form-text); }
+:root .conversation-draft-page .discussion-draft-format .chat-picker { max-width: 100%; }
+:root .conversation-draft-page .discussion-draft-settings-body > .discussion-draft-field {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--conversation-form-line);
+}
+:root .conversation-draft-page .discussion-draft-requirements-head > label {
+  font-size: var(--conversation-form-text);
+  font-weight: 400;
+  color: var(--text);
+}
+:root .conversation-draft-page .discussion-draft-requirements {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  min-height: 84px;
+}
+:root .conversation-draft-page .discussion-draft-options {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+:root .conversation-draft-page .discussion-draft-options > label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+:root .conversation-draft-page .discussion-draft-options > label input {
+  order: 2;
+  margin-inline-start: auto;
+}
+:root .conversation-draft-page .chat-draft-projects { min-height: 34px; }
+:root .conversation-draft-page .chat-input-card { box-shadow: none; }
+/* Keep general conversation navigation distinct from the transcript. */
+:root :is(.conversation-view, .discussion-view) > .conversation-header:not(.chat-draft-header) {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  padding-bottom: 8px;
+}
+:root .discussion-roster-panel .discussion-members { padding: 6px 12px; gap: 0; }
+:root .discussion-roster-panel .discussion-member:not(:last-child) {
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+:root .discussion-roster-panel .discussion-member { min-height: 44px; }
+:root .discussion-roster-panel .discussion-member-open { min-width: 0; }
+:root .menu:has(> .discussion-member-form) {
+  width: min(450px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  padding: 0;
+}
+:root .menu .discussion-member-form,
+:root .menu .discussion-member-form[data-provider] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 18px;
+  gap: 14px;
+}
+:root .discussion-member-form .note-form-title {
+  font-weight: 500;
+  font-size: calc(var(--ui-font-size, 16px) * 1.2);
+  margin: 0;
+}
+:root .discussion-member-form .menu-note {
+  padding: 0 0 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  line-height: 1.45;
+}
+:root .discussion-member-form-pickers {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+:root .discussion-member-picker-field,
+:root .discussion-member-form-field { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+:root .discussion-member-picker-field > span { color: var(--text-muted); font-size: var(--ui-secondary-size); }
+:root .discussion-member-picker-field > .chat-picker,
+:root .discussion-member-form-field .input { width: 100%; min-width: 0; min-height: 34px; }
+:root .discussion-member-form .note-form-actions {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+
+/* Member forms have five real fields and a footer; the default short menu cap hid them. */
+:root .menu:has(> .discussion-member-form) {
+  max-height: min(680px, calc(100dvh - 16px));
+}
+:root .discussion-roster-panel .discussion-member:not(:last-child) {
+  border-bottom: none;
+  position: relative;
+}
+:root .discussion-roster-panel .discussion-member:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text) 9%, var(--surface));
+  pointer-events: none;
+}
+:root :is(.conversation-view, .discussion-view) .chat-input-card {
+  box-shadow: none;
+}
+:root .inspector-panel .inspector-header {
+  gap: 4px;
+  border-color: color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+:root .inspector-panel .inspector-tabs [role='tab'] {
+  min-height: 32px;
+  font-size: var(--ui-secondary-size);
+  font-weight: 400;
+}
+:root .inspector-panel .inspector-tabs [role='tab']:hover {
+  background: var(--primary-control-hover, var(--fill));
+  color: var(--text);
+}
+:root .inspector-panel .inspector-tabs [role='tab'][aria-selected='true'] {
+  background: var(--primary-control-selected, var(--fill-2));
+  color: var(--text);
+  font-weight: 500;
+}
+:root .inspector-panel .inspector-tabs [role='tab'][aria-selected='true']:hover {
+  background: var(--primary-control-selected-hover, var(--fill-2));
+}
+@container inspector (min-width: 330px) {
+  /* Two or three choices still have room for words; don't turn both into mystery icons. */
+  :root .inspector-panel .inspector-tabs:not(:has([role='tab']:nth-child(4))) .inspector-tab-label {
+    display: inline;
+  }
+}
+
+:root .context-menu:has(.chat-picker-item) {
+  min-width: min(250px, calc(100vw - 16px));
+  max-width: min(440px, calc(100vw - 16px));
+}
+:root .context-menu .chat-picker-item { min-height: 34px; padding-block: 8px; }
+:root .context-menu .chat-picker-item-text { gap: 3px; }
+:root .context-menu .chat-picker-item-label { line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+:root .context-menu .chat-picker-item-suffix { flex: none; }
+
+/* A configuration screen is a form, not a transcript; never fade labels or actions at
+ * its scroll edge. Compact the selection on narrow panes so controls stay discoverable. */
+:root .conversation-draft-page .chat-list.chat-draft { mask-image: none; animation: none; }
+@container (max-width: 700px) {
+  :root .conversation-draft-page .chat-list.chat-draft { padding-top: 20px; }
+  :root .conversation-draft-page .chat-draft-start { gap: 16px; }
+  :root .conversation-draft-page .chat-draft-agent { min-height: 42px; padding-block: 6px; }
+  :root .conversation-draft-page .discussion-draft-format { min-height: 42px; padding-block: 6px; }
+}
+
+/* The disclosure keeps the original content/copy regions, but labels their roles. */
+.chat-tool-field {
+  min-width: 0;
+  padding: 8px 0;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+}
+.chat-tool-line .chat-tool-field { border-top: none; padding: 6px 0; }
+.chat-tool-field-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: var(--chat-font-small, 12px);
+}
+:root .chat-tool-field .chat-tool-io {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--fill);
+}
+:root .chat-tool:not(.chat-tool-line) .chat-tool-field {
+  padding-inline: 12px;
+}
+
+:root .conversation-draft-page .draft-team-avatar { width: 36px; height: 36px; flex: none; border-radius: var(--radius-sm); overflow: hidden; }
+:root .conversation-draft-page .draft-team-avatar > .agent-avatar { width: 100%; height: 100%; }
+
+/* A valid origin is discoverable without taking the title's horizontal space. */
+.conversation-header .conversation-origin-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 24px; width: 24px; height: 24px; color: var(--text-muted); position: relative; }
+.conversation-header .conversation-origin-icon svg { width: 14px; height: 14px; }
+
+.chat-project-lock { display: inline-flex; vertical-align: middle; margin-left: 4px; color: var(--text-muted); }
+.chat-project-lock svg { width: 12px; height: 12px; }
+
+/* The delegation root's accessible name is exposed by its icon, not a duplicate caption. */
+.chat-subagents-root-name { display: inline-flex; }
+.chat-subagents-root-name svg { width: 18px; height: 18px; }
+/* A completed reply still exposes its date when the optional totals are absent. */
+.chat-message-actions[data-completed] { opacity: 1; }

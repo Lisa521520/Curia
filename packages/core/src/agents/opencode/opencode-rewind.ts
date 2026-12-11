@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { z } from 'zod'
 import type { FileRewind } from '@antumi/protocol'

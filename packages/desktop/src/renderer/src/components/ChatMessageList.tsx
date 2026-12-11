@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, getLocale } from '../i18n'
 import { useCallback, useRef, useState } from 'react'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'

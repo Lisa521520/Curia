@@ -1,22 +1,26 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
-import { localized, t, useLocale } from '../i18n'
-import { perform, setChatSettings, useCore } from '../core-store'
+import { getLocale, localized, t, useLocale } from '../i18n'
+import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon } from './icons'
+import { BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
 import { AgentProxySettings } from './AgentProxySettings'
 import { CopyButton } from './CopyButton'
 import { checkStatusText, GIT_INSTALL_HINT } from '../environment-text'
+import { SettingsEmptyState } from './SettingsEmptyState'
 import { SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
-import { LiteAppearanceSettings, useAppearanceDescription } from './LiteAppearanceSettings'
+import { LiteAppearanceSettings } from './LiteAppearanceSettings'
 import { SessionBellSettings } from './SessionBellSettings'
+import { HistorySessionsSettings } from './ResumableSessions'
+import { ShortcutsSettings } from './ShortcutsDialog'
 import { ComposerPredictionSetting } from './ComposerPredictionSetting'
 import './settings-page.css'
 
@@ -31,10 +35,6 @@ function AgentSettings() {
 
 function RunSettings() {
   const chatSettings = useCore((s) => s.chatSettings)
-  // Turned off still counts: its limit holds once it is back on.
-  const found = detectedAgents(useCore((s) => s.environment))
-  const [perAgentOpen, setPerAgentOpen] = useState(false)
-  const concurrency = chatSettings?.agentConcurrency
   return (
     <>
       <ComposerPredictionSetting />
@@ -43,32 +43,30 @@ function RunSettings() {
           label={t('SettingsPage.maximumConcurrentAgents')}
           description={t('SettingsPage.atTheLimitNewConversationsMustWaitAnd')}
           control={(labelId) => (
-            <Stepper labelId={labelId} value={chatSettings.maxConcurrentAgents ?? 20} min={1} max={50} unit={t('SettingsPage.items')} onChange={(maxConcurrentAgents) => void setChatSettings({ maxConcurrentAgents })} />
+            <Stepper labelId={labelId} value={chatSettings.maxConcurrentAgents ?? 20} min={1} max={50} unit={t('SettingsPage.items')} onChange={(maxConcurrentAgents) => setChatSettings({ maxConcurrentAgents })} />
           )}
         />
       )}
-      {/* One row per agent makes a long page; folded, the current limits still read at a glance. */}
-      {concurrency && found.length > 0 && (
-        <SettingsRow
-          label={t('SettingsPage.perAgentLimits')}
-          description={found.map((agent) => `${agentLabel(agent)} ${concurrency[agent] ?? 6}`).join(' · ')}
-          control={() => (
-            <button type="button" className="button ghost" aria-expanded={perAgentOpen} onClick={() => setPerAgentOpen(!perAgentOpen)}>
-              {t(perAgentOpen ? 'ChatPlan.collapse' : 'SettingsPage.adjust')}
-            </button>
-          )}
-        />
-      )}
-      {concurrency && perAgentOpen && found.map((agent) => (
+    </>
+  )
+}
+
+function PerAgentLimits() {
+  const concurrency = useCore((s) => s.chatSettings?.agentConcurrency)
+  const found = detectedAgents(useCore((s) => s.environment))
+  if (!concurrency || found.length === 0) return null
+  return (
+    <SettingsGroup title={t('SettingsPage.perAgentLimits')}>
+      {found.map((agent) => (
         <SettingsRow
           key={agent}
-          label={t('SettingsPage.concurrency', { value1: agentLabel(agent) })}
+          label={agentLabel(agent)}
           control={(labelId) => (
-            <Stepper labelId={labelId} value={concurrency[agent] ?? 6} min={1} max={50} unit={t('SettingsPage.items')} onChange={(count) => void setChatSettings({ agentConcurrency: { [agent]: count } })} />
+            <Stepper labelId={labelId} value={concurrency[agent] ?? 6} min={1} max={50} unit={t('SettingsPage.items')} onChange={(count) => setChatSettings({ agentConcurrency: { [agent]: count } })} />
           )}
         />
       ))}
-    </>
+    </SettingsGroup>
   )
 }
 
@@ -103,10 +101,15 @@ function PermissionSettings() {
 }
 
 function RunPermissionSettings() {
+  const connected = useCore((s) => s.connection === 'connected')
+  const ready = useCore((s) => Boolean(s.chatSettings))
+  if (!connected || !ready) return <SettingsEmptyState icon={<PulseIcon />} title={connected ? t('AgentProxy.loading') : t('AgentProxy.disconnected')}>{connected ? t('AgentProxy.loadingHint') : t('Common.connectToCoreToView')}</SettingsEmptyState>
   return (
     <>
       <SettingsGroup title={t('ChatCodeRun.run')}><RunSettings /></SettingsGroup>
-      <SettingsGroup title={t('SettingsPage.permissions')}><PermissionSettings /><AlwaysAllowedSites /></SettingsGroup>
+      <PerAgentLimits />
+      <SettingsGroup title={t('SettingsPage.permissions')}><PermissionSettings /></SettingsGroup>
+      <AlwaysAllowedSites />
     </>
   )
 }
@@ -125,12 +128,9 @@ function AlwaysAllowedSites() {
     if (await perform((rpc) => rpc.call('browser.forgetSite', { host }))) setSites((current) => current?.filter((site) => site.host !== host) ?? null)
   }
   return (
-    <>
-      <SettingsRow
-        label={t('SettingsPage.alwaysAllowedSites')}
-        description={t('SettingsPage.alwaysAllowedSitesDescription')}
-        control={() => sites?.length === 0 ? <span className="muted">{t('SettingsPage.noAlwaysAllowedSites')}</span> : null}
-      />
+    <SettingsGroup title={t('SettingsPage.alwaysAllowedSites')}>
+      <p className="settings-subsection-note">{t('SettingsPage.alwaysAllowedSitesDescription')}</p>
+      {sites?.length === 0 && <p className="settings-subsection-note">{t('SettingsPage.noAlwaysAllowedSites')}</p>}
       {sites?.map((site) => (
         <SettingsRow
           key={site.host}
@@ -139,7 +139,7 @@ function AlwaysAllowedSites() {
           control={() => <button type="button" className="button small" onClick={() => void forget(site.host)}>{t('SettingsPage.removeSite')}</button>}
         />
       ))}
-    </>
+    </SettingsGroup>
   )
 }
 
@@ -170,7 +170,7 @@ function GitRow() {
 type Section = {
   id: string
   title: string
-  group: 'app' | 'integrations' | 'permissions'
+  group: 'app' | 'integrations' | 'permissions' | 'guide'
   Icon: () => ReactElement
   Body: () => ReactElement
 }
@@ -182,41 +182,80 @@ const SECTIONS: readonly Section[] = localized(() => ([
   { id: 'agents', title: t('SettingsPage.localAgents'), group: 'integrations', Icon: RobotIcon, Body: AgentSettings },
   { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },
   { id: 'agent-proxy', title: t('AgentProxy.title'), group: 'integrations', Icon: ProxyIcon, Body: AgentProxySettings },
-  { id: 'permissions', title: t('SettingsPage.runAndPermissions'), group: 'permissions', Icon: PulseIcon, Body: RunPermissionSettings }
+  { id: 'permissions', title: t('SettingsPage.runAndPermissions'), group: 'permissions', Icon: PulseIcon, Body: RunPermissionSettings },
+  { id: 'history', title: t('SetupGuide.title'), group: 'guide', Icon: ClockIcon, Body: HistorySessionsSettings },
+  { id: 'shortcuts', title: t('ShortcutsDialog.title'), group: 'guide', Icon: TerminalIcon, Body: ShortcutsSettings }
 ]))
 
+const SEARCH_TERMS: Record<string, string> = {
+  appearance: '半透明侧边栏 半透明 侧栏 透明 translucent sidebar transparency 颜色 模式 主题 强调色 背景 前景 字体 字号 动效 语言 theme colour color font motion language appearance',
+  'session-bell': '通知 铃声 回合 提问 审批 后台 notification bell approval question',
+  'model-providers': '服务商 模型 接口 导入 API Key providers models endpoint',
+  agents: '安装 检测 外部 智能体 CLI Git Codex DSH agents install',
+  accounts: '账号 登录 额度 切换 account login quota',
+  'agent-proxy': '代理 连接 网络 系统 手动 proxy network connection',
+  permissions: '权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
+  history: '引导 历史 会话 导入 恢复 history sessions import resume guide',
+  shortcuts: '引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide'
+}
+
+const keepDraftSections = new Set(['model-providers', 'agent-proxy'])
+
 export function SettingsPage() {
-  useOccludesBrowser()
+  const open = useCore((s) => s.settingsOpen)
+  useOccludesBrowser(open)
+  const [query, setQuery] = useState('')
+  const [visited, setVisited] = useState<string[]>([])
+  const [locate, setLocate] = useState<{ id: string; query: string } | null>(null)
   useLocale((state) => state.locale)
-  const appearanceDescription = useAppearanceDescription()
   const sidebarWidth = usePreferences((p) => p.sidebarWidth)
   const content = useRef<HTMLElement>(null)
   const requestedId = useCore((state) => state.settingsSection)
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : requestedId
-  const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS.find((section) => section.id === 'model-providers') ?? SECTIONS[0]!
+  const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS[0]!
+  const matches = SECTIONS.filter((section) => (section.title + ' ' + SEARCH_TERMS[section.id]).toLowerCase().includes(query.trim().toLowerCase()))
+  useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
+  useEffect(() => {
+    if (!open) {
+      setQuery('')
+      setLocate(null)
+    }
+  }, [open])
   useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [active.id])
+  useEffect(() => {
+    if (!locate || locate.id !== active.id) return
+    const location = Array.from(content.current?.querySelectorAll<HTMLElement>('.settings-inner:not([hidden]) .settings-row') ?? [])
+      .find((row) => row.textContent?.toLowerCase().includes(locate.query))
+    location?.scrollIntoView({ block: 'center' })
+    setLocate(null)
+  }, [active.id, locate])
 
   return (
     <div className="settings">
       <aside className="settings-nav" aria-label={t('SettingsPage.settingsCategories')} style={{ '--sidebar-width': `${sidebarWidth}px` }}>
         <div className="settings-nav-top">
           <h1>{t('StatusBar.settings')}</h1>
+          <input type="search" className="settings-search" aria-label={getLocale() === 'zh-CN' ? '搜索设置' : 'Search settings'} placeholder={getLocale() === 'zh-CN' ? '搜索设置' : 'Search settings'} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         <nav className="settings-groups">
           {([
             ['app', t('SettingsPage.groupApp')],
             ['integrations', t('SettingsPage.groupIntegrations')],
-            ['permissions', t('SettingsPage.groupPermissions')]
-          ] as const).map(([group, label]) => (
+            ['permissions', t('SettingsPage.groupPermissions')],
+            ['guide', t('SettingsPage.groupGuide')]
+          ] as const).filter(([group]) => matches.some((section) => section.group === group)).map(([group, label]) => (
             <div className="settings-nav-group" key={group}>
               <div className="settings-nav-group-label">{label}</div>
-              {SECTIONS.filter((section) => section.group === group).map((section) => (
+              {matches.filter((section) => section.group === group).map((section) => (
                 <button
                   key={section.id}
                   type="button"
                   className="settings-nav-item"
                   aria-current={section.id === active.id ? 'page' : undefined}
-                  onClick={() => useCore.setState({ settingsSection: section.id })}
+                  onClick={() => {
+                    setSettingsOpen(true, section.id)
+                    if (query.trim()) setLocate({ id: section.id, query: query.trim().toLowerCase() })
+                  }}
                 >
                   <section.Icon />
                   {section.title}
@@ -226,19 +265,21 @@ export function SettingsPage() {
             </div>
           ))}
         </nav>
+        {matches.length === 0 && <p className="settings-note" role="status">{getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}</p>}
       </aside>
 
       <main className="settings-content" ref={content}>
         <div className="titlebar-drag" aria-hidden="true" />
-        <div key={active.id} className="settings-inner" data-section={active.id}>
-          <section aria-labelledby={`settings-${active.id}`}>
+        {SECTIONS.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
+        <div key={section.id} className="settings-inner" data-section={section.id} data-settings-hidden={section.id !== active.id} hidden={section.id !== active.id} inert={section.id !== active.id}>
+          <section aria-labelledby={`settings-${section.id}`}>
             <header className="settings-section-header">
-              <h2 id={`settings-${active.id}`}>{active.title}</h2>
-              {active.id === 'appearance' && <p>{appearanceDescription}</p>}
+              <h2 id={`settings-${section.id}`}>{section.title}</h2>
             </header>
-            <active.Body />
+            <section.Body />
           </section>
         </div>
+        ))}
       </main>
     </div>
   )

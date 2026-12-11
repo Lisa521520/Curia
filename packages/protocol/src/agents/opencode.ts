@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // Curia's modes are OpenCode's primary agents: ask is its Build agent, which allows every tool

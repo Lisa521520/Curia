@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // The note Curia puts before the user's next message once they switch a project's branch, so the
 // agent rereads what changed. Clients show the user's part alone: the note is for the agent.
 const PREFIX = '（我切换了分支：'

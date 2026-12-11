@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './conversation-workspace.css'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { t, tr } from '../i18n'
 import { useCallback, useState } from 'react'
-import { checkAddDiscussionMember, type AgentKind, type Discussion } from '@antumi/protocol'
+import { agentDescriptor, checkAddDiscussionMember, type AgentKind, type Discussion } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { addDiscussionMember, defaultMemberName, freeDiscussionName } from '../discussions'
 import { useInstalledAgents } from '../installed-agents'
@@ -49,7 +51,9 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
       <p className="note-form-title">{t('DiscussionMemberForm.addAMember')}</p>
       <p className="menu-note">{t('DiscussionMemberForm.theySeeAllEarlierPostsAndJoinFrom')}</p>
       <div className="discussion-member-form-pickers">
-        <ChatPicker
+        <div className="discussion-member-picker-field">
+          <span>{t('AgentProfiles.engine')}</span>
+        <ChatPicker size="field"
           label={t('AgentProfiles.engine')}
           value={agent}
           placeholder={t('AgentProfiles.engine')}
@@ -61,16 +65,18 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
             if (next) { setAgent(next); setModelProvider(undefined); setModel(undefined); setEffort(undefined) }
           }}
         />
-        {providersSupported && <ProviderPicker
+        </div>
+        {providersSupported && agentDescriptor(agent).capabilities.modelProviders.length > 0 && <div className="discussion-member-picker-field">
+          <span>{t('ProviderPicker.provider')}</span>
+          <ProviderPicker size="field"
           agent={agent}
           value={modelProvider ?? null}
           placement="below"
           disabled={busy}
           onChange={(next) => { setModelProvider(next ?? undefined); setModel(undefined); setEffort(undefined) }}
-        />}
-        <DiscussionModels agent={agent} selection={{ modelProvider, model, effort }} catalog={catalog} providersSupported={providersSupported} busy={busy} placement="below"
-          onChange={(next) => { setModelProvider(next.modelProvider); setModel(next.model); setEffort(next.effort) }} />
-
+        /></div>}
+        <div className="discussion-member-picker-field discussion-member-model-field"><span>{t('ChatPicker.modelAndReasoningEffort')}</span><DiscussionModels size="field" agent={agent} selection={{ modelProvider, model, effort }} catalog={catalog} providersSupported={providersSupported} busy={busy} placement="below"
+          onChange={(next) => { setModelProvider(next.modelProvider); setModel(next.model); setEffort(next.effort) }} /></div>
       </div>
       <label className="discussion-member-form-field">
         <span>{t('DiscussionDraft.nameForMentions')}</span>

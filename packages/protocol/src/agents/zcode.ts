@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // Curia's modes are ZCode's collaboration modes: ask is its build mode, auto its guarded mode

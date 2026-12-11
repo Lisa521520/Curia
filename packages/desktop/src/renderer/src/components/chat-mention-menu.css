@@ -1,9 +1,12 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .menu.chat-mention-menu {
+  container: mention-menu / inline-size;
   display: flex;
   flex-direction: column;
   width: min(560px, 100%);
   min-width: 0;
   max-width: none;
+  height: min(400px, 50vh);
   max-height: min(400px, 50vh);
   padding: 4px;
   overflow: hidden;
@@ -48,7 +51,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.chat-mention-panel { display: flex; flex-direction: column; min-height: 0; }
+.chat-mention-panel { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .chat-mention-results { min-height: 0; padding-top: 4px; overflow-y: auto; overscroll-behavior: contain; }
 .chat-mention-option {
   display: grid;
@@ -75,3 +78,11 @@
 .chat-mention-keys { flex-shrink: 0; margin-top: 4px; padding: 8px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--chat-font-small); }
 .chat-mention-keys kbd { margin-left: 8px; }
 .chat-mention-keys kbd:first-child { margin-left: 0; }
+
+/* Keep names readable where a composer shares its window with an inspector. */
+@container mention-menu (max-width: 360px) {
+  .chat-mention-option { grid-template-columns: 20px minmax(0, 1fr); gap: 2px 8px; padding-block: 6px; }
+  .chat-mention-option-icon { grid-row: 1 / span 2; }
+  .chat-mention-option-name, .chat-mention-option-description { grid-column: 2; }
+  .chat-mention-option:not([data-detail]) .chat-mention-option-icon { grid-row: 1; }
+}

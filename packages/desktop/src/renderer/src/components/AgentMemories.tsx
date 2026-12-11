@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useId, useRef, useState } from 'react'
 import { MAX_MEMORY_CHARS, type AgentMemory, type AgentProfile } from '@antumi/protocol'
 import { memoryAfter, memoryCount, memoryGroups, memoryNearlyFull, memoryProjectNames, memoryReplaced, memoryScopes, repeatedClick, saveAgentMemory, useAgentMemories, useAgentMemoriesProblem, withAccepted, writingNext } from '../agent-memories'

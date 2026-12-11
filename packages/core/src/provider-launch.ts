@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatModel, ProviderEndpoint, ProviderModel } from '@antumi/protocol'
 
 // A stage on a model provider, as its agent is started: the endpoint this agent speaks to, the

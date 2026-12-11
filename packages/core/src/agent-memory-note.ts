@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { memoryToolName, type AgentMemory } from '@antumi/protocol'
 import type { AgentMemoryService } from './agent-memory-service'
 import type { AgentMemoryNote } from './agent-memory-store'

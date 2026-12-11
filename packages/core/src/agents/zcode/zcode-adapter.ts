@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import os from 'node:os'
 import path from 'node:path'
 import type { AgentAdapter } from '../agent-adapter'

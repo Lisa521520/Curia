@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { setAwakeMode, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleGitPanel, toggleFilesPanel, togglePortsPanel, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useWorktreesSupported, type ConnectionState } from '../core-store'
 import { ALL_TABS, useBrowserTabs } from '../browser-state'
 import { formatBytes, worktreeRows, worktreeSummary } from '../worktree-groups'
@@ -7,15 +8,12 @@ import { useWorktrees } from '../worktree-store'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useCompactToolbar } from '../toolbar-layout'
-import { WorktreeIcon, BookIcon, CheckIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, HelpIcon, PortsIcon, TerminalIcon } from './icons'
+import { WorktreeIcon, CheckIcon, CoffeeIcon, FilesIcon, GearIcon, GitIcon, GlobeIcon, PortsIcon, TerminalIcon } from './icons'
 import { usePorts } from '../port-state'
 import { UsageBar } from './UsageBar'
 import { useFolderChanges } from './ConversationInspector'
 import { Popover } from './Popover'
 import { UpdatesButton } from './UpdatesButton'
-import { ShortcutsDialog } from './ShortcutsDialog'
-import { openSetup } from '../setup-controller'
-import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 
 type ConnectionIssue = Exclude<ConnectionState, 'connected'>
 
@@ -62,38 +60,6 @@ export function SettingsButton() {
     >
       <GearIcon />
     </button>
-  )
-}
-
-export function HelpButton() {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [at, setAt] = useState<MenuPoint | null>(null)
-  const [shortcuts, setShortcuts] = useState(false)
-  const select = (action: () => void) => { setAt(null); action() }
-  return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className="tool-button statusbar-help"
-        aria-label={t('StatusBar.help')}
-        aria-haspopup="menu"
-        aria-expanded={at !== null}
-        data-tooltip={t('StatusBar.help')}
-        data-tooltip-side="top"
-        onClick={(event) => {
-          const box = event.currentTarget.getBoundingClientRect()
-          setAt(at ? null : { x: box.left, y: box.top })
-        }}
-      >
-        <HelpIcon />
-      </button>
-      {at && <ContextMenu at={at} above trigger={trigger.current} label={t('StatusBar.help')} onClose={() => setAt(null)}>
-        <MenuItem icon={<BookIcon />} label={t('SetupGuide.title')} onSelect={() => select(openSetup)} />
-        <MenuItem icon={<TerminalIcon />} label={t('ShortcutsDialog.title')} onSelect={() => select(() => setShortcuts(true))} />
-      </ContextMenu>}
-      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
-    </>
   )
 }
 

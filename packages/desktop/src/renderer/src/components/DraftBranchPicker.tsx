@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
 import type { ProjectBranches } from '@antumi/protocol'

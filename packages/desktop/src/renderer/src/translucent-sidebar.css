@@ -1,0 +1,67 @@
+/* Only paint changes: no opacity on a container (which would fade icons/text), sizing
+   changes, backdrop filters on scroll containers or additional layout wrappers. */
+:root[data-translucent-sidebar] {
+  --sidebar-glass: color-mix(in srgb, var(--palette-bg) 76%, transparent);
+  --sidebar-page-glass: color-mix(in srgb, var(--palette-surface) 76%, transparent);
+  --sidebar-list-glass: var(--sidebar-glass);
+}
+
+/* Browser/older Windows fallback: draw a quiet palette-derived background stage.
+   A chosen wallpaper already supplies the same stage and is never replaced. */
+:root[data-translucent-sidebar]:not([data-sidebar-material], [data-backdrop]) .app:is([data-framed], :not([data-framed])) {
+  background:
+    radial-gradient(ellipse at 12% 10%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 70%),
+    radial-gradient(ellipse at 4% 96%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%),
+    var(--palette-bg);
+}
+
+/* Windows keeps its native Mica substrate alive for the whole main-window
+   lifetime. Paint a full opaque root whenever it is not being exposed, including
+   startup, the off state and application-wallpaper mode. No native reconfiguration
+   is needed when switching the CSS mask. Utility windows keep their own surfaces. */
+:root:not([data-window]):not([data-translucent-sidebar][data-sidebar-material='native']) {
+  background-color: var(--palette-bg);
+}
+
+/* Native Windows Mica is behind the WebContents. The system remains responsible for
+   compositing and respecting the OS transparency setting. */
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) {
+  --sidebar-glass: color-mix(in srgb, var(--palette-bg) 30%, transparent);
+  --sidebar-page-glass: color-mix(in srgb, var(--surface) 64%, transparent);
+  --sidebar-list-glass: color-mix(in srgb, var(--bg) 64%, transparent);
+}
+
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]),
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) body {
+  background: transparent;
+}
+
+/* Paint one uninterrupted window frame under the toolbar, navigation rail and
+   status bar, exactly as in opaque mode. The rounded work surfaces sit above
+   this darker wash, so their silhouette is visible even with a pale wallpaper. */
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app:is([data-framed], :not([data-framed])) {
+  background: linear-gradient(var(--fill-2), var(--fill-2)), var(--sidebar-glass);
+}
+
+:root[data-translucent-sidebar] .app .sidebar { background: transparent; }
+:root[data-translucent-sidebar] .app .sidebar-navigation { background: var(--sidebar-glass); }
+:root[data-translucent-sidebar] .app:is([data-framed], :not([data-framed])) .sidebar-conversations {
+  background: var(--sidebar-list-glass);
+}
+:root[data-translucent-sidebar] .app .sidebar-conversations .task-list-header { background: transparent; }
+:root[data-translucent-sidebar] .app :is(.settings, .management-workspace) { background: transparent; }
+:root[data-translucent-sidebar] .app :is(.settings-nav, .management-nav) { background: var(--sidebar-page-glass); }
+
+/* The main content and native caption remain opaque. */
+:root[data-translucent-sidebar]:not([data-backdrop]) .app :is(.settings-content, .management-content) { background: var(--surface); }
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app :is(.sidebar-navigation, .title-bar, .statusbar) {
+  background: transparent;
+}
+
+/* A low-contrast inset outline keeps the rounded boundary legible when a system
+   wallpaper happens to be almost the same colour as the current theme. An
+   outline does not change the pane dimensions, gutter or resize hit areas. */
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app[data-framed] :is(.settings, .management-workspace, .sidebar-conversations) {
+  outline: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  outline-offset: -1px;
+}

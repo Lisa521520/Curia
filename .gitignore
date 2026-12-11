@@ -7,3 +7,36 @@ dist/
 .env*
 .idea/
 work/
+
+# Local runtime state and agent settings are never source or release assets.
+.antumi-lite/
+**/.antumi/*
+!/.antumi/project.json
+.codex/
+.claude/
+.dsh/
+.opencode/
+.gemini/
+.pi/
+.ssh/
+.cursor/
+
+# Database, account credentials and private key files.
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+auth.json
+credentials.json
+api-keys.json
+core.json

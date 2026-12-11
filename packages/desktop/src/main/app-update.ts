@@ -1,8 +1,10 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { PROJECT_GITHUB_REPOSITORY } from '@antumi/protocol'
 import { compareVersions, isVersion, type UpdateState } from '../shared/app-update'
 
 // Releases as GitHub's REST API lists them; only what picking one needs.
@@ -18,22 +20,26 @@ const Release = z.object({
 export type Release = z.infer<typeof Release>
 export type ReleaseAsset = z.infer<typeof Asset>
 
-export const RELEASES_REPO = 'flyhero/antumi'
+export const RELEASES_REPO = PROJECT_GITHUB_REPOSITORY
 const NOTES_LIMIT = 20_000
 const CHECK_EVERY = 6 * 60 * 60 * 1000
 const FIRST_CHECK = 10_000
 const RETRY_AFTER = 10 * 60_000
-const FEED_TAG = /<link\b[^>]*\bhref="[^"]*\/releases\/tag\/([^"]+)"/g
+const FEED_TAG = new RegExp(`<link\\b[^>]*\\bhref="[^"]*/${RELEASES_REPO}/releases/tag/([^"]+)"`, 'gi')
 const CHECKSUM_LINE = /^([0-9a-f]{64})\s+\*?(\S+)$/
 // An installer this updater downloaded; nothing else in its folder is ever removed.
-const INSTALLER = /^Antumi-.+\.(dmg|exe|AppImage|deb)$/
+const INSTALLER = /^Curia-.+\.(dmg|exe|AppImage|deb)$/
+
+function belongsToCuria(release: Release): boolean {
+  return new URL(release.html_url).pathname.toLowerCase().startsWith(`/${RELEASES_REPO.toLowerCase()}/releases/tag/`)
+}
 
 // The newest published release above the running version, a pre-release only when the user takes
 // them. A skipped version is still found, so the settings page can say it is there.
 export function newestRelease(releases: readonly Release[], current: string, prerelease: boolean): Release | null {
   let best: Release | null = null
   for (const release of releases) {
-    if (release.draft || (release.prerelease && !prerelease) || !isVersion(release.tag_name)) continue
+    if (!belongsToCuria(release) || release.draft || (release.prerelease && !prerelease) || !isVersion(release.tag_name)) continue
     if (compareVersions(release.tag_name, current) <= 0) continue
     if (!best || compareVersions(release.tag_name, best.tag_name) > 0) best = release
   }
@@ -50,7 +56,7 @@ export function installerFor(release: Release, platform: NodeJS.Platform, arch: 
     : platform === 'win32' ? `-${arch}.exe`
       : platform === 'linux' ? (linuxPackage === 'deb' ? `-${arch === 'x64' ? 'amd64' : arch}.deb` : `-${arch === 'x64' ? 'x86_64' : arch}.AppImage`)
         : null
-  return suffix ? (release.assets.find((asset) => asset.name.endsWith(suffix)) ?? null) : null
+  return suffix ? (release.assets.find((asset) => INSTALLER.test(asset.name) && asset.name.endsWith(suffix)) ?? null) : null
 }
 
 export function versionOf(release: Release): string {
@@ -243,6 +249,12 @@ export class AppUpdater {
     if (!text) return
     try {
       const release = Release.parse(JSON.parse(text))
+      // A pending installer downloaded by the former upstream updater is not a Curia update.
+      // Discard its record, leaving the unrelated installer file itself untouched.
+      if (!belongsToCuria(release)) {
+        await rm(this.pendingFile, { force: true })
+        return
+      }
       if (!isVersion(release.tag_name) || compareVersions(release.tag_name, this.options.current) <= 0) {
         await rm(this.pendingFile, { force: true })
         const applied = installerFor(release, this.options.platform, this.options.arch, this.options.linuxPackage)
@@ -331,12 +343,12 @@ export class AppUpdater {
     if (response.status !== 403 && response.status !== 429) throw new Error(refused)
     const feed = await this.options.fetch(`${this.site}/${RELEASES_REPO}/releases.atom`, { headers })
     if (!feed.ok) throw new Error(refused)
-    // The feed has neither assets nor a pre-release flag; the release workflow marks a version
-    // with a pre-release part as one, and assets come from its checksums once one is picked.
+    // The feed has neither assets nor a pre-release flag; the release workflow treats
+    // Curia's -lite.N version series as regular releases and other pre-release parts as opt-in.
     const tags = [...(await feed.text()).matchAll(FEED_TAG)].map((match) => decodeURIComponent(match[1] ?? ''))
     return {
       feed: true,
-      releases: tags.map((tag) => ({ tag_name: tag, body: '', html_url: `${this.site}/${RELEASES_REPO}/releases/tag/${tag}`, draft: false, prerelease: tag.includes('-'), assets: [] }))
+      releases: tags.map((tag) => ({ tag_name: tag, body: '', html_url: `${this.site}/${RELEASES_REPO}/releases/tag/${tag}`, draft: false, prerelease: tag.includes('-') && !/-lite\.\d+$/.test(tag), assets: [] }))
     }
   }
 

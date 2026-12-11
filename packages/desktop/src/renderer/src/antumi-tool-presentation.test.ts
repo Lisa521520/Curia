@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_CALL_TOOLS, MANAGEMENT_TOOLS, SQUAD_TOOL_NAMES, type ChatItem } from '@antumi/protocol'
 import { antumiToolPresentation, antumiToolTitle } from './antumi-tool-presentation'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const storage = new Map<string, string>()
@@ -299,4 +300,21 @@ it('sets the updated display once while preserving existing theme and independen
   vi.resetModules()
   const restarted = await import('./preferences')
   expect(restarted.usePreferences.getState()).toMatchObject({ theme: 'system', chatFontSize: 18 })
+})
+
+describe('translucent sidebar preference', () => {
+  it('defaults to opaque and persists the exact boolean without changing the palette', async () => {
+    const { parsePreferences, setPreference, usePreferences } = await import('./preferences')
+    expect(parsePreferences({}).translucentSidebar).toBe(false)
+    expect(parsePreferences({ translucentSidebar: 'true', palette: 'nord' })).toMatchObject({ translucentSidebar: false, palette: 'nord' })
+    setPreference('palette', 'nord')
+    setPreference('translucentSidebar', true)
+    expect(usePreferences.getState()).toMatchObject({ translucentSidebar: true, palette: 'nord' })
+    expect(JSON.parse(storage.get('antumi.preferences') ?? '{}')).toMatchObject({ translucentSidebar: true, palette: 'nord' })
+    vi.resetModules()
+    const restarted = await import('./preferences')
+    expect(restarted.usePreferences.getState()).toMatchObject({ translucentSidebar: true, palette: 'nord' })
+    restarted.setPreference('translucentSidebar', false)
+    expect(JSON.parse(storage.get('antumi.preferences') ?? '{}').translucentSidebar).toBe(false)
+  })
 })

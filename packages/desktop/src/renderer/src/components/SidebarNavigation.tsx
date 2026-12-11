@@ -1,15 +1,19 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useCore } from '../core-store'
 import { attentionSummaryMode } from '../attention-summaries'
 import { taskArchived } from '../conversation-list-items'
 import { t } from '../i18n'
-import { setPreference, usePreferences } from '../preferences'
+import { setPreference } from '../preferences'
 import { isListedConversation } from '../search-palette'
-import { ChatIcon, ConversationListIcon } from './icons'
+import { ChatIcon } from './icons'
 import { CountBadge } from './CountBadge'
 import { SidebarTasks } from './SidebarTasks'
 import { SquadsEntry } from './Squads'
-import { SettingsButton, HelpButton } from './StatusBar'
+import { SettingsButton } from './StatusBar'
+import { useConversationsOpen } from './ConversationListToggle'
+export { useConversationsOpen, taskUsesConversationList, useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
 import './sidebar-navigation.css'
+import './primary-controls.css'
 
 export function openSidebarConversations(): void {
   setPreference('sidebarHidden', false)
@@ -20,33 +24,8 @@ export function openSidebarConversations(): void {
   }))
 }
 
-export function useConversationsOpen(): boolean {
-  return useCore((s) => (s.section === 'conversations' || s.section === 'discussions')
-    && !s.settingsOpen && !s.worktreesOpen)
-}
-
-// Task detail and chat share the same conversation list as ordinary chat. The board and other
-// dedicated pages still have the full canvas, and the user's hide preference stays independent.
-export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.getState>, 'section' | 'selectedId' | 'settingsOpen' | 'worktreesOpen'>): boolean {
-  return state.section === 'tasks' && state.selectedId !== null &&
-    !state.settingsOpen && !state.worktreesOpen
-}
-
-export function useConversationListHidden(): boolean {
-  const hidden = usePreferences((s) => s.sidebarHidden)
-  const open = useConversationsOpen()
-  const taskOpen = useCore(taskUsesConversationList)
-  return hidden || (!open && !taskOpen)
-}
-
-function showConversationList(): void {
-  if (taskUsesConversationList(useCore.getState())) setPreference('sidebarHidden', false)
-  else openSidebarConversations()
-}
-
 export function SidebarNavigation() {
   const open = useConversationsOpen()
-  const hidden = useConversationListHidden()
   const unread = useCore(({ unseen, conversations, tasks, rpc }) => {
     const tasksListed = rpc && attentionSummaryMode(rpc) === 'complete'
     return Object.keys(unseen).filter((id) => {
@@ -58,7 +37,6 @@ export function SidebarNavigation() {
     }).length
   })
   const conversationLabel = unread > 0 ? t('sidebar.conversationsUnread', { count: unread }) : t('sidebar.conversations')
-  const listLabel = t(hidden ? 'Sidebar.showConversations' : 'Sidebar.hideConversations')
   return <nav id="sidebar-navigation" className="sidebar-navigation" aria-label={t('Sidebar.mainMenu')}>
     <div className="sidebar-navigation-items">
       <SquadsEntry />
@@ -69,11 +47,7 @@ export function SidebarNavigation() {
       </button>
     </div>
     <div className="sidebar-navigation-footer">
-      <button type="button" className="inbox-entry" aria-label={listLabel} aria-expanded={!hidden} aria-controls="sidebar-conversation-panel" data-tooltip={listLabel} data-tooltip-side="right" onClick={() => hidden ? showConversationList() : setPreference('sidebarHidden', true)}>
-        <ConversationListIcon shown={!hidden} /><span className="sidebar-navigation-label">{listLabel}</span>
-      </button>
       <SettingsButton />
-      <HelpButton />
     </div>
   </nav>
 }

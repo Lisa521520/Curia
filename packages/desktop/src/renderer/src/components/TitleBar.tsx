@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { setNewTaskOpen } from '../core-store'

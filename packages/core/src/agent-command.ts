@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AGENT_CALL_TOOLS, BROWSER_BOOKMARKS_TOOL, MEMORY_NOTE_TOOL, MEMORY_TOOLS, memoryToolName, browserToolName, HISTORY_TOOLS, historyToolName, MANAGEMENT_READ_TOOLS, PRESENT_TOOL, SHOW_PREVIEW_TOOL, SOURCE_REPORT_TOOL, SOURCE_TASK_CREATE_TOOL, SOURCE_TASK_READ_TOOLS, SQUAD_TOOL_NAMES, SQUAD_CALL_TOOLS, terminalToolName, TODO_TOOLS, todoToolName } from '@antumi/protocol'
 
 // env is added to what the agent runs with, for an agent configured through its environment.

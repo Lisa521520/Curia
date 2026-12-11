@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ALLOW_SITE_ALWAYS, BROWSER_HOST_TOOL, PULL_REQUEST_TOOLS, TERMINAL_RUN_TOOL, type ApprovalChoice } from '@antumi/protocol'
 import type { ChatRecord } from './chat-driver'
 import type { ChatItems } from './chat-items'

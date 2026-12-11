@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { McpServer as UserMcpServer } from '@antumi/protocol'
 import type { AgentMcpServer, McpServer } from './agent-command'
 import { mcpCommand } from './mcp-command'

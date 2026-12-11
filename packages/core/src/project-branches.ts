@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { type BranchHolder, type Conversation, type ProjectBranches } from '@antumi/protocol'
 import { gitOrNull } from './git-changes'

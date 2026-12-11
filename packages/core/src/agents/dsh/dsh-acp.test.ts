@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { DSH_MODES, DSH_RUNTIME_VERSION, isPlanApproval, type ChatItem } from '@antumi/protocol'

@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './conversation-workspace.css'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_ROUNDS, MAX_DISCUSSION_FILES, type ChatCatalog, type Discussion, type DiscussionFormat } from '@antumi/protocol'
@@ -15,6 +17,7 @@ import { ChatPicker } from './ChatPicker'
 import { sendsMessage } from './ChatComposer'
 import { ChevronDownIcon, CloseIcon, SendIcon, SquadIcon } from './icons'
 import { ModelBrandIcon } from './ModelBrandIcon'
+import { TeamAvatar } from './AgentAvatar'
 import { providerFor } from '../model-provider-choice'
 import { ProjectPicker } from './ProjectPicker'
 import { DiscussionRequirements } from './DiscussionRequirements'
@@ -178,7 +181,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const actionLabel = busy ? t('DiscussionDraft.starting') : reviewing ? t('DiscussionDraft.startReview') : researching ? t('DiscussionDraft.startResearch') : t('DiscussionDraft.startDiscussion')
   const startLabel = [actionLabel, sendKey].filter(Boolean).join(' · ')
   return (
-    <section className="detail terminal-view conversation-view" aria-label={t('DiscussionDraft.newGroupChat')}>
+    <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('DiscussionDraft.newGroupChat')}>
       <header className="detail-header conversation-header chat-draft-header">
         <div className="toolbar">
           <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
@@ -186,25 +189,32 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
       </header>
       <div className="terminal-body">
         <div className="chat-view" data-width={width} {...typeface}>
-          <DraftModeSwitch mode="group" carry={toSingle} disabled={busy || uploading > 0} />
           <div className="chat-list chat-draft">
             <div className="chat-draft-start discussion-draft-start">
-              <h2 className="chat-draft-title">{t('ConversationDraft.chooseAnAgentToStart')}</h2>
+              <div className="chat-draft-heading">
+                <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
+                <DraftModeSwitch mode="group" carry={toSingle} disabled={busy || uploading > 0} />
+              </div>
+              <div className="chat-draft-selection">
+                <h3 className="chat-draft-section-title">{t('Squads.developmentSquads')}</h3>
               {teams.length ? <div className="chat-draft-agents draft-choice-cards" role="radiogroup" aria-label={t('SquadLaunchDialog.chooseSquad')}>
                 {teams.map(({ team, roster }) => <button key={team.id} type="button" className="chat-draft-agent draft-team-card" role="radio"
                   aria-checked={sourceTeamId === team.id} disabled={busy || !roster}
                   title={roster ? team.name : t('DiscussionRosters.squadUnavailable')}
                   onClick={() => { setSelectedTeamId(team.id); setRouteError('') }}>
+                  <span className="draft-team-avatar" aria-hidden="true"><TeamAvatar id={team.id} /></span>
+                  <span className="draft-choice-name">{team.name}</span>
                   <span className="draft-team-marks" data-count={team.members.length} aria-hidden="true">
                     {(roster?.members ?? team.members).slice(0, team.members.length > 9 ? 8 : 9).map((member) => <ModelBrandIcon key={`${member.agent}:${member.name}`} agent={member.agent}
                       model={member.model ?? providerFor(providers, member.modelProvider, member.agent)?.defaultModel} />)}
                     {team.members.length > 9 && <span className="draft-team-more">+{team.members.length - 8}</span>}
-                  </span><span className="draft-choice-name">{team.name}</span>
+                  </span>
                 </button>)}
               </div> : <button type="button" className="chat-draft-agent draft-choice-new" disabled={busy || uploading > 0}
                 onClick={() => { useCore.setState({ conversationDraftCarry: toSingle() }); selectSquad(null, true) }}>
                 <SquadIcon /><span>{t('SquadLaunchDialog.createADevelopmentSquadFirst')}</span>
               </button>}
+              </div>
               {(routeError || (teams.length > 0 && !roster)) && <p className="discussion-draft-error" role="alert">{routeError || t('Squads.checkSquadConfiguration')}</p>}
               {optionsOpen && <section id={settingsId} className="discussion-draft-settings" aria-label={t('DiscussionDraft.settingsSummary', { rounds, anonymous: '', requirements: '' })}>
                 <div className="discussion-draft-settings-body">
@@ -212,13 +222,13 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                     <span className="discussion-draft-format-label">{t('discussionFormats.label')}</span>
                     <ChatPicker label={t('discussionFormats.label')} value={choice} placeholder={t('discussionFormats.label')} disabled={busy}
                       options={[{ value: 'auto', label: t('discussionFormats.auto') }, ...available.map((each) => ({ value: each, label: DISCUSSION_FORMATS[each].label }))]}
-                      onChange={(value) => { const next = value === 'auto' ? 'auto' : available.find((each) => each === value); if (next) setChoice(next) }} />
+                      size="large" onChange={(value) => { const next = value === 'auto' ? 'auto' : available.find((each) => each === value); if (next) setChoice(next) }} />
                   </div>}
                   {requirementsSupported && <DiscussionRequirements value={requirements} onChange={setRequirements} disabled={busy} roundtable={format === 'roundtable'} />}
                   <div className="discussion-draft-options">
-                    {!researching && <ChatPicker label={t('DiscussionDraft.maximumRounds')} value={String(rounds)} placeholder={t('DiscussionDraft.rounds', { rounds })} disabled={busy}
+                    {!researching && <div className="discussion-draft-format"><span className="discussion-draft-format-label">{t('DiscussionDraft.maximumRounds')}</span><ChatPicker size="large" label={t('DiscussionDraft.maximumRounds')} value={String(rounds)} placeholder={t('DiscussionDraft.rounds', { rounds })} disabled={busy}
                       options={Array.from({ length: MAX_DISCUSSION_ROUNDS }, (_, index) => ({ value: String(index + 1), label: reviewing ? t('DiscussionDraft.revisions', { value1: index + 1 }) : t('DiscussionDraft.rounds_823', { value1: index + 1 }) }))}
-                      onChange={(value) => setRoundsPicked(Number(value))} />}
+                      onChange={(value) => setRoundsPicked(Number(value))} /></div>}
                     <label>{tr('DiscussionDraft.anonymousPeerReview', { value1: <input type="checkbox" checked={anonymous} disabled={busy} onChange={(event) => setAnonymous(event.target.checked)} /> })}</label>
                   </div>
                 </div>
@@ -255,7 +265,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 <span className="chat-options-note group-draft-permission muted" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>
                 <span className="chat-dock-spacer" />
                 <button type="button" className="chat-picker" aria-expanded={optionsOpen} aria-controls={settingsId} disabled={busy} onClick={() => setOptionsOpen(!optionsOpen)}>
-                  <span className="chat-picker-value">{researching ? t('discussionFormats.research') : reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span><ChevronDownIcon />
+                  <span className="chat-picker-value">{optionsOpen ? t('DiscussionDraft.settingsLabel') : researching ? t('discussionFormats.research') : reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span><ChevronDownIcon />
                 </button>
                 <button type="button" className="chat-input-button" aria-label={startLabel} data-tooltip={startLabel} data-tooltip-side="top-end" disabled={!canStart} onClick={() => void start()}>
                   <SendIcon />

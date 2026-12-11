@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Which inline code in a reply names a file, and where that file may be.
 
 // What agents write file names with; a name with another extension, or none, is likely not a file

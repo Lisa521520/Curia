@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 .ports-panel { display: flex; flex-direction: column; min-width: 0; }
 .ports-panel-header { gap: 4px; }
 .port-panel-title { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; margin: 0; padding: 4px 8px; font-size: var(--ui-secondary-size); font-weight: 500; color: var(--text); }
@@ -20,6 +21,6 @@
 .port-actions .port-stop { color: var(--danger); }
 .port-actions button:disabled { opacity: .5; cursor: default; }
 .port-actions .menu { min-width: 0; }
-.port-confirm { padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: var(--ui-secondary-size); }
-.port-confirm > div { display: flex; gap: 8px; margin-top: 8px; }
+.port-confirm { box-sizing: border-box; max-width: min(300px, calc(100vw - 40px)); min-width: 0; overflow-wrap: anywhere; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: var(--ui-secondary-size); }
+.port-confirm > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .port-problem { color: var(--danger); overflow-wrap: anywhere; }

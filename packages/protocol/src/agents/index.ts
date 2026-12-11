@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { UiLocale } from '../localization'
 import type { AgentKind } from '../agent'
 import { ChatPermissionMode } from '../chat'

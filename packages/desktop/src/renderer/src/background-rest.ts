@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { create } from 'zustand'
 import { onBrowserFocused } from './desktop-bridge'
 

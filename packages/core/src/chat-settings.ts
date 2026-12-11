@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AgentProxySettings, DEFAULT_AGENT_PROXY_SETTINGS, validateAgentProxySettings } from '@antumi/protocol'
 import { Rejection } from './rejection'
 import path from 'node:path'
@@ -63,6 +64,7 @@ const Saved = z.object({
 // Machine-level, like keeping the computer awake: every window and every chat goes by the same.
 export class ChatSettingsStore {
   private settings: Required<ChatSettings> = DEFAULTS
+  private pendingUpdate: Promise<unknown> = Promise.resolve()
 
   constructor(
     private readonly file: string,
@@ -93,7 +95,14 @@ export class ChatSettingsStore {
     return this.settings
   }
 
-  async update(patch: Partial<ChatSettings>): Promise<Required<ChatSettings>> {
+  update(patch: Partial<ChatSettings>): Promise<Required<ChatSettings>> {
+    const update = this.pendingUpdate.then(() => this.applyUpdate(patch))
+    // A failed write must not prevent the next change from being saved.
+    this.pendingUpdate = update.catch(() => {})
+    return update
+  }
+
+  private async applyUpdate(patch: Partial<ChatSettings>): Promise<Required<ChatSettings>> {
     if (patch.agentProxy !== undefined) {
       const check = validateAgentProxySettings(patch.agentProxy)
       if (!check.ok) throw new Rejection(check.error, check.field + ': ' + check.error)

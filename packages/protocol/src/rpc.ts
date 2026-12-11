@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { WechatRemoteNotification, WechatRemoteStatus } from './wechat-remote'
 import { AgentProxySettings, AgentProxyStatus, AgentProxyTestResult } from './agent-proxy'
 import { ProviderImportPreview, ProviderImportResult } from './provider-import'

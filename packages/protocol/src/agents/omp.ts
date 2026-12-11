@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // omp (oh-my-pi) runs under `omp acp` with nothing asked by omp itself: every mode is Curia's,

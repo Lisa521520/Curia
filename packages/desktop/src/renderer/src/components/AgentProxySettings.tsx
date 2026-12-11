@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+// Modified for Curia; see MODIFICATIONS.md.
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   AGENT_KINDS,
   DEFAULT_AGENT_PROXY_SETTINGS,
@@ -7,21 +8,23 @@ import {
   hasEffectiveManualProxy,
   validateAgentProxySettings,
   type AgentKind,
-  type AgentProxyPolicy,
+  AgentProxyPolicy,
   type AgentProxySettings as AgentProxySettingsModel,
   type AgentProxyStatus,
   type AgentProxyTestErrorCode,
   type AgentProxyTestResult,
-  type GlobalProxyMode,
+  GlobalProxyMode,
   type ManualProxyConfig
 } from '@antumi/protocol'
 import { fetchAgentProxyStatus, setChatSettings, testAgentProxy, useCore } from '../core-store'
 import { filesHere } from '../desktop-bridge'
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { agentLabel } from '../labels'
-import { AgentIcon, ProxyIcon, RefreshIcon } from './icons'
-import { Segmented, SettingsGroup, SettingsRow, Toggle } from './SettingsControls'
+import { AgentIcon, ChevronDownIcon, ProxyIcon, RefreshIcon } from './icons'
+import { SettingsGroup, SettingsRow } from './SettingsControls'
+import { ChatPicker } from './ChatPicker'
 import { SettingsEmptyState } from './SettingsEmptyState'
+import './agent-proxy-settings.css'
 
 function sameManual(a: ManualProxyConfig, b: ManualProxyConfig): boolean {
   return a.url === b.url
@@ -112,39 +115,37 @@ function CliPolicyRow({
   saving: boolean
   onChange: (next: AgentProxyPolicy) => void
 }) {
-  const labelId = useId()
   const missingGlobal = policy === 'useProxy' && !globalReady
-  const description = missingGlobal
-    ? t('AgentProxy.warningGlobalUnavailableHint')
-    : policy === 'noProxy'
-      ? t('AgentProxy.hintNoProxy')
-      : policy === 'useProxy'
-        ? t('AgentProxy.hintUseProxy')
-        : envPresent
-          ? t('AgentProxy.hintFollowEnv')
-          : t('AgentProxy.hintFollowGlobal')
 
   return (
     <div className="settings-row proxy-cli-row" data-off={!installed || undefined}>
       <span className="agent-row-icon" aria-hidden="true"><AgentIcon agent={agent} /></span>
       <div className="settings-row-text">
         <div className="agent-row-head">
-          <span id={labelId} className="settings-row-label">{agentLabel(agent)}</span>
-          {!installed && <span className="agent-row-pill">{t('AgentProxy.notInstalledBadge')}</span>}
-          {missingGlobal && <span className="settings-state-pill" data-state="warning">{t('AgentProxy.warningGlobalUnavailable')}</span>}
+          <span className="settings-row-label">{agentLabel(agent)}</span>
+
         </div>
-        <p className="settings-row-description" data-warning={missingGlobal || undefined}>{description}</p>
+        {missingGlobal && <p className="settings-row-description" data-warning>{t('AgentProxy.warningGlobalUnavailableHint')}</p>}
       </div>
       <div className="settings-row-control">
-        <Segmented<AgentProxyPolicy>
-          labelId={labelId}
+        <ChatPicker
+          label={agentLabel(agent)}
           value={policy}
+          placeholder=""
+          size="large"
+          align="end"
+          placement="below"
+          disabled={saving}
+          hideHeading
           options={[
-            { value: 'followGlobal', label: t('AgentProxy.policyFollowGlobal') },
-            { value: 'useProxy', label: t('AgentProxy.policyUseProxy') },
-            { value: 'noProxy', label: t('AgentProxy.policyNoProxy') }
+            { value: 'followGlobal', label: t('AgentProxy.policyFollowGlobal'), description: t(envPresent ? 'AgentProxy.hintFollowEnv' : 'AgentProxy.hintFollowGlobal') },
+            { value: 'useProxy', label: t('AgentProxy.policyUseProxy'), description: t('AgentProxy.hintUseProxy') },
+            { value: 'noProxy', label: t('AgentProxy.policyNoProxy'), description: t('AgentProxy.hintNoProxy') }
           ]}
-          onChange={(next) => { if (!saving && next !== policy) onChange(next) }}
+          onChange={(value) => {
+            const next = AgentProxyPolicy.safeParse(value)
+            if (next.success && !saving && next.data !== policy) onChange(next.data)
+          }}
         />
       </div>
     </div>
@@ -332,16 +333,24 @@ export function AgentProxySettings() {
         <SettingsRow
           label={t('AgentProxy.mode')}
           description={t('AgentProxy.modeDescription')}
-          control={(labelId) => (
-            <Segmented<GlobalProxyMode>
-              labelId={labelId}
+          control={() => (
+            <ChatPicker
+              label={t('AgentProxy.mode')}
               value={mode}
+              placeholder=""
+              size="field"
+              placement="below"
+              disabled={saving}
+              hideHeading
               options={[
                 { value: 'none', label: t('AgentProxy.modeNone') },
                 { value: 'system', label: t('AgentProxy.modeSystem') },
                 { value: 'manual', label: t('AgentProxy.modeManual') }
               ]}
-              onChange={chooseMode}
+              onChange={(value) => {
+                const next = GlobalProxyMode.safeParse(value)
+                if (next.success && !saving) chooseMode(next.data)
+              }}
             />
           )}
         />
@@ -375,10 +384,28 @@ export function AgentProxySettings() {
 
         {mode === 'manual' && (
           <form className="proxy-manual-form" onSubmit={(event) => void saveManual(event)}>
+            <SettingsRow
+              label={getLocale() === 'en' ? 'Configuration' : '配置方式'}
+              control={() => <ChatPicker
+                label={getLocale() === 'en' ? 'Configuration' : '配置方式'}
+                value={manual.advanced ? 'separate' : 'single'}
+                placeholder=""
+                size="field"
+                placement="below"
+                disabled={saving}
+                hideHeading
+                options={[
+                  { value: 'single', label: getLocale() === 'en' ? 'Single address' : '单一地址' },
+                  { value: 'separate', label: getLocale() === 'en' ? 'By protocol' : '按协议配置' }
+                ]}
+                onChange={(value) => { if (value === 'single' || value === 'separate') toggleAdvanced(value === 'separate') }}
+              />}
+            />
+
             {!manual.advanced && (
               <div className="proxy-field">
                 <label className="settings-row-label" htmlFor="proxy-simple-url">{t('AgentProxy.address')}</label>
-                <p className="settings-row-description">{t('AgentProxy.addressDescription')}</p>
+                <p className="settings-row-description">{getLocale() === 'en' ? 'HTTP, HTTPS or SOCKS5. Support varies by CLI.' : '支持 HTTP、HTTPS、SOCKS5，具体取决于 CLI。'}</p>
                 <input
                   id="proxy-simple-url"
                   className="input mono"
@@ -393,16 +420,10 @@ export function AgentProxySettings() {
               </div>
             )}
 
-            <SettingsRow
-              label={t('AgentProxy.advanced')}
-              description={t('AgentProxy.advancedDescription')}
-              control={(labelId) => <Toggle labelId={labelId} checked={manual.advanced} onChange={toggleAdvanced} />}
-            />
-
             {manual.advanced && (
               <div className="proxy-advanced-grid">
                 <div className="proxy-field">
-                  <label className="settings-row-label mono" htmlFor="proxy-http">HTTP_PROXY</label>
+                  <label className="settings-row-label" htmlFor="proxy-http">HTTP_PROXY</label>
                   <input
                     id="proxy-http"
                     className="input mono"
@@ -417,7 +438,7 @@ export function AgentProxySettings() {
                 </div>
 
                 <div className="proxy-field">
-                  <label className="settings-row-label mono" htmlFor="proxy-https">HTTPS_PROXY</label>
+                  <label className="settings-row-label" htmlFor="proxy-https">HTTPS_PROXY</label>
                   <input
                     id="proxy-https"
                     className="input mono"
@@ -432,7 +453,7 @@ export function AgentProxySettings() {
                 </div>
 
                 <div className="proxy-field">
-                  <label className="settings-row-label mono" htmlFor="proxy-all">ALL_PROXY</label>
+                  <label className="settings-row-label" htmlFor="proxy-all">ALL_PROXY</label>
                   <input
                     id="proxy-all"
                     className="input mono"
@@ -447,7 +468,7 @@ export function AgentProxySettings() {
                 </div>
 
                 <div className="proxy-field">
-                  <label className="settings-row-label mono" htmlFor="proxy-no">NO_PROXY</label>
+                  <label className="settings-row-label" htmlFor="proxy-no">NO_PROXY</label>
                   <input
                     id="proxy-no"
                     className="input mono"
@@ -467,7 +488,7 @@ export function AgentProxySettings() {
             {hiddenFieldError && <p className="proxy-field-error" role="alert">{hiddenFieldError}</p>}
 
             <div className="proxy-form-footer">
-              <span className="settings-row-description" role="status">
+              <span className="settings-row-description proxy-save-state" role="status">
                 {dirty ? t('AgentProxy.unsavedChanges') : savedNotice ? t('AgentProxy.saved') : ''}
               </span>
               <div className="settings-inline-actions">
@@ -526,7 +547,7 @@ export function AgentProxySettings() {
       </SettingsGroup>
 
       <SettingsGroup title={t('AgentProxy.cliTitle')}>
-        <p className="settings-note">{t('AgentProxy.cliDescription')}</p>
+        <p className="settings-note">{t('AgentProxy.cliDescription')} {t('AgentProxy.policyNoProxy')}{getLocale() === 'en' ? ': ' : '：'}{t('AgentProxy.hintNoProxy')}</p>
         {installed.map((agent) => (
           <CliPolicyRow
             key={agent}
@@ -541,7 +562,7 @@ export function AgentProxySettings() {
         ))}
         {missing.length > 0 && (
           <details className="settings-disclosure proxy-missing-clis" open={hasCustomMissingPolicy || undefined}>
-            <summary>{t('AgentProxy.notInstalledGroup', { count: missing.length })}</summary>
+            <summary><span>{t('AgentProxy.notInstalledGroup', { count: missing.length })}</span><ChevronDownIcon /></summary>
             {missing.map((agent) => (
               <CliPolicyRow
                 key={agent}

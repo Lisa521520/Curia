@@ -1,3 +1,9 @@
+/* Discrete surface changes share a timing curve; direct manipulation stays immediate. */
+:root {
+  --layout-motion-duration: 380ms;
+  --layout-motion-easing: ease-in-out;
+}
+
 /* Keep the layout still while popovers and native views measure their anchors. */
 :root[data-ui-motion='on'] {
   --work-ease-out: cubic-bezier(.2, .8, .2, 1);
@@ -15,7 +21,7 @@
   transition: background-color 130ms ease-out, color 100ms ease-out, border-color 130ms ease-out;
 }
 :root[data-ui-motion='on'] .button.primary:not([aria-haspopup]) {
-  transition: background-color 120ms ease-out, scale 100ms var(--work-ease-out);
+  transition: var(--workspace-action-hover-transition, background-color 120ms ease-out, scale 100ms var(--work-ease-out));
 }
 :root[data-ui-motion='on'] .button.primary:not([aria-haspopup]):active:enabled {
   scale: .98;
@@ -31,4 +37,101 @@
 @keyframes work-menu-in {
   from { opacity: .15; }
   to { opacity: 1; }
+}
+
+/* Native disclosure bodies keep their own layout; only the revealed height changes. */
+@supports selector(details::details-content) and (interpolate-size: allow-keywords) {
+  :root[data-ui-motion='on'] details::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition: block-size var(--layout-motion-duration) var(--layout-motion-easing),
+      opacity var(--layout-motion-duration) var(--layout-motion-easing),
+      content-visibility var(--layout-motion-duration) allow-discrete;
+  }
+  :root[data-ui-motion='on'] details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+/* The dialog stays centred and the controls follow its edges instead of jumping there. */
+:root[data-ui-motion='on'] .new-task-dialog[data-layout-sizing] {
+  transition: width var(--layout-motion-duration) var(--layout-motion-easing),
+    height var(--layout-motion-duration) var(--layout-motion-easing);
+}
+:root[data-ui-motion='on'] .new-task-dialog[data-layout-sizing] :is(.new-task-editor, .new-task-images, .new-task-properties) {
+  transition: padding-inline var(--layout-motion-duration) var(--layout-motion-easing);
+}
+
+/* The Git branch tree is only collapsible in the vertical, narrow layout. */
+@container git (max-width: 959px) {
+  :root[data-ui-motion='on'] .git-branches {
+    transition: min-height var(--layout-motion-duration) var(--layout-motion-easing);
+  }
+  :root[data-ui-motion='on'] .git-branches > .git-branch-tree {
+    display: block;
+    interpolate-size: allow-keywords;
+    block-size: auto;
+    overflow: clip;
+    transition: block-size var(--layout-motion-duration) var(--layout-motion-easing),
+      opacity var(--layout-motion-duration) var(--layout-motion-easing),
+      visibility var(--layout-motion-duration);
+  }
+  :root[data-ui-motion='on'] .git-branches[data-collapsed] > .git-branch-tree {
+    block-size: 0;
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* A lazily mounted disclosure uses a real layout track, not a scaled copy of its text. */
+.layout-reveal { display: grid; grid-template-rows: 1fr; min-height: 0; min-width: 0; }
+.layout-reveal-content { min-height: 0; min-width: 0; overflow: clip; }
+.layout-reveal[data-open='false'] { grid-template-rows: 0fr; opacity: 0; }
+:root[data-ui-motion='on'] .layout-reveal:not([data-immediate]) {
+  transition: grid-template-rows var(--layout-motion-duration) var(--layout-motion-easing),
+    opacity var(--layout-motion-duration) var(--layout-motion-easing);
+}
+@starting-style {
+  :root[data-ui-motion='on'] .layout-reveal[data-animate-enter='true'][data-open='true']:not([data-immediate]) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Expand a long plan at its original reading width without changing the button's alignment. */
+:root[data-ui-motion='on'] .chat-plan-preview[data-size-fold] .chat-markdown {
+  interpolate-size: allow-keywords;
+  block-size: auto;
+  overflow: clip;
+  transition: block-size var(--layout-motion-duration) var(--layout-motion-easing);
+}
+:root[data-ui-motion='on'] .chat-plan-preview[data-size-fold][data-clipped] .chat-markdown {
+  max-height: none;
+  block-size: 240px;
+}
+
+/* Jumps to a referenced message, tool or diff require its final dimensions immediately. */
+[data-layout-immediate] .layout-reveal { transition: none !important; }
+
+@supports (block-size: calc-size(auto, min(size, 16em))) {
+  :root[data-ui-motion='on'] :is(.chat-user[data-size-fold], .chat-approve-command[data-size-fold] pre) {
+    interpolate-size: allow-keywords;
+    block-size: auto;
+    overflow: clip;
+    transition: block-size var(--layout-motion-duration) var(--layout-motion-easing);
+  }
+  :root[data-ui-motion='on'] .chat-user[data-size-fold][data-clipped] {
+    max-height: none;
+    block-size: calc-size(auto, min(size, 16em));
+  }
+  :root[data-ui-motion='on'] .chat-approve-command[data-size-fold][data-clipped] pre {
+    max-height: none;
+    block-size: calc-size(auto, min(size, calc(1.6em * 3 + 16px)));
+  }
+}
+:is([data-layout-immediate], .chat-view[data-searching]) :is(.chat-user, .chat-approve-command pre, .chat-plan-preview .chat-markdown) {
+  transition: none !important;
 }

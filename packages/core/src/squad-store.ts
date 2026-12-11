@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { Squad, SquadFields, SquadRun, type SquadWork } from '@antumi/protocol'
@@ -23,7 +24,10 @@ export class SquadStore {
     return this.save({ ...SquadFields.parse(fields), id: randomUUID(), archivedAt: null, createdAt: at, updatedAt: at })
   }
   update(id: string, fields: SquadFields): Squad {
-    return this.save({ ...this.get(id), ...SquadFields.parse(fields), updatedAt: this.now() })
+    const parsed = SquadFields.parse(fields)
+    // Older clients that do not know about this optional field leave the user's selection intact.
+    if (parsed.avatarId === undefined) delete parsed.avatarId
+    return this.save({ ...this.get(id), ...parsed, updatedAt: this.now() })
   }
   archive(id: string, archived: boolean): Squad {
     return this.save({ ...this.get(id), archivedAt: archived ? this.now() : null, updatedAt: this.now() })

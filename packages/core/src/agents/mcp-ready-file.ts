@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { access, mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { McpServer } from '../agent-command'

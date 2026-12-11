@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 
 contextBridge.exposeInMainWorld('antumi', {
@@ -44,6 +45,7 @@ contextBridge.exposeInMainWorld('antumi', {
   },
   setLanguage: (locale: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-language', locale),
   setTheme: (theme: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-theme', theme),
+  getSidebarMaterial: (): Promise<boolean> => ipcRenderer.invoke('antumi:get-sidebar-material'),
   revealFile: (candidates: string[]): Promise<unknown> => ipcRenderer.invoke('antumi:reveal-file', candidates),
   previewAllow: (path: string): void => ipcRenderer.send('antumi:preview-allow', path),
   openFile: (path: string): Promise<unknown> => ipcRenderer.invoke('antumi:open-file', path),

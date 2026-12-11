@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t, tr } from '../i18n'
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AGENT_KINDS,
@@ -24,6 +25,7 @@ import {
   type UsageWindow
 } from '@antumi/protocol'
 import { activateAccount, openUsageCard, refreshUsage, setSettingsOpen, spendResetCredit, useCore } from '../core-store'
+import { useOccludesBrowser } from '../browser-occlusion'
 import { accountName, accountsOf } from '../agent-accounts'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
@@ -347,12 +349,30 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
   onSpend: (requestId: string, creditId?: string) => void
   onSpendingChange: (spending: Spending | null) => void
 }) {
-  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - CARD_WIDTH - 8))
+  const width = Math.min(CARD_WIDTH, Math.max(0, window.innerWidth - 16))
+  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
   const display = usePreferences((s) => s.usageDisplay)
   // Read against its time mark, a meter's fill shows the pace at a glance.
   const timed = usage.windows.some((window) => elapsedPercent(window, now) !== null)
   const forecasts = useQuotaForecasts().filter((entry) => entry.agent === usage.agent && entry.account === usageAccount(usage))
   const bottom = window.innerHeight - anchor.top + 6
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (!card) return
+    const update = () => {
+      const last = card.lastElementChild
+      if (!last) return
+      const paddingBottom = Number.parseFloat(getComputedStyle(card).paddingBottom) || 0
+      const contentBottom = last.getBoundingClientRect().bottom - card.getBoundingClientRect().top
+        + card.scrollTop + paddingBottom - card.clientTop
+      card.toggleAttribute('data-scrollable', contentBottom > card.clientHeight + 1)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(card)
+    for (const child of card.children) observer.observe(child)
+    return () => observer.disconnect()
+  })
   const footer =
     usage.status === 'error'
       ? `${errorText(usage)}${usage.windows.length > 0 ? t('UsageBar.dataAsOf', { value1: formatClock(usage.updatedAt, now) }) : ''}`
@@ -364,7 +384,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
       role="dialog"
       aria-label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })}
       className="usage-card"
-      style={{ left, bottom, width: CARD_WIDTH }}
+      style={{ left, bottom, width, maxHeight: Math.max(0, anchor.top - 14) }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onFocusCapture={onEnter}
@@ -431,6 +451,7 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   const tightest = tightestWindow(windows)
   const cardId = useId()
   const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  useOccludesBrowser(anchor !== null)
   const [pinned, setPinned] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [spending, setSpending] = useState<Spending | null>(null)
@@ -487,11 +508,14 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
       close()
       trigger.current?.focus()
     }
+    const reposition = () => { if (trigger.current) setAnchor(trigger.current.getBoundingClientRect()) }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', reposition)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', reposition)
     }
   }, [anchor, close])
   useEffect(() => {

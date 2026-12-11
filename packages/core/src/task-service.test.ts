@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SourceFixStore } from './source-fix-store'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, type RpcConnection } from '@antumi/protocol'
-import { useCore } from '../core-store'
+import { setSettingsOpen, useCore } from '../core-store'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { SettingsPage } from './SettingsPage'
@@ -51,20 +51,41 @@ describe('Lite settings', () => {
     ['agent-proxy', 'AgentProxy.title'],
     ['permissions', 'SettingsPage.runAndPermissions'],
     ['appearance', 'SettingsPage.appearance'],
-    ['session-bell', 'SessionBell.title']
+    ['session-bell', 'SessionBell.title'],
+    ['history', 'SetupGuide.title'],
+    ['shortcuts', 'ShortcutsDialog.title']
   ] as const
 
-  it('exposes only the seven Lite settings categories even on a core offering additional features', () => {
+  it('exposes the nine Lite settings categories even on a core offering additional features', () => {
     const page = render()
     const navigation = page.match(/<nav class="settings-groups">[\s\S]*?<\/nav>/)?.[0] ?? ''
-    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(7)
+    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(9)
     for (const [, label] of categories) expect(navigation).toContain(t(label))
-    expect(page).not.toContain('type="search"')
+    expect(page).toContain('type="search"')
+    expect(navigation).toContain('引导')
+    expect(page).toContain('历史会话')
+    expect(page).toContain('键盘快捷键')
     expect(navigation).not.toContain('settings-group-title')
   })
 
-  it('opens model providers by default', () => {
-    expect(render()).toContain('data-section="model-providers"')
+  it('opens appearance by default', () => {
+    expect(render()).toContain('data-section="appearance"')
+  })
+
+  it('remembers the last page and lets a context-specific link override it', () => {
+    setSettingsOpen(true, 'agent-proxy')
+    setSettingsOpen(false)
+    setSettingsOpen(true)
+    expect(render()).toContain('data-section="agent-proxy"')
+    setSettingsOpen(true, 'accounts')
+    expect(render()).toContain('data-section="accounts"')
+  })
+
+  it('reports a disconnected core in run and permissions', () => {
+    useCore.setState({ settingsSection: 'permissions', connection: 'waiting-for-core', rpc: null, chatSettings: null })
+    const page = render()
+    expect(page).toContain(t('AgentProxy.disconnected'))
+    expect(page).not.toContain(t('SettingsPage.maximumConcurrentAgents'))
   })
 
   it.each(categories)('opens the %s section directly', (id, label) => {
@@ -116,9 +137,7 @@ describe('Lite settings', () => {
     }
     expect(page).toContain('阅读字号')
     expect(page).toContain('界面动效')
-    expect(page).toContain('role="radio" aria-checked="true">跟随系统</button>')
-    expect(page).toContain('role="radio" aria-checked="false">开启</button>')
-    expect(page).toContain('role="radio" aria-checked="false">关闭</button>')
+    expect(page).toContain('aria-label="界面动效：跟随系统"')
     expect(page).toContain('<output aria-live="polite">16 px</output>')
   })
 
@@ -126,7 +145,6 @@ describe('Lite settings', () => {
     useCore.setState({ settingsSection: 'appearance' })
     usePreferences.setState({ theme: 'dark', appearanceColors: { light: { accent: '#123456' }, dark: { accent: '#fedcba' } }, uiFont: 'sans' })
     const page = render()
-    expect(page).toContain('选择应用中显示的颜色和字体')
     expect(page).toContain('视觉风格')
     expect(page).toContain('强调色')
     expect(page).toContain('背景')
@@ -136,11 +154,14 @@ describe('Lite settings', () => {
     expect(page).toContain('复制主题配置')
     expect(page).toContain('导出主题')
     expect(page).toContain('重置为默认设置')
-    expect(page).toContain('aria-expanded="false"')
+    expect(page).toContain('字体与阅读')
+    expect(page).toContain('界面偏好')
+    expect(page).not.toContain('lite-appearance-advanced')
     expect(page).toContain('value="#fedcba"')
     expect(page).not.toContain('value="#123456"')
-    expect(page).toContain('role="radio" aria-checked="true">系统</button>')
-    expect(page).toContain('工作台')
+    expect(page).toContain('aria-label="字体：系统"')
+    expect(page).toContain('aria-label="强调色：还原预设颜色"')
+    expect(page).toContain('灰绿色')
   })
 
   it('uses English labels in English mode', () => {

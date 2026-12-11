@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentKind, AgentPullRequestRun, ChatDecision, PullRequestBlocker } from '@antumi/protocol'
 import { adapterOf } from './agents'
 import { TERMINAL_DECISION_WAIT_MS } from './agent-terminals'

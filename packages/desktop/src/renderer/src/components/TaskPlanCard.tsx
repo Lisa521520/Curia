@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { LayoutReveal } from './LayoutReveal'
 import { t } from '../i18n'
 import { useState } from 'react'
 import type { Task } from '@antumi/protocol'
@@ -29,13 +31,13 @@ export function TaskPlanCard({ task }: { task: Task }) {
         </span>
       </header>
       {supported && task.status === 'pending' && !task.squadId && <button type="button" className="link-button" onClick={() => useCore.setState({ taskLaunchId: task.id, taskLaunchDirect: false, squadPlan: null, squadLaunch: true })}>{t('TaskPlanCard.chooseDevelopmentSquad')}</button>}
-      {open && (
+      <LayoutReveal open={open}>
         <div className="task-plan-body" role="region" aria-label={title} tabIndex={0}>
           <ChatRoots.Provider value={task.repos.map((repo) => repo.worktreePath ?? repo.path)}>
             <ChatMarkdown text={plan.markdown} />
           </ChatRoots.Provider>
         </div>
-      )}
+      </LayoutReveal>
     </section>
   )
 }

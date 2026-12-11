@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 // How long a "just finished" mark stays, long enough for its animation to play out.

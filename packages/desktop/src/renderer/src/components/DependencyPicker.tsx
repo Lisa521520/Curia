@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useCallback, useState, type KeyboardEvent } from 'react'
 import { createsCycle, shortTaskId, type Task } from '@antumi/protocol'

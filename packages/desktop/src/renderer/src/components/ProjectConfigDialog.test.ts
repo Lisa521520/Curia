@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it, vi } from 'vitest'
 import { configOf, fillFromSuggestion, projectConfigSummary } from './ProjectConfigDialog'
 

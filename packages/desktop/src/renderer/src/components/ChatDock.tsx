@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useContext, useState, type ReactNode } from 'react'
 import { focusPaneInput, selectConversation, useCore } from '../core-store'
@@ -22,6 +23,7 @@ import { ChatApprovalCard, ChatQuestionCard, type RequestItem } from './ChatRequ
 import { ChatPaths } from './ChatToolCard'
 import { ChatTodosChip } from './ChatTodos'
 import { useConversationPane, type ConversationPane } from './conversation-pane'
+import { ConversationHeaderContext } from './conversation-header-context'
 import { ArrowUpIcon, CloseIcon } from './icons'
 import { changeLineTotals, useChangedFiles } from './Inspector'
 
@@ -154,6 +156,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
   onSendNow: () => void
 }) {
   const surface = useChatSurface()
+  const parentNavigationInHeader = useContext(ConversationHeaderContext) === conversation.id
   const inspectable = surface.changes !== null
   const runs = openRunsForConversation(useCore((s) => s.schedules), conversation.id)
   const running = conversation.sessionId !== null
@@ -189,7 +192,7 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
         <ChatComposer compact={compact} conversation={conversation} state={state} onSendNow={onSendNow} />
       </div>
       {managed && !waiting && !archived && !resting && <ManagedComposer conversation={conversation} way={managed} />}
-      {conversation.parentConversationId && !waiting && <p className="muted"><button type="button" className="link-button" onClick={() => selectConversation(conversation.parentConversationId ?? null)}>{t('AgentProfiles.parent')}</button></p>}
+      {conversation.parentConversationId && !waiting && !parentNavigationInHeader && <p className="muted"><button type="button" className="link-button" onClick={() => selectConversation(conversation.parentConversationId ?? null)}>{t('AgentProfiles.parent')}</button></p>}
       {resting && !waiting && !archived && <PaneReply conversationId={conversation.id} pane={pane} />}
     </div>
   )

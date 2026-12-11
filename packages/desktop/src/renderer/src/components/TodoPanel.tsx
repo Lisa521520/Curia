@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { isShortcut } from '../keyboard-shortcuts'
 import { useState } from 'react'

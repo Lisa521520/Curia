@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ALLOW_SITE_ALWAYS, isHostApproval, isTerminalRunTool, terminalToolKind, type ChatDecision, type ChatItem, type ChatPermissionMode, type ChatQuestion } from '@antumi/protocol'
@@ -74,7 +75,7 @@ export function ChatRequestLine({ item, tool }: { item: RequestItem; tool?: Tool
   const shorten = useContext(ChatPaths)
   if (item.kind === 'question') {
     if (item.resolution !== null) return <ChatQuestionReceipt item={item} />
-    return <div className="chat-request-line" data-waiting>{tr('ChatRequestCards.agentAsksAnswerBelow', { value1: item.questions[0]?.question ?? '' })}</div>
+    return <div className="chat-request-line" data-waiting title={t('ChatRequestCards.agentAsksAnswerBelow', { value1: item.questions[0]?.question ?? '' })}>{t('ChatWorking.waitingForYourAnswer')}</div>
   }
   // A command is named by the program it runs; the card below has it in full. Curia's own
   // question about a site names the site.
@@ -95,7 +96,7 @@ function CommandBlock({ command }: { command: string }) {
   const lines = command.split('\n')
   const long = lines.length > COMMAND_LINES || command.length > 200
   return (
-    <div className="chat-approve-command" data-clipped={(long && !open) || undefined}>
+    <div className="chat-approve-command" data-size-fold={long || undefined} data-clipped={(long && !open) || undefined}>
       <pre>{command}</pre>
       {long && (
         <button type="button" className="link-button chat-approve-command-more" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -507,9 +508,9 @@ function ChatQuestionReceipt({ item }: { item: QuestionItem }) {
   const count = item.questions.length
   return (
     <div className="chat-ask-receipt">
-      <div className="chat-ask-receipt-title muted">
-        {settled ? (count > 1 ? t('ChatRequestCards.answeredQuestions', { count: count }) : t('ChatRequestCards.answeredQuestion')) : item.async ? t('ChatRequestCards.answeredWithoutSelectingOptions') : (count > 1 ? t('ChatRequestCards.skippedQuestions', { count: count }) : t('ChatRequestCards.skippedQuestion'))}
-      </div>
+      {(!settled || count > 1) && <div className="chat-ask-receipt-title muted">
+        {settled ? t('ChatRequestCards.answeredQuestions', { count: count }) : item.async ? t('ChatRequestCards.answeredWithoutSelectingOptions') : (count > 1 ? t('ChatRequestCards.skippedQuestions', { count: count }) : t('ChatRequestCards.skippedQuestion'))}
+      </div>}
       {item.questions.map((question) => {
         const answers = settled ? questionAnswers(question, item.answers?.[question.id] ?? []) : []
         return (

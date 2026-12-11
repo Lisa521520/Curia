@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { usePlans } from '../chat-state'
 import { useHelper, useHelperSupported } from '../helper-conversations'

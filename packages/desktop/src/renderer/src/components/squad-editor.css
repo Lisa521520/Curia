@@ -1,172 +1,77 @@
-/* Match the member roster in the conversation draft: one heading, aligned cards and fields. */
+/* Teams follow the same flat section and row structure as Settings and agent editing.
+   Member blocks are individually labelled; controls no longer compress into seven columns. */
 .squads-page > .squad-page-body.squad-editor-form {
   max-width: var(--page-wide);
+  width: 100%;
+  min-width: 0;
   margin-inline: auto;
   container-type: inline-size;
-  gap: 16px;
+  gap: 28px;
 }
-.squad-member-table {
-  container-type: inline-size;
-  min-width: 0;
-}
+.squad-member-table { container-type: inline-size; min-width: 0; }
 .squad-editor-members {
-  --squad-member-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(62px, .45fr);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border: 0;
-  background: transparent;
-  overflow: visible;
+  --squad-member-control-height: max(34px, calc(var(--ui-font-size, 16px) * 1.5 + 8px));
+  display: flex; flex-direction: column; gap: 0; border: 0;
+  background: transparent; overflow: visible;
 }
-.squad-editor-members[data-provider] {
-  --squad-member-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.05fr) minmax(62px, .45fr);
-}
-.squad-editor-members { --squad-member-control-height: max(32px, calc(var(--ui-font-size, 16px) * 1.5 + 8px)); }
-.squad-editor-members > .squad-member-edit {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  min-width: 0;
-}
-.squad-editor-members .squad-member-fields {
-  padding: 8px 12px;
-  gap: 8px;
-}
-.squad-editor-members .squad-member-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(144px, 100%), 1fr));
-  gap: 8px;
-}
-.squad-member-head {
-  display: none;
-}
-.squads-page .squad-editor-form .squad-field,
-.squad-editor-members .squad-member-head {
-  font-family: var(--ui-font-family, var(--font));
-  font-size: calc(var(--ui-font-size, 16px) - 2px);
-  font-weight: 400;
-}
-.squads-page .squad-editor-form .squad-field :is(.chat-picker, .input) {
-  font-family: inherit;
-  font-size: var(--ui-font-size, 16px);
-  font-weight: 400;
-  min-width: 0;
-  max-width: 100%;
-}
-.squad-editor-members .squad-member-role-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.squad-editor-members .squad-member-role-row > label {
-  flex: 1 1 260px;
-}
-.squad-editor-members .squad-member-role-row textarea {
-  min-height: var(--squad-member-control-height);
-}
-.squad-editor-members .squad-member-actions {
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: calc(var(--ui-font-size, 16px) - 2px);
-  justify-content: flex-end;
-}
-.squad-editor-members .squad-field > .chat-picker {
-  width: 100%;
-  max-width: 100%;
-  min-height: var(--squad-member-control-height);
-}
-.squad-editor-members .squad-member-options input:not([type="radio"]) {
-  height: var(--squad-member-control-height);
-  padding-block: 3px;
-  line-height: 1.5;
-}
-.squad-member-leader {
-  display: flex;
-  align-items: center;
-  min-height: var(--squad-member-control-height, 32px);
-}
-.squad-member-leader .squad-tag {
-  font-size: calc(var(--ui-font-size, 16px) - 2px);
-  white-space: normal;
-}
-.squads-page .squad-member-title {
-  flex-wrap: wrap;
-  font-size: var(--ui-font-size, 16px);
-}
-.squads-page :is(.squad-member-engine, .squad-member-role, .squad-block-hint, .squad-footnote) {
-  font-size: calc(var(--ui-font-size, 16px) - 2px);
-}
-.squads-page .squad-block h3,
-.squads-page .squad-field b {
-  font-size: var(--ui-font-size, 16px);
-}
-.squads-page .squad-member-title strong {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.squads-page .squad-member-role {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-@container (min-width: 760px) {
-  .squad-editor-members > .squad-member-head {
-    display: grid;
-    grid-template-columns: var(--squad-member-columns);
-    gap: 8px;
-    /* The row's border and fieldset padding together are 13px. */
-    padding-inline: 12px;
-    color: var(--text-muted);
-  }
-  .squad-editor-members .squad-member-options {
-    /* Anchor the screen-reader-only column labels inside the scrolling editor. */
-    position: relative;
-    grid-template-columns: var(--squad-member-columns);
-    align-items: center;
-  }
-  .squad-editor-members .squad-column-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .squad-editor-members .squad-member-role-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(130px, 22%);
-  }
-  .squad-editor-members .squad-member-role-row > label {
-    flex-direction: row;
-    align-items: center;
-    white-space: nowrap;
-  }
-  .squad-editor-members .squad-member-role-row textarea {
-    flex: 1;
-    min-width: 0;
-    field-sizing: content;
-    max-height: 96px;
-  }
-}
+.squad-editor-members > .squad-member-edit { border: 0; border-radius: 0; border-bottom: 1px solid var(--management-line, var(--border)); min-width: 0; }
+.squad-editor-members .squad-member-fields { padding: 16px 0 20px; gap: 14px; }
+.squad-member-head { display: none; }
+.squad-member-editor-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.squad-member-editor-identity { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; color: var(--text); }
+.squad-member-editor-identity strong { min-width: 0; font-size: var(--ui-control-size); font-weight: 550; overflow-wrap: anywhere; }
+.squad-member-editor-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-wrap: wrap; }
+.squad-editor-members .squad-member-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.squads-page .squad-editor-form .squad-field { font-family: var(--ui-font-family, var(--font)); font-size: var(--ui-control-size); font-weight: 400; color: var(--text); }
+.squad-editor-members .squad-field .squad-column-label { color: var(--text-muted); font-size: var(--ui-secondary-size); }
+.squads-page .squad-editor-form .squad-field :is(.chat-picker, .input) { font-family: inherit; font-size: var(--ui-control-size); font-weight: 400; min-width: 0; max-width: 100%; }
+.squad-editor-members .squad-field > .chat-picker { width: 100%; max-width: 100%; min-height: var(--squad-member-control-height); }
+.squad-editor-members .squad-member-options input:not([type='radio']) { height: var(--squad-member-control-height); padding-block: 3px; line-height: 1.5; }
+.squad-editor-members .squad-member-role-row > .squad-field { width: 100%; color: var(--text-muted); font-size: var(--ui-secondary-size); }
+.squad-editor-members .squad-member-role-row textarea { min-height: var(--squad-member-control-height); field-sizing: content; max-height: 144px; resize: vertical; }
+.squad-member-editor-actions .squad-member-actions { align-items: center; gap: 8px; }
+.squad-member-editor-actions .squad-remove-member { width: 32px; height: 32px; }
+.squad-member-editor-actions .squad-remove-member svg { width: 16px; height: 16px; }
+.squad-editor-members .squad-host-choice { display: flex; flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+.squad-editor-members .squad-host-choice .squad-column-label { white-space: nowrap; }
+.squad-host-choice input[type='radio'] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.squad-host-choice input[type='radio']:disabled { cursor: default; }
 
-/* Keep the description beside the name where space permits. Member controls retain their sizes. */
-@container (min-width: 680px) {
-  .squad-editor-form > .squad-fields {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 12px;
-  }
-}
+.squad-editor-form > .squad-fields { gap: 0; border-top: 1px solid var(--management-line, var(--border)); }
+.squad-editor-form > .squad-fields > .squad-field { display: grid; grid-template-columns: minmax(136px, 26%) minmax(0, 1fr); align-items: center; gap: 12px 24px; padding: 16px 0; border-bottom: 1px solid var(--management-line, var(--border)); }
 .squad-editor-form .squad-block-hint { margin-bottom: 0; }
-.squad-editor-members .squad-remove-member { width: 26px; height: 26px; }
-.squad-editor-members .squad-remove-member svg { width: 14px; height: 14px; }
+.squad-editor-form .squad-add { align-self: flex-start; margin-top: 4px; padding: 6px 0; }
+.squad-editor-form > .squad-block > .squad-field > span { padding-bottom: 10px; border-bottom: 1px solid var(--management-line, var(--border)); }
+.squad-editor-form > .squad-block > .squad-field textarea { resize: vertical; }
+.squads-page .squad-member-title { flex-wrap: wrap; font-size: var(--ui-control-size); }
+.squads-page :is(.squad-member-engine, .squad-member-role, .squad-block-hint, .squad-footnote) { font-size: var(--ui-secondary-size); }
+.squads-page .squad-block h3, .squads-page .squad-field b { font-size: var(--ui-control-size); }
+.squads-page .squad-member-title strong { white-space: normal; overflow-wrap: anywhere; }
+.squads-page .squad-member-role { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+/* Detail rows share the list's comfortable rhythm and keep long descriptions and engine names readable. */
+.squads-page .squad-page-body:not(.squad-editor-form) .squad-member-line { padding-block: 14px; gap: 12px; }
+.squads-page .squad-page-body:not(.squad-editor-form) .squad-member-engine { white-space: normal; overflow-wrap: anywhere; }
+.squads-page .squad-page-body:not(.squad-editor-form) .squad-member-main { gap: 4px; }
 
-.squad-editor-members .squad-host-choice { align-items: center; justify-content: center; }
-.squad-host-choice input[type="radio"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.squad-host-choice input[type="radio"]:disabled { cursor: default; }
-@container (min-width: 760px) {
-  .squad-member-head > :last-child { text-align: center; }
-  .squad-editor-members .squad-host-choice { min-height: var(--squad-member-control-height); }
+@container (min-width: 720px) {
+  .squad-editor-members .squad-member-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+@container (max-width: 600px) {
+  .squad-editor-form > .squad-fields > .squad-field { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-block: 12px; }
+}
+@container (max-width: 420px) {
+  .squad-editor-members .squad-member-options { grid-template-columns: minmax(0, 1fr); }
+}
+/* Keep configuration actions reachable throughout long member rosters. */
+.squad-editor-form .squad-editor-footer {
+  position: sticky; bottom: 0; z-index: 1; background: var(--surface);
+  border-top: 1px solid var(--management-line, var(--border)); padding-block: 12px; flex-wrap: wrap;
+}
+.squads-page:has(> .squad-editor-form) { padding-bottom: 0; scroll-padding-bottom: 64px; }
+
+/* Team identity, matching the saved agent avatar dimensions in each workspace. */
+.squad-identity-avatar { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); overflow: hidden; }
+.squad-identity-avatar > .agent-avatar { width: 100%; height: 100%; }
+.squad-avatar-summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.squad-avatar-summary > strong { flex: 1 1 120px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.squad-avatar-summary .profile-avatar-picker { margin-inline-start: auto; }

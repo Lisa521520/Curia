@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -222,6 +223,26 @@ describe('Curia management MCP', () => {
     expect(commands.list()).toMatchObject([{ id: saved.id, name: 'review', description: command.description, prompt: 'Review carefully: $ARGUMENTS', projectPath: null }])
     expect((await use(MANAGEMENT_TOOLS.commandUpdate, { id: saved.id, name: '/bad' })).isError).toBe(true)
     expect((await use(MANAGEMENT_TOOLS.commandUpdate, { prompt: 'No id' })).isError).toBe(true)
+  })
+
+  it('leaves an avatar selection to the user and preserves it through unrelated profile edits', async () => {
+    const profile = profiles.save({ name: 'Reviewer', agent: 'claude', avatarId: 42 })
+    expect((await use(MANAGEMENT_TOOLS.profileCreate, { name: 'Another', agent: 'claude', avatarId: 1 })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.profileUpdate, { id: profile.id, avatarId: null })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.profileUpdate, { id: profile.id, description: 'New description' })).isError).toBe(false)
+    expect(profiles.list()).toMatchObject([{ id: profile.id, avatarId: 42, description: 'New description' }])
+  })
+
+  it('does not expose team icon writes to management MCP and preserves user choices on edits', async () => {
+    const squad = squads.create(rpcSchemas['squads.create'].params.parse({ ...team, avatarId: 72 }))
+    for (const name of [MANAGEMENT_TOOLS.squadCreate, MANAGEMENT_TOOLS.squadUpdate]) {
+      const spec = tools.find(entry => entry.spec.name === name)!.spec
+      expect(spec.inputSchema).not.toHaveProperty('properties.avatarId')
+    }
+    expect((await use(MANAGEMENT_TOOLS.squadCreate, { ...team, avatarId: 1 })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, avatarId: null })).isError).toBe(true)
+    expect((await use(MANAGEMENT_TOOLS.squadUpdate, { id: squad.id, description: 'Edited' })).isError).toBe(false)
+    expect(squads.list()).toMatchObject([{ id: squad.id, avatarId: 72, description: 'Edited' }])
   })
 
   it('creates a team whose only capable developer is its host without promoting member permissions', async () => {

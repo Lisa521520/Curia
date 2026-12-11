@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { MAX_CHAT_IMAGES, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
 import { t } from './i18n'
 import { insertIntoComposer } from './composer-insertions'

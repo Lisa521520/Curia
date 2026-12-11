@@ -1,6 +1,8 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import { useId, type ReactNode } from 'react'
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { RotateLeftIcon } from './icons'
+import { SlidingSegments } from './SlidingSegments'
 
 export function SettingsRow({
   label,
@@ -37,32 +39,54 @@ export function SettingsGroup({ title, children }: { title?: string; children: R
   )
 }
 
+// Only the selected radio is a tab stop; arrow keys move both focus and selection.
+export function handleRadioKeys(event: KeyboardEvent<HTMLElement>) {
+  const radios = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="radio"]:not(:disabled)'))
+  const current = radios.findIndex(radio => radio === event.target)
+  if (current < 0) return
+  let next: number
+  switch (event.key) {
+    case 'ArrowLeft':
+    case 'ArrowUp': next = (current - 1 + radios.length) % radios.length; break
+    case 'ArrowRight':
+    case 'ArrowDown': next = (current + 1) % radios.length; break
+    case 'Home': next = 0; break
+    case 'End': next = radios.length - 1; break
+    default: return
+  }
+  event.preventDefault()
+  radios[next]?.focus()
+  radios[next]?.click()
+}
+
 export function Segmented<T extends string>({
   labelId,
   value,
   options,
-  onChange
+  onChange,
+  sliding = false
 }: {
   labelId: string
   value: T
   options: readonly { value: T; label: string }[]
   onChange: (value: T) => void
+  sliding?: boolean
 }) {
-  return (
-    <div className="segmented" role="radiogroup" aria-labelledby={labelId}>
-      {options.map((option) => (
+  const buttons = options.map((option) => (
         <button
           key={option.value}
           type="button"
           role="radio"
           aria-checked={option.value === value}
+          tabIndex={option.value === value || (!options.some(item => item.value === value) && option === options[0]) ? 0 : -1}
           onClick={() => onChange(option.value)}
         >
           {option.label}
         </button>
-      ))}
-    </div>
-  )
+      ))
+  return sliding
+    ? <SlidingSegments className="segmented" selection={value} role="radiogroup" aria-labelledby={labelId} onKeyDown={handleRadioKeys}>{buttons}</SlidingSegments>
+    : <div className="segmented" role="radiogroup" aria-labelledby={labelId} onKeyDown={handleRadioKeys}>{buttons}</div>
 }
 
 export function Toggle({
@@ -108,17 +132,28 @@ export function Stepper({
   max: number
   unit: string
   step?: number
-  onChange: (value: number) => void
+  onChange: (value: number) => void | Promise<unknown>
 }) {
+  const pendingRef = useRef(false)
+  const [pending, setPending] = useState(false)
+  const change = (next: number) => {
+    if (pendingRef.current) return
+    const result = onChange(next)
+    if (!result) return
+    pendingRef.current = true
+    setPending(true)
+    const settle = () => { pendingRef.current = false; setPending(false) }
+    void result.then(settle, settle)
+  }
   return (
-    <div className="stepper" role="group" aria-labelledby={labelId}>
-      <button type="button" aria-label={t('SettingsControls.decrease')} disabled={value <= min} onClick={() => onChange(Math.max(min, Number((value - step).toFixed(2))))}>
+    <div className="stepper" role="group" aria-labelledby={labelId} aria-busy={pending}>
+      <button type="button" aria-label={t('SettingsControls.decrease')} disabled={pending || value <= min} onClick={() => change(Math.max(min, Number((value - step).toFixed(2))))}>
         −
       </button>
       <output aria-live="polite">
         {value} {unit}
       </output>
-      <button type="button" aria-label={t('SettingsControls.increase')} disabled={value >= max} onClick={() => onChange(Math.min(max, Number((value + step).toFixed(2))))}>
+      <button type="button" aria-label={t('SettingsControls.increase')} disabled={pending || value >= max} onClick={() => change(Math.min(max, Number((value + step).toFixed(2))))}>
         +
       </button>
     </div>

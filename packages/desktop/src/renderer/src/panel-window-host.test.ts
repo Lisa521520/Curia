@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BrowserTab, Conversation } from '@antumi/protocol'
 import { type PanelDelivery, type PanelWindowsMessage } from '../../shared/panel-window'

@@ -1,3 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
+import './conversation-workspace.css'
+import './discussion-copy.css'
 import { CredentialText } from './CredentialText'
 import { credentialParts, maskedCredentialTitle } from '../credential-display'
 import { ChatScrollFollow, opensHistoryDisclosure, scrollKeyIntent } from '../chat-scroll-follow'
@@ -11,7 +15,7 @@ import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, discussionProgress, EVERYONE, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, controlDiscussion, EVERYONE, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -21,7 +25,7 @@ import { DiscussionAttachmentStrip, discussionAttachmentPayload, useDiscussionAt
 import { DiscussionDot } from './DiscussionActions'
 import { DiscussionRequests, openMember } from './AgentRequests'
 import { ArrowRightIcon, CloseIcon, InspectorIcon, MoreIcon, SendIcon, PlayIcon, StopIcon } from './icons'
-import { PanelSeparator } from './PanelSeparator'
+import { InspectorMotionPane } from './InspectorMotionPane'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { ContextMenu, MenuItem } from './ContextMenu'
 import { Spinner } from './Spinner'
@@ -168,13 +172,15 @@ function MemberFace({ member, letter }: { member: DiscussionMember | undefined; 
 }
 
 // chair: what to call the chair here, author in a review; null for anyone else.
-function PostHead({ post, member, chair, left }: { post: DiscussionPost; member: DiscussionMember | undefined; chair: string | null; left: boolean }) {
+function PostHead({ post, member, chair, left, phaseCovered = false }: { post: DiscussionPost; member: DiscussionMember | undefined; chair: string | null; left: boolean; phaseCovered?: boolean }) {
   return (
     <div className="discussion-msg-head">
       <span className="discussion-msg-name">{member ? member.name : t('DiscussionView.removedMember')}</span>
       {left && <span className="discussion-tag">{t('DiscussionView.left')}</span>}
       {chair && <span className="discussion-tag" data-chair="">{chair}</span>}
-      {post.stage === 'split' || post.stage === 'research' ? <span className="discussion-tag">{RESEARCH_STAGE[post.stage]}</span>
+      {post.kind === 'reply' ? <span className="discussion-tag">{KIND_LABEL.reply}</span>
+        : phaseCovered ? null
+        : post.stage === 'split' || post.stage === 'research' ? <span className="discussion-tag">{RESEARCH_STAGE[post.stage]}</span>
         : post.stage && post.stage !== 'final' ? <span className="discussion-tag">{STAGE_LABEL[post.stage](post.version ?? 1)}</span>
         : KIND_LABEL[post.kind] && post.kind !== 'summary' && <span className="discussion-tag">{KIND_LABEL[post.kind]}</span>}
       {member?.model && <span>{discussionModelId(member.agent, member.model)}</span>}
@@ -226,7 +232,7 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
 
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
 // its name; the user's on the right; Curia's own notes in the middle; the summary as a card.
-function Post({ post, discussion, topic, question, fresh }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean }) {
+function Post({ post, discussion, topic, question, fresh, phaseCovered = false }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean; phaseCovered?: boolean }) {
   if (post.kind === 'notice') return <p className="discussion-system" data-fresh={fresh || undefined}>{post.text}</p>
   if (post.kind === 'user') {
     return <UserPost text={post.text} names={discussion.members.map((member) => member.name)} fresh={fresh} images={post.images} files={post.files} />
@@ -240,16 +246,16 @@ function Post({ post, discussion, topic, question, fresh }: { post: DiscussionPo
     <article className="discussion-msg" data-kind={post.kind} data-state={post.state} data-fresh={fresh || undefined}>
       <MemberFace member={member} letter={post.memberId ? memberLetter(discussion, post.memberId) : null} />
       <div className="discussion-msg-body">
-        <PostHead post={post} member={member} chair={member !== undefined && member.id === discussion.chairId ? (discussion.format === 'review' ? t('DiscussionView.author') : t('DiscussionView.chair')) : null} left={member !== undefined && current === undefined} />
+        <PostHead post={post} member={member} chair={member !== undefined && member.id === discussion.chairId ? (discussion.format === 'review' ? t('DiscussionView.author') : t('DiscussionView.chair')) : null} left={member !== undefined && current === undefined} phaseCovered={phaseCovered} />
         {summary ? (
           <div className="discussion-bubble discussion-summary">
             <div className="discussion-summary-head">{discussion.format === 'research' ? t('DiscussionView.researchReportTitle') : t('DiscussionView.discussionSummary')}</div>
             <div className="discussion-summary-body"><ChatMarkdown text={post.text} /></div>
             <div className="discussion-summary-foot">
-              {discussion.format === 'research' && <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.discussThisReportTopic', { text: post.text }), 'roundtable')}>{t('DiscussionView.discussThisReport')}</button>}
+              {discussion.format === 'research' && <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.discussThisReportTopic', { text: post.text }), 'roundtable')} aria-label={t('DiscussionView.discussThisReportHint')} title={t('DiscussionView.discussThisReportHint')}>{t('DiscussionView.discussThisReport')}</button>}
               <span className="discussion-summary-actions">
                 <DraftFromThis discussion={discussion} text={post.text} />
-                <button type="button" className="link-button" onClick={() => void taskFromSummary(discussion, topic.text, post)}>{t('DiscussionView.createTaskFromConclusions')}</button>
+                <button type="button" className="link-button" onClick={() => void taskFromSummary(discussion, topic.text, post)} aria-label={t('DiscussionView.createTaskFromConclusionsHint')} title={t('DiscussionView.createTaskFromConclusionsHint')}>{t('DiscussionView.createTaskFromConclusions')}</button>
               </span>
             </div>
           </div>
@@ -264,7 +270,7 @@ function Post({ post, discussion, topic, question, fresh }: { post: DiscussionPo
             )}
             {post.kind === 'reply' && post.state === 'done' && post.text.trim() && (
               <div className="discussion-reply-foot">
-                <button type="button" className="link-button" onClick={() => void taskFromReply(discussion, member, question, post)}>{t('DiscussionView.createTaskFromAnswer')}</button>
+                <button type="button" className="link-button" onClick={() => void taskFromReply(discussion, member, question, post)} aria-label={t('DiscussionView.createTaskFromAnswerHint')} title={t('DiscussionView.createTaskFromAnswerHint')}>{t('DiscussionView.createTaskFromAnswer')}</button>
               </div>
             )}
           </div>
@@ -279,7 +285,7 @@ function Post({ post, discussion, topic, question, fresh }: { post: DiscussionPo
 // runs one.
 function DraftFromThis({ discussion, text }: { discussion: Discussion; text: string }) {
   if (!useDiscussionFormatsSupported()) return null
-  return <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.draftFromThisTopic', { text }), 'review')}>{t('DiscussionView.draftFromThis')}</button>
+  return <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.draftFromThisTopic', { text }), 'review')} aria-label={t('DiscussionView.draftFromThisHint')} title={t('DiscussionView.draftFromThisHint')}>{t('DiscussionView.draftFromThis')}</button>
 }
 
 function ReviewVerdict({ verdict, label }: { verdict: 'pass' | 'change'; label?: string }) {
@@ -299,12 +305,15 @@ function FinalDraft({ post, discussion, member, topic, fresh }: { post: Discussi
           <div className="discussion-summary-head">{STAGE_LABEL.final(version)}</div>
           <div className="discussion-final-status">
             <ReviewVerdict verdict={post.verdict ?? 'change'} label={post.verdict === 'pass' ? t('DiscussionView.allReviewersPassed', { count: reviewers }) : t('DiscussionView.notPassed')} />
-            <span>{t('DiscussionView.revisedTimes', { count: version - 1 })}</span>
+            <details className="discussion-final-details">
+              <summary>{t('AgentProfiles.details')}</summary>
+              <span>{t('DiscussionView.revisedTimes', { count: version - 1 })}</span>
+            </details>
           </div>
           <div className="discussion-summary-body"><ChatMarkdown text={post.text} /></div>
           <div className="discussion-summary-foot">
-            <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.discussThisDraftTopic', { text: post.text }), 'roundtable')}>{t('DiscussionView.discussThisDraft')}</button>
-            <button type="button" className="link-button" onClick={() => void taskFromSummary(discussion, topic.text, post)}>{t('DiscussionView.createTaskFromDraft')}</button>
+            <button type="button" className="link-button" onClick={() => openDiscussionDraftWith(discussion, t('DiscussionView.discussThisDraftTopic', { text: post.text }), 'roundtable')} aria-label={t('DiscussionView.discussThisDraftHint')} title={t('DiscussionView.discussThisDraftHint')}>{t('DiscussionView.discussThisDraft')}</button>
+            <button type="button" className="link-button" onClick={() => void taskFromSummary(discussion, topic.text, post)} aria-label={t('DiscussionView.createTaskFromDraftHint')} title={t('DiscussionView.createTaskFromDraftHint')}>{t('DiscussionView.createTaskFromDraft')}</button>
           </div>
         </div>
         <PostActions text={post.text} />
@@ -377,10 +386,10 @@ function ResearchRounds({ discussion, posts, fresh }: { discussion: Discussion; 
             )}</div>
             {findings.length > 0 && (
               <div className="discussion-openings" data-side-by-side={(sideBySide && findings.length > 1) || undefined}>
-                {findings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} />)}
+                {findings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered />)}
               </div>
             )}
-            {rest.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />)}
+            {rest.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={post.stage === stage} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />)}
           </section>
         )
       })}
@@ -412,13 +421,13 @@ function ReviewRounds({ discussion, posts, fresh }: { discussion: Discussion; po
             )}
             {reviews.length > 0 && (
               <div className="discussion-openings" data-side-by-side={(sideBySide && reviews.length > 1) || undefined}>
-                {reviews.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} />)}
+                {reviews.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={(post.version ?? 1) === version} />)}
               </div>
             )}
             {rest.map((post) => (
               <Fragment key={post.id}>
-                {post.stage === 'final' && <p className="discussion-system">{post.verdict === 'pass' ? t('DiscussionView.allPassedFinal', { version: post.version ?? 1 }) : t('DiscussionView.finalWithoutPass', { version: post.version ?? 1 })}</p>}
-                <Post post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
+                {post.stage === 'final' && (post.state !== 'done' || post.kind !== 'summary') && <p className="discussion-system">{STAGE_LABEL.final(post.version ?? 1)}</p>}
+                <Post post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={round > 0 && post.stage === stage && (post.version ?? 1) === version} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
               </Fragment>
             ))}
           </section>
@@ -472,12 +481,12 @@ function Rounds({ discussion, posts, fresh }: { discussion: Discussion; posts: r
             )}
             {openings.length > 0 && (
               <div className="discussion-openings" data-side-by-side={(sideBySide && openings.length > 1) || undefined}>
-                {openings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} />)}
+                {openings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={round > 0} />)}
               </div>
             )}
             {rest.map((post) => (
               <Fragment key={post.id}>
-                <Post post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
+                <Post post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={round > 0 && !openings.length && post.kind === 'rebuttal'} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
               </Fragment>
             ))}
           </section>
@@ -576,15 +585,13 @@ export function DiscussionView({ id }: { id: string }) {
   return (
     <section className="detail terminal-view discussion-view" aria-label={t('DiscussionView.groupChat', { value1: maskedCredentialTitle(discussion.title) })}>
       <header className="detail-header conversation-header">
-        <DiscussionDot discussion={discussion} />
         <div className="header-meta">
-          {renaming
-            ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
-            : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(discussion.title) })} onClick={() => setRenaming(true)}>{maskedCredentialTitle(discussion.title)}</button>}
-          {steps && <span className="discussion-format">{research ? t('discussionFormats.research') : t('discussionFormats.review')}</span>}
-          <span className="muted">{discussionProgress(discussion)}</span>
-          {discussion.anonymous && <span className="muted">{t('DiscussionView.anonymousPeerReview')}</span>}
-          {archived && <span className="archived-tag">{t('ConversationList.archived')}</span>}
+          <div className="conversation-heading">
+            <span className="chat-header-status"><DiscussionDot discussion={discussion} /></span>
+            {renaming
+              ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
+              : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(discussion.title) })} onClick={() => setRenaming(true)}>{maskedCredentialTitle(discussion.title)}</button>}
+          </div>
         </div>
         <div className="toolbar">
           {ACTIONS.filter(({ action }) => !archived && !(action === 'nextRound' && discussion.state === 'done') && checkDiscussionAction(discussion, action) === null).map((each) => ({ ...each, ...(review ? REVIEW_ACTIONS[each.action] : research ? RESEARCH_ACTIONS[each.action] : {}) })).map(({ action, label, hint }) => (
@@ -658,7 +665,7 @@ export function DiscussionView({ id }: { id: string }) {
               <div className="chat-options">
                 {attachmentsSupported && <ChatAddMenu disabled={busy} onAdd={attachments.add} onFiles={attachments.fileSupport ? attachments.add : undefined} />}
                 {topicsSupported && !steps && (
-                  <div className="segmented discussion-send-mode" role="radiogroup" aria-label={t('DiscussionView.sentMessages')}>
+                  <SlidingSegments className="segmented discussion-send-mode" selection={asTopic} role="radiogroup" aria-label={t('DiscussionView.sentMessages')}>
                     {SEND_MODES.map(({ topic, label, hint }) => {
                       const blocked = topic && topicBlocked && !asTopic
                       return (
@@ -680,10 +687,10 @@ export function DiscussionView({ id }: { id: string }) {
                         </button>
                       )
                     })}
-                  </div>
+                  </SlidingSegments>
                 )}
                 {asTopic && topicBlocked && <span className="chat-options-note muted">{t('DiscussionView.membersAreStillSpeakingPauseOrWaitUntil_917')}</span>}
-                {mentionBlocked && <span className="chat-options-note muted">{t('DiscussionView.namesWaitForTheReview')}</span>}
+                {mentionBlocked && <span className="chat-options-note muted">{t(research ? 'DiscussionView.namesWaitForResearch' : 'DiscussionView.namesWaitForTheReview')}</span>}
                 {busyNamed.length > 0 && <span className="chat-options-note muted">{tr('DiscussionView.isStillSpeakingWaitBeforeAskingAgain', { value1: busyNamed.map((member) => member.name).join('、') })}</span>}
                 <span className="chat-dock-spacer" />
                 <button type="button" className="chat-input-button" aria-label={sendLabel} data-tooltip={postBlocker ? reasonText(postBlocker, sendLabel) : sendLabel} data-tooltip-side="top-end" disabled={!canSend} onClick={() => void send()}>
@@ -693,10 +700,8 @@ export function DiscussionView({ id }: { id: string }) {
             </div>
           </div>
         </div>
-        {membersOpen && <>
-          <PanelSeparator panelName={t('DiscussionDraft.members')} ratio={membersRatio} onRatioChange={setMembersRatio} onReset={() => setMembersRatio(DEFAULT_SIDE_PANEL_RATIO)} />
-          <aside className="discussion-roster-panel" aria-label={t('DiscussionDraft.members')}
-            style={{ flexBasis: `calc((100% - var(--side-panel-separator-size)) * ${membersRatio})` }}>
+        <InspectorMotionPane shown={membersOpen} ratio={membersRatio} onRatioChange={setMembersRatio} onReset={() => setMembersRatio(DEFAULT_SIDE_PANEL_RATIO)} label={t('DiscussionDraft.members')}>
+          <aside className="discussion-roster-panel" aria-label={t('DiscussionDraft.members')}>
             <header className="discussion-roster-header">
               <span>{t('DiscussionDraft.members')}</span>
               {membersEditable && <AddMemberButton discussion={discussion} />}
@@ -718,7 +723,7 @@ export function DiscussionView({ id }: { id: string }) {
               })}
             </ul>
           </aside>
-        </>}
+        </InspectorMotionPane>
       </div>
     </section>
   )

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { createInterface } from 'node:readline'
 import type { Context } from '@deepseek-ai/cordis'

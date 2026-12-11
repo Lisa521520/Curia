@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 
 export const CHANGE_KINDS = ['added', 'modified', 'deleted', 'renamed', 'untracked'] as const

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AgentLaunch, AgentStage } from '../agent-adapter'

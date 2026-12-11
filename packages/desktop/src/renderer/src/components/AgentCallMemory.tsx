@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useId, useRef, useState } from 'react'
 import { MAX_MEMORY_CHARS, agentCallOpen, type AgentCall, type MemoryScope } from '@antumi/protocol'
 import { callMemories, callMemoriesText, callNotePlace, memoryCount, memoryProjectName, saveAgentMemory, useAgentMemories, type NotePlace } from '../agent-memories'
@@ -62,7 +63,7 @@ function NoteDialog({ call, place, onClose, onSaved }: { call: AgentCall; place:
         // An entry is one line: Enter keeps it, as in the agent's own page.
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} /></label>
       {project && <div className="delegation-field"><span id={scopeId}>{t('AgentMemories.scope')}</span>
-        <Segmented labelId={scopeId} value={scope} options={[{ value: 'project', label: t('AgentMemories.thisProject', { name: memoryProjectName(project) }) }, { value: 'everywhere', label: t('AgentMemories.everywhere') }]} onChange={setScope} />
+        <Segmented sliding labelId={scopeId} value={scope} options={[{ value: 'project', label: t('AgentMemories.thisProject', { name: memoryProjectName(project) }) }, { value: 'everywhere', label: t('AgentMemories.everywhere') }]} onChange={setScope} />
       </div>}
       {problem && <p className="modal-error" role="alert">{problem}</p>}
       <footer className="modal-footer">

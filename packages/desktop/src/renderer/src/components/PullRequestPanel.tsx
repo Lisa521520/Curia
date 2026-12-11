@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useState } from 'react'
 import { PULL_REQUEST_MERGE_METHODS, type PullRequestCheck, type PullRequestComment, type PullRequestLink, type PullRequestMergeMethod, type PullRequestReview, type Task } from '@antumi/protocol'
 import { askConfirm } from '../confirm-dialog'

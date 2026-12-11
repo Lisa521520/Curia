@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { setPreference, usePreferences } from '../preferences'
 import { t } from '../i18n'
 import { agentDescriptor, MODEL_PROVIDER_PRESETS, type AgentKind } from '@antumi/protocol'

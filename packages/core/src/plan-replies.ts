@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // What Curia says to an agent that plans in its reply rather than in a plan mode of its own (Pi,
 // omp): the model is told it plans, ahead of each message in plan mode, and an extension of
 // Curia's refuses what would change anything. The plan it then offers is kept, or carried out.

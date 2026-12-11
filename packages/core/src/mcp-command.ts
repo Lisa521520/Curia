@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { fileURLToPath } from 'node:url'
 import type { McpServer } from './agent-command'
 

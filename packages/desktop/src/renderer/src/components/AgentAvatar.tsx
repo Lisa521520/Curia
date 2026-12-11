@@ -1,37 +1,47 @@
-import { createAvatar } from '@dicebear/core'
-import * as avataaars from '@dicebear/avataaars'
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentKind } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { avatarForProfile, avatarForTeam, isAvatarId, preferredAvatarId } from '../agent-avatar-assignment'
+import { avatarAssetUri } from '../agent-avatar-library'
+import { teamAvatarAssetUri } from '../team-avatar-library'
+import './agent-avatar.css'
 import { AgentIcon } from './icons'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelBrand } from '../discussion-model-identity'
 
-// The soft grounds a face is drawn on, one picked by its seed. They are part of the drawing, as the
-// robot's own colours are, baked into its SVG; the interface's tokens cannot reach inside an image.
-const TINTS = ['fde8e0', 'fdf1d6', 'e3f1e4', 'dfeefb', 'ece6fb', 'f6e3ef']
-const drawn = new Map<string, string>()
-
-// A saved agent's face: DiceBear's avataaars cartoon seeded by the profile's id, so a rename keeps it
-// and nothing is stored for it.
-export function avatarUri(id: string): string {
-  let uri = drawn.get(id)
-  if (!uri) {
-    uri = createAvatar(avataaars, { seed: id, backgroundColor: TINTS, backgroundType: ['solid'] }).toDataUri()
-    drawn.set(id, uri)
-  }
-  return uri
+export function avatarIconUri(index: number): string {
+  return avatarAssetUri(isAvatarId(index) ? index : 1)
 }
 
-// An <img>, so one face's SVG ids never meet another's in the page.
+// Stable preview for an id without saved profile context.
+export function avatarUri(id: string, selection?: number | null): string {
+  return avatarIconUri(isAvatarId(selection) ? selection : preferredAvatarId(id))
+}
+
+// A bundled local image; avatars never require a network request.
+export function AvatarGlyph({ index }: { index: number }) {
+  return <img className="agent-avatar" src={avatarIconUri(index)} alt="" draggable={false} />
+}
+
 export function AgentAvatar({ id }: { id: string }) {
-  return <img className="agent-avatar" src={avatarUri(id)} alt="" draggable={false} />
+  const index = useCore((s) => avatarForProfile(s.agentProfiles, id))
+  return <AvatarGlyph index={index} />
 }
 
-// The face of an agent the user saved; a direct call runs as a stand-in profile with a fresh id
-// each time, which has no face of its own, so it keeps its agent's logo.
+// Team badges are a separate artwork collection, with a clear multi-member motif.
+export function TeamAvatarGlyph({ index }: { index: number }) {
+  return <img className="agent-avatar team-avatar" src={teamAvatarAssetUri(isAvatarId(index) ? index : 1)} alt="" draggable={false} />
+}
+export function TeamAvatar({ id }: { id: string }) {
+  const index = useCore((s) => avatarForTeam(s.squads, id))
+  return <TeamAvatarGlyph index={index} />
+}
+
+// A saved agent has its own identity; an ad-hoc direct call keeps its engine/model mark.
 export function ProfileAvatar({ profile, reportedModel }: { profile: { id: string; agent: AgentKind; model?: string | null }; reportedModel?: string | null }) {
   const saved = useCore((s) => Boolean(s.agentProfiles[profile.id]))
+  if (saved) return <AgentAvatar id={profile.id} />
   const model = reportedModel ?? profile.model
   if (discussionModelBrand(profile.agent, model)) return <ModelBrandIcon agent={profile.agent} model={model} />
-  return saved ? <AgentAvatar id={profile.id} /> : <AgentIcon agent={profile.agent} />
+  return <AgentIcon agent={profile.agent} />
 }

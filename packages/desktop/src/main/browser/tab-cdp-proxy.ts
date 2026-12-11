@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { WebContents } from 'electron'

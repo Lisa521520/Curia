@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { refreshActiveAgentProxy, buildActiveAgentChildEnv, fetchWithAgentProxy } from './agent-proxy'
 import { execFile } from 'node:child_process'
 import { readFile, realpath } from 'node:fs/promises'

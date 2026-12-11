@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentDescriptor } from './agent-descriptor'
 
 // TRAE CLI 2.0's own ACP modes (Workspace Edit, Plan, Auto, Full Access), named in Chinese as the

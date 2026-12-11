@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import type { AcpDialect } from '../acp/acp-dialect'
 import { OPENCODE_AUTO_AGENT, OPENCODE_BYPASS_AGENT, OPENCODE_READ_ONLY_AGENT } from './opencode-config'

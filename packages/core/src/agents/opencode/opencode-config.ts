@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import { PROVIDER_KEY_ENV, providerChatModels, type ProviderLaunch } from '../../provider-launch'

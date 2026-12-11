@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { defaultPanelShortcut, formatShortcut, sameShortcut, shortcutBinding, ShortcutBinding, type ShortcutInput, type ShortcutPlatform } from './panel-shortcuts'
 

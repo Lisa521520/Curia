@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -87,6 +88,17 @@ describe('squad execution', () => {
   afterEach(async () => {
     await squads.close(); projects.close(); chatsStore.close(); tasks.close()
     rmSync(root, { recursive: true, force: true })
+  })
+  it('preserves team icons through service validation and old-client updates', () => {
+    const created = squads.create({ ...squad, name: 'Icon team', avatarId: 13 })
+    expect(created.avatarId).toBe(13)
+    const { avatarId: _avatar, ...legacy } = created
+    expect(squads.update(created.id, { ...legacy, description: 'Changed' })).toMatchObject({ avatarId: 13, description: 'Changed' })
+    expect(squads.update(created.id, { ...legacy, avatarId: undefined }).avatarId).toBe(13)
+    expect(squads.archive(created.id, true).avatarId).toBe(13)
+    expect(squads.archive(created.id, false).avatarId).toBe(13)
+    expect(squads.list().find(team => team.id === created.id)?.avatarId).toBe(13)
+    expect(squads.update(created.id, { ...legacy, avatarId: null }).avatarId).toBeNull()
   })
   it('retries creation from a team chat with the same task id before starting its run', async () => {
     const creationId = id(9)

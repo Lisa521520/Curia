@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { SourceComment, SourceOwnership, SourceUser, WritebackPerson } from '@antumi/protocol'
 
 // An automatic run asking on its issue and waiting for the answer (docs/SOURCE-AUTO-INVESTIGATION.md,

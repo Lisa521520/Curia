@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ProjectFileMatch } from '@antumi/protocol'
 import { closeSearch, selectConversation, selectDiscussion, selectTask, useCore, useFilesScope } from '../core-store'
 import { revealFilesFolder, showResolvedFile } from '../file-actions'
+import { useOccludesBrowser } from '../browser-occlusion'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { t } from '../i18n'
 import { agentEntries, conversationEntries, discussionEntries, matchScore, recentEntries, searchSections, SEARCH_CATEGORIES, taskEntries, type SearchCategory, type SearchEntry, type SearchKind, type SearchSection } from '../search-palette'
@@ -60,6 +62,7 @@ function useFileMatches(query: string, wanted: boolean, roots: readonly string[]
 }
 
 export function SearchPalette({ initial }: { initial: SearchCategory }) {
+  useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<SearchCategory>(initial)

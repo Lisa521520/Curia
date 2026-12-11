@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { Squad, SquadFields, agentSupportsPlan, agentSupportsReadOnly, checkSquadStart, resolveLinkedSquadMember, squadModes, squadReadOnlyIssues } from './squad'
 import { AgentProfile } from './agent-profile'

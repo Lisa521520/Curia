@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useState } from 'react'
 import { AGENT_KINDS } from '@antumi/protocol'
 import { setSettingsOpen, upgradeAgentCli, useCore } from '../core-store'

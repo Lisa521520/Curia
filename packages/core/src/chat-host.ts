@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { stripAnsi } from './ansi-text'
 import { randomUUID } from 'node:crypto'
 import { agentDescriptor, ANTUMI_REQUEST_PREFIX, isAntumiRequest, type AgentKind, type ChatReference, type ChatImage, type ChatItem, type ChatOption, type ChatQueued, type ChatTurnActivity, type Conversation, type ConversationDoing, type ConversationRequest, type FileRewind } from '@antumi/protocol'

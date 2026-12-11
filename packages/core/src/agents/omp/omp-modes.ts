@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChatPermissionMode } from '@antumi/protocol'
 
 // Curia's modes for omp, which runs with nothing asked by omp itself (--approval-mode yolo): all

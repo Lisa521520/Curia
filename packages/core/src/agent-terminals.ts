@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { AgentKind, ChatDecision, Terminal, TerminalRun } from '@antumi/protocol'
 import { adapterOf } from './agents'
 

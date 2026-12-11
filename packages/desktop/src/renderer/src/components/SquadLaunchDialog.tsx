@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -10,7 +11,8 @@ import { usePreferences } from '../preferences'
 import { useAgentBackend } from './ChatOptionsBar'
 import { useEditsInPlace } from './TaskLaunch'
 import { ChatPicker } from './ChatPicker'
-import { CloseIcon, SquadIcon } from './icons'
+import { CloseIcon } from './icons'
+import { TeamAvatar } from './AgentAvatar'
 import './task-setup.css'
 
 export type SquadLaunchRequest = {
@@ -88,35 +90,37 @@ export function SquadLaunchDialog({ task, onSingle }: { task: Task; onSingle(): 
     onClick={(event) => { if (event.target === event.currentTarget) close() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); start() }}>
       <header className="modal-header"><h2 id="squad-launch-title">{plan ? t('SquadLaunchDialog.assignPlanningToSquad') : t('SquadLaunchDialog.assignToDevelopmentSquad')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={close}><CloseIcon /></button></header>
-      <div className="task-launch-summary">
-        <p className="task-launch-name">{task.title}</p>
-        {!plan && <button type="button" className="link-button" disabled={starting} onClick={onSingle}>{t('SquadLaunchDialog.useASingleAgent')}</button>}
-      </div>
-      <fieldset className="task-launch-fields" disabled={starting}>
-        <div className="task-launch-field"><span>{t('NewTaskDialog.developmentSquad')}</span>
-          <ChatPicker label={t('NewTaskDialog.developmentSquad')} value={squadId} placeholder={t('SquadLaunchDialog.chooseSquad')} size="field" placement="below" onChange={(value) => { setSquadId(value); setPicked(null) }}
-            options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <SquadIcon /> }))} />
+      <div className="task-launch-content">
+          <div className="task-launch-summary">
+          <p className="task-launch-name">{task.title}</p>
+          {!plan && <button type="button" className="link-button" disabled={starting} onClick={onSingle}>{t('SquadLaunchDialog.useASingleAgent')}</button>}
         </div>
-        <div className="task-launch-field"><span>{t('SquadLaunchDialog.developmentPermissions')}</span>
-          <ChatPicker label={t('SquadLaunchDialog.developmentPermissions')} value={mode} placeholder={t('ChatPlan.askEachTime')} size="field" placement="below"
-            options={modes.map((each) => ({ value: each, label: squadModeLabel(each) }))}
-            onChange={(value) => { const parsed = ChatPermissionMode.safeParse(value); if (parsed.success) setPicked(parsed.data) }} />
-        </div>
-      </fieldset>
-      {leaderPlans && (
-        <fieldset className="squad-launch-ways" disabled={starting}>
-          <label><input type="radio" name="squad-launch-way" disabled={!leaderCanPlan} checked={leaderCanPlan && planFirst} onChange={() => setPlanFirst(true)} /><span>{t('SquadLaunchDialog.planWithTheLeaderFirst')}</span></label>
-          <label><input type="radio" name="squad-launch-way" checked={!leaderCanPlan || !planFirst} onChange={() => setPlanFirst(false)} /><span>{t('SquadLaunchDialog.startDirectly')}</span></label>
+        <fieldset className="task-launch-fields" disabled={starting}>
+          <div className="task-launch-field"><span>{t('NewTaskDialog.developmentSquad')}</span>
+            <ChatPicker label={t('NewTaskDialog.developmentSquad')} value={squadId} placeholder={t('SquadLaunchDialog.chooseSquad')} size="field" placement="below" onChange={(value) => { setSquadId(value); setPicked(null) }}
+              options={available.map((each) => ({ value: each.id, label: each.name, description: each.description || t('SquadLaunchDialog.members', { value1: each.members.length - 1 }), icon: <TeamAvatar id={each.id} /> }))} />
+          </div>
+          <div className="task-launch-field"><span>{t('SquadLaunchDialog.developmentPermissions')}</span>
+            <ChatPicker label={t('SquadLaunchDialog.developmentPermissions')} value={mode} placeholder={t('ChatPlan.askEachTime')} size="field" placement="below"
+              options={modes.map((each) => ({ value: each, label: squadModeLabel(each) }))}
+              onChange={(value) => { const parsed = ChatPermissionMode.safeParse(value); if (parsed.success) setPicked(parsed.data) }} />
+          </div>
         </fieldset>
-      )}
-      {leaderPlans && <p className="task-launch-description muted">{t(!leaderCanPlan ? 'SquadLaunchDialog.leaderPlanUnsupported' : planning ? 'SquadLaunchDialog.developmentPermissionsApplyAfterPlanApproval' : 'SquadLaunchDialog.theLeaderBreaksDownTaskDetailsAndAssigns')}</p>}
-      {inPlace && <p className="muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
-      {!available.length && <button type="button" className="button" onClick={() => { close(); selectSquad(null, true) }}>{t('SquadLaunchDialog.createADevelopmentSquadFirst')}</button>}
-      {issueText && squad ? (
-        <p className="modal-error" role="alert">{issueText}<button type="button" className="link-button" onClick={() => { close(); selectSquad(squad.id) }}>{t('SquadLaunchDialog.editSquad')}</button></p>
-      ) : blocker ? <p className="modal-error" role="alert">{reasonText(blocker, blocker)}</p>
-        : error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
-      <footer className="modal-footer"><button type="button" className="button ghost" onClick={close}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={starting || Boolean(blocker || issueText) || !squad || squad.archivedAt !== null || !modes.length}>{starting ? t('DiscussionDraft.starting') : planning ? t('SquadLaunchDialog.startPlanning') : t('ChatPlan.startSquadDevelopment')}</button></footer>
+        {leaderPlans && (
+          <fieldset className="squad-launch-ways" disabled={starting}>
+            <label><input type="radio" name="squad-launch-way" disabled={!leaderCanPlan} checked={leaderCanPlan && planFirst} onChange={() => setPlanFirst(true)} /><span>{t('SquadLaunchDialog.planWithTheLeaderFirst')}</span></label>
+            <label><input type="radio" name="squad-launch-way" checked={!leaderCanPlan || !planFirst} onChange={() => setPlanFirst(false)} /><span>{t('SquadLaunchDialog.startDirectly')}</span></label>
+          </fieldset>
+        )}
+        {leaderPlans && <p className="task-launch-description muted">{t(!leaderCanPlan ? 'SquadLaunchDialog.leaderPlanUnsupported' : planning ? 'SquadLaunchDialog.developmentPermissionsApplyAfterPlanApproval' : 'SquadLaunchDialog.theLeaderBreaksDownTaskDetailsAndAssigns')}</p>}
+        {inPlace && <p className="muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
+        {!available.length && <button type="button" className="button" onClick={() => { close(); selectSquad(null, true) }}>{t('SquadLaunchDialog.createADevelopmentSquadFirst')}</button>}
+        {issueText && squad ? (
+          <p className="modal-error" role="alert">{issueText}<button type="button" className="link-button" onClick={() => { close(); selectSquad(squad.id) }}>{t('SquadLaunchDialog.editSquad')}</button></p>
+        ) : blocker ? <p className="modal-error" role="alert">{reasonText(blocker, blocker)}</p>
+          : error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
+      </div>
+        <footer className="modal-footer"><button type="button" className="button ghost" onClick={close}>{t('Common.cancel')}</button><button type="submit" className="button primary" disabled={starting || Boolean(blocker || issueText) || !squad || squad.archivedAt !== null || !modes.length}>{starting ? t('DiscussionDraft.starting') : planning ? t('SquadLaunchDialog.startPlanning') : t('ChatPlan.startSquadDevelopment')}</button></footer>
     </form>
   </dialog>
 }

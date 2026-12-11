@@ -1,8 +1,11 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useSyncExternalStore } from 'react'
 import { activeColorMode, syncPaletteColorsFromCss, uiFontStack, visualColorVariables } from './appearance-preferences'
-import { canManageWallpaper, getWallpaper, setNativeTheme } from './desktop-bridge'
+import { canManageWallpaper, getWallpaper, setNativeTheme, getNativeSidebarMaterial } from './desktop-bridge'
 import { BACKDROP_CSS_VARIABLES, backdropCssVariables, isFullWindowBackdrop, resolveActiveBackdrop } from './backdrops'
 import { setPreference, usePreferences, type Preferences } from './preferences'
+import { createSidebarMaterialTransition } from './sidebar-material-transition'
+import './translucent-sidebar.css'
 
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 const systemReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -11,6 +14,22 @@ const appearanceKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFon
 const themeKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'terminalFontSize', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropSurfaceOpacity', 'wallpaper'] as const
 const themeListeners = new Set<() => void>()
 let appliedColors = new Set<string>()
+let appliedNativeTheme: Preferences['theme'] | undefined
+const syncSidebarMaterial = createSidebarMaterialTransition({
+  paint(enabled, native) {
+    const root = document.documentElement
+    if (native) root.dataset.sidebarMaterial = 'native'
+    else delete root.dataset.sidebarMaterial
+    if (enabled) root.dataset.translucentSidebar = ''
+    else delete root.dataset.translucentSidebar
+  },
+  queryNative: window.antumi?.getSidebarMaterial ? getNativeSidebarMaterial : undefined
+})
+
+// A chosen wallpaper takes priority over Mica. Utility windows aren't affected.
+function applySidebarMaterial(enabled: boolean, hasBackdrop: boolean): void {
+  if (!document.documentElement.dataset.window) syncSidebarMaterial(enabled, hasBackdrop)
+}
 
 function applyVisualPreferences(preferences: Preferences) {
   const style = document.documentElement.style
@@ -30,10 +49,16 @@ function apply(preferences: Preferences): void {
   if (preferences.theme === 'system') delete root.dataset.theme
   else root.dataset.theme = preferences.theme
   root.dataset.palette = preferences.palette
-  setNativeTheme(preferences.theme)
+  // Do not send a native theme update for unrelated appearance changes, notably
+  // when only the sidebar's CSS mask toggles.
+  if (appliedNativeTheme !== preferences.theme) {
+    appliedNativeTheme = preferences.theme
+    setNativeTheme(preferences.theme)
+  }
   applyVisualPreferences(preferences)
 
   const active = isRequestPopup() ? { kind: 'none' as const } : resolveActiveBackdrop(preferences, canManageWallpaper())
+  applySidebarMaterial(preferences.translucentSidebar, active.kind !== 'none')
   for (const name of BACKDROP_CSS_VARIABLES) root.style.removeProperty(name)
   if (active.kind === 'none') {
     delete root.dataset.backdrop
@@ -63,6 +88,11 @@ export function startAppearance(): void {
       if (themeKeys.some((key) => next[key] !== previous[key])) {
         for (const listener of themeListeners) listener()
       }
+    } else if (next.translucentSidebar !== previous.translucentSidebar) {
+      // A mask-only change must not remove/reapply the palette, typography,
+      // wallpaper CSS variables or other paint-affecting appearance state.
+      const active = isRequestPopup() ? { kind: 'none' as const } : resolveActiveBackdrop(next, canManageWallpaper())
+      applySidebarMaterial(next.translucentSidebar, active.kind !== 'none')
     }
   })
   if (!isRequestPopup() && canManageWallpaper()) {

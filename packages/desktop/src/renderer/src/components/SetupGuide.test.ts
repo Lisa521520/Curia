@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -106,7 +107,7 @@ describe('SetupGuide', () => {
     expect(render()).toBe('')
     openSetup()
     expect(usePreferences.getState().setup.agent).toBe('codex')
-    expect(render()).toContain('检查使用环境')
+    expect(render()).toContain('历史会话')
     useCore.setState({ environment: env(true) })
     updateSetup({ sourceChoice: 'skip' })
     expect(render()).toContain('完成检查')
@@ -153,9 +154,10 @@ describe('SetupGuide', () => {
     expect(render()).toContain('View all conversations')
   })
 
-  it('keeps setup actions available in settings without pet controls', () => {
+  it('keeps setup paused visually in settings without pet controls', () => {
     setSettingsOpen(true, 'agents')
     expect(render()).toContain('打开外部智能体')
+    expect(render()).toContain('data-blocked="true"')
     expect(render()).not.toContain('setup-guide-pet')
   })
 
@@ -168,7 +170,9 @@ describe('SetupGuide', () => {
     updateSetup({ status: 'paused' })
     openSetup()
     expect(usePreferences.getState().setup.agent).toBe('codex')
-    expect(render()).toContain('检查使用环境')
+    expect(useCore.getState().settingsOpen).toBe(false)
+    expect(render()).not.toContain('data-blocked')
+    expect(render()).toContain('历史会话')
   })
 
   it('shows waiting on disconnection rather than recommending configuration from stale data', () => {

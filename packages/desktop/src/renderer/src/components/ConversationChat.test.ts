@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -165,4 +166,19 @@ describe('investigation prompt reference', () => {
     expect(html.match(/class="chat-investigation-reference"/g)).toHaveLength(1)
     expect(html.indexOf('清空重做后采集失败')).toBeLessThan(html.indexOf('看下是什么意思？'))
   })
+})
+
+
+it('keeps completed turn totals and errors while omitting redundant success text from ordinary replies', () => {
+  const reply: ChatItem = { kind: 'assistant', stageId: 'first', revision: 0, id: 'reply-copy', at: 2, text: '已核对。', streaming: false }
+  const turn: Extract<ChatItem, { kind: 'turn' }> = { kind: 'turn', stageId: 'first', revision: 0, id: 'turn-copy', at: 3, state: 'completed', durationMs: 5000, usage: { input: 1200, output: 25 }, error: null }
+  useChat.setState({ [conversation.id]: { items: [next, reply, turn], before: null } }, true)
+  const normal = render()
+  expect(normal).toContain('5 秒')
+  expect(normal).toContain('↑')
+  expect(normal).toContain('↓')
+  expect(normal).not.toMatch(/data-state="completed">完成/)
+  useChat.setState({ [conversation.id]: { items: [next, reply, { ...turn, state: 'interrupted', error: '中断原因' }], before: null } }, true)
+  expect(render()).toContain('已中断')
+  expect(render()).toContain('中断原因')
 })

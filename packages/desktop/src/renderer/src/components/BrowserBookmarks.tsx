@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { matchBookmarks, type Bookmark, type BookmarkFields, type BrowserTab } from '@antumi/protocol'

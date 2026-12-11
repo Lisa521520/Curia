@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { DatabaseSync } from 'node:sqlite'
 
 // A test's database as an older Curia left it: these migrations applied and user_version set to

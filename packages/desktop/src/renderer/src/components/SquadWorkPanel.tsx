@@ -1,3 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { TeamAvatar } from './AgentAvatar'
+import './team-avatar-run.css'
+import { LayoutReveal } from './LayoutReveal'
 import { localized, t, tr } from '../i18n'
 import { useState } from 'react'
 import { ChatPermissionMode, squadModes, type SquadRun, type SquadWork, type TaskStatus } from '@antumi/protocol'
@@ -91,14 +95,14 @@ function WorkRow({ run, work, live, now, onConversation }: { run: SquadRun; work
         </span>
         {(conversationId || retry) && <span className="squad-work-actions">{actions}</span>}
       </div>
-      {open && (
+      <LayoutReveal open={open}>
         <div className="squad-work-detail">
           <h4>{t('ChatSubagents.instructions')}</h4>
           <p className="squad-work-instruction">{work.instruction}</p>
           {work.error && <p className="modal-error">{work.error}</p>}
           {work.result && <><h4>{t('ChatSubagents.result')}</h4><div className="squad-work-result"><ChatMarkdown text={work.result} /></div></>}
         </div>
-      )}
+      </LayoutReveal>
     </li>
   )
 }
@@ -132,6 +136,7 @@ function RunSection({ run, current, taskStatus, now, onConversation }: { run: Sq
   return (
     <section className="squad-run">
       <header className="squad-run-heading">
+        <TeamAvatar id={run.squad.id} />
         <strong>{run.squad.name}</strong>
         <span className="muted">{status}</span>
         {live && switchable && <RunMode run={run} />}

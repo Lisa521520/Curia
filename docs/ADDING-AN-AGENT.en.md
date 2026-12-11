@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Adding a new Agent
 
 [中文](ADDING-AN-AGENT.md)

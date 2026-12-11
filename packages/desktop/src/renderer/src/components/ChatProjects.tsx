@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useRef, useState } from 'react'
 import { canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, MAX_TASK_REPOS, type Conversation, type ProjectChoice } from '@antumi/protocol'
@@ -6,7 +7,7 @@ import { askConfirm } from '../confirm-dialog'
 import { canPickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { reasonText } from '../labels'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from './icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, LockIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { parentDir, pickProjectFolder, ProjectPicker, projectName, useProjectFolderOptions, useProjectLocation } from './ProjectPicker'
 import { availableProjects, plainProject, useRecentProjectChoices, useProjectDescriptions } from '../project-choices'
@@ -151,7 +152,7 @@ export function ChatProjects({ conversation }: { conversation: Conversation }) {
       <span className="chat-dock-sep" aria-hidden="true" />
       {at && (
         <ContextMenu at={at} above trigger={button.current} label={t('ChatProjects.conversationProjects_445')} onClose={close}>
-          <div className="chat-picker-heading">{t('ChatProjects.primaryProjectFixedAfterConversationStarts')}</div>
+          <div className="chat-picker-heading" title={t('ChatProjects.primaryProjectFixedAfterConversationStarts')}><span>{t('ChatProjects.primaryProjectLabel')}</span><span className="chat-project-lock" role="img" aria-label={t('ChatProjects.primaryProjectFixedAfterConversationStarts')}><LockIcon /></span></div>
           <div className="menu-item chat-projects-item chat-projects-primary" title={primary}>
             <ProjectChoiceLabel choice={descriptions[0] ?? plainProject(primary)} location={location(primary)} badge />
           </div>

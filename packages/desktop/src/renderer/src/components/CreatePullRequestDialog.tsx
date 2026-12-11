@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PullRequestEligibility, Task } from '@antumi/protocol'

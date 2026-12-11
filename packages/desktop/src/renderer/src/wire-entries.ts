@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, localized, t } from './i18n'
 import type { WireDirection, WireEntry } from '@antumi/protocol'
 

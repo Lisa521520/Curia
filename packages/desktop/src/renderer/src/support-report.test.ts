@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+// Modified for Curia; see MODIFICATIONS.md.
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeContactAuthor, contactAuthor, useContactAuthor } from './contact-author'
 import { githubIssueUrl, supportError, supportReport } from './support-report'
+import { ContactReportDialog, SupportActions } from './components/ContactAuthor'
 
-afterEach(closeContactAuthor)
+afterEach(() => { closeContactAuthor(); vi.unstubAllGlobals() })
 
 describe('problem details shared with the author', () => {
   it.each([
@@ -25,6 +29,34 @@ describe('problem details shared with the author', () => {
     const secrets = ['sk-proj-abcdefghijklmnopqrstuvwxyz', 'ghp_abcdefghijklmnopqrstuvwxyz', 'xoxb-123456789012345', 'AKIAABCDEFGHIJKLMNOP', 'eyJabcdefghijk.eyJabcdefghijk.abcdefghijk']
     for (const secret of secrets) expect(supportError(`Connection failed: ${secret}`)).toBe('Connection failed: [redacted]')
   })
+  it.each([
+    "ENOENT: cannot open '/home/example-user/Work Folder/private-example.txt'",
+    String.raw`EACCES: C:\Users\example-user\Work Folder\private-example.txt`,
+    String.raw`ENOENT: "\\wsl.localhost\Ubuntu\home\example-user\private-example.txt"`,
+    'Error: //server/share/example-user/private-example.txt',
+    'Error reading file:///Users/example-user/private-example.txt',
+    'Error opening path=%2Fhome%2Fexample-user%2Fprivate-example.txt',
+    'Error opening path=C%3A%5CUsers%5Cexample-user%5Cprivate-example.txt',
+    'Error reading file%3A%2F%2F%2FUsers%2Fexample-user%2Fprivate-example.txt',
+    '无法读取目录：/home/example-user/private-example.txt',
+    String.raw`无法读取C:\Users\example-user\private-example.txt`,
+    String.raw`{"file":"\/home\/example-user\/private-example.txt"}`,
+    'Error reading ~/example-user/private-example.txt',
+    '{"error":"ENOENT","file":"/Users/example-user/private-example.txt"}',
+  ])('redacts local file and workspace paths without leaking the filename', (error) => {
+    const report = supportReport(error, '0.22.3-lite.79', 'win32', 'en')
+    const issue = new URL(githubIssueUrl(report, error, 'en'))
+    for (const text of [report, issue.searchParams.get('environment'), issue.searchParams.get('title')]) {
+      expect(text).not.toContain('example-user')
+      expect(text).not.toContain('private-example')
+      expect(text).toContain('[redacted-path]')
+    }
+  })
+  it('preserves error categories, quoted-path context, and ordinary web addresses', () => {
+    expect(supportError("ENOENT: open '/tmp/private-example' failed")).toBe("ENOENT: open '[redacted-path]' failed")
+    expect(supportError('Cannot read /opt/private-example EACCES')).toBe('Cannot read [redacted-path] (EACCES)')
+    expect(supportError('Request failed at https://example.test/api/v1')).toBe('Request failed at https://example.test/api/v1')
+  })
   it('preserves useful error details and includes only the selected error and basic environment', () => {
     expect(supportReport('Connection refused at 127.0.0.1:8787', '0.22.0', 'linux', 'en')).toBe('Curia: 0.22.0\nOS: linux\nLanguage: en\n\nConnection refused at 127.0.0.1:8787')
     expect(supportReport('', null, 'linux', 'en')).toBe('Curia: unknown\nOS: linux\nLanguage: en')
@@ -42,7 +74,7 @@ describe('problem details shared with the author', () => {
     const error = '请求失败 & timeout #1\napi_key=sensitive-value'
     const report = supportReport(error, '0.22.0', 'darwin', 'zh-CN')
     const url = new URL(githubIssueUrl(report, error, 'zh-CN'))
-    expect(url.origin + url.pathname).toBe('https://github.com/flyhero/antumi/issues/new')
+    expect(url.origin + url.pathname).toBe('https://github.com/Lisa521520/Curia/issues/new')
     expect(url.searchParams.get('template')).toBe('bug_report.yml')
     expect(url.searchParams.get('title')).toBe('请求失败 & timeout #1')
     expect(url.searchParams.get('environment')).toContain('Curia: 0.22.0\nOS: darwin')
@@ -69,9 +101,23 @@ describe('problem details shared with the author', () => {
   })
   it('opens the template chooser with environment details and no invented error for permanent entries', () => {
     const url = new URL(githubIssueUrl(supportReport('', null, 'linux', 'en'), '', 'en'))
-    expect(url.pathname).toBe('/flyhero/antumi/issues/new/choose')
+    expect(url.pathname).toBe('/Lisa521520/Curia/issues/new/choose')
     expect(url.searchParams.has('title')).toBe(false)
     expect(url.searchParams.has('template')).toBe(false)
     expect(url.searchParams.get('environment')).toBe('Curia: unknown\nOS: linux\nLanguage: en')
+  })
+  it('opens a local preview before offering an external issue link', () => {
+    const error = 'ENOENT: /home/example-user/private-example.txt'
+    const inline = renderToStaticMarkup(createElement(SupportActions, { error }))
+    expect(inline).toContain('<button')
+    expect(inline).not.toContain('href=')
+    vi.stubGlobal('window', { antumi: { platform: 'linux' } })
+    contactAuthor(error)
+    const preview = renderToStaticMarkup(createElement(ContactReportDialog, { error: useContactAuthor.getState().request!.error }))
+    expect(preview).toContain('<details class="contact-author-report" open=""')
+    expect(preview).toContain('[redacted-path]')
+    expect(preview).toContain('https://github.com/Lisa521520/Curia/issues/new?')
+    expect(preview).not.toContain('private-example.txt')
+    expect(preview).not.toContain('<img')
   })
 })

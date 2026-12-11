@@ -1,7 +1,8 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { existsSync, mkdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, release } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type WebContents } from 'electron'
 import { z } from 'zod'
@@ -11,6 +12,7 @@ import { CloseBehavior, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR, supportsSy
 import { readCloseBehavior, writeCloseBehavior } from './close-behavior-store'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
+import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
 import { ShortcutAction, ShortcutSettings } from '../shared/keyboard-shortcuts'
 import { AppBackend } from './app-backend'
@@ -37,15 +39,17 @@ import { previewHtml } from './preview-html'
 import { allowPreviewDir, previewPathAllowed } from './preview-allowlist'
 import { logRenderer } from './renderer-log'
 import { boundedDocumentRead, DOCUMENT_MAX_BYTES, documentFormat, previewDocument, type PreviewDocumentResult } from './document-preview'
+import { curiaDataPaths } from './data-paths'
 
 // Give this edition its own Chromium profile, database, daemon pipe and browser host.
 // Match the gray antialiasing used by the Windows reference window on warm surfaces.
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-lcd-text')
 app.setName('Antumi Lite')
-const liteUserData = join(app.getPath('appData'), 'Antumi Lite')
-mkdirSync(liteUserData, { recursive: true })
-app.setPath('userData', liteUserData)
-process.env.ANTUMI_HOME ??= join(homedir(), '.antumi-lite')
+const dataPaths = curiaDataPaths(process.env, app.getPath('appData'), homedir())
+mkdirSync(dataPaths.userData, { recursive: true })
+app.setPath('userData', dataPaths.userData)
+process.env.ANTUMI_HOME = dataPaths.antumiHome
+if (dataPaths.dshHome !== undefined) process.env.DSH_HOME = dataPaths.dshHome
 
 // The built-in browser: its tabs live here, in main, so a window closing or its renderer going
 // never touches a page an agent is on. The slot puts the one on show into the window that asked.
@@ -258,7 +262,7 @@ function createWindow(): void {
   // mirrors this check (desktop-bridge applyTitleBar) to lay out around the lights.
   const insetTitleBar = process.platform === 'darwin'
   const customCaption = process.platform === 'win32'
-  const win = new BrowserWindow({
+  const win = createSidebarWindow((materialOptions) => new BrowserWindow({
     icon: windowIcon(),
     width: 1280,
     height: 820,
@@ -269,6 +273,8 @@ function createWindow(): void {
     trafficLightPosition: insetTitleBar ? TRAFFIC_LIGHTS : undefined,
     // Preserve the system frame's resize behavior; Windows draws an app-local caption with larger controls.
     autoHideMenuBar: !insetTitleBar,
+    // Mica is a resident native substrate; the renderer exposes or masks it.
+    ...materialOptions,
     show: false,
     webPreferences: {
       preload: PRELOAD,
@@ -276,7 +282,7 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false
     }
-  })
+  }), process.platform, release())
   mainWindow = win
   mainRendererReady = false
   // An editable field's right-click menu keeps only the four edit actions; undo/redo stay on keys.
@@ -667,6 +673,16 @@ ipcMain.handle('antumi:set-theme', (_event, theme: unknown) => {
     nativeTheme.themeSource = theme
   }
 })
+
+// The sidebar can only query the backdrop established when its main window was
+// created. Never reconfigure the native window in response to renderer preferences.
+function sidebarMaterialAvailable(sender: WebContents): boolean {
+  const win = mainWindow
+  return !!win && !win.isDestroyed() && sender === win.webContents && hasSidebarWindowMaterial(win)
+}
+ipcMain.handle('antumi:get-sidebar-material', (event) => sidebarMaterialAvailable(event.sender))
+// Compatibility with older renderer bundles: this channel is read-only too.
+ipcMain.handle('antumi:set-sidebar-material', (event, _enabled: unknown) => sidebarMaterialAvailable(event.sender))
 
 ipcMain.handle('antumi:set-language', (event, locale: unknown) => {
   if (event.sender !== mainWindow?.webContents && !requestPopup.owns(event.sender)) return

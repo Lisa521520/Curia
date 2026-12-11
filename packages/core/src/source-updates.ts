@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash, randomUUID } from 'node:crypto'
 import { CommentCheckpoint, MAX_TASK_IMAGES, SourceCommentPage, SourceDeliveryInfo, untrustedSource, type SourceDelivery, type SourceSnapshot, type SourceUpdateSummary, type SourceUpdates as UpdatePage, type SourceUpdateTarget, type TaskSource } from '@antumi/protocol'
 import type { SourceService } from './source-service'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -158,7 +159,9 @@ describe('new conversation from current settings', () => {
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('aria-label="权限模式：计划模式"')
     expect(html).toContain('Original')
-    expect(html).toContain('开始新的会话')
+    expect(html).toContain('新建会话</h2>')
+    expect(html).toContain('沿用配置 · 不继承历史')
+    expect(html).toContain('title="沿用「Original」的配置，不保留聊天历史。"')
     expect(html).not.toContain('ordinary draft')
     expect(html).not.toContain('source input')
   })

@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './files-panel.css'
 import { localized, t, tr } from '../i18n'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import type { FileRead, ResolvedFile } from '@antumi/protocol'
@@ -193,7 +195,7 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
             {markdown && preview && <MarkdownThemePicker compact />}
             {(markdown || svg || tableText) && <div className="file-editor-mode">
               <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : tableText ? active.file.path.split('.').at(-1)?.toUpperCase() : 'Markdown' })}</span>
-              <Segmented labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
+              <Segmented sliding labelId={modeLabel} value={preview ? 'preview' : 'edit'} options={[{ value: 'edit', label: writable ? t('chatTools.edit') : t('FileEditor.source') }, { value: 'preview', label: t('chatTools.preview') }]} onChange={(mode) => setPreview(mode === 'preview')} />
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />

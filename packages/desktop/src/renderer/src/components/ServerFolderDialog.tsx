@@ -1,10 +1,12 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef, useState } from 'react'
 import type { DirectoryEntry } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { choosable, parentFolder, pathSteps, useServerFolderDialog } from '../server-folder-dialog'
-import { ArrowUpIcon, DocumentIcon, FolderIcon } from './icons'
+import { ArrowUpIcon, CloseIcon, DocumentIcon, FolderIcon } from './icons'
+import './secondary-project-dialogs.css'
 
 // The server's folders, listed through core (docs/REMOTE.md 路径和文件): what the system's folder
 // dialog would be if it could see that machine. Every path is core's.
@@ -77,7 +79,10 @@ function ServerFolderForm() {
 
   return <dialog ref={dialog} className="modal server-folder-dialog" aria-labelledby="server-folder-title" onCancel={(event) => { event.preventDefault(); answer(null) }}>
     <form className="server-folder-body" onSubmit={(event) => { event.preventDefault(); if (picking) answer(picking) }}>
-      <h2 id="server-folder-title">{asking.title ?? (files?.length ? t('ServerFolder.titleFile') : t('ServerFolder.title'))}</h2>
+      <header className="modal-header">
+        <h2 id="server-folder-title">{asking.title ?? (files?.length ? t('ServerFolder.titleFile') : t('ServerFolder.title'))}</h2>
+        <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={() => answer(null)}><CloseIcon /></button>
+      </header>
       <div className="server-folder-bar">
         <button type="button" className="icon-button" title={t('ServerFolder.up')} aria-label={t('ServerFolder.up')} disabled={!up} onClick={() => { if (up) void open(up) }}><ArrowUpIcon /></button>
         <button type="button" className="icon-button" title={t('ServerFolder.home')} aria-label={t('ServerFolder.home')} onClick={() => { void rpc?.call('files.resolve', { roots: EVERYWHERE, path: '~' }).then((home) => { if (home) void open(home.path) }).catch(() => {}) }}><FolderIcon /></button>

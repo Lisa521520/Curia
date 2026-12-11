@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { MAX_DETAILS_LENGTH, MAX_TASK_REPOS, shortTaskId } from '@antumi/protocol'
 import { ChannelToolError, channelTool } from './channel-tool'

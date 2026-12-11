@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { LayoutReveal } from './LayoutReveal'
 import { localized, t } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
 import type { ChatItem, ChatTodo } from '@antumi/protocol'
-import { useDisclosure } from '../chat-disclosure'
+import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey, todoChange } from '../chat-state'
 import { CheckIcon, ChevronRightIcon } from './icons'
 import { Popover } from './Popover'
@@ -108,37 +110,28 @@ function TodoList({ todos }: { todos: readonly ChatTodo[] }) {
   )
 }
 
-// Above the open list: the summary again, with the count at the end.
+// The summary is already on the disclosure row; opening it exposes only the steps.
 function TodoPanel({ todos }: { todos: readonly ChatTodo[] }) {
-  const summary = todoSummary(todos)
-  return (
-    <div className="chat-todos-body">
-      <div className="chat-todos-head" data-state={summary.state}>
-        {summary.state === 'inProgress' ? <ArrowMark /> : <CheckIcon />}
-        <SummaryText summary={summary} />
-        <span className="chat-todos-count">{progress(todos)}</span>
-      </div>
-      <TodoList todos={todos} />
-    </div>
-  )
+  return <div className="chat-todos-body"><TodoList todos={todos} /></div>
 }
 
 // Where a turn changed the agent's todo list: what it finished and started there, opening onto the
 // list as that update left it.
 export function ChatTodosLine({ item }: { item: TodosItem }) {
   const [open, setOpen] = useDisclosure(`todos:${itemKey(item)}`)
+  const searching = useContext(ChatFindExpansion)
   const change = todoChange(useContext(TodoHistory).get(itemKey(item)) ?? null, item.todos)
   if (item.todos.length === 0) return null
   const summary = todoSummary(item.todos)
   return (
     <div className="chat-todos-line">
-      <button type="button" className="chat-tool-row" aria-expanded={open} title={change ?? undefined} onClick={() => setOpen(!open)}>
+      <button type="button" className="chat-tool-row" aria-expanded={open} aria-label={open ? t('ChatTodos.agentToDos') : undefined} title={change ?? undefined} onClick={() => setOpen(!open)}>
         <ProgressRing todos={item.todos} />
-        {summary.state !== 'allDone' && <span className="chat-todos-count">{progress(item.todos)}</span>}
-        <SummaryText summary={summary} />
+        {(open || summary.state !== 'allDone') && <span className="chat-todos-count">{progress(item.todos)}</span>}
+        {!open && <SummaryText summary={summary} />}
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
       </button>
-      {open && <TodoPanel todos={item.todos} />}
+      <LayoutReveal open={open} immediate={searching}><TodoPanel todos={item.todos} /></LayoutReveal>
     </div>
   )
 }
@@ -148,19 +141,18 @@ export function ChatTodosChip({ todos }: { todos: readonly ChatTodo[] }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   if (todos.length === 0 || todos.every((todo) => todo.status === 'completed')) return null
-  const step = currentTodo(todos)
   return (
     <span className="menu-anchor chat-todos-anchor">
       <button
         type="button"
         className="chat-changes"
         aria-haspopup="dialog"
+        aria-label={`${t('ChatTodos.agentToDos')} · ${progress(todos)}`}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
         <ProgressRing todos={todos} />
         <span className="mono">{progress(todos)}</span>
-        {step && <span className="muted">{step}</span>}
       </button>
       {open && (
         <Popover label={t('ChatTodos.agentToDos')} onClose={close}>

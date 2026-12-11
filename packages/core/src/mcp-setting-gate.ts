@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { RpcConnection } from '@antumi/protocol'
 
 // Tools the user can turn off in settings. An agent keeps the tools it started with, so turning one

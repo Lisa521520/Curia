@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 
 // The part of ZCode Protocol (its app-server over stdio) Curia reads. ZCode's own schemas are not

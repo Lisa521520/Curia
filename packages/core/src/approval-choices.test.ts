@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { choiceDecisions, claudeChoices, claudeGrants, codexChoiceOf, codexChoices } from './approval-choices'
 

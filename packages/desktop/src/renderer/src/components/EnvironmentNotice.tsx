@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { blocksEverything, environmentProblems } from '@antumi/protocol'
 import { setSettingsOpen, useCore } from '../core-store'

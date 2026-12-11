@@ -20,7 +20,7 @@
     "test:dsh-runtime": "node --import tsx scripts/smoke-dsh-runtime.mjs",
     "test:plugin-sessions": "node scripts/smoke-plugin-sessions.mjs",
     "dist:mac": "pnpm --filter @antumi/desktop run dist:mac",
-    "dist:win": "pnpm --filter @antumi/desktop run dist:win",
+    "dist:win": "node scripts/package-windows.mjs",
     "dist:linux": "pnpm --filter @antumi/desktop run dist:linux",
     "check:markdown-themes": "vitest run packages/desktop/src/renderer/src/community-theme-catalog.test.ts packages/desktop/src/renderer/src/community-theme-packages.test.ts"
   },

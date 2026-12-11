@@ -1,0 +1,4 @@
+/* A final's verdict and version stay visible; revision count is an optional detail. */
+.discussion-final-details { margin-left: auto; }
+.discussion-final-details summary { cursor: pointer; }
+.discussion-final-details > span { display: block; margin-top: 4px; }

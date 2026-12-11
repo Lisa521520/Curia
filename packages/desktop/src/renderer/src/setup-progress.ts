@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AgentKind, agentReadiness, agentSetupIdentity, AGENT_KINDS, type Environment, type ExternalSession, type ModelProvider, type ProviderReadiness, type SourceDescriptor } from '@antumi/protocol'
 import { canResume, resumableSessions } from './resumable-sessions'

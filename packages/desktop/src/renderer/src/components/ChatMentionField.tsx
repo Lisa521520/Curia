@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useCallback, useLayoutEffect, useRef, useState, type HTMLAttributes, type RefObject } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'

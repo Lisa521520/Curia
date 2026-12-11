@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFile } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'

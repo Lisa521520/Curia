@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { composerDraft, EMPTY_DRAFT, saveComposerDraft, beginComposerWork, finishComposerWork, composerPending, forgetComposerDraft, updateComposerDraft } from './composer-drafts'
 

@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # Curia 来源插件模板
 
 复制到独立仓库，修改 package.json 的包名、manifest.json 的插件 ID/来源 ID/名称，以及 src/source.ts 的来源 ID。设置字段在 manifest 中声明。完整的接口说明、本地验证、GitHub Release 分发和推荐申请见 [插件开发指南](https://github.com/flyhero/antumi/blob/main/docs/PLUGINS.md)。

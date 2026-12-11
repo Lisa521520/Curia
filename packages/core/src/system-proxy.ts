@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { redactProxyUrl, type SystemProxySource } from '@antumi/protocol'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'

@@ -1,6 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { conversationDraftKey, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
@@ -21,6 +22,7 @@ import { EnvironmentNotice } from './components/EnvironmentNotice'
 import { BackendLocationNotice } from './components/BackendLocationNotice'
 import { StatusBar } from './components/StatusBar'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
+import type { UtilityPanelKind } from './utility-panel-order'
 import { SearchPalette } from './components/SearchPalette'
 import { WorktreeManager } from './components/WorktreeManager'
 import { DiscussionView } from './components/DiscussionView'
@@ -69,6 +71,8 @@ export function App() {
   const newTaskOpen = useCore((s) => s.newTaskOpen)
   const taskLaunchId = useCore((s) => s.taskLaunchId)
   const settingsOpen = useCore((s) => s.settingsOpen)
+  const [settingsVisited, setSettingsVisited] = useState(settingsOpen)
+  useEffect(() => { if (settingsOpen) setSettingsVisited(true) }, [settingsOpen])
   const gitPanelOpen = useCore((s) => s.gitPanelOpen)
   const gitMaximized = useCore((s) => s.gitMaximized)
   const worktreesOpen = useCore((s) => s.worktreesOpen)
@@ -95,15 +99,20 @@ export function App() {
             ? 'git'
             : undefined
 
+  // Leave the old workspace underneath the expanding dock until it reaches the window edge.
+  // Restoring brings that workspace back before the dock moves, without remounting a conversation.
+  const [settledMaximizedUtility, setSettledMaximizedUtility] = useState<UtilityPanelKind | undefined>(maximizedUtility)
+  const layoutMaximizedUtility = settledMaximizedUtility === maximizedUtility ? maximizedUtility : undefined
+
   // Expanding the navigation changes its width only; keep the same window frame and toolbar.
   // Settings live inside the same frame: the toolbar, brand and icon rail stay, the page is a pane.
-  const framed = !maximizedUtility
+  const framed = settingsOpen || !layoutMaximizedUtility
   useEffect(() => { compactTitleBar(framed) }, [framed])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || recordingPanelShortcut()) return
-      if (event.key === 'Escape' && useCore.getState().settingsOpen && !useCore.getState().newTaskOpen) {
+      if (event.key === 'Escape' && useCore.getState().settingsOpen && !useCore.getState().newTaskOpen && !document.querySelector('dialog[open]')) {
         setSettingsOpen(false)
       } else if (event.key === 'Escape' && leavesTask(event)) {
         selectTask(null)
@@ -130,56 +139,52 @@ export function App() {
 
   return (
     <div className="app" data-framed={framed || undefined} style={{ '--sidebar-navigation-width': `${COLLAPSED_NAVIGATION_WIDTH}px` }}>
-      <main className="workspace" data-utility-maximized={maximizedUtility}>
-        {settingsOpen ? (
-          <>
-            <aside className="sidebar" data-rail-only="true" data-menu-collapsed="true">
-              <SidebarNavigation />
-            </aside>
-            <SettingsPage />
-          </>
+      {(settingsOpen || settingsVisited) && (
+        <main className="workspace" data-settings-hidden={!settingsOpen || undefined} inert={!settingsOpen || undefined}>
+          <aside className="sidebar" data-rail-only="true" data-menu-collapsed="true">
+            <SidebarNavigation />
+          </aside>
+          <SettingsPage />
+        </main>
+      )}
+      <main className="workspace utility-workspace" data-utility-maximized={layoutMaximizedUtility} data-settings-hidden={settingsOpen || undefined} inert={settingsOpen || undefined}>
+        <Sidebar>
+          <EnvironmentNotice />
+          <BackendLocationNotice />
+          <ConversationList />
+        </Sidebar>
+        {worktreesOpen ? (
+          <WorktreeManager />
+        ) : section === 'squads' ? (
+          <AgentsView />
+        ) : section === 'discussions' ? (
+          selectedDiscussionId ? <DiscussionView key={selectedDiscussionId} id={selectedDiscussionId} /> :
+            <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAGroupChat')}</div></section>
+        ) : section === 'conversations' ? (
+          splitPanes && selectedConversationId ? <ConversationSplit panes={splitPanes} active={selectedConversationId} /> :
+          selectedConversationId ? <ConversationView key={selectedConversationId} id={selectedConversationId} /> :
+            conversationDraft && draftMode === 'group' ? <DiscussionDraft key={discussionDraftFrom?.discussion.id ?? 'blank'} from={discussionDraftFrom?.discussion ?? null} /> :
+            conversationDraft ? <ConversationDraft key={conversationDraftKey(draftProfileId, conversationDraftFrom)} /> :
+            <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAConversation')}</div></section>
+        ) : selectedId && view === 'chat' ? (
+          <TaskChat key={selectedId} taskId={selectedId} />
+        ) : selectedId ? (
+          <TaskDetail key={selectedId} taskId={selectedId} />
         ) : (
-          <>
-            <Sidebar>
-              <EnvironmentNotice />
-              <BackendLocationNotice />
-              <ConversationList />
-            </Sidebar>
-            {worktreesOpen ? (
-              <WorktreeManager />
-            ) : section === 'squads' ? (
-              <AgentsView />
-            ) : section === 'discussions' ? (
-              selectedDiscussionId ? <DiscussionView key={selectedDiscussionId} id={selectedDiscussionId} /> :
-                <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAGroupChat')}</div></section>
-            ) : section === 'conversations' ? (
-              splitPanes && selectedConversationId ? <ConversationSplit panes={splitPanes} active={selectedConversationId} /> :
-              selectedConversationId ? <ConversationView key={selectedConversationId} id={selectedConversationId} /> :
-                conversationDraft && draftMode === 'group' ? <DiscussionDraft key={discussionDraftFrom?.discussion.id ?? 'blank'} from={discussionDraftFrom?.discussion ?? null} /> :
-                conversationDraft ? <ConversationDraft key={conversationDraftKey(draftProfileId, conversationDraftFrom)} /> :
-                <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAConversation')}</div></section>
-            ) : selectedId && view === 'chat' ? (
-              <TaskChat key={selectedId} taskId={selectedId} />
-            ) : selectedId ? (
-              <TaskDetail key={selectedId} taskId={selectedId} />
-            ) : (
-              <TaskBoard />
-            )}
-          </>
+          <TaskBoard />
         )}
-        {(portsPanelOpen || browserPanelOpen || terminalPanelOpen || filesPanelOpen || gitPanelOpen) && (
-          <UtilityPanelDock
-            open={{ browser: browserPanelOpen, terminal: terminalPanelOpen, ports: portsPanelOpen, files: filesPanelOpen, git: gitPanelOpen }}
-            maximized={maximizedUtility}
-            order={utilityPanelOrder}
-          />
-        )}
+        <UtilityPanelDock
+          open={{ browser: browserPanelOpen, terminal: terminalPanelOpen, ports: portsPanelOpen, files: filesPanelOpen, git: gitPanelOpen }}
+          maximized={maximizedUtility}
+          order={utilityPanelOrder}
+          onMaximizeSettled={setSettledMaximizedUtility}
+        />
       </main>
       <SetupGuide />
       {/* After the workspace: where drag regions overlap, the later one wins, and the sidebar and
           pane headers under it are drag regions. */}
       {framed && <TitleBar />}
-      {!maximizedUtility && <WindowBrand />}
+      {framed && <WindowBrand />}
       <StatusBar panelsInTitleBar={framed} />
       {search && <SearchPalette initial={search} />}
       {newTaskOpen && <NewTaskDialog />}

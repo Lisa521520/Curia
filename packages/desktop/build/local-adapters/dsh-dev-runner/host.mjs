@@ -1,9 +1,10 @@
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {Readable} from 'node:stream';
+import {homedir} from 'node:os';
 
 const dsh = path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'node_modules', '@deepseek-ai', 'dsh', 'node_modules', '@deepseek-ai');
-const plugin = path.join(process.env.USERPROFILE, '.dsh', 'profiles', 'desktop', 'node_modules', 'dsh-dev-runner', 'lib', 'index.js');
+const plugin = path.join(process.env.DSH_HOME || path.join(homedir(), '.dsh'), 'profiles', 'desktop', 'node_modules', 'dsh-dev-runner', 'lib', 'index.js');
 const {Runner, createHandler} = await import(pathToFileURL(plugin));
 const {LocalSubprocessRuntime} = await import(pathToFileURL(path.join(dsh, 'dsh-subprocess-local', 'lib', 'index.js')));
 const {Context} = await import(pathToFileURL(path.join(dsh, 'cordis', 'lib', 'index.js')));
@@ -11,7 +12,7 @@ const ctx = new Context();
 ctx.plugin(LocalSubprocessRuntime);
 await new Promise(resolve => setTimeout(resolve, 100));
 if (!ctx.subprocess) throw Error('DSH subprocess provider did not start');
-const runner = new Runner(ctx, {storeDir:process.argv[2] || path.join(process.env.USERPROFILE,'.antumi-lite','dev-runner'), projects:[]});
+const runner = new Runner(ctx, {storeDir:process.argv[2] || path.join(process.env.ANTUMI_HOME || path.join(homedir(), '.antumi-lite'), 'dev-runner'), projects:[]});
 const handle = createHandler(ctx, runner);
 
 function validRoute(target, method) {

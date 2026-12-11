@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { SlidingSegments } from './SlidingSegments'
 import { SupportActions } from './ContactAuthor'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { BrowserConsole, BrowserNetworkDetail, BrowserTab } from '@antumi/protocol'
@@ -68,7 +70,7 @@ export function BrowserDiagnostics({ tab, onClose }: { tab: BrowserTab; onClose(
       <header className="modal-header"><h2 id={titleId}>{t('BrowserActions.diagnostics')}</h2><button type="button" className="icon-button" aria-label={t('Common.close')} onClick={onClose}><CloseIcon /></button></header>
       <p className="browser-diagnostics-page muted">{tab.title || tab.url}</p>
       <div className="browser-diagnostics-toolbar">
-        <div className="browser-diagnostics-tabs" role="group" aria-label={t('BrowserActions.diagnostics')}><button type="button" className="button ghost" aria-pressed={view === 'network'} onClick={() => setView('network')}>{t('BrowserActions.network')} · {data?.network?.length ?? 0}</button><button type="button" className="button ghost" aria-pressed={view === 'console'} onClick={() => setView('console')}>{t('BrowserActions.console')} · {(data?.messages.length ?? 0) + (data?.errors.length ?? 0)}</button></div>
+        <SlidingSegments className="segmented browser-diagnostics-tabs" selection={view} role="group" aria-label={t('BrowserActions.diagnostics')}><button type="button" aria-pressed={view === 'network'} onClick={() => setView('network')}>{t('BrowserActions.network')} · {data?.network?.length ?? 0}</button><button type="button" aria-pressed={view === 'console'} onClick={() => setView('console')}>{t('BrowserActions.console')} · {(data?.messages.length ?? 0) + (data?.errors.length ?? 0)}</button></SlidingSegments>
         <button type="button" className="tool-button" aria-label={t('BrowserPanel.reload')} data-tooltip={t('BrowserPanel.reload')} onClick={() => { void refresh(); setDetailVersion((value) => value + 1) }}><RefreshIcon /></button>
       </div>
       {error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}

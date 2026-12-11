@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { useEffect } from 'react'
-import { useCore } from './core-store'
+import { setSettingsOpen, useCore } from './core-store'
 import { setPreference, usePreferences } from './preferences'
 import { initialSetupStatus, type SetupProgress } from './setup-progress'
 
@@ -8,6 +9,7 @@ export function updateSetup(change: Partial<SetupProgress>): void {
 }
 
 export function openSetup(): void {
+  if (useCore.getState().settingsOpen) setSettingsOpen(false)
   useCore.setState({ guideOpen: false })
   const previous = usePreferences.getState().setup
   updateSetup({ status: 'active', ...(previous.status === 'complete' ? { sourceChoice: 'pending', sessionChoice: 'pending', confirmed: null } : {}) })

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
 import type { AcpDialect } from '../acp/acp-dialect'
 import { CODEARTS_AGENTS } from './codearts-permissions'

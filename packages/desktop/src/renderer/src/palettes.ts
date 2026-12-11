@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 // The palettes the interface comes in. Each is a block of tokens in styles.css under
 // [data-palette]; this is the list the settings offer and the preference is checked against.

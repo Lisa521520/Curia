@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { knowledgeBaseSkillRefs, type KnowledgeBase, type RecommendedSkillRepo, type SkillRef } from '@antumi/protocol'
 
 // A short list, not a marketplace: what Curia's own features build on, and what it stands behind.

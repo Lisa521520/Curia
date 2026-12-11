@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AGENT_CALL_TOOLS, MANAGEMENT_TOOLS, PULL_REQUEST_TOOLS, RESERVED_MCP_SERVER_NAME, SQUAD_CALL_TOOLS } from '@antumi/protocol'
 import type { AcpDialect } from '../acp/acp-dialect'

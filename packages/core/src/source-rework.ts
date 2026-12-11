@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { ISSUE_STATUS_CATEGORIES, SourceOwnership, sourceOwnership, type PullRequestLink, type SourceTransitions } from '@antumi/protocol'
 import { assigneeNames } from './source-run-reconcile'

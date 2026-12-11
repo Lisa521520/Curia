@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { fetchWithAgentProxy } from './agent-proxy'
 import type { AgentKind, ResetCreditOutcome, ResetCredits, UsageWindow } from '@antumi/protocol'
 

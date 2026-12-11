@@ -1,3 +1,4 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
 /* Above the status bar, not a row under the workspace: a row would shorten the page. */
 .setup-guide {
   position: fixed;
@@ -16,8 +17,7 @@
 .setup-guide-content { min-width: 0; flex: 1; }
 .setup-guide-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .setup-guide-heading > [role='status'] { font-weight: 500; }
-.setup-guide-close { margin-left: auto; }
-/* The session list scrolls inside the card so the actions (and the close) stay reachable. */
+/* The session list scrolls inside the card so the actions stay reachable. */
 .setup-guide .resumable-sessions { max-height: min(38vh, 320px); overflow-y: auto; }
 .setup-guide-details { display: grid; justify-items: start; gap: 4px; color: var(--text-muted); }
 .setup-guide-details p { margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -27,8 +27,3 @@
   .setup-guide { width: calc(100vw - 16px); }
   .setup-guide-inner { gap: 4px; }
 }
-/* Where the guide is: connect, agent, history, done. */
-.setup-guide-steps { display: flex; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; }
-.setup-guide-steps li { flex: 1; padding: 4px 8px; border-radius: 6px; background: var(--fill); color: var(--text-muted); font-size: var(--ui-secondary-size); text-align: center; }
-.setup-guide-steps li[data-state="current"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
-.setup-guide-steps li[data-state="done"] { color: var(--status-done); }

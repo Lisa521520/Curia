@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
+import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
 import { t, useLocale } from '../i18n'
 import { setPreference, usePreferences, type AppearanceColors } from '../preferences'
 import { PALETTES, PALETTE_LABEL, type Palette } from '../palettes'
@@ -8,30 +8,31 @@ import {
 } from '../appearance-preferences'
 import { useAppearanceMode } from '../appearance'
 import { CopyButton } from './CopyButton'
-import { ChevronRightIcon, DownloadIcon, FolderIcon } from './icons'
-import { Segmented, SettingsRow, Stepper } from './SettingsControls'
+import { DownloadIcon, FolderIcon } from './icons'
+import { handleRadioKeys, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { ChatPicker } from './ChatPicker'
 import './lite-appearance-settings.css'
 
 const messages = {
-  description: ['选择应用中显示的颜色和字体', 'Choose the colors and typography used in the app'],
   style: ['视觉风格', 'Visual style'],
   mode: ['颜色模式', 'Color mode'],
-  presetDescription: ['先选择一个预设，再调整其颜色和字体', 'Choose a palette and customize its colors and fonts'],
   accent: ['强调色', 'Accent'],
   surface: ['背景', 'Background'],
   ink: ['前景', 'Foreground'],
   font: ['字体', 'Font'],
-  default: ['预设', 'Preset'],
-  custom: ['自定义', 'Custom'],
   copy: ['复制主题配置', 'Copy theme settings'],
   import: ['导入 JSON 主题', 'Import JSON theme'],
   export: ['导出主题', 'Export theme'],
   invalidImport: ['无法读取有效的主题 JSON 文件。', 'Could not read a valid JSON theme file.'],
   imported: ['主题已导入。', 'Theme imported.'],
-  advanced: ['高级', 'Advanced'],
+  typography: ['字体与阅读', 'Typography and reading'],
+  interface: ['界面偏好', 'Interface preferences'],
+  themeFile: ['主题文件', 'Theme file'],
   reset: ['重置为默认设置', 'Reset to defaults'],
   restoreColor: ['还原预设颜色', 'Restore preset color'],
+  language: ['语言', 'Language'],
+  translucentSidebar: ['半透明侧边栏', 'Translucent sidebar'],
+  translucentSidebarDescription: ['让背景透过侧边栏显示', 'Let the background show through the sidebar'],
   motion: ['界面动效', 'Interface motion'],
   motionOn: ['开启', 'On'],
   motionOff: ['关闭', 'Off'],
@@ -46,10 +47,6 @@ const messages = {
 
 function msg(key: keyof typeof messages, english: boolean): string {
   return messages[key][english ? 1 : 0]
-}
-
-export function useAppearanceDescription(): string {
-  return msg('description', useLocale((s) => s.locale) === 'en')
 }
 
 const modes = ['system', 'light', 'dark'] as const
@@ -90,15 +87,15 @@ export function LiteAppearanceSettings() {
   const uiFont = usePreferences((s) => s.uiFont)
   const uiFontSize = usePreferences((s) => s.uiFontSize)
   const uiMotion = usePreferences((s) => s.uiMotion)
+  const translucentSidebar = usePreferences((s) => s.translucentSidebar)
+  const language = usePreferences((s) => s.language)
   const chatFontSize = usePreferences((s) => s.chatFontSize)
   const terminalFontSize = usePreferences((s) => s.terminalFontSize)
   const codeFontFamily = usePreferences((s) => s.codeFontFamily)
   const activeMode = useAppearanceMode()
   const activeColors = appearanceStyle(palette, colors, activeMode)
   const fileInput = useRef<HTMLInputElement>(null)
-  const advancedId = useId()
   const [notice, setNotice] = useState<{ ok: boolean } | null>(null)
-  const [advanced, setAdvanced] = useState(false)
   const importTheme = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -115,81 +112,83 @@ export function LiteAppearanceSettings() {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'antumi-theme.json'
+    link.download = 'curia-theme.json'
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const colorControl = (key: ColorKey, labelId: string) =>
     <div className="lite-appearance-color-actions">
-      {key === 'accent' && <Segmented
-        labelId={labelId}
-        value={colors[activeMode][key] ? 'custom' : 'default'}
-        options={[{ value: 'default', label: text('default') }, { value: 'custom', label: text('custom') }]}
-        onChange={(value) => setAppearanceColor(activeMode, key, value === 'default' ? '' : activeColors[key])}
-      />}
-      {key !== 'accent' && colors[activeMode][key] && <button type="button" className="lite-appearance-reset" onClick={() => setAppearanceColor(activeMode, key, '')}>{text('restoreColor')}</button>}
+      {colors[activeMode][key] && <button type="button" className="button ghost" aria-label={`${text(key)}：${text('restoreColor')}`} onClick={() => setAppearanceColor(activeMode, key, '')}>{text('restoreColor')}</button>}
       <ColorField labelId={labelId} color={activeColors[key]} onChange={(color) => setAppearanceColor(activeMode, key, color)} />
     </div>
   return <div className="lite-appearance">
-    <section className="lite-appearance-style" aria-label={text('style')}>
-      <h3>{text('style')}</h3>
+    <SettingsGroup title={text('style')}>
       <SettingsRow label={text('mode')} control={(labelId) =>
-        <div className="lite-mode-options" role="radiogroup" aria-labelledby={labelId}>
+        <div className="lite-mode-options" role="radiogroup" aria-labelledby={labelId} onKeyDown={handleRadioKeys}>
           {modes.map((mode) => {
             const label = t(mode === 'system' ? 'SettingsPage.system' : mode === 'light' ? 'SettingsPage.light' : 'SettingsPage.dark')
             return <button type="button" key={mode} className="lite-mode-button" role="radio" aria-label={label}
-              aria-checked={theme === mode} title={label} onClick={() => setPreference('theme', mode)}>
+              aria-checked={theme === mode} tabIndex={theme === mode ? 0 : -1} title={label} onClick={() => setPreference('theme', mode)}>
               <ModeThumbnail mode={mode} palette={palette} colors={colors} />
             </button>
           })}
         </div>
       } />
-      <SettingsRow label={t('SettingsPage.theme')} description={text('presetDescription')} control={(labelId) =>
+      <SettingsRow label={t('SettingsPage.theme')} control={(labelId) =>
         <div className="lite-appearance-theme-actions">
           <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(event) => void importTheme(event)} aria-label={text('import')} />
-          <button type="button" className="lite-theme-action" title={text('export')} aria-label={text('export')} onClick={exportTheme}><DownloadIcon /></button>
-          <CopyButton label={text('copy')} text={exportVisualAppearance(activeMode)} />
-          <span className="lite-palette-wrap"><span aria-hidden="true" className="lite-palette-mark">Aa</span><ChatPicker label={t('SettingsPage.theme')} value={palette} placeholder="" placement="below"
+          <span className="lite-palette-wrap"><ChatPicker label={t('SettingsPage.theme')} value={palette} placeholder="" placement="below"
             options={PALETTES.map((id) => ({ value: id, label: PALETTE_LABEL[id].name }))}
             onChange={(value) => { const next = PALETTES.find((id) => id === value); if (next) setAppearancePalette(next) }} /></span>
         </div>
       } />
       {(['accent', 'surface', 'ink'] as const).map((key) => <SettingsRow key={key} label={text(key)} control={(id) => colorControl(key, id)} />)}
-      <SettingsRow label={text('font')} control={(labelId) =>
-        <Segmented labelId={labelId} value={uiFont}
-          options={[{ value: 'serif', label: text('fontSerif') }, { value: 'sans', label: text('fontSans') }, { value: 'mono', label: text('fontMono') }]}
-          onChange={(next) => setPreference('uiFont', next)} />
+      <SettingsRow label={text('themeFile')} control={() =>
+        <div className="lite-appearance-theme-actions">
+          <button type="button" className="button" onClick={() => fileInput.current?.click()}><FolderIcon />{text('import')}</button>
+          <button type="button" className="button" onClick={exportTheme}><DownloadIcon />{text('export')}</button>
+          <CopyButton label={text('copy')} text={exportVisualAppearance(activeMode)} />
+        </div>
       } />
       {notice && <p className="lite-theme-notice" data-error={!notice.ok} role="status">{text(notice.ok ? 'imported' : 'invalidImport')}</p>}
-    </section>
-    <section className="lite-appearance-advanced">
-      <div className="lite-appearance-advanced-header">
-        <button className="lite-appearance-expand" type="button" aria-expanded={advanced} aria-controls={advancedId} onClick={() => setAdvanced(!advanced)}>
-          {text('advanced')}<ChevronRightIcon />
-        </button>
-        <button type="button" className="lite-appearance-reset" onClick={() => { resetVisualAppearance(); setNotice(null) }}>{text('reset')}</button>
-      </div>
-      <div id={advancedId} hidden={!advanced}>
-        <SettingsRow label={text('motion')} control={(labelId) =>
-          <Segmented labelId={labelId} value={uiMotion}
-            options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'on', label: text('motionOn') }, { value: 'off', label: text('motionOff') }]}
-            onChange={(next) => setPreference('uiMotion', next)} />
-        } />
-        <SettingsRow label={text('import')} control={() => <button type="button" className="lite-appearance-select" onClick={() => fileInput.current?.click()}><FolderIcon /> {text('import')}</button>} />
-        <SettingsRow label={text('interfaceSize')} control={(labelId) =>
-          <Stepper labelId={labelId} value={uiFontSize} min={10} max={22} unit="px" onChange={(next) => setPreference('uiFontSize', next)} />
-        } />
-        <SettingsRow label={text('readingSize')} control={(labelId) =>
-          <Stepper labelId={labelId} value={chatFontSize} min={10} max={20} unit="px" onChange={(next) => setPreference('chatFontSize', next)} />
-        } />
-        <SettingsRow label={text('codeSize')} control={(labelId) =>
-          <Stepper labelId={labelId} value={terminalFontSize} min={10} max={20} unit="px" onChange={(next) => setPreference('terminalFontSize', next)} />
-        } />
-        <SettingsRow label={text('codeFont')} control={(labelId) =>
-          <input className="lite-appearance-font-input" aria-labelledby={labelId} value={codeFontFamily}
-            onChange={(event) => setPreference('codeFontFamily', event.target.value.slice(0, 200))} />
-        } />
-      </div>
-    </section>
+      <SettingsRow label={text('translucentSidebar')} description={text('translucentSidebarDescription')} control={(labelId) =>
+        <Toggle labelId={labelId} checked={translucentSidebar} onChange={(next) => setPreference('translucentSidebar', next)} />
+      } />
+    </SettingsGroup>
+    <SettingsGroup title={text('typography')}>
+      <SettingsRow label={text('font')} control={() =>
+        <ChatPicker label={text('font')} value={uiFont} placeholder="" placement="below" hideHeading
+          options={[{ value: 'serif', label: text('fontSerif') }, { value: 'sans', label: text('fontSans') }, { value: 'mono', label: text('fontMono') }]}
+          onChange={(next) => { if (next === 'serif' || next === 'sans' || next === 'mono') setPreference('uiFont', next) }} />
+      } />
+      <SettingsRow label={text('interfaceSize')} control={(labelId) =>
+        <Stepper labelId={labelId} value={uiFontSize} min={10} max={22} unit="px" onChange={(next) => setPreference('uiFontSize', next)} />
+      } />
+      <SettingsRow label={text('readingSize')} control={(labelId) =>
+        <Stepper labelId={labelId} value={chatFontSize} min={10} max={20} unit="px" onChange={(next) => setPreference('chatFontSize', next)} />
+      } />
+      <SettingsRow label={text('codeSize')} control={(labelId) =>
+        <Stepper labelId={labelId} value={terminalFontSize} min={10} max={20} unit="px" onChange={(next) => setPreference('terminalFontSize', next)} />
+      } />
+      <SettingsRow label={text('codeFont')} control={(labelId) =>
+        <input className="input lite-appearance-font-input" aria-labelledby={labelId} value={codeFontFamily}
+          onChange={(event) => setPreference('codeFontFamily', event.target.value.slice(0, 200))} />
+      } />
+    </SettingsGroup>
+    <SettingsGroup title={text('interface')}>
+      <SettingsRow label={text('language')} control={() =>
+        <ChatPicker label={text('language')} value={language} placeholder="" placement="below" hideHeading
+          options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'zh-CN', label: '简体中文' }, { value: 'en', label: 'English' }]}
+          onChange={(next) => { if (next === 'system' || next === 'zh-CN' || next === 'en') setPreference('language', next) }} />
+      } />
+      <SettingsRow label={text('motion')} control={() =>
+        <ChatPicker label={text('motion')} value={uiMotion} placeholder="" placement="below" hideHeading
+          options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'on', label: text('motionOn') }, { value: 'off', label: text('motionOff') }]}
+          onChange={(next) => { if (next === 'system' || next === 'on' || next === 'off') setPreference('uiMotion', next) }} />
+      } />
+    </SettingsGroup>
+    <div className="settings-page-actions">
+      <button type="button" className="button" onClick={() => { resetVisualAppearance(); setNotice(null) }}>{text('reset')}</button>
+    </div>
   </div>
 }

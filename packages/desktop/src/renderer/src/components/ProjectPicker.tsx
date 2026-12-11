@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useCallback, useState, type FormEvent } from 'react'
 import { MAX_TASK_REPOS, type TaskRepo, type ProjectChoice } from '@antumi/protocol'
@@ -5,6 +6,7 @@ import { perform, useCore } from '../core-store'
 import { canPickFolder, canPickLocalWindowsFolder, pickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { Popover } from './Popover'
+import { LayoutReveal } from './LayoutReveal'
 import { ArrowUpIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, FolderIcon } from './icons'
 import './project-picker-summary.css'
 import { ProjectIcon } from './ProjectIcon'
@@ -116,21 +118,21 @@ function ProjectMenu({
   const [copiesOpen, setCopiesOpen] = useState(false)
   const { sources, copies } = availableProjects(recent, selected)
   const rows = (choices: readonly ProjectChoice[]) => choices.map((choice) => (
-    <li key={choice.path} className="menu-row">
+    <li key={choice.path} className="menu-row project-picker-choice-row">
       <button type="button" className="menu-item" title={projectChoiceTitle(choice)} onClick={() => onAdd(choice.path)}>
         <ProjectChoiceLabel choice={choice} location={location(choice.path)} />
       </button>
       <button type="button" className="icon-button"
         title={t('ProjectPicker.removeFromRecentProjectsExistingTasksAndConversations')}
         aria-label={t('ProjectPicker.removeFromRecentProjects', { value1: projectName(choice.path) })}
-        onClick={() => onForget(choice.path)}>×</button>
+        onClick={() => onForget(choice.path)}><CloseIcon /></button>
     </li>
   ))
   const selectedRow = (project: ProjectEntry, index: number) => {
     const choice = manage?.descriptions[index]
     if (!manage || !choice) return null
     return (
-      <li key={project.path} className="menu-row project-picker-selected-row">
+      <li key={project.path} className="menu-row project-picker-selected-row project-picker-choice-row">
         <div className="menu-item chat-projects-item chat-projects-primary"
           title={[projectChoiceTitle(choice), project.worktreePath && `worktree：${project.worktreePath}`].filter(Boolean).join('\n')}>
           <ProjectChoiceLabel choice={choice} location={location(project.path)} badge />
@@ -167,14 +169,14 @@ function ProjectMenu({
               onClick={() => setCopiesOpen(!copiesOpen)}>
               <ChevronRightIcon /><span>{t('ProjectChoices.worktree')}</span><span className="project-copies-count">{copies.length}</span>
             </button>
-            {copiesOpen && <ul className="menu-list">{rows(copies)}</ul>}
+            <LayoutReveal open={copiesOpen}><ul className="menu-list">{rows(copies)}</ul></LayoutReveal>
           </>}
           <div className="menu-separator" />
         </>
       )}
       {!full && (canPickFolder() ? (
         folderOptions.map(({ label, source }) => (
-          <button key={source ?? 'folder'} type="button" className="menu-item" onClick={() => onBrowse(source)}>{label}</button>
+          <button key={source ?? 'folder'} type="button" className="menu-item" onClick={() => onBrowse(source)}><FolderIcon /><span>{label}</span></button>
         ))
       ) : (
         <PathForm onSubmit={onAdd} />

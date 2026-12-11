@@ -1,3 +1,5 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import { useLayoutSizeMotion } from './LayoutReveal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { VisualizationReference } from '@antumi/protocol'
 import { useCore } from '../core-store'
@@ -28,6 +30,7 @@ export function ChatVisualization({ scope, reference }: { scope: VisualizationSc
   const [panels, setPanels] = useState<VisualizationPanel[]>([])
   const [controls, setControls] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const { sizing, begin: beginSizeMotion } = useLayoutSizeMotion()
   const [awake, setAwake] = useState(false)
   const bridge = useMemo(() => crypto.randomUUID(), [scope.conversationId, scope.stageId, reference.path, generation])
   const key = `antumi.visualization:${scope.conversationId}:${scope.stageId}:${reference.path}`
@@ -69,7 +72,7 @@ export function ChatVisualization({ scope, reference }: { scope: VisualizationSc
       if (message.kind === 'height') { setHeight(Math.max(120, Math.ceil(message.height))); return }
       if (message.kind === 'controls') { setPanels(message.panels); return }
       if (message.kind === 'error') { clearTimeout(timer); setError(t('ChatVisualization.runtimeError')); return }
-      if (message.kind === 'display') { setExpanded(message.mode === 'fullscreen'); post({ kind: 'response', id: message.id, result: { mode: message.mode } }); return }
+      if (message.kind === 'display') { beginSizeMotion(); setExpanded(message.mode === 'fullscreen'); post({ kind: 'response', id: message.id, result: { mode: message.mode } }); return }
       if (message.kind === 'state') {
         const state = visualizationState(message.state)
         if (message.state !== null && state === null) { post({ kind: 'response', id: message.id, error: 'Invalid visualization state' }); return }
@@ -96,14 +99,14 @@ export function ChatVisualization({ scope, reference }: { scope: VisualizationSc
     const appearance = window.matchMedia('(prefers-color-scheme: dark)')
     appearance.addEventListener('change', updateTheme)
     return () => { canceled = true; clearTimeout(timer); window.removeEventListener('message', onMessage); observer.disconnect(); appearance.removeEventListener('change', updateTheme); if (pageUrl) void window.antumi?.visualizationRemove?.(pageUrl) }
-  }, [rpc, supported, canAuthorize, scope.conversationId, scope.stageId, reference.path, generation, bridge, key, getLocale()])
+  }, [rpc, supported, canAuthorize, scope.conversationId, scope.stageId, reference.path, generation, bridge, key, beginSizeMotion, getLocale()])
   const change = (panel: string, control: string, value: string | number | boolean) => frame.current?.contentWindow?.postMessage({ antumiVisualization: bridge, kind: 'control', panel, control, value }, '*')
-  return <div ref={container} className="chat-visualization" data-wide={reference.mode === 'wide' || undefined} data-expanded={expanded || undefined} onPointerEnter={() => setAwake(true)}>
+  return <div ref={container} className="chat-visualization" data-wide={reference.mode === 'wide' || undefined} data-expanded={expanded || undefined} data-layout-sizing={sizing || undefined} onPointerEnter={() => setAwake(true)}>
     <div className="chat-preview-head">
       <span className="chat-preview-title">{title}</span>
       <span className="chat-preview-actions">
         {panels.length > 0 && <button type="button" className="link-button" aria-expanded={controls} onClick={() => setControls(!controls)}>{t('ChatVisualization.adjust')}</button>}
-        <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? t('ChatVisualization.collapse') : t('ChatVisualization.expand')}</button>
+        <button type="button" className="link-button" aria-expanded={expanded} onClick={() => { beginSizeMotion(); setExpanded(!expanded) }}>{expanded ? t('ChatVisualization.collapse') : t('ChatVisualization.expand')}</button>
         <button type="button" className="tool-button" aria-label={t('ChatPreviewCard.reload')} onClick={() => setGeneration((n) => n + 1)}><RefreshIcon /></button>
       </span>
     </div>

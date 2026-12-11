@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { refreshActiveAgentProxy, buildActiveAgentChildEnv } from '../../agent-proxy'
 import { execFile } from 'node:child_process'
 import { realpathSync } from 'node:fs'

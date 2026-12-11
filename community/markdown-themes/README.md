@@ -1,3 +1,4 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # 提交 Markdown 社区主题
 
 社区主题通过本仓库的 Pull Request 收录，审核合并后随 Curia 版本发布。应用自动加载这里的主题包，不需要修改 TypeScript、注册主题列表或连接在线市场。目前目录尚无主题，欢迎提交原创或获得明确分发授权的样式。

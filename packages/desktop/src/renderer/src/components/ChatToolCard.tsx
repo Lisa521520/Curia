@@ -1,10 +1,13 @@
+// Modified for Curia; see MODIFICATIONS.md.
+import './conversation-workspace.css'
+import { LayoutReveal } from './LayoutReveal'
 import { localized, t, tr } from '../i18n'
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { terminalToolKind, type ChatDiff, type ChatItem, type ChatToolStatus } from '@antumi/protocol'
 import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey } from '../chat-state'
 import { showTerminal, useCore } from '../core-store'
-import { commandExitCode, diffCounts, elapsedText, runHeadline, toolDisplayStatus, toolLabel, toolRunStatus, toolTitle } from '../chat-tools'
+import { commandExitCode, diffCounts, elapsedText, isCommandTool, runHeadline, toolDisplayStatus, toolLabel, toolRunStatus, toolTitle } from '../chat-tools'
 import { DiffLines } from './DiffLines'
 import { ChatToolIcon } from './ChatToolIcon'
 import { ChatToolInput } from './ChatToolInput'
@@ -130,6 +133,7 @@ function DiffCount({ diffs }: { diffs: readonly ChatDiff[] }) {
 export function ChatEditsCard({ path, tools }: { path: string; tools: readonly ToolItem[] }) {
   const [first] = tools
   const [open, setOpen] = useDisclosure(`edits:${first ? itemKey(first) : path}`)
+  const searching = useContext(ChatFindExpansion)
   const shorten = useContext(ChatPaths)
   const finished = useJustFinished(tools.some((tool) => tool.status === 'running'))
   return (
@@ -142,14 +146,14 @@ export function ChatEditsCard({ path, tools }: { path: string; tools: readonly T
         <DiffCount diffs={tools.flatMap((tool) => tool.diffs)} />
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
       </button>
-      {open && <div className="chat-diffs">
+      <LayoutReveal open={open} immediate={searching}><div className="chat-diffs">
         {tools.map((tool, index) => (
           <div key={tool.id} className="chat-diff">
             <div className="chat-diff-path chat-edit-step">{tr('ChatToolCard.attempt', { value1: index + 1, value2: <DiffCount diffs={tool.diffs} />, value3: <ToolStatus status={tool.status} since={tool.at} /> })}</div>
             {tool.diffs.map((diff, at) => diff.patch && <DiffLines key={at} patch={diff.patch} path={diff.path} />)}
           </div>
         ))}
-      </div>}
+      </div></LayoutReveal>
     </div>
   )
 }
@@ -205,9 +209,11 @@ function ToolLine({ tool }: { tool: ToolItem }) {
       {/* Beside the row rather than in it: a button cannot hold another. */}
       <BackgroundStopButton tool={tool} />
       {held && <ChatMemoryHeld held={held} />}
-      {open && <CommandExit tool={tool} />}
-      {open && tool.input && <ChatToolInput name={tool.name} input={tool.input} />}
-      {open && tool.output && <ChatCopyRegion text={tool.output}><pre className="chat-tool-io">{searching ? tool.output : clipped(tool.output)}</pre></ChatCopyRegion>}
+      <LayoutReveal open={open && details} immediate={searching}>
+        <CommandExit tool={tool} />
+        {tool.input && <div className="chat-tool-field">{(!isCommandTool(tool.name) || Boolean(tool.output)) && <span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span>}<ChatToolInput name={tool.name} input={tool.input} /></div>}
+        {tool.output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><ChatCopyRegion text={tool.output}><pre className="chat-tool-io">{searching ? tool.output : clipped(tool.output)}</pre></ChatCopyRegion></div>}
+      </LayoutReveal>
     </div>
     </ChatCopyRegion>
   )
@@ -217,6 +223,7 @@ const NO_TOOLS: readonly ToolItem[] = []
 
 // Only execution exceptions reach the group header; exit results stay in each call's details.
 export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; summary?: string }) {
+  const searching = useContext(ChatFindExpansion)
   const [only] = tools
   const [open, setOpen] = useDisclosure(`run:${only ? itemKey(only) : ''}`)
   const shorten = useContext(ChatPaths)
@@ -247,11 +254,11 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
         {outcome.denied > 0 && <span className="chat-tool-status" data-status="denied">{tr('ChatToolCard.denied', { value1: outcome.denied })}</span>}
         {outcome.interrupted > 0 && <span className="chat-tool-status" data-status="interrupted">{tr('ChatToolCard.interrupted_530', { value1: outcome.interrupted })}</span>}
       </button>
-      {open && (
+      <LayoutReveal open={open} immediate={searching}>
         <div className="chat-tool-run-lines" style={{ '--chat-rail': `${(settled / tools.length) * 100}%` }}>
           {tools.map((tool) => <ToolLine key={itemKey(tool)} tool={tool} />)}
         </div>
-      )}
+      </LayoutReveal>
     </div>
   )
 }
@@ -289,10 +296,12 @@ export function ChatToolCard({ item }: { item: ToolItem }) {
         <ToolStatus status={status} since={item.at} />
       </button>
       {terminal && <button type="button" className="link-button chat-tool-aside" onClick={() => showTerminal(terminal)}>{t('ChatToolCard.viewInTerminalPanel')}</button>}
-      {open && <CommandExit tool={item} />}
-      {open && item.diffs.length > 0 && <ChatDiffs diffs={item.diffs} />}
-      {open && item.input && <ChatToolInput name={item.name} input={item.input} />}
-      {open && item.output && <ChatCopyRegion text={item.output}><pre className="chat-tool-io">{searching ? item.output : clipped(item.output)}</pre></ChatCopyRegion>}
+      <LayoutReveal open={open && details} immediate={searching}>
+        <CommandExit tool={item} />
+        {item.diffs.length > 0 && <ChatDiffs diffs={item.diffs} />}
+        {item.input && <div className="chat-tool-field">{(!isCommandTool(item.name) || Boolean(item.output)) && <span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span>}<ChatToolInput name={item.name} input={item.input} /></div>}
+        {item.output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><ChatCopyRegion text={item.output}><pre className="chat-tool-io">{searching ? item.output : clipped(item.output)}</pre></ChatCopyRegion></div>}
+      </LayoutReveal>
     </div>
   )
 }

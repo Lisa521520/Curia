@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { refreshActiveAgentProxy, applyActiveAgentProxy, blankProxyUnset } from './agent-proxy'
 import { Rejection } from './rejection'
 import { mkdtemp, readFile } from 'node:fs/promises'

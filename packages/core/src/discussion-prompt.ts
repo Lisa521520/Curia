@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, memberLetter, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 
 // What each member of a group chat is sent. A member keeps its own agent session, so after the

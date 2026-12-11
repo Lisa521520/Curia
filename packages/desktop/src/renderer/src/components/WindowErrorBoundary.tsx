@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { Component, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { logRendererError } from '../desktop-bridge'

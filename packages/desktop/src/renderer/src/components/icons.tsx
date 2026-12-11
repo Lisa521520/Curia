@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ReactElement } from 'react'
 import type { AgentKind } from '@antumi/protocol'
 import deepseekMark from '../assets/deepseek.svg'

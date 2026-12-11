@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { tasksWaitingOnUser } from '../attention'
 import { selectTask, useActionableItems, useTaskBoardOpen } from '../core-store'

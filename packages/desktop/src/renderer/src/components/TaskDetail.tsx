@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { useState } from 'react'
 import { checkChangePrimary, checkEditProjects, type Task } from '@antumi/protocol'
@@ -15,6 +16,7 @@ import { DependencyPicker, TaskDependents } from './DependencyPicker'
 import { ProjectPicker } from './ProjectPicker'
 import { TaskStarts } from './TaskStarts'
 import { TaskAutoRun } from './TaskAutoRun'
+import './task-secondary.css'
 
 // Drafts are local and saved on blur so a remote update never clobbers typing.
 function useDraft(value: string, save: (next: string) => void) {
@@ -95,8 +97,8 @@ function TaskDetailBody({ task }: { task: Task }) {
 
   return (
     <section className="detail task-detail" aria-label={t('NewTaskDialog.taskDetails')} {...images.handlers}>
-      <header className="detail-header">
-        <BoardCrumb />
+      <header className="detail-header task-detail-header">
+        <div className="task-detail-breadcrumb"><BoardCrumb /><span>{t('NewTaskDialog.taskDetails')}</span></div>
         <TaskAlerts task={task} />
         <SourceLink source={task.source} />
         <SaveIndicator taskId={task.id} />
@@ -105,7 +107,7 @@ function TaskDetailBody({ task }: { task: Task }) {
 
       <div className="task-detail-layout">
         <div className="task-detail-heading">
-          <input className="input title-input" {...title} maxLength={200} aria-label={t('ConversationList.title')} />
+          <input title={title.value} className="input title-input" {...title} maxLength={200} aria-label={t('ConversationList.title')} />
           <Lineage task={task} tasks={tasks} />
           <div className="task-detail-actions">
             <TaskSteps task={task} labelled />
@@ -118,10 +120,10 @@ function TaskDetailBody({ task }: { task: Task }) {
         </div>
 
         <aside className="task-detail-side" aria-label={t('TaskDetail.taskProperties')}>
-          <div className="task-props">
-            <TaskStatusMenu task={task} />
-          </div>
+          <h2 className="task-section-heading">{t('TaskDetail.taskProperties')}</h2>
           <dl className="props">
+            <dt>{t('TaskActions.status')}</dt>
+            <dd><TaskStatusMenu task={task} /></dd>
             <dt>{t('ChatMentionMenu.project')}</dt>
             <dd>
               <ProjectPicker
@@ -161,6 +163,7 @@ function TaskDetailBody({ task }: { task: Task }) {
         <div className="task-detail-main">
           <TaskPlanCard task={task} />
 
+          <h2 className="task-section-heading">{t('NewTaskDialog.taskDetails')}</h2>
           <MarkdownEditor
             className="task-detail-details"
             value={unsavedTaskText(task.id, 'details') ?? task.details}

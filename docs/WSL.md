@@ -1,4 +1,8 @@
+<!-- Modified for Curia; see MODIFICATIONS.md. -->
 # WSL 支持
+
+> **上游历史参考（不是当前 Curia 后端迁移指南）**：本文包含 Antumi 上游在 WSL 中部署后端的流程。当前 Curia Windows 发布版不承诺本文所述的后端迁移能力；本机 WSL 目录选择器与终端适配不等同于迁移后端。请先使用[当前新手指南](GETTING-STARTED.md)。
+
 
 > 状态：主进程、后端包和转发程序已写完，并在 Windows 运行器的 WSL 2 里从安装跑到了界面能连上 core（见「已验证」）。装好的 Windows 应用本身还没有人在 WSL 上用过，见「待验证」。
 

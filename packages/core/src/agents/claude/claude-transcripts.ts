@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { CONTEXT_COMPACTED } from '@antumi/protocol'
 import { z } from 'zod'

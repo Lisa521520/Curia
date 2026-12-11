@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AgentKind } from './agent'
 import { SkillRef } from './skills'
@@ -14,6 +15,8 @@ export const AgentProfileFields = z.object({
   description: z.string().trim().max(2000).default(''),
   instructions: z.string().trim().max(20000).default(''),
   agent: AgentKind,
+  // A user-selected avatar from Curia's numbered library; omitted by older clients.
+  avatarId: z.number().int().min(1).max(100).nullable().optional(),
   model: z.string().trim().min(1).max(200).nullable().default(null),
   effort: z.string().trim().min(1).max(200).nullable().default(null),
   modelProvider: ModelProviderId.nullable().default(null),

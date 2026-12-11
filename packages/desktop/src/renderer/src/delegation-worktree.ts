@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { agentCallOpen, type AgentCall, type ModelProvider } from '@antumi/protocol'
 import { effortLabel } from './components/ChatOptionsBar'
 import { t } from './i18n'

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ALL_TABS, focusBrowserConversation, focusBrowserTab, useBrowserTabs } from './browser-state'
 import { dockPanelWindow, hidePanelWindow, onPanelCommand, onPanelRequestClose, sendPanelQuote } from './desktop-bridge'
 import { exportFileTabs, fileScopeKey, importFileTabs, revealedFolder, updateFileTabs } from './file-tabs'

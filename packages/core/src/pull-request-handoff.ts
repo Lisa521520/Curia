@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { withoutInvisible, type PullRequestCheck, type PullRequestComment, type PullRequestLink, type PullRequestReview, type PullRequestStatus } from '@antumi/protocol'
 
 // What of a pull request goes to the task's agent: failed checks, or review comments. Both come

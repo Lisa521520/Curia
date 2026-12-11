@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { usePreferences } from '../preferences'
 import { SupportActions } from './ContactAuthor'
 import { t } from '../i18n'
@@ -124,62 +125,64 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
           <h2 id="task-launch-title">{t('TaskLaunchDialog.startTask')}</h2>
           <button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={closeTaskLaunch}><CloseIcon /></button>
         </header>
-        <div className="task-launch-summary">
-          <p className="task-launch-name">{task.title}</p>
-          {squadsSupported && <button type="button" className="link-button" disabled={busy} onClick={onSquad}>{t('SquadLaunchDialog.assignToDevelopmentSquad')}</button>}
-        </div>
-        <fieldset className="task-launch-fields" disabled={busy}>
-          <div className="task-launch-field"><span>Agent</span>
-            <ChatPicker
-              label="Agent"
-              hideHeading
-              value={agent ?? ''}
-              placeholder={t('AgentPicker.chooseAgent')}
-              size="field"
-              placement="below"
-              options={agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : t('AgentPicker.notInstalled') }))}
-              onChange={(value) => {
-                const next = agents.find((each) => each === value)
-                if (next) { setAgent(next); setProviderId(conversation?.agent === next ? conversation.modelProvider ?? null : defaultProvider(next)); setChoices({}) }
-              }}
-            />
+        <div className="task-launch-content">
+          <div className="task-launch-summary">
+            <p className="task-launch-name">{task.title}</p>
+            {squadsSupported && <button type="button" className="link-button" disabled={busy} onClick={onSquad}>{t('SquadLaunchDialog.assignToDevelopmentSquad')}</button>}
           </div>
-          {hasProviderChoice && agent && (
-            <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>
-              <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed || !routeReady}
-                onChange={(next) => { setProviderId(next); setChoices({}) }} />
-            </div>
-          )}
-          {supported && <>
-            <div className="task-launch-field"><span>{t('AgentModelPicker.model')}</span>
-              <AgentModelPicker catalog={catalog} choice={choice} size="field" onChange={choose} />
-            </div>
-            <div className="task-launch-field"><span>{t('TaskLaunchDialog.mode')}</span>
+          <fieldset className="task-launch-fields" disabled={busy}>
+            <div className="task-launch-field"><span>{t('NewTaskDialog.assignee')}</span>
               <ChatPicker
-                label={t('TaskLaunchDialog.mode')}
+                label={t('NewTaskDialog.assignee')}
                 hideHeading
-                tone={modeTone(mode)}
-                value={mode}
-                placeholder={t('SettingsPage.planning')}
+                value={agent ?? ''}
+                placeholder={t('AgentPicker.chooseAgent')}
                 size="field"
                 placement="below"
-                options={options.map((each) => ({ ...each, disabled: each.disabled || checkStartMode(dependencies, each.value) !== null }))}
+                options={agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : t('AgentPicker.notInstalled') }))}
                 onChange={(value) => {
-                  const selected = ChatPermissionMode.safeParse(value)
-                  if (agent && selected.success) setModes((known) => ({ ...known, [agent]: selected.data }))
+                  const next = agents.find((each) => each === value)
+                  if (next) { setAgent(next); setProviderId(conversation?.agent === next ? conversation.modelProvider ?? null : defaultProvider(next)); setChoices({}) }
                 }}
               />
             </div>
-          </>}
-        </fieldset>
-        <p className="task-launch-description muted">
-          {checkStartMode(dependencies, 'ask') ? t('TaskLaunchDialog.dependenciesAreUnfinishedOnlyPlanningIsAvailableNow') : options.find((each) => each.value === mode)?.description ?? t('TaskLaunchDialog.planFirstThenExecuteAfterApproval')}
-        </p>
-        {inPlace && mode !== 'plan' && mode !== 'readOnly' && <p className="task-launch-description muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
-        <OtherProjectsHint agent={agent} projectCount={task.repos.length} />
-        {agent && routeReady && !onProvider && !missingProvider && <AgentQuotaHint agent={agent} model={modelText(model)} />}
-        {blocker && <p className="modal-error">{reasonText(blocker, blocker)}</p>}
-        {error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
+            {hasProviderChoice && agent && (
+              <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>
+                <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed || !routeReady}
+                  onChange={(next) => { setProviderId(next); setChoices({}) }} />
+              </div>
+            )}
+            {supported && <>
+              <div className="task-launch-field"><span>{t('AgentModelPicker.model')}</span>
+                <AgentModelPicker catalog={catalog} choice={choice} size="field" onChange={choose} />
+              </div>
+              <div className="task-launch-field"><span>{t('TaskLaunchDialog.mode')}</span>
+                <ChatPicker
+                  label={t('TaskLaunchDialog.mode')}
+                  hideHeading
+                  tone={modeTone(mode)}
+                  value={mode}
+                  placeholder={t('SettingsPage.planning')}
+                  size="field"
+                  placement="below"
+                  options={options.map((each) => ({ ...each, disabled: each.disabled || checkStartMode(dependencies, each.value) !== null }))}
+                  onChange={(value) => {
+                    const selected = ChatPermissionMode.safeParse(value)
+                    if (agent && selected.success) setModes((known) => ({ ...known, [agent]: selected.data }))
+                  }}
+                />
+              </div>
+            </>}
+          </fieldset>
+          <p className="task-launch-description muted">
+            {checkStartMode(dependencies, 'ask') ? t('TaskLaunchDialog.dependenciesAreUnfinishedOnlyPlanningIsAvailableNow') : options.find((each) => each.value === mode)?.description ?? t('TaskLaunchDialog.planFirstThenExecuteAfterApproval')}
+          </p>
+          {inPlace && mode !== 'plan' && mode !== 'readOnly' && <p className="task-launch-description muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
+          <OtherProjectsHint agent={agent} projectCount={task.repos.length} />
+          {agent && routeReady && !onProvider && !missingProvider && <AgentQuotaHint agent={agent} model={modelText(model)} />}
+          {blocker && <p className="modal-error">{reasonText(blocker, blocker)}</p>}
+          {error && <p className="modal-error" role="alert">{error}<SupportActions error={error} /></p>}
+        </div>
         <footer className="modal-footer">
           <button type="button" className="button ghost" disabled={busy} onClick={closeTaskLaunch}>{t('Common.cancel')}</button>
           <button type="submit" className="button primary" disabled={busy || !agent || blocker !== null || !routeReady || missingProvider}>{busy ? t('DiscussionDraft.starting') : label}</button>

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -103,13 +104,13 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
   useEffect(() => {
     if (!draft || focus) return
     const type = (event: KeyboardEvent) => {
-      if (document.activeElement === input.current || event.metaKey || event.ctrlKey || event.altKey) return
+      if (!container.current?.getClientRects().length || document.activeElement === input.current || event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key === 'Escape') setDraft(null)
       else if (event.key.length === 1 || event.key === 'Process') input.current?.focus()
     }
     document.addEventListener('keydown', type, true)
     return () => document.removeEventListener('keydown', type, true)
-  }, [draft, focus])
+  }, [container, draft, focus])
 
   useEffect(() => {
     mark(draftName, draft ? [draft.range] : [])

@@ -1,8 +1,10 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { useEffect, useRef } from 'react'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { useProjectTrust } from '../project-trust'
 import { CloseIcon } from './icons'
+import './secondary-project-dialogs.css'
 
 // Asks before Curia first runs a project's own commands, and again whenever they change: they
 // come from the repo, which the user may not have written.
@@ -22,6 +24,7 @@ function TrustForm() {
   return <dialog ref={dialog} className="modal project-trust-dialog" aria-labelledby="project-trust-title" onCancel={(event) => { event.preventDefault(); answer(false) }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); answer(true) }}>
       <header className="modal-header"><h2 id="project-trust-title">{t('ProjectTrustDialog.runCommandsFromProjectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={() => answer(false)}><CloseIcon /></button></header>
+      <div className="project-trust-content">
       <p className="project-trust-path">{info.path}/.antumi/project.json</p>
       {commands.map(([name, when, command]) => command && (
         <div key={name} className="project-trust-command">
@@ -36,6 +39,7 @@ function TrustForm() {
         </div>
       ) : null}
       <p className="project-trust-note">{t('ProjectTrustDialog.commandsRunInYourLoginShellInsideThe')}</p>
+      </div>
       <footer className="modal-footer"><button type="button" className="button ghost" onClick={() => answer(false)}>{t('Common.cancel')}</button>{asking.canSkip && <button type="button" className="button" onClick={() => answer('skip')}>{t('ProjectTrustDialog.skipOnce')}</button>}<button type="submit" className="button primary">{t('ProjectTrustDialog.allowAndContinue')}</button></footer>
     </form>
   </dialog>

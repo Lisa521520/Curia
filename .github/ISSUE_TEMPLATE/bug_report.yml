@@ -1,3 +1,4 @@
+# Modified for Curia; see MODIFICATIONS.md.
 name: 问题反馈 / Bug report
 description: 报告异常、错误或不符合预期的行为 / Report a problem with Curia
 body:

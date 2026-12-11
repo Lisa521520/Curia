@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import {
   AgentProfileFields, ChatCommandFields, MANAGEMENT_EDIT_TOOLS, MANAGEMENT_READ_TOOLS, MANAGEMENT_TOOLS, SquadFields, rpcMethods,
@@ -78,7 +79,13 @@ const EditId = z.object({ id: z.string().uuid() })
 // The mode a profile works in when delegated to is the user's to set: an agent setting it could hand
 // its own work to a member asking nothing. Who it answers is the user's too: an agent could put
 // one on a chat platform, or take one off. An edit keeps what the user set.
-const ProfileInput = AgentProfileFields.omit({ delegationMode: true, audience: true })
+// Avatars are also the user's visual choice.
+const ProfileInput = AgentProfileFields.omit({ delegationMode: true, audience: true, avatarId: true })
+const SquadInput = z.object(SquadFields.shape).omit({ avatarId: true })
+const SquadCreateInput = SquadInput.strict().superRefine((fields, ctx) => {
+  const parsed = SquadFields.safeParse(fields)
+  if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ ...issue })
+})
 
 const tools = [
   tool(MANAGEMENT_TOOLS.profileList, 'agent-profiles',
@@ -96,10 +103,10 @@ const tools = [
     'squads.list', rpcMethods['squads.list'].params),
   tool(MANAGEMENT_TOOLS.squadCreate, 'squads',
     '创建团队配置，不会启动任务。提供 2–5 名成员，成员 id 为各自唯一 UUID，leaderId 指向其中一名主持人，至少一名成员（可为主持人）capability 为 develop。主持人的协调会话始终只读；若设为 develop，可通过普通开发队列向自己派活。可用 profileId 引用已保存的智能体；先查询配置获取 ID。成功返回团队和 ID。',
-    'squads.create', rpcMethods['squads.create'].params.strict()),
+    'squads.create', SquadCreateInput),
   editTool(MANAGEMENT_TOOLS.squadUpdate, 'squads',
     '修改已保存的团队配置。id 必填，只传要改的字段，未传的字段保持原值；members 整体替换，修改成员时传完整成员列表，并保持 leaderId 指向有效主持人、至少一名 develop 成员（可为主持人）。主持人的协调会话始终只读。先查询团队获取 ID 和当前成员；正在运行的团队任务不受影响。成功返回修改后的团队。',
-    z.object(SquadFields.shape).partial().extend(EditId.shape).strict(), '团队', (rpc) => rpc.call('squads.list', {}),
+    SquadInput.partial().extend(EditId.shape).strict(), '团队', (rpc) => rpc.call('squads.list', {}),
     'squads.update', rpcMethods['squads.update'].params),
   tool(MANAGEMENT_TOOLS.scheduleList, 'schedules',
     '列出一次性预约及近期执行记录，包含 ID、目标、状态、计划时间和错误。只读。',
