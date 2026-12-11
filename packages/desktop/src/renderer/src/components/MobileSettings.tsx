@@ -1,6 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PairingQrCode } from './PairingQrCode'
+import { SlidingSegments } from './SlidingSegments'
 import { WechatRemoteSettings } from './WechatRemoteSettings'
 import {
   MOBILE_BRIDGE_DEFAULT_PORT, MOBILE_DEFAULT_PORT, MOBILE_EXTRA_HOSTS_MAX, MOBILE_RELAY_DEFAULT_PORT, MobileBridgeAddress, MobileExtraHost, PROJECT_GITHUB_URL,
@@ -69,7 +70,7 @@ export function MobileSettings() {
   const active = tabs.find((tab) => tab.id === selected) ?? tabs[0]
   if (!active) return <p className="settings-subsection-note">{t('MobileSettings.loading')}</p>
 
-  const onTabsKey = (event: KeyboardEvent<HTMLDivElement>) => {
+  const onTabsKey = (event: KeyboardEvent<HTMLElement>) => {
     const index = tabs.indexOf(active)
     let next: number
     switch (event.key) {
@@ -89,14 +90,14 @@ export function MobileSettings() {
   return (
     <>
       <SettingsGroup title={t('MobileSettings.ways')}>
-        <div className="mobile-connection-tabs" role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
+        <SlidingSegments className="mobile-connection-tabs" selection={active.id} role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
           {tabs.map((tab) => (
-            <button key={tab.id} id={`${id}-tab-${tab.id}`} type="button" role="tab" aria-selected={tab === active}
+            <button key={tab.id} id={`${id}-tab-${tab.id}`} type="button" role="tab" data-segment-value={tab.id} aria-selected={tab === active}
               aria-controls={`${id}-panel-${tab.id}`} tabIndex={tab === active ? 0 : -1} onClick={() => setSelected(tab.id)}>
               {tab.label}
             </button>
           ))}
-        </div>
+        </SlidingSegments>
         {tabs.map((tab) => (
           <div key={tab.id} id={`${id}-panel-${tab.id}`} role="tabpanel" aria-labelledby={`${id}-tab-${tab.id}`} hidden={tab !== active} tabIndex={0}>
             {tab.panel}
@@ -513,6 +514,7 @@ function DeviceRow({ device, onStatus }: { device: MobileDevice; onStatus: (stat
       control={(labelId) => (
         <div className="mobile-device-controls">
           <Segmented
+            sliding
             labelId={labelId}
             value={device.access}
             options={[{ value: 'view', label: t('MobileSettings.view') }, { value: 'operate', label: t('MobileSettings.operate') }]}

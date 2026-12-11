@@ -5,14 +5,15 @@
 .wechat-notifications { border-top: 1px solid var(--border); }
 .wechat-notifications-heading { padding: 14px 0 0; }
 .wechat-notifications-heading h4 { margin: 0; }
-.wechat-conversation-picker { max-width: min(16rem, 45vw); }
+.wechat-conversation-picker { display: inline-flex; width: min(20rem, 45vw); max-width: 100%; min-width: 0; }
+.settings .wechat-conversation-picker .chat-picker { width: 100%; min-width: 0; }
 .mobile-port { width: 88px; }
 .mobile-push { width: 240px; }
 .mobile-hosts { width: 240px; }
 .mobile-field-error { color: var(--danger); }
 .mobile-state-failed { color: var(--danger); font-size: var(--ui-secondary-size); }
 .mobile-empty { padding: 12px 0; }
-.mobile-connection-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.mobile-connection-tabs { --segment-pill-fill: var(--accent-bg); --segment-selected-text: var(--accent); display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .mobile-connection-tabs button { padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-size); cursor: pointer; }
 .mobile-connection-tabs button:hover { background: var(--fill); color: var(--text); }
 .mobile-connection-tabs button[aria-selected='true'] { background: var(--accent-bg); color: var(--accent); }

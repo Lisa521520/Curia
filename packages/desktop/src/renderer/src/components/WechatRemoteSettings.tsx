@@ -4,9 +4,35 @@ import { askConfirm } from '../confirm-dialog'
 import { perform, useCore } from '../core-store'
 import { t } from '../i18n'
 import { PairingQrCode } from './PairingQrCode'
+import { ChatPicker } from './ChatPicker'
 import { SettingsRow, Toggle } from './SettingsControls'
 
 const conversationTitle = (conversation: { title: string }) => conversation.title || t('WechatRemote.untitled')
+
+function ConversationPicker({ label, candidates, value, onChange, disabled }: {
+  label: string
+  candidates: readonly Conversation[]
+  value: string | null
+  onChange: (id: string) => void
+  disabled?: boolean
+}) {
+  return (
+    <span className="wechat-conversation-picker">
+      <ChatPicker
+        label={label}
+        placeholder={t(candidates.length ? 'WechatRemote.select' : 'WechatRemote.noConversations')}
+        options={candidates.map(conversation => ({ value: conversation.id, label: conversationTitle(conversation) }))}
+        value={value}
+        onChange={onChange}
+        disabled={disabled || candidates.length === 0}
+        placement="below"
+        size="field"
+        search={{ label: t('ConversationList.searchConversations'), empty: t('ConversationList.noConversationsMatch') }}
+        hideHeading
+      />
+    </span>
+  )
+}
 
 function stateText(status: WechatRemoteStatus): string {
   const { state, error } = status
@@ -85,7 +111,7 @@ export function WechatRemoteSettings() {
         <SettingsRow
           label={t('WechatRemote.conversation')}
           description={confirm ? t('WechatRemote.authorizeDescription') : authorized ? t('WechatRemote.currentDescription') : undefined}
-          control={(labelId) => (
+          control={() => (
             <form className="mobile-inline-form" onSubmit={(event) => {
               event.preventDefault()
               if (!canSelect) return
@@ -93,10 +119,7 @@ export function WechatRemoteSettings() {
                 ? client.call('wechatRemote.confirmPairing', { id: pairing.id, conversationId: selected })
                 : client.call('wechatRemote.bindConversation', { conversationId: selected, ...(authorized ? { retainAllowed: true } : {}) }))
             }}>
-              <select className="input wechat-conversation-picker" aria-labelledby={labelId} value={canSelect ? selected : ''} onChange={(event) => setSelected(event.target.value)}>
-                <option value="">{t(candidates.length ? 'WechatRemote.select' : 'WechatRemote.noConversations')}</option>
-                {candidates.map((candidate) => <option key={candidate.id} value={candidate.id}>{conversationTitle(candidate)}</option>)}
-              </select>
+              <ConversationPicker label={t('WechatRemote.conversation')} candidates={candidates} value={canSelect ? selected : null} onChange={setSelected} disabled={busy} />
               <button type="submit" className={confirm ? 'button primary' : 'button'} disabled={busy || !canSelect || (!confirm && selected === status.conversationId)}>
                 {t(confirm ? 'WechatRemote.authorize' : 'MobileSettings.save')}
               </button>
@@ -143,7 +166,7 @@ function WechatConversationAccess({ candidates, active, authorized, busy, change
       <SettingsRow
         label={t('WechatRemote.authorizedConversations')}
         description={t(full ? 'WechatRemote.authorizedLimit' : 'WechatRemote.authorizedDescription', { max: WECHAT_MAX_CONVERSATIONS })}
-        control={(labelId) => (
+        control={() => (
           <form className="mobile-inline-form" onSubmit={(event) => {
             event.preventDefault()
             if (!busy && !full && selectedAvailable) {
@@ -151,10 +174,7 @@ function WechatConversationAccess({ candidates, active, authorized, busy, change
               setSelected('')
             }
           }}>
-            <select className="input wechat-conversation-picker" aria-labelledby={labelId} value={selectedAvailable ? selected : ''} disabled={busy || full || !remaining.length} onChange={(event) => setSelected(event.target.value)}>
-              <option value="">{t('WechatRemote.select')}</option>
-              {remaining.map((candidate) => <option key={candidate.id} value={candidate.id}>{conversationTitle(candidate)}</option>)}
-            </select>
+            <ConversationPicker label={t('WechatRemote.authorizedConversations')} candidates={remaining} value={selectedAvailable ? selected : null} disabled={busy || full} onChange={setSelected} />
             <button className="button" type="submit" disabled={busy || full || !selectedAvailable}>{t('WechatRemote.addAccess')}</button>
           </form>
         )}

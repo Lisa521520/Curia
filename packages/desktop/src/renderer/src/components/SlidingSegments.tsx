@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent, type 
 import './sliding-segments.css'
 
 type SegmentGeometry = { x: number; y: number; w: number; h: number }
-const selectedSelector = ':scope > button[aria-checked="true"], :scope > button[aria-pressed="true"]'
+const selectedSelector = ':scope > button[aria-checked="true"], :scope > button[aria-pressed="true"], :scope > button[aria-selected="true"]'
 
 function segmentGeometry(container: HTMLElement, button: HTMLElement): SegmentGeometry | null {
   const a = container.getBoundingClientRect(), b = button.getBoundingClientRect()
@@ -82,7 +82,7 @@ export function SlidingSegments({ as = 'div', className = '', selection, initial
     return () => { observer.disconnect(); window.cancelAnimationFrame(frame.current) }
   }, [])
 
-  useLayoutEffect(() => { if (!initialPending.current) read(true) }, [selection])
+  useLayoutEffect(() => { if (!initialPending.current) read(true) }, [selection, children])
 
   const key = (event: KeyboardEvent<HTMLElement>) => {
     if (onKeyDown) { onKeyDown(event); return }
