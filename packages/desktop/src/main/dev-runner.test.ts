@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { devRunnerAvailable, devRunnerPaths, validDevRunnerRequest } from './dev-runner'
+import { DevRunner, devRunnerAvailable, devRunnerPaths, validDevRunnerRequest } from './dev-runner'
 
 it('accepts only development-runner API methods and paths', () => {
   expect(validDevRunnerRequest('/dev-runner/api/status', 'GET', undefined)).toBe(true)
@@ -33,5 +33,14 @@ it('does not probe the ordinary DSH Desktop plugin when an isolated DSH_HOME is 
     files.add(isolated.executable)
     files.add(isolated.plugin)
     expect(devRunnerAvailable(script, isolated.executable, isolated.plugin, 'win32', exists)).toBe(true)
+  } finally { vi.unstubAllEnvs() }
+})
+
+it('constructs on an empty profile without an optional desktop plugin', () => {
+  vi.stubEnv('DSH_HOME', join('test', 'fresh-dsh-home'))
+  try {
+    const runner = new DevRunner(join('test', 'nonexistent-host.mjs'))
+    expect(runner.available()).toBe(false)
+    runner.close()
   } finally { vi.unstubAllEnvs() }
 })

@@ -40,7 +40,13 @@ export class DevRunner {
   private closed = false
 
   private readonly paths = devRunnerPaths()
-  constructor(private readonly script: string, private readonly executable = this.paths.executable) {}
+  private readonly executable: string
+
+  // Instance fields are initialized before the constructor body, not before
+  // parameter default expressions. A fresh install may have no desktop runner.
+  constructor(private readonly script: string, executable?: string) {
+    this.executable = executable ?? this.paths.executable
+  }
   available(): boolean {
     return devRunnerAvailable(this.script, this.executable, this.paths.plugin)
   }
