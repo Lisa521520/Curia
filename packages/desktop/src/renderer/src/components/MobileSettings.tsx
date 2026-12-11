@@ -118,7 +118,6 @@ function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onSt
       <SettingsGroup title={t('MobileSettings.app')}>
         <SettingsRow
           label={t('MobileSettings.allow')}
-          description={t('MobileSettings.allowDescription')}
           control={(labelId) => <Toggle labelId={labelId} checked={status.enabled} onChange={(enabled) => void perform((rpc) => rpc.call('mobile.setEnabled', { enabled })).then(onStatus)} />}
         />
         {status.enabled && (
@@ -132,7 +131,6 @@ function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onSt
         {status.extraHosts && <ExtraHostsRow saved={status.extraHosts} onStatus={onStatus} />}
         <SettingsRow
           label={t('MobileSettings.guide')}
-          description={t('MobileSettings.guideDescription')}
           control={() => <button type="button" className="button" onClick={() => window.open(`${PROJECT_GITHUB_URL}/blob/main/docs/MOBILE.md`, '_blank', 'noopener,noreferrer')}>{t('MobileSettings.openGuide')}</button>}
         />
       </SettingsGroup>
@@ -140,7 +138,6 @@ function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onSt
         <SettingsGroup title={t('MobileSettings.devices')}>
           <SettingsRow
             label={t('MobileSettings.addPhone')}
-            description={t('MobileSettings.addPhoneDescription')}
             control={() => (
               <button type="button" className="button" disabled={status.state !== 'running'} onClick={() => void perform((rpc) => rpc.call('mobile.beginPairing', {}))}>
                 {status.pairing ? t('MobileSettings.newCode') : t('MobileSettings.addPhone')}
@@ -158,7 +155,6 @@ function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onSt
       <SettingsGroup title={t('MobileSettings.download')}>
         <SettingsRow
           label={t('MobileSettings.android')}
-          description={t('MobileSettings.clientBuildDescription')}
           control={() => <a className="button" href={`${PROJECT_GITHUB_URL}/tree/main/packages/mobile`} target="_blank" rel="noreferrer">{t('MobileSettings.clientSource')}</a>}
         />
         <SettingsRow
@@ -205,7 +201,6 @@ function WifiRow({ status }: { status: MobileStatus }) {
   return (
     <SettingsRow
       label={t('MobileSettings.wifi')}
-      description={t('MobileSettings.wifiDescription')}
       control={() => <span className="muted">{local.length > 0 ? local.join('、') : t('MobileSettings.wifiNone')}</span>}
     />
   )
@@ -542,7 +537,6 @@ function PushRow({ status, onStatus }: { status: MobileStatus; onStatus: (status
   return (
     <SettingsRow
       label={t('MobileSettings.pushUrl')}
-      description={t('MobileSettings.pushDescription')}
       control={(labelId) => (
         <form className="mobile-inline-form" onSubmit={(event) => {
           event.preventDefault()

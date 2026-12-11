@@ -180,7 +180,6 @@ function WechatNotificationSettings({ notifications, busy, change }: {
     <section className="wechat-notifications" aria-labelledby={title}>
       <div className="wechat-notifications-heading">
         <h4 id={title} className="settings-row-label">{t('WechatRemote.notifications')}</h4>
-        <p className="settings-row-description">{t('WechatRemote.notificationsDescription')}</p>
       </div>
       {WechatRemoteNotification.options.map((kind) => (
         <SettingsRow key={kind} label={t(`WechatRemote.notification.${kind}`)}

@@ -62,7 +62,7 @@ describe('backend location settings', () => {
   it('says where it runs now and what WSL does not have yet', () => {
     const html = settings(LOCAL)
     expect(html).toMatch(/当前运行在.*>本机<\/span>.*切换位置/)
-    expect(html).toContain('后端在 WSL 里时暂时没有：手机在局域网里直连，以及保持电脑唤醒。')
+    expect(html).toContain('WSL 暂不支持局域网手机直连和保持唤醒。')
     expect(html).not.toContain('role="alert"')
     expect(settings({ ...LOCAL, chosen: { kind: 'wsl', distro: 'Ubuntu' }, running: 'wsl' })).toContain('>WSL 里的 Ubuntu</span>')
   })
@@ -72,13 +72,13 @@ describe('backend location settings', () => {
     expect(unlisted).toContain('没能从 wsl.exe 读到发行版列表。')
     expect(unlisted).toContain('重新检测')
     const none = settings({ ...LOCAL, distros: [] })
-    expect(none).toContain('还没有 WSL 发行版')
+    expect(none).toContain('未检测到 WSL 发行版')
     expect(none).toContain('<code>wsl --install</code>')
   })
 
   it('says the distro did not start and that this machine runs instead', () => {
     const html = settings(failed({ kind: 'node-missing' }))
-    expect(html).toContain('「Ubuntu」里的后端没能启动，这次先用本机的')
+    expect(html).toContain('「Ubuntu」启动失败，当前使用本机后端')
     expect(html).toContain('role="alert"')
     expect(html).toContain('重启 Curia 再试')
   })
@@ -87,7 +87,7 @@ describe('backend location settings', () => {
     const html = settings(failed({ kind: 'node-old', version: 'v22.11.0', path: '/usr/bin/node' }))
     expect(html).toContain('「Ubuntu」里的 Node 是 v22.11.0，需要 24 以上。')
     expect(html).toContain('<code>/usr/bin/node</code>')
-    expect(html).toContain('装了新版但没设成默认')
+    expect(html).toContain('设为登录 shell 的默认版本')
     expect(html).toContain('<code>nvm install 24 &amp;&amp; nvm alias default 24</code>')
     expect(html).toContain('<code>curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -</code>')
     expect(html).toContain('<code>sudo apt-get install -y nodejs</code>')
@@ -98,13 +98,13 @@ describe('backend location settings', () => {
     const cases: [BackendProblem, string[]][] = [
       [{ kind: 'wsl-unavailable' }, ['这台电脑没有装 WSL。', '<code>wsl --install</code>']],
       [{ kind: 'wsl-unknown', detail: 'E_ACCESSDENIED' }, ['wsl.exe 没有回答', '<pre class="backend-location-detail">E_ACCESSDENIED</pre>']],
-      [{ kind: 'distro-missing', distro: 'Arch' }, ['找不到发行版「Arch」。', '改回本机']],
+      [{ kind: 'distro-missing', distro: 'Arch' }, ['找不到发行版「Arch」。', '选择其他发行版或本机']],
       [{ kind: 'distro-wsl1', distro: 'Legacy' }, ['「Legacy」是 WSL 1 的发行版。', '<code>wsl --set-version Legacy 2</code>']],
       [{ kind: 'arch', arch: 'arm64' }, ['「Ubuntu」是 arm64 的发行版，目前只支持 x64。']],
       [{ kind: 'login-environment' }, ['登录 shell 没有回应', '<code>wsl -d Ubuntu</code>']],
       [{ kind: 'install', detail: 'tar: no space left' }, ['没能把后端装进「Ubuntu」。', 'tar: no space left']],
       [{ kind: 'pty', detail: "libc.so.6: version `GLIBC_2.31' not found" }, ['「Ubuntu」的系统库太旧。', 'Ubuntu 20.04', 'GLIBC_2.31']],
-      [{ kind: 'pty', detail: 'Cannot find module pty.node' }, ['「Ubuntu」里的后端没能加载终端组件。', '与这台机器无关', 'Cannot find module pty.node']],
+      [{ kind: 'pty', detail: 'Cannot find module pty.node' }, ['「Ubuntu」里的后端没能加载终端组件。', '更新 Curia 后重试', 'Cannot find module pty.node']],
       [{ kind: 'start', detail: 'exited with 1' }, ['「Ubuntu」里的后端没能启动。', '<code>~/.antumi-lite/logs/core.log</code>', 'exited with 1']]
     ]
     for (const [problem, expected] of cases) {
@@ -119,14 +119,14 @@ describe('backend location settings', () => {
     setLocale('en')
     const html = settings(failed({ kind: 'node-old', version: 'v20.0.0', path: '/usr/bin/node' }))
     expect(html).toContain('Node in Ubuntu is v20.0.0; 24 or later is needed.')
-    expect(html).toContain('Not yet available with the backend in WSL')
+    expect(html).toContain('WSL does not yet support direct LAN phone access')
   })
 
   it('asks before switching, saying the app restarts and the other place has its own data', async () => {
     askConfirm.mockResolvedValueOnce(true)
     expect(await confirmSwitch({ kind: 'wsl', distro: 'Ubuntu' })).toBe(true)
     expect(await confirmSwitch({ kind: 'local' })).toBe(false)
-    expect(askConfirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ message: expect.stringMatching(/^把后端换到 WSL 里的「Ubuntu」？ Curia 会立即重启。那边有自己的一份任务、会话和设置/), confirm: '切换并重启' }))
+    expect(askConfirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ message: expect.stringMatching(/^把后端换到 WSL 里的「Ubuntu」？ Curia 将重启。各运行位置的会话、任务和设置独立保留/), confirm: '切换并重启' }))
     expect(askConfirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ message: expect.stringMatching(/^把后端换到本机？/) }))
   })
 })
@@ -152,8 +152,8 @@ describe('backend location on a server', () => {
 
   it('asks to update this app when the server keeps a newer backend', () => {
     const html = settings({ ...MAC, chosen: { kind: 'ssh', host: 'dev@box' }, running: 'ssh', newerBackend: '0.23.0' })
-    expect(html).toContain('服务器上的后端是 0.23.0，比这个应用新')
-    expect(settings({ ...MAC, chosen: { kind: 'ssh', host: 'dev@box' }, running: 'ssh', newerBackend: null })).not.toContain('比这个应用新')
+    expect(html).toContain('后端版本 0.23.0 较新')
+    expect(settings({ ...MAC, chosen: { kind: 'ssh', host: 'dev@box' }, running: 'ssh', newerBackend: null })).not.toContain('较新，请更新 Curia')
   })
 
   it('takes what ssh takes as a destination, and nothing that reads as an option', () => {
@@ -176,15 +176,15 @@ describe('backend location on a server', () => {
       [{ kind: 'os', os: 'Darwin' }, ['「dev@box」运行的是 Darwin，后端只能运行在 Linux 上。']],
       [{ kind: 'arch', arch: 'riscv64' }, ['「dev@box」是 riscv64，后端只有 x86_64 和 aarch64 的。']],
       [{ kind: 'linger' }, ['ssh 断开时结束你的所有进程', '<code>sudo loginctl enable-linger $USER</code>']],
-      [{ kind: 'node-old', version: 'v20.1.0', path: '/usr/bin/node' }, ['「dev@box」上的 Node 是 v20.1.0，需要 24 以上。', '后端用服务器上的 Node']],
+      [{ kind: 'node-old', version: 'v20.1.0', path: '/usr/bin/node' }, ['「dev@box」上的 Node 是 v20.1.0，需要 24 以上。', '将远端 Node 24 或更新版本设为默认']],
       [{ kind: 'pty', detail: "libstdc++.so.6: version `GLIBCXX_3.4.28' not found" }, ['「dev@box」的系统库太旧。', 'Ubuntu 20.04', 'C++ 系统库', 'GLIBCXX_3.4.28']],
       [{ kind: 'pty', detail: 'invalid ELF header' }, ['「dev@box」上的后端没能加载终端组件。', '更新 Curia', 'invalid ELF header']],
       [{ kind: 'start', detail: 'exited with 1' }, ['「dev@box」上的后端没能启动。', '服务器上的', 'exited with 1']],
-      [{ kind: 'node-download', detail: 'the machine could not download it' }, ['没能在「dev@box」上装好 Node 24。', '国内镜像', 'the machine could not download it', 'nvm install 24']]
+      [{ kind: 'node-download', detail: 'the machine could not download it' }, ['没能在「dev@box」上装好 Node 24。', '自动安装失败', 'the machine could not download it', 'nvm install 24']]
     ]
     for (const [problem, expected] of cases) {
       const html = settings(sshFailed(problem))
-      expect(html, problem.kind).toContain('服务器「dev@box」上的后端没能启动，这次先用本机的')
+      expect(html, problem.kind).toContain('「dev@box」启动失败，当前使用本机后端')
       for (const text of expected) expect(html, problem.kind).toContain(text)
     }
     expect(settings(sshFailed({ kind: 'os', os: 'Darwin' }))).not.toContain('重启 Curia 再试')
@@ -193,7 +193,7 @@ describe('backend location on a server', () => {
   it('asks before moving to a server', async () => {
     askConfirm.mockResolvedValueOnce(true)
     expect(await confirmSwitch({ kind: 'ssh', host: 'dev@box' })).toBe(true)
-    expect(askConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringMatching(/^把后端换到服务器「dev@box」？ Curia 会立即重启。/) }))
+    expect(askConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringMatching(/^把后端换到服务器「dev@box」？ Curia 将重启。/) }))
   })
 })
 
