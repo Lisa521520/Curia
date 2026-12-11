@@ -162,8 +162,9 @@ it('tests real authenticated HTTP CONNECT proxies and maps failures without leak
     expect(await value.test({ settings: httpOnly })).toMatchObject({ ok: true, targetUrl: 'http://cp.cloudflare.com/generate_204' })
     fixture.reject()
     expect(await value.test({ targetUrl: 'http://upstream.invalid/' })).toMatchObject({ ok: false, statusCode: 407, errorCode: 'auth-required' })
-    const closed = createServer(); const closedPort = await listen(closed); await new Promise<void>((resolve) => closed.close(() => resolve()))
-    const refused = await value.test({ settings: { mode: 'manual', manual: { ...settings().manual, url: 'http://user:secret@127.0.0.1:' + closedPort } }, targetUrl: 'http://upstream.invalid/' })
+    // Use the same unused low loopback port as the SOCKS tests. A released
+    // ephemeral port can be reused by another test worker before CONNECT.
+    const refused = await value.test({ settings: { mode: 'manual', manual: { ...settings().manual, url: 'http://user:secret@127.0.0.1:1' } }, targetUrl: 'http://upstream.invalid/' })
     expect(refused).toMatchObject({ ok: false, errorCode: 'connection-refused' })
     expect(JSON.stringify(refused)).not.toContain('secret')
     expect((await value.test({ settings: { mode: 'manual', manual: { ...settings().manual, url: '' } } })).errorCode).toBe('no-proxy-configured')
