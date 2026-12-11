@@ -72,7 +72,7 @@ git tag v<desktop.version>
 git push origin v<desktop.version>
 ```
 
-将 `<desktop.version>` 替换为实际版本。Windows-only GitHub Actions 发行工作流会对标签进行构建与验收，并发布与该 tag 对应的 Windows 安装资产。检查 Actions 的实际运行结果和 Release 资产；不得把成功推送等同于成功发布。既有公开发行不可覆写；有修复时使用新的版本和标签。
+将 `<desktop.version>` 替换为实际版本。GitHub Actions 会在推送 main 后运行源码验证及 Windows x64 构建，仅生成候选构建资产；推送发行标签或手动指定已有标签才会触发发行流程，发布与该 tag 对应的 Windows 安装资产。检查 Actions 的实际运行结果和 Release 资产；不得把成功推送等同于成功发布。既有公开发行不可覆写；有修复时使用新的版本和标签。
 
 ## 4. 发布后独立验收
 

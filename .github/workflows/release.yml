@@ -3,6 +3,7 @@ name: Curia Windows release
 
 on:
   push:
+    branches: ['main']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -19,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
   verify:
@@ -32,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
+          ref: ${{ env.RELEASE_TAG != '' && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
@@ -47,9 +48,10 @@ jobs:
           import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
           import { execFileSync } from 'node:child_process'
 
-          const tag = process.env.RELEASE_TAG
+          const requestedTag = process.env.RELEASE_TAG
           const desktop = JSON.parse(readFileSync('packages/desktop/package.json', 'utf8'))
           const version = desktop.version
+          const tag = requestedTag || 'v' + version
           if (desktop.productName !== 'Curia' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag) || tag !== 'v' + version) {
             throw new Error('Tag must exactly match the Curia desktop package version: v' + version)
           }
@@ -122,7 +124,8 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.repository == 'Lisa521520/Curia'
+    # Main-branch checks build a candidate but never publish or mutate a release.
+    if: github.repository == 'Lisa521520/Curia' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
     needs: [verify, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10

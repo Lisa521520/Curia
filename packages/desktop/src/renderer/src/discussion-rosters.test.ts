@@ -17,6 +17,10 @@ beforeEach(() => {
   values.clear()
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) })
   vi.stubGlobal('window', { dispatchEvent: () => true })
+  // Isolate the renderer's fallback from the Node test host. Node 24 exposes
+  // experimental navigator.locks, where a throwing callback can retain its lock.
+  // The explicit Web Locks test below supplies a browser-semantics stub instead.
+  vi.stubGlobal('navigator', {})
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -93,7 +97,7 @@ describe('saved discussion members', () => {
     expect(readRosters()).toEqual([{ id: first, name: 'New name', ...roster }, { id: second, name: 'Other', ...roster }])
   })
 
-  it('uses the same exclusive lock for concurrent saves and deletes', async () => {
+  it('uses the same exclusive lock for concurrent saves and deletes, releasing it after rejection', async () => {
     let tail = Promise.resolve()
     let requested: string[] = []
     vi.stubGlobal('navigator', { locks: { request: (key: string, run: () => void) => {
@@ -104,9 +108,11 @@ describe('saved discussion members', () => {
     } } })
     await Promise.all([saveRoster(first, 'First', roster), saveRoster(second, 'Second', roster)])
     expect(readRosters().map((item) => item.id)).toEqual([first, second])
+    await expect(renameRoster(first, 'Second')).rejects.toThrow('duplicate roster')
+    expect(readRosters().map((item) => item.id)).toEqual([first, second])
     await Promise.all([deleteRoster(first), saveRoster(second, 'Second', { ...roster, chair: 0 }, true)])
     expect(readRosters()).toEqual([{ id: second, name: 'Second', ...roster, chair: 0 }])
-    expect(requested).toEqual(Array(4).fill('antumi.discussion-rosters'))
+    expect(requested).toEqual(Array(5).fill('antumi.discussion-rosters'))
   })
 
   it('ignores malformed records without losing a valid roster', () => {

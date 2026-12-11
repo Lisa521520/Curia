@@ -11,11 +11,17 @@
 
 [下载 Windows x64 安装包](https://github.com/Lisa521520/Curia/releases) · [新手指南](docs/GETTING-STARTED.md) · [问题反馈](https://github.com/Lisa521520/Curia/issues)
 
+[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia?style=flat-square)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-52616b?style=flat-square)](https://github.com/Lisa521520/Curia/releases) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52616b?style=flat-square)](LICENSE)
+
 </div>
 
 Curia 将已安装的外部智能体 CLI 集中在一个桌面应用中，统一管理单聊、群聊、智能体、团队和任务。它是 [Antumi](https://github.com/flyhero/antumi) 的独立衍生项目，不是 Antumi、DeepSeek 或 OpenAI 的官方产品。
 
 当前发布线为 **Windows x64 桌面版**。Windows 11 x64 是当前实际验收平台；不将未独立验收的 Windows 10、ARM64、macOS、Linux 或其他平台列为正式支持的平台。
+
+![Curia 群聊工作台](docs/assets/curia-workspace.png)
+
+<sub>来自全新安装的示例会话，使用示例团队；不包含维护者的真实会话、账号或项目。</sub>
 
 ## 能做什么
 
@@ -26,6 +32,15 @@ Curia 将已安装的外部智能体 CLI 集中在一个桌面应用中，统一
 - **统一桌面体验**：主题、界面与阅读字号、键盘快捷键、会话通知、侧边栏和窗口内工具面板。
 
 Curia 本身不提供模型额度、订阅或 API 密钥。各外部智能体和兼容服务商需要用户自行安装或配置。空白安装不包含维护者的真实聊天、团队配置、项目文件或账号。
+
+<details>
+<summary>更多界面：任务看板与外观设置</summary>
+
+![Curia task board](docs/assets/curia-tasks.png)
+
+![Curia appearance settings](docs/assets/curia-appearance.png)
+
+</details>
 
 ## 下载和安装
 

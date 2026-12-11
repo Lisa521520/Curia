@@ -11,11 +11,17 @@ A desktop workbench for locally installed AI coding agents.
 
 [Download for Windows x64](https://github.com/Lisa521520/Curia/releases) · [Getting started](docs/GETTING-STARTED.en.md) · [Report an issue](https://github.com/Lisa521520/Curia/issues)
 
+[![Release](https://img.shields.io/github/v/release/Lisa521520/Curia?style=flat-square)](https://github.com/Lisa521520/Curia/releases/latest) [![Windows x64](https://img.shields.io/badge/Windows-x64-52616b?style=flat-square)](https://github.com/Lisa521520/Curia/releases) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-52616b?style=flat-square)](LICENSE)
+
 </div>
 
 Curia brings installed agent CLIs into one desktop application for conversations, group discussions, saved agents, teams and tasks. It is an independently maintained derivative of [Antumi](https://github.com/flyhero/antumi), not an official product of Antumi, DeepSeek or OpenAI.
 
 The current distribution targets **Windows x64**. Windows 11 x64 is the environment used for release validation; Windows 10, ARM64, macOS, Linux and other platforms are not presented as independently validated, supported releases.
+
+![Curia group chat workspace](docs/assets/curia-workspace.png)
+
+<sub>A demonstration conversation from a fresh installation, with a demonstration team; no maintainer conversations, accounts or projects are shown.</sub>
 
 ## What it does
 
@@ -26,6 +32,15 @@ The current distribution targets **Windows x64**. Windows 11 x64 is the environm
 - **Desktop experience:** themes, interface and reading fonts, keyboard shortcuts, conversation notifications, sidebars and in-window tools.
 
 Curia does not include model credits, subscriptions or API keys. Users install or configure each external CLI and compatible provider themselves. A fresh installation does not include the maintainer's conversations, saved teams, project files or accounts.
+
+<details>
+<summary>More screenshots: task board and appearance settings</summary>
+
+![Curia task board](docs/assets/curia-tasks.png)
+
+![Curia appearance settings](docs/assets/curia-appearance.png)
+
+</details>
 
 ## Download and install
 
