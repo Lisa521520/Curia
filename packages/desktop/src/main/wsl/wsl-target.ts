@@ -1,9 +1,10 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { LinuxTarget } from '../linux-backend/linux-target'
 import { launchInDistro, nodeWslHost, runInDistro, spawnInDistro, type WslHost } from './wsl-command'
 
 // The background program writes its own logs, from the distro's home rather than Windows' cwd.
 const LAUNCH_SCRIPT = [
-  'logs="$HOME/.antumi/logs"',
+  'logs="$ANTUMI_HOME/logs"',
   'mkdir -p -m 700 "$logs"',
   'cd "$HOME"',
   'name=$1',

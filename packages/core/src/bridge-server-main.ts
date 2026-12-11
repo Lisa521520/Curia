@@ -1,10 +1,11 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { BRIDGE_DEFAULT_PORT } from './bridge-protocol'
 import { BridgeServer, type BridgeRecord } from './bridge-server'
 
 // The bridge as a program of its own, on the user's server: node bridge-server.mjs --port 7830
-// --data /var/lib/antumi-bridge. The install script (bridge-install.ts) runs it under systemd.
+// --data /var/lib/curia-bridge. The install script (bridge-install.ts) runs it under systemd.
 
 const EXPIRE_MS = 180 * 86_400_000
 
@@ -14,7 +15,7 @@ function argument(name: string): string | undefined {
 }
 
 const port = Number(argument('port') ?? BRIDGE_DEFAULT_PORT)
-const data = argument('data') ?? process.env.STATE_DIRECTORY ?? path.resolve('antumi-bridge-data')
+const data = argument('data') ?? process.env.STATE_DIRECTORY ?? path.resolve('curia-bridge-data')
 const file = path.join(data, 'computers.json')
 mkdirSync(data, { recursive: true })
 
@@ -39,8 +40,8 @@ const persist = (next: Record<string, BridgeRecord>) => {
 persist(records)
 
 const server = new BridgeServer({ port, records, persist })
-server.start().then((listening) => console.log(`[antumi-bridge] listening on ${listening}`), (error: unknown) => {
-  console.error('[antumi-bridge] could not start:', error)
+server.start().then((listening) => console.log(`[curia-bridge] listening on ${listening}`), (error: unknown) => {
+  console.error('[curia-bridge] could not start:', error)
   process.exit(1)
 })
 

@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Curia",
-  "version": "0.22.3-lite.80",
+  "version": "0.22.3-lite.81",
   "private": true,
   "description": "Curia desktop client",
   "repository": {
@@ -21,7 +21,8 @@
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.0",
-    "playwright-core": "catalog:"
+    "playwright-core": "catalog:",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
     "@antumi/protocol": "workspace:*",
@@ -70,6 +71,7 @@
     "vite": "^7.3.0",
     "ws": "catalog:",
     "zod": "catalog:",
-    "zustand": "5.0.15"
+    "zustand": "5.0.15",
+    "@types/qrcode": "^1.5.6"
   }
 }

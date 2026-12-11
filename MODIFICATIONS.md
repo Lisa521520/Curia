@@ -4,14 +4,13 @@ This is the changed-file attribution for the independently maintained Curia deri
 
 Every existing source file marked **M** below was modified for Curia; **A** identifies added files and **D** identifies files removed from the upstream snapshot. The list records paths relative to the source tree; it contains no maintainer machine path or user data. Renames are represented as old path removed and new path added.
 
-Principal changes include the Windows-oriented desktop distribution, Curia identity and appearance, navigation and settings, conversations and group discussion, local agent/team configuration, task workflows, DSH integration, packaging and privacy safeguards. Unsupported upstream mobile/platform/remote-service features are not presented as supported release capabilities.
+Principal changes include the Windows-oriented desktop distribution, Curia identity and appearance, navigation and settings, conversations and group discussion, local agent/team configuration, task workflows, DSH integration, packaging and privacy safeguards. Remote Linux backend, mobile pairing, and personal WeChat integration are restored with isolated Curia runtime data and authorization controls. Device-specific builds and validation are tracked separately.
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 721 modified, 388 added, 445 removed. Labels are from Git comparison and untracked source additions.
+Current index: 789 modified, 398 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-
-## Modified for Curia — M (721)
+## Modified for Curia — M (789)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -201,9 +200,15 @@ M packages/core/src/antumi-mcp-server.ts
 M packages/core/src/antumi-requests.ts
 M packages/core/src/approval-choices.test.ts
 M packages/core/src/approval-choices.ts
+M packages/core/src/attachment-store.test.ts
+M packages/core/src/attachment-store.ts
 M packages/core/src/attachment-sweep.ts
+M packages/core/src/attachment-uploads.test.ts
+M packages/core/src/attachment-uploads.ts
 M packages/core/src/backend-control.test.ts
+M packages/core/src/bridge-install.test.ts
 M packages/core/src/bridge-install.ts
+M packages/core/src/bridge-server-main.ts
 M packages/core/src/bridge-server.ts
 M packages/core/src/browser-service.test.ts
 M packages/core/src/browser-service.ts
@@ -234,6 +239,7 @@ M packages/core/src/discussion-service.test.ts
 M packages/core/src/discussion-service.ts
 M packages/core/src/environment-check.test.ts
 M packages/core/src/environment-check.ts
+M packages/core/src/gateway.ts
 M packages/core/src/git-service.test.ts
 M packages/core/src/git-service.ts
 M packages/core/src/github-client.ts
@@ -266,6 +272,8 @@ M packages/core/src/mcp-squad-tools.ts
 M packages/core/src/mcp-team-tools.ts
 M packages/core/src/mcp-terminal-tools.ts
 M packages/core/src/mcp-todo-tools.ts
+M packages/core/src/mobile-service.test.ts
+M packages/core/src/mobile-service.ts
 M packages/core/src/plan-replies.ts
 M packages/core/src/plugin-package.test.ts
 M packages/core/src/plugin-package.ts
@@ -287,6 +295,8 @@ M packages/core/src/pull-request-handoff.ts
 M packages/core/src/pull-request-service.ts
 M packages/core/src/quick-request.ts
 M packages/core/src/quota-warmup.ts
+M packages/core/src/relay-config.test.ts
+M packages/core/src/relay-config.ts
 M packages/core/src/reset-announcements.ts
 M packages/core/src/routine-service.ts
 M packages/core/src/rpc-handlers.ts
@@ -357,6 +367,8 @@ M packages/desktop/electron-builder.yml
 M packages/desktop/electron.vite.config.ts
 M packages/desktop/package.json
 M packages/desktop/scripts/bundle-backend.mjs
+M packages/desktop/scripts/pack-linux-backend.mjs
+M packages/desktop/scripts/smoke-linux-backend.mjs
 M packages/desktop/src/main/app-bundle-swap.test.ts
 M packages/desktop/src/main/app-bundle-swap.ts
 M packages/desktop/src/main/app-image-swap.test.ts
@@ -371,16 +383,32 @@ M packages/desktop/src/main/browser/browser-shortcuts.ts
 M packages/desktop/src/main/browser/tab-cdp-proxy.ts
 M packages/desktop/src/main/browser/user-agent.test.ts
 M packages/desktop/src/main/index.ts
+M packages/desktop/src/main/linux-backend/backend-link.ts
+M packages/desktop/src/main/linux-backend/bundled-archive.ts
 M packages/desktop/src/main/linux-backend/linux-backend.ts
+M packages/desktop/src/main/linux-backend/linux-target.ts
+M packages/desktop/src/main/linux-backend/managed-node.test.ts
+M packages/desktop/src/main/linux-backend/managed-node.ts
 M packages/desktop/src/main/open-with.test.ts
 M packages/desktop/src/main/open-with.ts
 M packages/desktop/src/main/panel-windows.test.ts
 M packages/desktop/src/main/request-popup.ts
 M packages/desktop/src/main/ssh/ssh-backend.test.ts
+M packages/desktop/src/main/ssh/ssh-backend.ts
+M packages/desktop/src/main/ssh/ssh-command.test.ts
+M packages/desktop/src/main/ssh/ssh-command.ts
+M packages/desktop/src/main/ssh/ssh-files.test.ts
+M packages/desktop/src/main/ssh/ssh-files.ts
+M packages/desktop/src/main/ssh/ssh-smoke.test.ts
 M packages/desktop/src/main/system-tray.test.ts
 M packages/desktop/src/main/system-tray.ts
 M packages/desktop/src/main/wsl/wsl-backend.test.ts
 M packages/desktop/src/main/wsl/wsl-backend.ts
+M packages/desktop/src/main/wsl/wsl-command.test.ts
+M packages/desktop/src/main/wsl/wsl-link.test.ts
+M packages/desktop/src/main/wsl/wsl-session.test.ts
+M packages/desktop/src/main/wsl/wsl-smoke.ts
+M packages/desktop/src/main/wsl/wsl-target.ts
 M packages/desktop/src/preload/index.ts
 M packages/desktop/src/renderer/index.html
 M packages/desktop/src/renderer/src/App.tsx
@@ -399,6 +427,7 @@ M packages/desktop/src/renderer/src/background-rest.ts
 M packages/desktop/src/renderer/src/browser-activity.ts
 M packages/desktop/src/renderer/src/browser-context.test.ts
 M packages/desktop/src/renderer/src/browser-context.ts
+M packages/desktop/src/renderer/src/chat-mentions.ts
 M packages/desktop/src/renderer/src/chat-motion.ts
 M packages/desktop/src/renderer/src/chat-state.test.ts
 M packages/desktop/src/renderer/src/chat-state.ts
@@ -423,6 +452,8 @@ M packages/desktop/src/renderer/src/components/AgentProxySettings.tsx
 M packages/desktop/src/renderer/src/components/AgentsPageHeader.tsx
 M packages/desktop/src/renderer/src/components/ArchivedBar.tsx
 M packages/desktop/src/renderer/src/components/BackendLocationNotice.tsx
+M packages/desktop/src/renderer/src/components/BackendLocationSettings.test.ts
+M packages/desktop/src/renderer/src/components/BackendLocationSettings.tsx
 M packages/desktop/src/renderer/src/components/BranchHolder.tsx
 M packages/desktop/src/renderer/src/components/BranchStatus.tsx
 M packages/desktop/src/renderer/src/components/BrowserActions.tsx
@@ -519,6 +550,7 @@ M packages/desktop/src/renderer/src/components/InstalledAgentsSettings.test.ts
 M packages/desktop/src/renderer/src/components/InstalledAgentsSettings.tsx
 M packages/desktop/src/renderer/src/components/ManagedComposer.tsx
 M packages/desktop/src/renderer/src/components/MarkdownThemePicker.tsx
+M packages/desktop/src/renderer/src/components/MobileSettings.tsx
 M packages/desktop/src/renderer/src/components/ModelProviderSettings.tsx
 M packages/desktop/src/renderer/src/components/NewTaskDialog.tsx
 M packages/desktop/src/renderer/src/components/OpenWithButton.tsx
@@ -668,6 +700,36 @@ M packages/dsh-runtime/src/filesystem.ts
 M packages/dsh-runtime/src/index.ts
 M packages/dsh-runtime/src/policy.test.ts
 M packages/dsh-runtime/src/policy.ts
+M packages/harmony/AppScope/app.json5
+M packages/harmony/AppScope/resources/base/element/string.json
+M packages/harmony/AppScope/resources/base/media/foreground.png
+M packages/harmony/entry/oh-package.json5
+M packages/harmony/entry/src/main/ets/link/connector.ts
+M packages/harmony/entry/src/main/ets/model/chat.ts
+M packages/harmony/entry/src/main/ets/model/conversation.ts
+M packages/harmony/entry/src/main/ets/pages/Chat.ets
+M packages/harmony/entry/src/main/ets/pages/NewConversation.ets
+M packages/harmony/entry/src/main/ets/session/session.ts
+M packages/harmony/entry/src/main/resources/base/element/string.json
+M packages/harmony/hvigorfile.ts
+M packages/harmony/oh-package.json5
+M packages/harmony/scripts/collect-hap.mjs
+M packages/harmony/test/session.test.ts
+M packages/mobile/.gitignore
+M packages/mobile/app.json
+M packages/mobile/assets/adaptive-icon.png
+M packages/mobile/assets/icon.png
+M packages/mobile/assets/splash-icon.png
+M packages/mobile/package.json
+M packages/mobile/scripts/collect-apks.mjs
+M packages/mobile/src/components/chat.tsx
+M packages/mobile/src/i18n.ts
+M packages/mobile/src/release-apk.test.ts
+M packages/mobile/src/release-apk.ts
+M packages/mobile/src/screens/ChatScreen.tsx
+M packages/mobile/src/screens/NewConversationScreen.tsx
+M packages/mobile/src/session-send.test.ts
+M packages/mobile/src/session.ts
 M packages/plugin-sdk/README.md
 M packages/plugin-sdk/package.json
 M packages/plugin-sdk/src/page-bridge.test.ts
@@ -692,6 +754,7 @@ M packages/protocol/src/agents/opencode.ts
 M packages/protocol/src/agents/pi.ts
 M packages/protocol/src/agents/trae.ts
 M packages/protocol/src/agents/zcode.ts
+M packages/protocol/src/attachments.ts
 M packages/protocol/src/branch-switch.ts
 M packages/protocol/src/browser.test.ts
 M packages/protocol/src/browser.ts
@@ -699,6 +762,8 @@ M packages/protocol/src/changes.ts
 M packages/protocol/src/channel-platforms.ts
 M packages/protocol/src/channel.ts
 M packages/protocol/src/chat-commands.ts
+M packages/protocol/src/chat-reference.test.ts
+M packages/protocol/src/chat-reference.ts
 M packages/protocol/src/chat.ts
 M packages/protocol/src/client.ts
 M packages/protocol/src/conversation.ts
@@ -710,6 +775,8 @@ M packages/protocol/src/handoff.test.ts
 M packages/protocol/src/handoff.ts
 M packages/protocol/src/index.ts
 M packages/protocol/src/mcp.ts
+M packages/protocol/src/mobile-access.test.ts
+M packages/protocol/src/mobile-access.ts
 M packages/protocol/src/mobile.ts
 M packages/protocol/src/model-provider-presets.ts
 M packages/protocol/src/node/backend-lifecycle.test.ts
@@ -737,10 +804,10 @@ M scripts/smoke-dsh-catalog.mjs
 M templates/source-plugin/README.md
 ```
 
-
-## Added for Curia — A (388)
+## Added for Curia — A (398)
 
 ```text
+A .github/workflows/android-candidate.yml
 A MODIFICATIONS.md
 A NOTICE-Lite.txt
 A docs/THIRD_PARTY_LICENSES.txt
@@ -776,6 +843,7 @@ A packages/desktop/src/main/dev-runner.test.ts
 A packages/desktop/src/main/dev-runner.ts
 A packages/desktop/src/main/document-preview.test.ts
 A packages/desktop/src/main/document-preview.ts
+A packages/desktop/src/main/linux-backend/bundled-archive.test.ts
 A packages/desktop/src/main/preview-allowlist.test.ts
 A packages/desktop/src/main/preview-allowlist.ts
 A packages/desktop/src/main/renderer-log.test.ts
@@ -1063,6 +1131,7 @@ A packages/desktop/src/renderer/src/components/inspector-motion.css
 A packages/desktop/src/renderer/src/components/lite-appearance-settings.css
 A packages/desktop/src/renderer/src/components/management-workspace.css
 A packages/desktop/src/renderer/src/components/message-motion.css
+A packages/desktop/src/renderer/src/components/mobile-settings.css
 A packages/desktop/src/renderer/src/components/primary-controls.css
 A packages/desktop/src/renderer/src/components/project-config-dialog.css
 A packages/desktop/src/renderer/src/components/project-picker-summary.css
@@ -1124,6 +1193,13 @@ A packages/desktop/src/renderer/src/workbench-motion.css
 A packages/desktop/src/shared/wsl-folder-browser.ts
 A packages/dsh-runtime/src/job-observer.test.ts
 A packages/dsh-runtime/src/job-observer.ts
+A packages/harmony/entry/src/main/ets/model/picked-file.ts
+A packages/harmony/entry/src/main/ets/model/uploaded-files.ts
+A packages/harmony/entry/src/main/ets/platform/DocumentPicker.ets
+A packages/mobile/src/components/file-attachments.tsx
+A packages/mobile/src/picked-file.ts
+A packages/mobile/src/uploaded-files.test.ts
+A packages/mobile/src/uploaded-files.ts
 A packages/protocol/src/credential-display.ts
 A packages/protocol/src/deliverables.test.ts
 A packages/protocol/src/deliverables.ts
@@ -1131,8 +1207,7 @@ A scripts/check-release-privacy.mjs
 A scripts/package-windows.mjs
 ```
 
-
-## Removed from upstream — D (445)
+## Removed from upstream — D (218)
 
 ```text
 D .github/workflows/android-release.yml
@@ -1162,34 +1237,11 @@ D packages/core/src/channel-tools-connection.test.ts
 D packages/core/src/channel-wecom-media.ts
 D packages/core/src/channel-wecom.test.ts
 D packages/core/src/channel-wecom.ts
-D packages/core/src/gateway-ipc.ts
-D packages/core/src/gateway-main.ts
-D packages/core/src/gateway.ts
-D packages/core/src/harmony-push.test.ts
-D packages/core/src/harmony-push.ts
 D packages/core/src/mcp-channel-tools.test.ts
 D packages/core/src/mcp-channel-tools.ts
-D packages/core/src/mobile-bridge.ts
-D packages/core/src/mobile-link.test.ts
-D packages/core/src/mobile-relay.test.ts
-D packages/core/src/mobile-relay.ts
-D packages/core/src/mobile-service.test.ts
-D packages/core/src/mobile-service.ts
-D packages/core/src/mobile-store.ts
 D packages/core/src/pet-library.test.ts
 D packages/core/src/pet-library.ts
 D packages/core/src/pet-package.ts
-D packages/core/src/relay-config.test.ts
-D packages/core/src/relay-config.ts
-D packages/core/src/web-push.test.ts
-D packages/core/src/web-push.ts
-D packages/core/src/wechat-ilink-main.ts
-D packages/core/src/wechat-ilink-worker.ts
-D packages/core/src/wechat-ilink.test.ts
-D packages/core/src/wechat-ilink.ts
-D packages/core/src/wechat-remote-store.ts
-D packages/core/src/wechat-remote.test.ts
-D packages/core/src/wechat-remote.ts
 D packages/desktop/pet-playground.vite.config.mjs
 D packages/desktop/src/renderer/src/archived-conversations.ts
 D packages/desktop/src/renderer/src/assets/pets/clay-manifest.json
@@ -1217,8 +1269,6 @@ D packages/desktop/src/renderer/src/components/AutoArchiveSettings.test.ts
 D packages/desktop/src/renderer/src/components/AutoArchiveSettings.tsx
 D packages/desktop/src/renderer/src/components/AutoInvestigationSettings.tsx
 D packages/desktop/src/renderer/src/components/BackdropPicker.tsx
-D packages/desktop/src/renderer/src/components/BackendLocationSettings.test.ts
-D packages/desktop/src/renderer/src/components/BackendLocationSettings.tsx
 D packages/desktop/src/renderer/src/components/ChannelRequestDetail.test.ts
 D packages/desktop/src/renderer/src/components/ChannelRequestDetail.tsx
 D packages/desktop/src/renderer/src/components/ChatCommandSettings.tsx
@@ -1242,13 +1292,11 @@ D packages/desktop/src/renderer/src/components/LocalSkillsList.tsx
 D packages/desktop/src/renderer/src/components/MarkdownThemeLibrary.tsx
 D packages/desktop/src/renderer/src/components/MarkdownThemePreview.tsx
 D packages/desktop/src/renderer/src/components/McpSettingsSection.tsx
-D packages/desktop/src/renderer/src/components/MobileSettings.tsx
 D packages/desktop/src/renderer/src/components/ModelBreakdown.test.ts
 D packages/desktop/src/renderer/src/components/ModelBreakdown.tsx
 D packages/desktop/src/renderer/src/components/OverviewEntry.tsx
 D packages/desktop/src/renderer/src/components/OverviewView.test.ts
 D packages/desktop/src/renderer/src/components/OverviewView.tsx
-D packages/desktop/src/renderer/src/components/PairingQrCode.tsx
 D packages/desktop/src/renderer/src/components/PalettePicker.tsx
 D packages/desktop/src/renderer/src/components/PetCreationGuide.tsx
 D packages/desktop/src/renderer/src/components/PetEyes.tsx
@@ -1306,7 +1354,6 @@ D packages/desktop/src/renderer/src/components/UsageDays.tsx
 D packages/desktop/src/renderer/src/components/UsageRings.tsx
 D packages/desktop/src/renderer/src/components/UsageSettings.tsx
 D packages/desktop/src/renderer/src/components/UsageTables.tsx
-D packages/desktop/src/renderer/src/components/WechatRemoteSettings.tsx
 D packages/desktop/src/renderer/src/components/WorktreeCleanSettings.tsx
 D packages/desktop/src/renderer/src/components/WorktreeRootSettings.test.ts
 D packages/desktop/src/renderer/src/components/WorktreeRootSettings.tsx
@@ -1378,205 +1425,6 @@ D packages/desktop/src/renderer/src/update-state.test.ts
 D packages/desktop/src/renderer/src/update-state.ts
 D packages/desktop/src/renderer/src/usage-report.test.ts
 D packages/desktop/src/renderer/src/usage-report.ts
-D packages/harmony/.gitignore
-D packages/harmony/AppScope/app.json5
-D packages/harmony/AppScope/resources/base/element/string.json
-D packages/harmony/AppScope/resources/base/media/background.png
-D packages/harmony/AppScope/resources/base/media/foreground.png
-D packages/harmony/AppScope/resources/base/media/layered_image.json
-D packages/harmony/build-profile.json5
-D packages/harmony/entry/build-profile.json5
-D packages/harmony/entry/hvigorfile.ts
-D packages/harmony/entry/oh-package.json5
-D packages/harmony/entry/src/main/ets/common/BackdropView.ets
-D packages/harmony/entry/src/main/ets/common/ChatImageView.ets
-D packages/harmony/entry/src/main/ets/common/Glass.ets
-D packages/harmony/entry/src/main/ets/common/MarkdownView.ets
-D packages/harmony/entry/src/main/ets/common/Motion.ets
-D packages/harmony/entry/src/main/ets/common/QuotaView.ets
-D packages/harmony/entry/src/main/ets/common/RowSource.ets
-D packages/harmony/entry/src/main/ets/common/SessionPage.ets
-D packages/harmony/entry/src/main/ets/common/StartOptions.ets
-D packages/harmony/entry/src/main/ets/common/Theme.ets
-D packages/harmony/entry/src/main/ets/common/Ui.ets
-D packages/harmony/entry/src/main/ets/entryability/EntryAbility.ets
-D packages/harmony/entry/src/main/ets/link/bytes.ts
-D packages/harmony/entry/src/main/ets/link/connector.ts
-D packages/harmony/entry/src/main/ets/link/crypto/blake2s.ts
-D packages/harmony/entry/src/main/ets/link/crypto/chacha20poly1305.ts
-D packages/harmony/entry/src/main/ets/link/crypto/x25519.ts
-D packages/harmony/entry/src/main/ets/link/json.ts
-D packages/harmony/entry/src/main/ets/link/link.ts
-D packages/harmony/entry/src/main/ets/link/noise.ts
-D packages/harmony/entry/src/main/ets/link/pairing.ts
-D packages/harmony/entry/src/main/ets/link/rpc.ts
-D packages/harmony/entry/src/main/ets/link/socket.ts
-D packages/harmony/entry/src/main/ets/model/backdrops.ts
-D packages/harmony/entry/src/main/ets/model/background.ts
-D packages/harmony/entry/src/main/ets/model/chat-rows.ts
-D packages/harmony/entry/src/main/ets/model/chat-text.ts
-D packages/harmony/entry/src/main/ets/model/chat.ts
-D packages/harmony/entry/src/main/ets/model/conversation.ts
-D packages/harmony/entry/src/main/ets/model/markdown-themes.ts
-D packages/harmony/entry/src/main/ets/model/markdown.ts
-D packages/harmony/entry/src/main/ets/model/mentions.ts
-D packages/harmony/entry/src/main/ets/model/palettes.ts
-D packages/harmony/entry/src/main/ets/model/row-changes.ts
-D packages/harmony/entry/src/main/ets/model/start.ts
-D packages/harmony/entry/src/main/ets/model/table-columns.ts
-D packages/harmony/entry/src/main/ets/model/task.ts
-D packages/harmony/entry/src/main/ets/model/todos.ts
-D packages/harmony/entry/src/main/ets/model/translation.ts
-D packages/harmony/entry/src/main/ets/model/usage.ts
-D packages/harmony/entry/src/main/ets/model/words.ts
-D packages/harmony/entry/src/main/ets/pages/Chat.ets
-D packages/harmony/entry/src/main/ets/pages/Computers.ets
-D packages/harmony/entry/src/main/ets/pages/Handoff.ets
-D packages/harmony/entry/src/main/ets/pages/Index.ets
-D packages/harmony/entry/src/main/ets/pages/NewConversation.ets
-D packages/harmony/entry/src/main/ets/pages/NewTask.ets
-D packages/harmony/entry/src/main/ets/pages/Pair.ets
-D packages/harmony/entry/src/main/ets/pages/Settings.ets
-D packages/harmony/entry/src/main/ets/pages/TaskDetail.ets
-D packages/harmony/entry/src/main/ets/pages/Tasks.ets
-D packages/harmony/entry/src/main/ets/platform/AppLock.ets
-D packages/harmony/entry/src/main/ets/platform/Badge.ets
-D packages/harmony/entry/src/main/ets/platform/Haptics.ets
-D packages/harmony/entry/src/main/ets/platform/HarmonyPlatform.ets
-D packages/harmony/entry/src/main/ets/platform/HarmonySocket.ets
-D packages/harmony/entry/src/main/ets/platform/HmsKits.ets
-D packages/harmony/entry/src/main/ets/platform/PhotoPicker.ets
-D packages/harmony/entry/src/main/ets/session/computers.ts
-D packages/harmony/entry/src/main/ets/session/session.ts
-D packages/harmony/entry/src/main/module.json5
-D packages/harmony/entry/src/main/resources/base/element/color.json
-D packages/harmony/entry/src/main/resources/base/element/string.json
-D packages/harmony/entry/src/main/resources/base/media/agent_antigravity.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_claude.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_codearts.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_codebuddy.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_codex.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_cursor.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_dsh.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_gemini.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_kimi.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_omp.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_opencode.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_pi.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_trae.svg
-D packages/harmony/entry/src/main/resources/base/media/agent_zcode.svg
-D packages/harmony/entry/src/main/resources/base/media/start_icon.png
-D packages/harmony/entry/src/main/resources/base/profile/main_pages.json
-D packages/harmony/entry/src/main/resources/base/profile/route_map.json
-D packages/harmony/entry/src/main/resources/dark/element/color.json
-D packages/harmony/hvigor/hvigor-config.json5
-D packages/harmony/hvigorfile.ts
-D packages/harmony/oh-package.json5
-D packages/harmony/package.json
-D packages/harmony/scripts/collect-hap.mjs
-D packages/harmony/test/bytes.test.ts
-D packages/harmony/test/chat.test.ts
-D packages/harmony/test/crypto.test.ts
-D packages/harmony/test/fixture.ts
-D packages/harmony/test/gateway.test.ts
-D packages/harmony/test/look.test.ts
-D packages/harmony/test/markdown.test.ts
-D packages/harmony/test/mentions.test.ts
-D packages/harmony/test/noise.test.ts
-D packages/harmony/test/row-changes.test.ts
-D packages/harmony/test/session.test.ts
-D packages/harmony/test/words.test.ts
-D packages/harmony/test/words.ts
-D packages/harmony/tsconfig.json
-D packages/mobile/.gitignore
-D packages/mobile/app.json
-D packages/mobile/assets/adaptive-icon.png
-D packages/mobile/assets/icon.png
-D packages/mobile/assets/splash-icon.png
-D packages/mobile/index.ts
-D packages/mobile/modules/antumi-android/android/build.gradle
-D packages/mobile/modules/antumi-android/android/src/main/AndroidManifest.xml
-D packages/mobile/modules/antumi-android/android/src/main/java/app/antumi/android/AntumiAndroidModule.kt
-D packages/mobile/modules/antumi-android/android/src/main/java/app/antumi/android/ConnectionService.kt
-D packages/mobile/modules/antumi-android/android/src/main/java/app/antumi/android/ConversationNotices.kt
-D packages/mobile/modules/antumi-android/android/src/main/res/drawable/ic_antumi_notification.xml
-D packages/mobile/modules/antumi-android/android/src/test/java/app/antumi/android/ConversationNoticesTest.kt
-D packages/mobile/modules/antumi-android/expo-module.config.json
-D packages/mobile/modules/antumi-push/android/build.gradle
-D packages/mobile/modules/antumi-push/android/src/main/AndroidManifest.xml
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/AntumiPushModule.kt
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/AntumiPushService.kt
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/NoticeDelivery.kt
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/PushNotifications.kt
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/PushStore.kt
-D packages/mobile/modules/antumi-push/android/src/main/java/app/antumi/push/TaskReviewNotices.kt
-D packages/mobile/modules/antumi-push/android/src/main/res/drawable/antumi_push_mark.xml
-D packages/mobile/modules/antumi-push/expo-module.config.json
-D packages/mobile/package.json
-D packages/mobile/plugins/abi-splits.js
-D packages/mobile/plugins/conversation-notice-intent.js
-D packages/mobile/plugins/release-signing.js
-D packages/mobile/scripts/collect-apks.mjs
-D packages/mobile/src/App.tsx
-D packages/mobile/src/android-connection.ts
-D packages/mobile/src/chat-deliveries.test.ts
-D packages/mobile/src/chat-deliveries.ts
-D packages/mobile/src/chat-text.ts
-D packages/mobile/src/components/agent-brand-artwork.ts
-D packages/mobile/src/components/agent-mark.tsx
-D packages/mobile/src/components/chat.tsx
-D packages/mobile/src/components/conversation-swipe.tsx
-D packages/mobile/src/components/image-viewer.tsx
-D packages/mobile/src/components/markdown.tsx
-D packages/mobile/src/components/pickers.tsx
-D packages/mobile/src/components/quota.tsx
-D packages/mobile/src/components/sheet.tsx
-D packages/mobile/src/components/ui.tsx
-D packages/mobile/src/components/update-banner.tsx
-D packages/mobile/src/conversation-actions.test.ts
-D packages/mobile/src/conversation-actions.ts
-D packages/mobile/src/conversation-notifications.test.ts
-D packages/mobile/src/conversation-notifications.ts
-D packages/mobile/src/i18n.ts
-D packages/mobile/src/labels.ts
-D packages/mobile/src/model-catalog.test.ts
-D packages/mobile/src/model-catalog.ts
-D packages/mobile/src/navigation.ts
-D packages/mobile/src/open-request.test.ts
-D packages/mobile/src/open-request.ts
-D packages/mobile/src/photo-saving.ts
-D packages/mobile/src/polyfills.ts
-D packages/mobile/src/push.ts
-D packages/mobile/src/quota-text.test.ts
-D packages/mobile/src/quota-text.ts
-D packages/mobile/src/release-apk.test.ts
-D packages/mobile/src/release-apk.ts
-D packages/mobile/src/request-failure.test.ts
-D packages/mobile/src/request-failure.ts
-D packages/mobile/src/screens/ChatScreen.tsx
-D packages/mobile/src/screens/ComputersScreen.tsx
-D packages/mobile/src/screens/ConversationsScreen.tsx
-D packages/mobile/src/screens/HandoffScreen.tsx
-D packages/mobile/src/screens/NewConversationScreen.tsx
-D packages/mobile/src/screens/NewTaskScreen.tsx
-D packages/mobile/src/screens/PairScreen.tsx
-D packages/mobile/src/screens/SettingsScreen.tsx
-D packages/mobile/src/screens/TaskScreen.tsx
-D packages/mobile/src/screens/TasksScreen.tsx
-D packages/mobile/src/session-link.test.ts
-D packages/mobile/src/session-send.test.ts
-D packages/mobile/src/session.ts
-D packages/mobile/src/status-bar.ts
-D packages/mobile/src/storage.ts
-D packages/mobile/src/task-start.test.ts
-D packages/mobile/src/task-start.ts
-D packages/mobile/src/theme.ts
-D packages/mobile/src/tool-labels.test.ts
-D packages/mobile/src/tool-labels.ts
-D packages/mobile/src/updates.ts
-D packages/mobile/src/utf8-decoder.test.ts
-D packages/mobile/src/utf8-decoder.ts
-D packages/mobile/tsconfig.json
 D packages/protocol/src/pet-catalog.json
 D packages/protocol/src/pet.test.ts
 D packages/protocol/src/pet.ts

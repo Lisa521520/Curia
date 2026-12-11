@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -7,7 +8,7 @@ import type { LinuxResult, LinuxTarget } from './linux-target'
 // The Node the backend runs on where the machine has none new enough (docs/REMOTE.md 自带 Node):
 // the official build, pinned with its hash, fetched by the machine itself as VS Code's server is,
 // from nodejs.org or its China mirror, else by this app and sent over. Only bin/node is kept, in
-// ~/.antumi/node/<version>/.
+// ~/.antumi-lite/node/<version>/.
 
 // Raise with the Node Electron runs the backend on here; the hashes are nodejs.org's SHASUMS256.txt.
 export const MANAGED_NODE = {
@@ -64,7 +65,7 @@ function failed(result: LinuxResult, what: string): string {
 // Node there, installed if it is not yet: the machine downloads it, else `fetch` brings it.
 export async function ensureManagedNode(target: LinuxTarget, home: string, arch: LinuxArch, fetch: FetchNode | null): Promise<ManagedNode> {
   const { name, sha256 } = MANAGED_NODE.files[arch]
-  const dir = `${home}/.antumi/node/${MANAGED_NODE.version}`
+  const dir = `${home}/.antumi-lite/node/${MANAGED_NODE.version}`
   const args = ['/bin/sh', '-c', INSTALL_SCRIPT, 'sh', dir, name, sha256]
   const there = await target.run([...args, ...nodeUrls(arch)], { timeoutMs: DOWNLOAD_TIMEOUT_MS })
   const said = there.stdout.trim().split('\n').at(-1) ?? ''

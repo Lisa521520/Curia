@@ -6,7 +6,7 @@ import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-stor
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { BellIcon, CloudIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon } from './icons'
+import { BellIcon, CloudIcon, PhoneIcon, LaptopIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -22,6 +22,9 @@ import { SessionBellSettings } from './SessionBellSettings'
 import { HistorySessionsSettings } from './ResumableSessions'
 import { ShortcutsSettings } from './ShortcutsDialog'
 import { ComposerPredictionSetting } from './ComposerPredictionSetting'
+import { MobileSettings } from './MobileSettings'
+import { BackendLocationSettings } from './BackendLocationSettings'
+import './mobile-settings.css'
 import './settings-page.css'
 
 function AgentSettings() {
@@ -170,7 +173,7 @@ function GitRow() {
 type Section = {
   id: string
   title: string
-  group: 'app' | 'integrations' | 'permissions' | 'guide'
+  group: 'app' | 'integrations' | 'permissions' | 'remote' | 'guide'
   Icon: () => ReactElement
   Body: () => ReactElement
 }
@@ -183,6 +186,8 @@ const SECTIONS: readonly Section[] = localized(() => ([
   { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },
   { id: 'agent-proxy', title: t('AgentProxy.title'), group: 'integrations', Icon: ProxyIcon, Body: AgentProxySettings },
   { id: 'permissions', title: t('SettingsPage.runAndPermissions'), group: 'permissions', Icon: PulseIcon, Body: RunPermissionSettings },
+  { id: 'backend-location', title: t('BackendLocation.title'), group: 'remote', Icon: LaptopIcon, Body: BackendLocationSettings },
+  { id: 'mobile', title: t('MobileSettings.title'), group: 'remote', Icon: PhoneIcon, Body: MobileSettings },
   { id: 'history', title: t('SetupGuide.title'), group: 'guide', Icon: ClockIcon, Body: HistorySessionsSettings },
   { id: 'shortcuts', title: t('ShortcutsDialog.title'), group: 'guide', Icon: TerminalIcon, Body: ShortcutsSettings }
 ]))
@@ -195,6 +200,8 @@ const SEARCH_TERMS: Record<string, string> = {
   accounts: '账号 登录 额度 切换 account login quota',
   'agent-proxy': '代理 连接 网络 系统 手动 proxy network connection',
   permissions: '权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
+  'backend-location': '运行位置 远程 Linux SSH WSL 服务器 backend remote',
+  mobile: '手机 微信 配对 安卓 鸿蒙 远程 WiFi Tailscale WireGuard mobile wechat',
   history: '引导 历史 会话 导入 恢复 history sessions import resume guide',
   shortcuts: '引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide'
 }
@@ -242,6 +249,7 @@ export function SettingsPage() {
             ['app', t('SettingsPage.groupApp')],
             ['integrations', t('SettingsPage.groupIntegrations')],
             ['permissions', t('SettingsPage.groupPermissions')],
+            ['remote', t('SettingsPage.groupRemote')],
             ['guide', t('SettingsPage.groupGuide')]
           ] as const).filter(([group]) => matches.some((section) => section.group === group)).map(([group, label]) => (
             <div className="settings-nav-group" key={group}>

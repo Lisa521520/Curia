@@ -1,0 +1,51 @@
+# Modified for Curia; see MODIFICATIONS.md.
+# Build a device-test APK without publishing or signing it with a production key.
+name: Curia Android candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: node scripts/check-release-privacy.mjs
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @antumi/mobile typecheck
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Build standalone test APKs
+        working-directory: packages/mobile
+        run: |
+          pnpm prebuild:android
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          pnpm collect:apks
+          for apk in dist/Curia-*-android-*.apk; do
+            "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"
+            "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" | grep "name='app.curia.mobile'"
+          done
+          (cd dist && sha256sum Curia-*-android-*.apk > SHA256SUMS-android)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curia-android-device-test
+          path: |
+            packages/mobile/dist/Curia-*-android-*.apk
+            packages/mobile/dist/SHA256SUMS-android
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

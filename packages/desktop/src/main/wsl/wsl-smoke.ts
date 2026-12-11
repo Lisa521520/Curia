@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Runs this folder's modules against a real wsl.exe: what the unit tests can only assume about
 // Windows (argument quoting, output encodings, exit codes, what starts a distro). Bundled and run
 // by plain Node on a Windows machine with WSL 2:
@@ -198,14 +199,14 @@ async function backend(folder: string): Promise<void> {
   note('manifest', manifest)
 
   // Folders as other builds would have left them: one nothing runs from, one a process still does.
-  await runInDistro(distro, ['/bin/sh', '-c', 'root="$HOME/.antumi/backend"; mkdir -p "$root/0.0.1-idle" "$root/0.0.2-busy"; : > "$root/0.0.1-idle/core.mjs"; : > "$root/0.0.2-busy/daemon.mjs"'])
-  await launchInDistro(distro, ['/bin/sh', '-c', 'exec tail -f /dev/null "$HOME/.antumi/backend/0.0.2-busy/daemon.mjs"'])
+  await runInDistro(distro, ['/bin/sh', '-c', 'root="$HOME/.antumi-lite/backend"; mkdir -p "$root/0.0.1-idle" "$root/0.0.2-busy"; : > "$root/0.0.1-idle/core.mjs"; : > "$root/0.0.2-busy/daemon.mjs"'])
+  await launchInDistro(distro, ['/bin/sh', '-c', 'exec tail -f /dev/null "$HOME/.antumi-lite/backend/0.0.2-busy/daemon.mjs"'])
   await sleep(1500)
 
   const began = Date.now()
   const started = await ensureWslBackend(options)
   report('backend installed and started', started.ok, `${Date.now() - began}ms ${JSON.stringify(started.ok ? { place: { ...started.place, path: '…' }, endpoint: { ...started.endpoint, token: '…' } } : started.problem)}`)
-  const logs = async (name: string) => note(`${name}.log`, (await runInDistro(distro, ['/bin/sh', '-c', 'tail -n 15 "$HOME/.antumi/logs/$1.log"', 'sh', name])).stdout)
+  const logs = async (name: string) => note(`${name}.log`, (await runInDistro(distro, ['/bin/sh', '-c', 'tail -n 15 "$HOME/.antumi-lite/logs/$1.log"', 'sh', name])).stdout)
   if (!started.ok) {
     await logs('daemon')
     await logs('core')
@@ -213,7 +214,7 @@ async function backend(folder: string): Promise<void> {
   }
   const { place, endpoint } = started
   writeFileSync(placeFile, JSON.stringify({ place, pid: endpoint.pid }))
-  const folders = (await runInDistro(distro, ['/bin/sh', '-c', 'ls "$HOME/.antumi/backend"'])).stdout.trim().split('\n').sort()
+  const folders = (await runInDistro(distro, ['/bin/sh', '-c', 'ls "$HOME/.antumi-lite/backend"'])).stdout.trim().split('\n').sort()
   report('old folders are cleared, but for one still in use', folders.length === 2 && folders.includes('0.0.2-busy') && !folders.includes('0.0.1-idle'), JSON.stringify(folders))
 
   const hello = await rpc(endpoint, 'system.hello', { protocolVersion: PROTOCOL_VERSION }).catch((error: unknown) => String(error))

@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
-import { ATTACHMENT_CHUNK_BYTES, type AttachmentInfo } from '@antumi/protocol'
+import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENT_BYTES, type AttachmentInfo } from '@antumi/protocol'
 import type { AttachmentStore } from './attachment-store'
 import { Rejection } from './rejection'
 import type { Connection } from './rpc-server'
@@ -23,6 +24,7 @@ export class AttachmentUploads {
   ) {}
 
   begin(owner: UploadOwner, size: number): string {
+    if (!Number.isInteger(size) || size < 1 || size > MAX_ATTACHMENT_BYTES) throw new Rejection('attachment-too-large')
     const open = [...this.uploads.values()].filter((upload) => upload.owner === owner).length
     if (open >= PER_CONNECTION) {
       throw new Rejection('attachment-busy', 'too many uploads at once')
@@ -53,6 +55,10 @@ export class AttachmentUploads {
 
   async commit(owner: UploadOwner, uploadId: string): Promise<AttachmentInfo> {
     return this.store.put(this.take(owner, uploadId))
+  }
+
+  async commitFile(owner: UploadOwner, uploadId: string, conversationId: string, name: string): Promise<{ path: string; size: number }> {
+    return this.store.putFile(conversationId, name, this.take(owner, uploadId))
   }
 
   // The upload as a long paste for the conversation's agent: the path it reads it at.

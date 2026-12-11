@@ -1,8 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
-// Bundles daemon, core, Antumi's MCP server and the phone and channel gateways into out/backend for a packaged app: one ESM file
+// Bundles daemon, core, Curia's MCP server and the phone gateway into out/backend for a packaged app: one ESM file
 // each, run by Electron's binary as plain Node (ELECTRON_RUN_AS_NODE), so users need no Node
 // install. node-pty stays external: its prebuilt binding is copied beside the bundles.
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,6 +34,8 @@ for (const [name, entry] of [
   ['core', 'packages/core/src/main.ts'],
   ['usage-scan-worker', 'packages/core/src/usage-scan-worker.ts'],
   ['mcp', 'packages/core/src/mcp-main.ts'],
+  ['gateway', 'packages/core/src/gateway-main.ts'],
+  ['wechat-ilink', 'packages/core/src/wechat-ilink-main.ts'],
   // CodeArts' bridge, which an agent stage runs (codearts-bridge-command.ts).
   ['codearts-bridge', 'packages/core/src/codearts-bridge-main.ts'],
   ...forLinuxBackend
@@ -50,6 +52,19 @@ for (const [name, entry] of [
     logLevel: 'warning'
   })
 }
+
+// Optional bridge on a user-authorized server, independent of the desktop Node runtime.
+await build({
+  entryPoints: [path.join(repo, 'packages/core/src/bridge-server-main.ts')],
+  outfile: path.join(out, 'bridge-server.mjs'),
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node14',
+  minify: true,
+  banner: { js: banner },
+  logLevel: 'warning'
+})
 
 // The prebuilt binding next to the bundles, where `import 'node-pty'` resolves it. Only the target
 // platform's prebuilds (--platform, this machine's by default): the rest is 50MB of others. Debug
@@ -78,8 +93,14 @@ for (const piece of prebuilds) {
 // A cached binding may have been compiled on a newer Linux than this package supports.
 if (platform === 'linux') {
   const binding = path.join(ptyOut, 'build/Release/pty.node')
-  assertLinuxBindingCompatible(readFileSync(binding), forLinuxBackend.length > 0)
+  // A local-only candidate can use the host ABI. Loading the binding below is still required.
+  if (!process.argv.includes('--local')) assertLinuxBindingCompatible(readFileSync(binding), forLinuxBackend.length > 0)
   createRequire(import.meta.url)(binding)
 }
 
+if (platform === 'linux' && forLinuxBackend.length > 0) {
+  // pack-linux-backend must know whether this exact bundle passed the release ABI gate.
+  const marker = path.join(out, '.linux-candidate')
+  if (process.argv.includes('--local')) writeFileSync(marker, 'host ABI only\n')
+}
 console.log(`[bundle-backend] daemon, core and MCP bundled for ${platform}`)

@@ -17,6 +17,7 @@ import { claudeEditDenials, claudeReadRules } from './agents/claude/claude-comma
 import { ChatLog } from './chat-log'
 import { Rejection } from './rejection'
 import { AttachmentStore } from './attachment-store'
+import { AttachmentUploads } from './attachment-uploads'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { pngBytes } from './image-fixtures'
 import { ProjectRegistry } from './project-registry'
@@ -76,7 +77,7 @@ describe('ConversationService', () => {
     const worktrees = new WorktreeService(worktreesRoot, taskService, () => {})
     const sources = slim ? undefined : new SourceService([], undefined!, undefined!, undefined!, taskService, tasks, attachments, undefined!)
     return createRpcHandlers(taskService, service, projects, favorites,
-      daemon, undefined!, sources, { store: attachments, uploads: undefined! }, undefined!, worktrees,
+      daemon, undefined!, sources, { store: attachments, uploads: new AttachmentUploads(attachments) }, undefined!, worktrees,
       undefined!, undefined!, undefined!, limits, undefined!, undefined!, undefined!, undefined!, undefined!,
       undefined!, undefined!, undefined!, undefined!,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
@@ -717,6 +718,26 @@ describe('ConversationService', () => {
       expect(() => rpc['plugins.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'plugins-unavailable' }))
       expect(() => rpc['mobile.status']({}, connection)).toThrow(expect.objectContaining({ reason: 'mobile-unavailable' }))
       expect(() => rpc['channels.list']({}, connection)).toThrow(expect.objectContaining({ reason: 'channels-unavailable' }))
+    })
+  })
+
+  it('commits picked files only to an existing, ordinary, unarchived conversation', async () => {
+    await withLimits(async (limits) => {
+      const chat = await service.create('claude', [], false, { deferStart: true })
+      const archived = await service.create('claude', [], false, { deferStart: true })
+      await service.setArchived(archived.id, true)
+      const helper = await service.create('claude', [], false, { helperOf: chat.id, deferStart: true })
+      const rpc = chatRpc(limits)
+      const bytes = Buffer.from('ordinary file')
+      const { uploadId } = await rpc['attachments.begin']({ size: bytes.length }, connection)
+      await rpc['attachments.append']({ uploadId, offset: 0, data: bytes.toString('base64') }, connection)
+      const attempt = (conversationId: string) => rpc['attachments.commitFile']({ uploadId, conversationId, name: 'report.pdf' }, connection)
+      await expect(attempt(randomUUID())).rejects.toBeInstanceOf(Rejection)
+      await expect(attempt(archived.id)).rejects.toMatchObject({ reason: 'attachment-conversation-unavailable' })
+      await expect(attempt(helper.id)).rejects.toMatchObject({ reason: 'attachment-conversation-unavailable' })
+      const result = await attempt(chat.id)
+      expect(path.dirname(result.path)).toBe(path.join(root, 'attachments', 'pasted', chat.id, 'uploads'))
+      expect(readFileSync(result.path)).toEqual(bytes)
     })
   })
 

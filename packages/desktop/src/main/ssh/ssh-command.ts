@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { mkdirSync, statSync } from 'node:fs'
 import path from 'node:path'
@@ -48,7 +49,7 @@ export function sshExecutable(host: SshHost): string | null {
 
 // What the user typed as the server: `user@host` or an alias of ~/.ssh/config. Never an option.
 export function validSshDestination(destination: string): boolean {
-  return destination.length > 0 && destination.length <= 255 && !destination.startsWith('-') && !/[\s\x00-\x1f\x7f]/.test(destination)
+  return destination.length > 0 && destination.length <= 255 && !destination.startsWith('-') && /^[A-Za-z0-9_@.:%+\[\]-]+$/.test(destination)
 }
 
 // sh's quoting: everything literal inside single quotes, a quote itself closed, escaped, reopened.
@@ -80,6 +81,9 @@ export function sshArgs(host: SshHost, destination: string, command: string): st
   if (!validSshDestination(destination)) throw new Error('ssh-bad-destination')
   const options = [
     'BatchMode=yes',
+    'StrictHostKeyChecking=yes',
+    'ForwardAgent=no',
+    'ForwardX11=no',
     'ConnectTimeout=15',
     'ServerAliveInterval=15',
     'ServerAliveCountMax=3',

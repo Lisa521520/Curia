@@ -40,7 +40,7 @@ export function ReferenceMark({ target, children, title, disabled, onClick, onMo
   const rawLabel = children ?? mentionLabel(target)
   const label = target.kind === 'conversation' && typeof rawLabel === 'string' ? maskedCredentialTitle(rawLabel) : rawLabel
   const content = <><span className="chat-reference-icon" aria-hidden="true"><ReferenceIcon target={target} /></span><span className="chat-reference-name">{label}</span></>
-  const hint = title ?? (target.kind === 'conversation' ? maskedCredentialTitle(target.title) : target.kind === 'agent' || target.kind === 'squad' ? target.name : isHeldPaste(target) ? mentionLabel(target) : target.path)
+  const hint = title ?? (target.kind === 'conversation' ? maskedCredentialTitle(target.title) : target.kind === 'agent' || target.kind === 'squad' ? target.name : isHeldPaste(target) || (target.kind === 'file' && target.uploaded) ? mentionLabel(target) : target.path)
   return onClick ? <button type="button" className="chat-reference" data-reference-kind={target.kind}
     data-file-path={target.kind === 'file' || target.kind === 'directory' || target.kind === 'project' ? target.path : undefined}
     data-conversation-id={target.kind === 'conversation' ? target.id : undefined}

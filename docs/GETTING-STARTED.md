@@ -146,3 +146,7 @@ git -c user.name="Curia Demo" -c user.email="demo@example.invalid" commit -m "In
 - 不向公开 issue 上传未脱敏聊天、凭据、个人路径或工作区内容；故障反馈附 Curia 版本、CLI 版本、操作系统、复现步骤及脱敏错误即可：[Curia Issues](https://github.com/Lisa521520/Curia/issues)。
 
 更多 DSH 技术资料见 [DSH 接入说明](DEEPSEEK.md)。第三方许可与原项目归属见 [许可声明](THIRD_PARTY_NOTICES.md)。
+
+## 远程接入
+
+从 .81 起，设置中的「远程接入」可配置 [远程 Linux 后端](REMOTE.md) 和 [手机、个人微信远程](MOBILE.md)。

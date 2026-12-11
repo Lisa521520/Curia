@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { CoreEndpoint } from '@antumi/protocol'
 import type { SshBackendProblem } from '../../shared/backend-location'
 import { linuxArch, type LinuxArch } from '../linux-backend/bundled-archive'
@@ -39,7 +40,7 @@ export type SshBackendStart = { ok: true; place: SshBackendPlace; endpoint: Core
 // Off this connection's session, so a closing ssh sends it no hangup, with its output in the
 // server's own logs. $1 names the log.
 const LAUNCH_SCRIPT = [
-  'logs="$HOME/.antumi/logs"',
+  'logs="$ANTUMI_HOME/logs"',
   'mkdir -p -m 700 "$logs"',
   'cd "$HOME"',
   'name=$1',
@@ -67,8 +68,9 @@ export function sshTarget(host: SshHost, destination: string): LinuxTarget {
   return {
     run: (argv, options) => runOverSsh(host, destination, argv, options),
     spawn: (argv, options = {}) => spawnOverSsh(host, destination, argv, options.env),
-    launch(name, argv, env) {
-      void runOverSsh(host, destination, ['/bin/sh', '-c', LAUNCH_SCRIPT, 'sh', name, ...argv], { env })
+    async launch(name, argv, env) {
+      const result = await runOverSsh(host, destination, ['/bin/sh', '-c', LAUNCH_SCRIPT, 'sh', name, ...argv], { env })
+      if (result.code !== 0) throw new Error(said(result))
     }
   }
 }

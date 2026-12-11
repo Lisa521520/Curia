@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChildProcess } from 'node:child_process'
 import { BROWSER_HOST_PROTOCOL_VERSION, connectTunnelHelper, type TunnelHelperLink } from '@antumi/protocol/node'
 import type { LinuxBackendPlace } from './linux-backend'
@@ -72,7 +73,7 @@ export class BackendLink {
           dial: { port: ends.corePort },
           ...(this.options.connects ? { connect: true as const } : {}),
           // The file core reads to find the browser host, naming the helper's port in its place.
-          ...(ends.browserHost ? { listen: { endpointFile: `${this.place.home}/.antumi/browser/host.json`, endpoint: { token: ends.browserHost.token, protocolVersion: BROWSER_HOST_PROTOCOL_VERSION } } } : {})
+          ...(ends.browserHost ? { listen: { endpointFile: `${this.place.home}/.antumi-lite/browser/host.json`, endpoint: { token: ends.browserHost.token, protocolVersion: BROWSER_HOST_PROTOCOL_VERSION } } } : {})
         },
         ...(ends.browserHost ? { appPort: ends.browserHost.port } : {})
       })

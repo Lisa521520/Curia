@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { ChildProcess } from 'node:child_process'
 
 // A Linux machine the backend runs on that is not this one: a WSL distro or an SSH host
@@ -29,6 +30,6 @@ export type LinuxTarget = {
   // nothing to start it with.
   spawn(argv: readonly string[], options?: { env?: LinuxEnv }): ChildProcess
   // Starts daemon or core so that it outlives the app and whatever reached the machine, its output
-  // in ~/.antumi/logs/<name>.log there.
+  // in ~/.antumi-lite/logs/<name>.log there.
   launch(name: 'daemon' | 'core', argv: readonly string[], env: LinuxEnv): void | Promise<void>
 }

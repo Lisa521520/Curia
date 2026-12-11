@@ -8,7 +8,7 @@ export const BackendLocation = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('local') }),
   z.object({ kind: z.literal('wsl'), distro: z.string().min(1).max(200) }),
   // What ssh takes as the destination: `user@host` or an alias of ~/.ssh/config.
-  z.object({ kind: z.literal('ssh'), host: z.string().min(1).max(255).regex(/^[^-\s][^\s]*$/) })
+  z.object({ kind: z.literal('ssh'), host: z.string().min(1).max(255).regex(/^(?!-)[A-Za-z0-9_@.:%+\[\]-]+$/) })
 ])
 export type BackendLocation = z.infer<typeof BackendLocation>
 

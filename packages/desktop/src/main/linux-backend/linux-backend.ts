@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { CoreEndpoint } from '@antumi/protocol'
@@ -44,7 +45,7 @@ export const said = (result: LinuxResult) => (result.stderr.trim() || result.std
 const INSTALL_SCRIPT = [
   'set -e',
   'umask 077',
-  'root="$HOME/.antumi/backend"',
+  'root=$3/backend',
   'dir="$root/$1"',
   'tmp="$root/.$1.$$"',
   'mkdir -p "$root"',
@@ -76,8 +77,8 @@ const TIDY_SCRIPT = [
   '    rm -rf "$dir"',
   '  done',
   '}',
-  'tidy "$HOME/.antumi/backend" "$1"',
-  'tidy "$HOME/.antumi/node" "$2"'
+  'tidy "$3/backend" "$1"',
+  'tidy "$3/node" "$2"'
 ].join('\n')
 
 const Started = z.object({ start: z.array(z.enum(['daemon', 'core'])) })
@@ -86,7 +87,7 @@ const Check = z.object({ node: z.string(), arch: z.string(), pty: z.union([z.lit
 
 // One of backend-control's answers: the last line it printed, as JSON. Null when it gave none.
 async function control<T>(target: LinuxTarget, place: LinuxBackendPlace, schema: z.ZodType<T>, command: string[]): Promise<{ answer: T | null; result: LinuxResult }> {
-  const result = await target.run([place.node, `${place.dir}/backend-control.mjs`, ...command], { env: { PATH: place.path }, timeoutMs: CONTROL_TIMEOUT_MS })
+  const result = await target.run([place.node, `${place.dir}/backend-control.mjs`, ...command], { env: { PATH: place.path, ANTUMI_HOME: `${place.home}/.antumi-lite` }, timeoutMs: CONTROL_TIMEOUT_MS })
   const line = result.stdout.trim().split('\n').at(-1) ?? ''
   let parsed: unknown = null
   try {
@@ -117,7 +118,7 @@ export async function findLinuxBackendPlace(target: LinuxTarget, folder: string,
   const node = await findLinuxExecutable(target, 'node', options.searchPath ? options.searchPath(login.path) : login.path)
   if (node.status === 'unknown') return problem({ kind: 'start', detail: 'could not look for node' })
   const version = node.status === 'found' ? (await target.run([node.path, '--version'])).stdout.trim() : null
-  const place = (found: string) => ({ ok: true as const, place: { node: found, dir: `${login.home}/.antumi/backend/${folder}`, home: login.home, path: login.path } })
+  const place = (found: string) => ({ ok: true as const, place: { node: found, dir: `${login.home}/.antumi-lite/backend/${folder}`, home: login.home, path: login.path } })
   if (node.status === 'found' && version !== null && nodeIsNewEnough(version)) return place(node.path)
   if (options.arch) {
     const managed = await ensureManagedNode(target, login.home, options.arch, options.fetchNode ?? null)
@@ -139,13 +140,14 @@ async function install(target: LinuxTarget, place: LinuxBackendPlace, folder: st
   } catch (error) {
     return { kind: 'install', detail: String(error) }
   }
-  const done = await target.run(['/bin/sh', '-c', INSTALL_SCRIPT, 'sh', folder, archive.sha256], { input: bytes, timeoutMs: INSTALL_TIMEOUT_MS })
+  if (createHash('sha256').update(bytes).digest('hex') !== archive.sha256) return { kind: 'install', detail: 'Linux backend archive checksum mismatch' }
+  const done = await target.run(['/bin/sh', '-c', INSTALL_SCRIPT, 'sh', folder, archive.sha256, `${place.home}/.antumi-lite`], { input: bytes, timeoutMs: INSTALL_TIMEOUT_MS })
   return done.code === 0 ? null : { kind: 'install', detail: done.timedOut ? 'timed out' : said(done) }
 }
 
 // Starts one of them the way launch() in backend.ts does: so that quitting the app never touches it.
 export async function launchLinuxBackend(target: LinuxTarget, place: LinuxBackendPlace, name: 'daemon' | 'core'): Promise<void> {
-  await target.launch(name, [place.node, `${place.dir}/${name}.mjs`], { PATH: place.path, ANTUMI_MCP_JS: `${place.dir}/mcp.mjs` })
+  await target.launch(name, [place.node, `${place.dir}/${name}.mjs`], { PATH: place.path, ANTUMI_HOME: `${place.home}/.antumi-lite`, ANTUMI_MCP_JS: `${place.dir}/mcp.mjs` })
 }
 
 // The core serving that machine's home, if one answers there. Null when none does or it could not
@@ -199,12 +201,12 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
 
   const launched = Date.now()
   const until = launched + (options.startWaitMs ?? START_WAIT_MS)
-  const log = `${place.home}/.antumi/logs/core.log${options.where ?? ''}`
+  const log = `${place.home}/.antumi-lite/logs/core.log${options.where ?? ''}`
   for (;;) {
     const { answer } = await control(target, place, Endpoint, ['endpoint'])
     if (answer?.endpoint) {
       // After the start, so what was just asked to leave has left; nothing depends on it.
-      await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version])
+      await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version, `${place.home}/.antumi-lite`])
       return { ok: true, endpoint: answer.endpoint }
     }
     // Only the core started here: one left running from before may be another build's.

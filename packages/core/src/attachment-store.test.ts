@@ -1,7 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { MAX_ATTACHMENT_BYTES } from '@antumi/protocol'
 import { AttachmentStore } from './attachment-store'
 import { pngBytes } from './image-fixtures'
 
@@ -76,6 +78,31 @@ describe('AttachmentStore', () => {
       await expect(store.read(id, 0, 1)).rejects.toMatchObject({ reason: 'attachment-not-found' })
       await expect(store.info(id)).rejects.toMatchObject({ reason: 'attachment-not-found' })
     }
+  })
+
+  it('stores a picked non-image file by a safe name under its conversation only', async () => {
+    const id = '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30'
+    const bytes = Buffer.from('ordinary file')
+    const result = await store.putFile(id, 'quarterly:report.pdf', bytes)
+    expect(path.dirname(result.path)).toBe(path.join(dir, 'pasted', id, 'uploads'))
+    expect(path.basename(result.path)).toMatch(/^[0-9a-f]{16}-quarterly_report\.pdf$/)
+    expect(result.size).toBe(bytes.length)
+    expect(readFileSync(result.path)).toEqual(bytes)
+    expect(await store.putFile(id, 'quarterly:report.pdf', bytes)).toEqual(result)
+    if (process.platform !== 'win32') expect(statSync(result.path).mode & 0o777).toBe(0o600)
+    await expect(store.putFile(id, 'folder/report.pdf', bytes)).rejects.toMatchObject({ reason: 'attachment-invalid-name' })
+    await expect(store.putFile('invalid-conversation', 'report.pdf', bytes)).rejects.toMatchObject({ reason: 'conversation-not-found' })
+    await expect(store.putFile(id, 'report.pdf', new Uint8Array(MAX_ATTACHMENT_BYTES + 1))).rejects.toMatchObject({ reason: 'attachment-too-large' })
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses linked directories in the managed upload folder', async () => {
+    const id = '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30'
+    const other = path.join(dir, 'different-folder')
+    mkdirSync(other)
+    mkdirSync(path.join(dir, 'pasted'))
+    symlinkSync(other, path.join(dir, 'pasted', id), 'dir')
+    await expect(store.putFile(id, 'report.pdf', Buffer.from('ordinary file'))).rejects.toMatchObject({ reason: 'attachment-invalid-directory' })
+    expect(readdirSync(other)).toEqual([])
   })
 
   it('keeps a long paste once per conversation, in that conversation\'s own folder', async () => {

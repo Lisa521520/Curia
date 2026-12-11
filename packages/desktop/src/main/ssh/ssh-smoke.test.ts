@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // This folder's modules against a real ssh and a real Linux server: what the unit tests can only
 // assume (the login shell, detaching from the session, the tunnel over ssh's stdio). Skipped
 // unless pointed at a server it may install a backend on:
@@ -50,6 +51,9 @@ function rpc(endpoint: Pick<CoreEndpoint, 'port' | 'token'>, method: string, par
 const run = (script: string) => runOverSsh(host, destination, ['/bin/sh', '-c', script])
 // Ends the connection ssh shares, as when the app quits or the network drops.
 const dropSharedConnection = () => new Promise<void>((resolve) => {
+  // Windows OpenSSH does not retain a ControlMaster connection. The preceding session.stop()
+  // has already closed the tunnel, so there is no master socket to close on Windows.
+  if (!host.controlDir) { resolve(); return }
   const child = host.spawn('/usr/bin/ssh', ['-o', `ControlPath=${join(controlDir, '%C')}`, '-O', 'exit', '--', destination], { stdio: 'ignore' })
   child.on('exit', () => resolve())
 })
@@ -79,14 +83,16 @@ describe.skipIf(!destination || !folder)('a backend on a real SSH host', () => {
   it('installs and starts the backend, which answers', async () => {
     const started = await ensureSshBackend(options)
     if (!started.ok) {
-      const logs = await run('tail -n 20 "$HOME/.antumi/logs/core.log" "$HOME/.antumi/logs/daemon.log" 2>&1')
+      const logs = await run('tail -n 20 "$HOME/.antumi-lite/logs/core.log" "$HOME/.antumi-lite/logs/daemon.log" 2>&1')
       throw new Error(`${JSON.stringify(started.problem)}\n${logs.stdout}`)
     }
     place = started.place
     pid = started.endpoint.pid
     // The server's own Node when it has one new enough, else the one installed for it.
-    expect(place.node).toMatch(/^\/usr\/(local\/)?bin\/node$|\/\.antumi\/node\/v24\.[0-9.]+\/node$/)
-    expect(place.dir).toContain(`/.antumi/backend/${version}-`)
+    expect(place.node).toMatch(/^\//)
+    const node = await runOverSsh(host, destination, [place.node, '--version'])
+    expect(node.stdout).toMatch(/^v(2[4-9]|[3-9][0-9])\./)
+    expect(place.dir).toContain(`/.antumi-lite/backend/${version}-`)
   }, 120_000)
 
   it('runs core and daemon in sessions of their own, apart from ssh', async () => {
@@ -127,7 +133,7 @@ describe.skipIf(!destination || !folder)('a backend on a real SSH host', () => {
   }, 120_000)
 
   it('hands the browser to the app before when the last one leaves', async () => {
-    const hostFile = async () => (await run('cat "$HOME/.antumi/browser/host.json" 2> /dev/null')).stdout
+    const hostFile = async () => (await run('cat "$HOME/.antumi-lite/browser/host.json" 2> /dev/null')).stdout
     const office = new SshSession(options)
     const home = new SshSession(options)
     expect(await office.start()).toBeNull()
@@ -142,7 +148,7 @@ describe.skipIf(!destination || !folder)('a backend on a real SSH host', () => {
     await expect.poll(hostFile, { timeout: 15_000 }).toBe('')
   }, 120_000)
 
-  it('asks a shared connection quickly', async () => {
+  it('makes a short SSH round trip promptly', async () => {
     await run('true')
     const began = Date.now()
     await sshTarget(host, destination).run(['/bin/true'])

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ChildProcess, execFileSync, type SpawnOptions } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -89,10 +90,10 @@ describe('remoteCommand', () => {
 
 describe('sshArgs', () => {
   it('never prompts, ignores what the config sets for a login, and shares connections where it can', () => {
-    const { host } = fakeHost('/home/me/.antumi/ssh', () => ({ code: 0 }))
+    const { host } = fakeHost('/home/me/.antumi-lite/ssh', () => ({ code: 0 }))
     const args = sshArgs(host, 'dev@box', 'cmd')
     expect(args.slice(-3)).toEqual(['--', 'dev@box', 'cmd'])
-    for (const option of ['BatchMode=yes', 'RemoteCommand=none', 'ClearAllForwardings=yes', 'RequestTTY=no', 'ControlMaster=auto', 'ControlPath=/home/me/.antumi/ssh/%C']) expect(args).toContain(option)
+    for (const option of ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'ForwardAgent=no', 'ForwardX11=no', 'RemoteCommand=none', 'ClearAllForwardings=yes', 'RequestTTY=no', 'ControlMaster=auto', 'ControlPath=/home/me/.antumi-lite/ssh/%C']) expect(args).toContain(option)
     expect(args[0]).toBe('-T')
     expect(sshArgs({ ...host, controlDir: null }, 'box', 'cmd').some((arg) => arg.startsWith('Control'))).toBe(false)
   })
@@ -100,7 +101,7 @@ describe('sshArgs', () => {
   it('takes no destination that reads as an option or holds a space', () => {
     expect(validSshDestination('dev@box')).toBe(true)
     expect(validSshDestination('box.example.com')).toBe(true)
-    for (const bad of ['', '-oProxyCommand=evil', 'a b', 'a\nb', 'x'.repeat(256)]) expect(validSshDestination(bad), bad).toBe(false)
+    for (const bad of ['', '-oProxyCommand=evil', 'a b', 'a\nb', 'host;whoami', 'host$(id)', 'x'.repeat(256)]) expect(validSshDestination(bad), bad).toBe(false)
     const { host } = fakeHost(null, () => ({ code: 0 }))
     expect(() => sshArgs(host, '-oProxyCommand=evil', 'cmd')).toThrow('ssh-bad-destination')
   })

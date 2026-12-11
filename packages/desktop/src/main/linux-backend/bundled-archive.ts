@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+// Modified for Curia; see MODIFICATIONS.md.
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { LinuxBackendArchive } from './linux-backend'
@@ -8,7 +9,7 @@ import type { LinuxBackendArchive } from './linux-backend'
 
 export type LinuxArch = 'x64' | 'arm64'
 
-const Manifest = z.object({ file: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })
+const Manifest = z.object({ product: z.literal('Curia'), arch: z.enum(['x64', 'arm64']), file: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/), size: z.number().int().positive() })
 
 // What `uname -m` says, as the archive names it; null for one there is none for.
 export function linuxArch(machine: string): LinuxArch | null {
@@ -23,7 +24,11 @@ export async function bundledLinuxBackend(resources: string, arch: LinuxArch, su
   const folder = join(resources, subfolder)
   try {
     const manifest = Manifest.parse(JSON.parse(await readFile(join(folder, `backend-linux-${arch}.json`), 'utf8')))
-    return { file: join(folder, manifest.file), sha256: manifest.sha256 }
+    if (manifest.arch !== arch || manifest.file !== `backend-linux-${arch}.tar.gz`) return null
+    const file = join(folder, manifest.file)
+    const info = await stat(file)
+    if (!info.isFile() || info.size !== manifest.size) return null
+    return { file, sha256: manifest.sha256 }
   } catch {
     return null
   }

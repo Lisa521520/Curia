@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { MobileAccess } from './mobile'
 import type { RpcMethod, RpcNotificationName } from './rpc'
 
@@ -67,7 +68,8 @@ export const MOBILE_METHODS: Partial<Record<RpcMethod, MobileAccess>> = {
   'tasks.cancel': 'operate',
   'attachments.begin': 'operate',
   'attachments.append': 'operate',
-  'attachments.commit': 'operate'
+  'attachments.commit': 'operate',
+  'attachments.commitFile': 'operate'
 }
 
 export const MOBILE_NOTIFICATIONS: ReadonlySet<RpcNotificationName> = new Set<RpcNotificationName>([

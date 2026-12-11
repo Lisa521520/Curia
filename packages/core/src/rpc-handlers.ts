@@ -2,6 +2,8 @@
 import { buildConversationExport, ConversationExportTransfers } from './conversation-export'
 import { realpath } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
+import type { MobileService } from './mobile-service'
+import type { WechatRemoteService } from './wechat-remote'
 import type { AgentProxyService } from './agent-proxy'
 import { CcSwitchImport } from './cc-switch-import'
 import type { SquadCallService } from './squad-call-service'
@@ -15,7 +17,7 @@ import { describeProjects } from './project-choices'
 import { EMPTY_BASELINE, type SmallModelStore } from './small-model-store'
 import { GitService } from './git-service'
 import type { GitFavoriteStore } from './git-favorite-store'
-import { SourceDeliveryInfo, agentDescriptor, CORE_FEATURES, PROTOCOL_VERSION, type ChatItem, type PullRequestLink, type RpcParsedParams } from '@antumi/protocol'
+import { SourceDeliveryInfo, canReuseConversation, MAX_CHAT_FILES, agentDescriptor, CORE_FEATURES, PROTOCOL_VERSION, type ChatItem, type PullRequestLink, type RpcParsedParams } from '@antumi/protocol'
 import packageJson from '../package.json' with { type: 'json' }
 import type { AgentRunStore } from './agent-run-store'
 import type { ChatTurnStore } from './chat-turn-store'
@@ -137,11 +139,12 @@ export function createRpcHandlers(
   sourceUpdates?: SourceUpdates,
   pullRequestStore?: { store: PullRequestStore; changed: (taskId: string, links: PullRequestLink[]) => void; ready?: (service: PullRequestService) => void },
   browserSites?: BrowserSiteStore,
+  mobile?: MobileService,
   channels?: undefined,
   squadCalls?: SquadCallService,
   writeback?: SourceWriteback,
   agentProxy?: AgentProxyService,
-  wechat?: undefined,
+  wechat?: WechatRemoteService,
   memories?: AgentMemoryService
 ): RpcHandlers {
   const sourceService = (): SourceService => {
@@ -167,7 +170,15 @@ export function createRpcHandlers(
       : []
     return buildConversationExport(id, conversations.exportSnapshot(id, related, scope), attachments.store)
   })
-  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), features: CORE_FEATURES.filter((feature) => ((sources || !feature.startsWith('source-')) && (plugins || !feature.startsWith('plugin-')) && !feature.startsWith('mobile-') && !feature.startsWith('channel-') && (routines || !['schedules', 'schedule-images', 'dashboard', 'routines', 'task-auto-run', 'todo-overview'].includes(feature))) && (feature !== 'agent-proxy' || Boolean(agentProxy)) && (feature !== 'agent-profiles' || Boolean(profiles)) && (feature !== 'squad-member-delegation' || Boolean(profiles && squads)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['squads', 'squad-permission-mode'].includes(feature) || Boolean(squads)) && (feature !== 'squad-calls' || Boolean(squadCalls)) && (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages'].includes(feature) || Boolean(plugins)) && (!['skills-library', 'skills-search', 'skills-activation'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (feature !== 'pull-requests' || Boolean(pullRequests)) && feature !== 'mobile' && feature !== 'mobile-push-harmony' && feature !== 'wechat-remote' && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
+  const mobileService = (): MobileService => {
+    if (!mobile) throw new Rejection('mobile-unavailable')
+    return mobile
+  }
+  const wechatService = (): WechatRemoteService => {
+    if (!wechat) throw new Rejection('wechat-unavailable')
+    return wechat
+  }
+  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), features: CORE_FEATURES.filter((feature) => ((sources || !feature.startsWith('source-')) && (plugins || !feature.startsWith('plugin-')) && (mobile || !feature.startsWith('mobile-')) && !feature.startsWith('channel-') && (routines || !['schedules', 'schedule-images', 'dashboard', 'routines', 'task-auto-run', 'todo-overview'].includes(feature))) && (feature !== 'agent-proxy' || Boolean(agentProxy)) && (feature !== 'agent-profiles' || Boolean(profiles)) && (feature !== 'squad-member-delegation' || Boolean(profiles && squads)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['squads', 'squad-permission-mode'].includes(feature) || Boolean(squads)) && (feature !== 'squad-calls' || Boolean(squadCalls)) && (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages'].includes(feature) || Boolean(plugins)) && (!['skills-library', 'skills-search', 'skills-activation'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (feature !== 'pull-requests' || Boolean(pullRequests)) && (feature !== 'mobile' || Boolean(mobile)) && (feature !== 'mobile-push-harmony' || Boolean(mobile?.pushesToHarmony())) && (feature !== 'wechat-remote' || Boolean(wechat)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
   // A conversation opened for a chat platform's asker is core's to speak in: the user reads it,
   // may stop or delete it, and changes nothing else of it from here.
   const notChannel = (id: string): void => {
@@ -401,6 +412,20 @@ export function createRpcHandlers(
       return conversations.continue(id, allowBypass, undefined, skipProjectSetup, true, beforeStart)
     })
   }
+  wechat?.setActions({
+    send: (id, text, ref, check) => sendUserMessage({ id, text, ref, queue: false, steer: false }, check),
+    interrupt: interruptUserTurn,
+    resume: (id, check) => {
+      const beforeStart = () => {
+        check()
+        if (conversations.allowsBypass(id) || conversations.get(id).chatOptions?.permissionMode === 'bypass' ||
+            !conversations.stages(id).length) throw new Rejection('wechat-resume-permission')
+      }
+      beforeStart()
+      return continueAsUser(id, undefined, true, beforeStart)
+    },
+    respond: respondAsUser
+  })
   const squadService = () => {
     if (!squads) throw new Rejection('squad-unavailable')
     return squads
@@ -605,11 +630,12 @@ export function createRpcHandlers(
       return { message: cleanCommitMessage(answer.text), model: answer.model }
     },
     'system.hello': ({ client }, connection) => {
+      if (client?.kind === 'mobile') mobileService().authorize(connection, client.deviceId)
       // A chat platform's tool client belongs to the removed channel service.
       if (client?.kind === 'channel-tools') throw new Rejection('channel-tools-unavailable')
       return hello()
     },
-    // Chat platforms and WeChat remote were removed from Lite; the protocol keeps the methods as
+    // Chat platforms were removed from Lite; the protocol keeps the methods as
     // stubs so older clients get a clear rejection instead of a missing-method error.
     'channels.list': () => { throw new Rejection('channels-unavailable') },
     'channels.save': () => { throw new Rejection('channels-unavailable') },
@@ -622,36 +648,38 @@ export function createRpcHandlers(
     'channels.continueTask': () => { throw new Rejection('channels-unavailable') },
     'channelTools.call': () => { throw new Rejection('channel-tools-unavailable') },
     'channelTools.list': () => { throw new Rejection('channel-tools-unavailable') },
-    'wechatRemote.status': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.beginPairing': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.cancelPairing': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.submitPin': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.confirmPairing': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.bindConversation': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.setConversationAccess': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.setNotification': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.setEnabled': () => { throw new Rejection('wechat-unavailable') },
-    'wechatRemote.remove': () => { throw new Rejection('wechat-unavailable') },
-    // Mobile pairing/relay/push was removed from Lite; the protocol keeps the methods as stubs so
-    // older clients get a clear rejection instead of a missing-method error.
-    'mobile.status': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setEnabled': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setPort': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setPushUrl': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setExtraHosts': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setRelay': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.removeRelay': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.relaySetup': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setBridge': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.removeBridge': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.bridgeInstallScript': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.beginPairing': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.cancelPairing': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.confirmPairing': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setAccess': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.revoke': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.pushKey': () => { throw new Rejection('mobile-unavailable') },
-    'mobile.setPush': () => { throw new Rejection('mobile-unavailable') },
+    'wechatRemote.status': (_, connection) => {
+      const status = wechatService().status()
+      connection.watchingWechat = true
+      return status
+    },
+    'wechatRemote.beginPairing': () => wechatService().beginPairing(),
+    'wechatRemote.cancelPairing': ({ id }) => wechatService().cancelPairing(id),
+    'wechatRemote.submitPin': ({ id, pin }) => wechatService().submitPin(id, pin),
+    'wechatRemote.confirmPairing': ({ id, conversationId }) => wechatService().confirmPairing(id, conversationId),
+    'wechatRemote.bindConversation': ({ conversationId, retainAllowed }) => wechatService().bindConversation(conversationId, retainAllowed),
+    'wechatRemote.setConversationAccess': ({ conversationId, allowed }) => wechatService().setConversationAccess(conversationId, allowed),
+    'wechatRemote.setNotification': ({ kind, enabled }) => wechatService().setNotification(kind, enabled),
+    'wechatRemote.setEnabled': ({ enabled }) => wechatService().setEnabled(enabled),
+    'wechatRemote.remove': () => wechatService().remove(),
+    'mobile.status': () => mobileService().status(),
+    'mobile.setEnabled': ({ enabled }) => mobileService().setEnabled(enabled),
+    'mobile.setPort': ({ port }) => mobileService().setPort(port),
+    'mobile.setPushUrl': ({ url }) => mobileService().setPushUrl(url),
+    'mobile.setExtraHosts': ({ hosts }) => mobileService().setExtraHosts(hosts),
+    'mobile.setRelay': ({ server, port, bandwidth }) => mobileService().setRelay(server, port, bandwidth ?? null),
+    'mobile.removeRelay': () => mobileService().removeRelay(),
+    'mobile.relaySetup': () => mobileService().relaySetup(),
+    'mobile.setBridge': ({ address }) => mobileService().setBridge(address),
+    'mobile.removeBridge': () => mobileService().removeBridge(),
+    'mobile.bridgeInstallScript': () => mobileService().bridgeInstallScript(),
+    'mobile.beginPairing': () => mobileService().beginPairing(),
+    'mobile.cancelPairing': () => mobileService().cancelPairing(),
+    'mobile.confirmPairing': ({ pairingId, access }) => mobileService().confirmPairing(pairingId, access),
+    'mobile.setAccess': ({ deviceId, access }) => mobileService().setAccess(deviceId, access),
+    'mobile.revoke': ({ deviceId }) => mobileService().revoke(deviceId),
+    'mobile.pushKey': (_params, connection) => mobileService().pushKey(connection),
+    'mobile.setPush': ({ subscription }, connection) => { mobileService().setPush(connection, subscription); return OK },
     'files.resolve': ({ conversationId, roots, path }) => files.resolve(fileScope(conversationId, roots), path),
     'files.read': ({ conversationId, roots, path }) => files.read(fileScope(conversationId, roots), path),
     'visualizations.read': ({ conversationId, stageId, path }) => {
@@ -862,6 +890,9 @@ export function createRpcHandlers(
     'conversations.setAccount': ({ id, account }) => { notChannel(id); profiles?.guardUser(id, true); squads?.guardUser(id, true); return conversations.setAccount(id, account) },
     'conversations.setOption': async ({ id, option, value }) => { notChannel(id); profiles?.guardUser(id, true); squads?.guardUser(id, true); if (option === 'permissionMode') conversations.attend(id); await conversations.setOption(id, option, value); return OK },
     'conversations.send': (params, connection) => {
+      if (connection.mobile && (params.references ?? []).filter((r) => r.target.kind === 'file' && r.target.uploaded).length > MAX_CHAT_FILES) {
+        throw new Rejection('attachment-too-many')
+      }
       const check = () => {
         const { taskId } = conversations.get(params.id)
         if (taskId && service.isLaunching(taskId) && service.get(taskId).sourceInvestigationConversationId === params.id) {
@@ -1014,6 +1045,13 @@ export function createRpcHandlers(
       return OK
     },
     'attachments.commit': ({ uploadId }, connection) => attachments.uploads.commit(connection, uploadId),
+    'attachments.commitFile': async ({ uploadId, conversationId, name }, connection) => {
+      const conversation = conversations.get(conversationId)
+      if (!canReuseConversation(conversation) || conversation.archivedAt != null || conversation.autoInvestigationId) {
+        throw new Rejection('attachment-conversation-unavailable')
+      }
+      return attachments.uploads.commitFile(connection, uploadId, conversationId, name)
+    },
     'attachments.commitText': async ({ uploadId, conversationId }, connection) => {
       conversations.get(conversationId)
       return { path: await attachments.uploads.commitText(connection, uploadId, conversationId) }

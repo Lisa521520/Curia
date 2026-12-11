@@ -11,6 +11,8 @@ const names = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--
 // These fingerprints represent known synthetic test values, not real credentials. New values
 // (even in these test files) require independent review before their fingerprint is allowed.
 const synthetic = {
+  // Upstream mobile notification redaction test uses the same synthetic GitHub token fixture.
+  "packages/core/src/mobile-service.test.ts": ["f419886e26c74511ac3a28b1f9f8a7dff3ad6196518b8445d5b441c565b917e2"],
   "packages/core/src/agent-memory-service.test.ts": [
     "457643f44d19aed85fd756aa50cc0cd6b57376d4e8f5a72f9f85972a522002a3",
     "82be8a4d9cdebab78235e6d0618fdea34065fcb6f498073283ff4ec7376e551a",

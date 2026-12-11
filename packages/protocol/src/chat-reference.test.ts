@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { ChatReference, chatReferencesIn, validChatReferences } from './chat-reference'
 
@@ -7,6 +8,13 @@ describe('chat reference offsets', () => {
   it('keeps only whole, nonoverlapping references inside the message', () => {
     expect(validChatReferences('a a.ts path', [reference, { ...reference, start: 4, end: 8 }, { ...reference, start: 11, end: 12 }])).toEqual([reference])
     expect(ChatReference.safeParse({ ...reference, end: 1 }).success).toBe(false)
+  })
+
+  it('keeps ordinary file upload metadata while old file references remain valid', () => {
+    const target = { ...reference.target, uploaded: { name: 'report.pdf', size: 120 } }
+    expect(ChatReference.parse({ ...reference, target }).target).toEqual(target)
+    expect(ChatReference.parse(reference)).toEqual(reference)
+    expect(ChatReference.safeParse({ ...reference, target: { ...target, uploaded: { name: 'report.pdf', size: -1 } } }).success).toBe(false)
   })
 
   it('rebases references in a quoted body and drops those cut by a slice', () => {

@@ -1,6 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { AgentProxyService, setActiveAgentProxy } from './agent-proxy'
-import type { WorkFailureNotice } from '@antumi/protocol'
+import { MobileStore } from './mobile-store'
+import { MobileService } from './mobile-service'
+import { harmonyPushSender, readHarmonyPushAccount } from './harmony-push'
+import { WechatRemoteService } from './wechat-remote'
+import { WechatRemoteStore } from './wechat-remote-store'
+import { coreUrl, type WorkFailureNotice } from '@antumi/protocol'
 import { SquadCallService } from './squad-call-service'
 import { SquadCallStore } from './squad-call-store'
 import { DelegationDeliveryService } from './delegation-delivery-service'
@@ -113,7 +118,19 @@ smallModels.recoverQuick()
 const attachments = new AttachmentStore(paths.attachments)
 let squadCalls: SquadCallService | undefined
 let delegationDelivery: DelegationDeliveryService | undefined
+const mobileStore = new MobileStore(paths.database)
+let wechat: WechatRemoteService | undefined
 let server: RpcServer | null = null
+// The user's own Huawei service account, for pushes to HarmonyOS phones; read once at start.
+const harmonyAccount = readHarmonyPushAccount(path.join(paths.home, 'mobile', 'harmony-push.json'))
+const mobile = new MobileService(mobileStore, {
+  dir: path.join(paths.home, 'mobile'),
+  connections: () => server?.connections ?? [],
+  changed: (status) => server?.broadcast('mobile.changed', { status }),
+  harmonyPush: harmonyAccount ? harmonyPushSender(harmonyAccount) : null,
+  turnReply: (conversationId, turn) => conversations.turnReply(conversationId, turn)
+})
+
 let awake: ComputerAwakeService | null = null
 // Built with the RPC handlers, which own the Git service it reads branches through.
 const pullRequests: { current: PullRequestService | null } = { current: null }
@@ -134,6 +151,13 @@ const memoryStore = new AgentMemoryStore(paths.database)
 const conversations = new ConversationService(
   conversationsStore, daemon, paths.sessions,
   (event) => {
+    if (event.type === 'changed' || event.type === 'deleted' || event.type === 'chatItems') queueMicrotask(() => {
+      try {
+        if (event.type === 'changed') wechat?.conversationChanged(event.conversation.id)
+        else if (event.type === 'deleted') wechat?.conversationChanged(event.id)
+        else wechat?.observe(event.conversationId, event.items)
+      } catch { console.error('[antumi-core] WeChat remote could not process a conversation event') }
+    })
     const watchers = (id: string) => [...(server?.connections ?? [])].filter((c) => c.watching.has(id))
     // Historic channel conversations do not receive new automation in the desktop edition.
     if (event.type === 'changed' && event.conversation.channel) return
@@ -142,6 +166,7 @@ const conversations = new ConversationService(
       const task = conversation.taskId ? store.get(conversation.taskId) : null
       const ordinaryTask = conversation.taskId ? Boolean(task && !task.squadId) : undefined
       server?.broadcast('conversations.changed', { conversation, ...(ordinaryTask === undefined ? {} : { ordinaryTask }) })
+      mobile.conversationChanged(conversation, () => Boolean(task?.squadId))
       // A task's conversation says whether its agent waits on the user.
       service.chatChanged(event.conversation)
       schedules.conversationChanged(event.conversation)
@@ -158,6 +183,7 @@ const conversations = new ConversationService(
       smallModels.forgetConversation(event.id)
       turns.forgetConversation(event.id)
       schedules.conversationDeleted(event.id)
+      mobile.conversationDeleted(event.id)
       todos.drop(event.id)
       memoryNotes.forget(event.id)
       memories.forgetConversation(event.id)
@@ -254,6 +280,12 @@ const service = new TaskService(
   (event) => {
     if (event.type === 'changed') {
       server?.broadcast('tasks.changed', { task: event.task })
+      if (event.reviewNotice) {
+        for (const connection of server?.connections ?? []) {
+          if (connection.mobile) connection.notify('tasks.reviewReady', event.reviewNotice)
+        }
+        mobile.pushTaskReview(event.reviewNotice)
+      }
       squadCalls?.tick()
       pullRequests.current?.taskChanged(event.task)
       if (!event.sourceOnly) schedules.taskChanged(event.task)
@@ -382,6 +414,7 @@ discussions.beginRecovery()
 
 function notifyWorkFailure(notice: WorkFailureNotice): void {
   server?.broadcast('conversations.workFailed', notice)
+  mobile.pushWorkFailure(notice)
 }
 
 const squads = new SquadService(new SquadStore(paths.database), service, conversations, {
@@ -673,6 +706,19 @@ daemon.onConnect(() => {
   reconcile()
 })
 
+const wechatStore = new WechatRemoteStore(paths.database)
+wechat = new WechatRemoteService(wechatStore, {
+  credentials,
+  get: (id) => conversations.get(id),
+  items: (id) => conversations.chatPage(id).items,
+  pendingRequest: (id, stage, request) => conversations.pendingRemoteRequest(id, stage, request),
+  replyOf: (id, ref) => conversations.replyOf(id, ref),
+  sentRef: (id, ref, since) => conversations.sentRef(id, ref, since),
+  changed: (status) => server?.connections.forEach((connection) => {
+    if (connection.watchingWechat) connection.notify('wechatRemote.changed', { status })
+  })
+})
+
 const token = randomBytes(32).toString('hex')
 server = await startRpcServer({
   port: Number(process.env.ANTUMI_PORT ?? 0),
@@ -682,9 +728,12 @@ server = await startRpcServer({
     uploads: new AttachmentUploads(attachments),
     sweeper: attachmentSweeper
   }, terminals, worktrees, browser, awake, terminalCommands, limits, runs, turns, chatSettings, environment, schedules, chatCommands, undefined, discussions, wire, () => { server?.broadcast('git.changed', {}); profiles.tick() }, squads, todos, undefined, skills, mcpServers, smallModels, projectConfigs, modelProviders, sessionImports, accounts, cliMaintenance, analytics, automation, undefined, profiles, bookmarks, browserHistory, undefined,
-    { store: pullRequestStore, changed: (taskId, links) => server?.broadcast('pullRequests.changed', { taskId, links }), ready: (service) => { pullRequests.current = service } }, browserSites, undefined, squadCalls, undefined, agentProxy, undefined, memories)
+    { store: pullRequestStore, changed: (taskId, links) => server?.broadcast('pullRequests.changed', { taskId, links }), ready: (service) => { pullRequests.current = service } }, browserSites, mobile, undefined, squadCalls, undefined, agentProxy, wechat, memories)
 })
 await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
+mobile.seed(conversations.list(true, true, true))
+await mobile.start(coreUrl({ port: server.port, token }))
+wechat.start()
 daemon.start()
 await awake.start()
 refreshAwake()
@@ -736,6 +785,8 @@ async function shutdown(): Promise<void> {
   pullRequests.current?.stop()
   awake?.stop()
   cliMaintenance.close()
+  mobile.stop()
+  wechat?.stop()
   daemon.stop()
   await server?.close()
   await removeCoreEndpoint(process.pid)
@@ -751,6 +802,8 @@ async function shutdown(): Promise<void> {
   browserHistory.close()
   memoryStore.close()
   browserSites.close()
+  mobileStore.close()
+  wechatStore.close()
   process.exit(0)
 }
 process.on('SIGINT', () => void shutdown())

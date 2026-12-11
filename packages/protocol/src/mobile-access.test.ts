@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { MOBILE_METHODS, MOBILE_NOTIFICATIONS, mobileMayCall } from './mobile-access'
 import { decodeChatLink, decodePairingCode, encodeChatLink, encodePairingCode, MOBILE_PROTOCOL_VERSION, MobileBridgeAddress, MobileExtraHost } from './mobile'
@@ -20,6 +21,8 @@ describe('the phone allowlist', () => {
     expect(mobileMayCall('conversations.list', 'view')).toBe(true)
     expect(mobileMayCall('conversations.send', 'view')).toBe(false)
     expect(mobileMayCall('conversations.send', 'operate')).toBe(true)
+    expect(mobileMayCall('attachments.commitFile', 'view')).toBe(false)
+    expect(mobileMayCall('attachments.commitFile', 'operate')).toBe(true)
     expect(mobileMayCall('tasks.create', 'view')).toBe(false)
     expect(mobileMayCall('tasks.create', 'operate')).toBe(true)
     expect(mobileMayCall('tasks.resumeChat', 'view')).toBe(false)

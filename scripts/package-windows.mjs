@@ -16,11 +16,13 @@ const pkg = readPackage(desktop)
 const args = process.argv.slice(2)
 let prepackaged = null
 let dirOnly = false
+let local = false
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === '--dir') dirOnly = true
+  else if (args[i] === '--local') local = true
   else if (args[i] === '--prepackaged' && args[i + 1] && !args[i + 1].startsWith('--')) prepackaged = path.resolve(args[++i])
   else if (args[i] === '--help') {
-    console.log('Usage: pnpm dist:win [--dir | --prepackaged <win-unpacked directory>]')
+    console.log('Usage: pnpm dist:win [--dir | --prepackaged <win-unpacked directory>] [--local (x64 candidate only)]')
     process.exit(0)
   } else throw new Error(`Unknown or incomplete argument: ${args[i]}`)
 }
@@ -48,11 +50,7 @@ const builder = bin('electron-builder', 'electron-builder')
 // and the desktop user's own configuration never become builder input.
 run(path.join(repo, 'scripts', 'check-release-privacy.mjs'))
 if (!prepackaged) {
-  // The Windows-local edition does not ship remote Linux backend archives. An
-  // ignored archive left over from another build would change the public package.
-  if (existsSync(path.join(desktop, 'build', 'linux-backend'))) {
-    throw new Error('Use a clean Windows release checkout without build/linux-backend archives')
-  }
+  await verifyLinuxArchives(path.join(desktop, 'build', 'linux-backend'))
   run(path.join(repo, 'scripts', 'build-plugins.mjs'))
   run(bin('electron-vite', 'electron-vite'), ['build'], desktop)
   run(path.join(desktop, 'scripts', 'bundle-backend.mjs'), ['--platform', 'win32'], desktop)
@@ -63,6 +61,7 @@ const payload = prepackaged ?? path.join(dist, 'win-unpacked')
 const expectedFiles = [
   'Curia.exe', 'resources/app.asar', 'resources/backend/core.mjs', 'resources/backend/daemon.mjs',
   'resources/backend/plugins/dsh/runtime.tgz',
+  'resources/backend/gateway.mjs', 'resources/backend/wechat-ilink.mjs', 'resources/backend/bridge-server.mjs',
   'resources/backend/node_modules/node-pty/prebuilds/win32-x64/pty.node',
   'resources/backend/node_modules/node-pty/LICENSE',
   'resources/plugins/dsh-dev-runner/LICENSE', 'resources/plugins/dsh-dev-runner/host.mjs',
@@ -74,7 +73,7 @@ const expectedFiles = [
 for (const file of expectedFiles) {
   if (!existsSync(path.join(payload, file))) throw new Error(`Missing required packaged resource: ${file}`)
 }
-if (existsSync(path.join(payload, 'resources/linux-backend'))) throw new Error('Unexpected remote Linux backend in the local Windows release')
+await verifyLinuxArchives(path.join(payload, 'resources/linux-backend'))
 
 // Check the manifest actually inside the bundle, not merely the working tree's
 // version. Electron's ASAR container stores a JSON header and file offsets.
@@ -105,6 +104,28 @@ async function sha256(file) {
   return hash.digest('hex')
 }
 
+async function verifyLinuxArchives(directory) {
+  // Official source packaging runs from the verified same commit; never ship old archives.
+  const expectedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
+  const clean = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim() === ''
+  // A local candidate is permitted with x64 only, but release metadata can never claim it as source.
+  const arches = local && !existsSync(path.join(directory, 'backend-linux-arm64.json')) ? ['x64'] : ['x64', 'arm64']
+  for (const arch of arches) {
+    const name = `backend-linux-${arch}`
+    const manifest = JSON.parse(readFileSync(path.join(directory, `${name}.json`), 'utf8'))
+    const file = path.join(directory, `${name}.tar.gz`)
+    if (manifest.product !== 'Curia' || manifest.arch !== arch || manifest.file !== `${name}.tar.gz` ||
+        manifest.version !== pkg.version || manifest.sourceCommit !== expectedCommit ||
+        (!local && manifest.localCandidate !== false) ||
+        (!local && clean && manifest.cleanCheckout !== true) ||
+        !Number.isSafeInteger(manifest.size) || manifest.size !== readFileSync(file).length ||
+        manifest.sha256 !== await sha256(file)) {
+      throw new Error(`Invalid Linux backend archive for ${arch}; rebuild it from this Curia source revision`)
+    }
+  }
+  if (filesIn(directory).length !== arches.length * 2) throw new Error('Unexpected file in Linux backend archive directory')
+}
+
 let checkoutCommit = null
 let cleanCheckout = false
 try {
@@ -131,8 +152,8 @@ writeFileSync(path.join(dist, 'release-manifest.json'), `${JSON.stringify({
   product: 'Curia', version: pkg.version, platform: 'windows-x64', checkoutCommit, cleanCheckout,
   // A prepackaged payload is verified by its digest; its source commit cannot be
   // inferred just from the checkout used to wrap it in an installer.
-  sourceCommit: !prepackaged && cleanCheckout ? checkoutCommit : null,
-  buildMode: prepackaged ? 'verified-prepackaged' : 'source',
+  sourceCommit: !local && !prepackaged && cleanCheckout ? checkoutCommit : null,
+  buildMode: local ? 'local-candidate' : prepackaged ? 'verified-prepackaged' : 'source',
   core: readPackage(path.join(repo, 'packages/core')).version,
   daemon: readPackage(path.join(repo, 'packages/daemon')).version,
   protocol: readPackage(path.join(repo, 'packages/protocol')).version,

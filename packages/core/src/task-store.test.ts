@@ -25,6 +25,31 @@ describe('TaskStore migrations', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('requires explicit remote reactivation on upgrade, then keeps the new choice on restart', () => {
+    const raw = new DatabaseSync(file)
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, -1))
+    raw.prepare('INSERT INTO mobile_settings (id, data) VALUES (1, ?)').run(JSON.stringify({ enabled: true, port: 7820 }))
+    raw.prepare('INSERT INTO mobile_devices (id, name, platform, public_key, access, paired_at) VALUES (?, ?, ?, ?, ?, ?)').run('mobile-id', 'Test phone', 'android', 'test-public-key', 'view', 1)
+    raw.prepare('INSERT INTO wechat_remote_binding (singleton, credential, version, conversation, enabled, since, cursor, reauth, allowed, notifications) VALUES (1, ?, ?, NULL, 1, 0, ?, 0, ?, ?)').run('test-credential', 'version', '', '[]', '{}')
+    raw.close()
+
+    let store = new TaskStore(file)
+    store.close()
+    const upgraded = new DatabaseSync(file)
+    expect(upgraded.prepare("SELECT json_extract(data, '$.enabled') AS enabled, json_extract(data, '$.port') AS port FROM mobile_settings").get()).toMatchObject({ enabled: 0, port: 7820 })
+    expect(upgraded.prepare('SELECT name, access FROM mobile_devices').get()).toMatchObject({ name: 'Test phone', access: 'view' })
+    expect(upgraded.prepare('SELECT enabled, credential FROM wechat_remote_binding').get()).toMatchObject({ enabled: 0, credential: 'test-credential' })
+    // The switches may be explicitly turned back on after the migration.
+    upgraded.exec("UPDATE mobile_settings SET data = json_set(data, '$.enabled', json('true')); UPDATE wechat_remote_binding SET enabled = 1;")
+    upgraded.close()
+    store = new TaskStore(file)
+    store.close()
+    const restarted = new DatabaseSync(file)
+    expect(restarted.prepare("SELECT json_extract(data, '$.enabled') AS enabled FROM mobile_settings").get()).toMatchObject({ enabled: 1 })
+    expect(restarted.prepare('SELECT enabled FROM wechat_remote_binding').get()).toMatchObject({ enabled: 1 })
+    restarted.close()
+  })
+
   it('upgrades a version-1 database: the repo moves to its own table', () => {
     const raw = new DatabaseSync(file)
     applyLegacyMigrations(raw, MIGRATIONS.slice(0, 1))

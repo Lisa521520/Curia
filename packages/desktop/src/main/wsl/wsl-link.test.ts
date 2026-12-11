@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ChildProcess, type SpawnOptions } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import net from 'node:net'
@@ -80,7 +81,7 @@ async function until(done: () => boolean): Promise<void> {
 
 function place() {
   const home = mkdtempSync(join(tmpdir(), 'antumi-wsl-link-'))
-  return { distro: 'Ubuntu', node: '/usr/bin/node', dir: '/home/me/.antumi/backend/1', home, path: '/usr/bin' }
+  return { distro: 'Ubuntu', node: '/usr/bin/node', dir: '/home/me/.antumi-lite/backend/1', home, path: '/usr/bin' }
 }
 
 describe('WslLink', () => {
@@ -92,10 +93,10 @@ describe('WslLink', () => {
     const [core, browser] = [await named('core'), await named('browser')]
     expect(await link.connect({ corePort: core, browserHost: { port: browser, token: 'secret' } })).toBe(true)
 
-    expect(spawned[0]?.args).toEqual(['-d', 'Ubuntu', '--exec', '/usr/bin/node', '/home/me/.antumi/backend/1/backend-tunnel.mjs'])
+    expect(spawned[0]?.args).toEqual(['-d', 'Ubuntu', '--exec', '/usr/bin/node', '/home/me/.antumi-lite/backend/1/backend-tunnel.mjs'])
     expect(await ask(link.corePort() ?? 0, 'ping')).toBe('core:ping')
     // Written just after the helper answers; core watches for it.
-    const hostFile = join(where.home, '.antumi/browser/host.json')
+    const hostFile = join(where.home, '.antumi-lite/browser/host.json')
     await until(() => existsSync(hostFile))
     const endpoint: { port: number; token: string; protocolVersion: number } = JSON.parse(readFileSync(hostFile, 'utf8'))
     expect(endpoint).toMatchObject({ token: 'secret', protocolVersion: 3 })
@@ -118,12 +119,12 @@ describe('WslLink', () => {
     const [core, browser] = [await named('core'), await named('browser')]
     await link.connect({ corePort: core, browserHost: null })
     expect(await ask(link.corePort() ?? 0, 'a')).toBe('core:a')
-    expect(existsSync(join(where.home, '.antumi/browser/host.json'))).toBe(false)
+    expect(existsSync(join(where.home, '.antumi-lite/browser/host.json'))).toBe(false)
 
     await link.connect({ corePort: core, browserHost: { port: browser, token: 't' } })
     expect(spawned).toHaveLength(2)
     expect(await ask(link.corePort() ?? 0, 'b')).toBe('core:b')
-    await until(() => existsSync(join(where.home, '.antumi/browser/host.json')))
+    await until(() => existsSync(join(where.home, '.antumi-lite/browser/host.json')))
   })
 
   it('starts the helper again when it goes', async () => {

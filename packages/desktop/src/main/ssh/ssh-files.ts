@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { lstat, readdir, readFile, stat } from 'node:fs/promises'
@@ -91,12 +92,12 @@ function tarOf(host: SshHost, folder: string, limit: number): Promise<Buffer | n
   })
 }
 
-// Puts a file or folder of this machine on the server under ~/.antumi/<area>/<id>/ (what was
+// Puts a file or folder of this machine on the server under ~/.antumi-lite/<area>/<id>/ (what was
 // dropped into the composer, what the built-in browser downloaded), for the agent to read by the
 // path this answers. Each gets a folder of its own, so two of the same name do not collide.
 export async function putOnServer(host: SshHost, destination: string, home: string, local: string, area: PutArea = 'drops'): Promise<BackendFilePut> {
   const name = path.basename(local)
-  const folder = `${home}/.antumi/${area}/${randomUUID()}`
+  const folder = `${home}/.antumi-lite/${area}/${randomUUID()}`
   try {
     const info = await stat(local)
     if (info.isFile()) {

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,14 +23,14 @@ function target(answer: (run: Run) => Partial<LinuxResult>) {
   return { linux, runs }
 }
 
-const NODE = `/home/dev/.antumi/node/${MANAGED_NODE.version}/node`
+const NODE = `/home/dev/.antumi-lite/node/${MANAGED_NODE.version}/node`
 
 describe('ensureManagedNode', () => {
   it('has the machine download the pinned archive from each source in turn, checked by its hash', async () => {
     const { linux, runs } = target(() => ({ stdout: `${NODE}\n` }))
     expect(await ensureManagedNode(linux, '/home/dev', 'x64', null)).toEqual({ ok: true, node: NODE })
     const args = runs[0]?.argv ?? []
-    expect(args.slice(4, 7)).toEqual([`/home/dev/.antumi/node/${MANAGED_NODE.version}`, MANAGED_NODE.files.x64.name, MANAGED_NODE.files.x64.sha256])
+    expect(args.slice(4, 7)).toEqual([`/home/dev/.antumi-lite/node/${MANAGED_NODE.version}`, MANAGED_NODE.files.x64.name, MANAGED_NODE.files.x64.sha256])
     expect(args.slice(7)).toEqual(NODE_SOURCES.map((source) => `${source}/${MANAGED_NODE.version}/${MANAGED_NODE.files.x64.name}`))
   })
 

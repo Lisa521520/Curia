@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 // Exercise the archive an installer ships, with an isolated home and the backend's Node 24.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
@@ -14,13 +15,14 @@ assert.ok(Number(process.versions.node.split('.')[0]) >= 24, 'The backend needs 
 const archive = path.resolve(process.argv[2] ?? '')
 assert.ok(archive.endsWith('.tar.gz'), 'usage: node smoke-linux-backend.mjs <backend-linux-arch.tar.gz>')
 const manifest = JSON.parse(await readFile(archive.replace(/\.tar\.gz$/, '.json'), 'utf8'))
+assert.equal(Boolean(manifest.localCandidate), process.argv.includes('--local'), 'Candidate verification must be explicit')
 const bytes = await readFile(archive)
 assert.equal(createHash('sha256').update(bytes).digest('hex'), manifest.sha256, 'Archive checksum')
 
 const home = await mkdtemp(path.join(tmpdir(), 'antumi-backend-smoke-'))
 // Where an install puts it (docs/WSL.md 安装和启动): unpacked into the home itself, the archive's
 // plugins folder would land in the one core keeps installed plugins in.
-const antumiHome = path.join(home, '.antumi')
+const antumiHome = path.join(home, '.antumi-lite')
 const backend = path.join(antumiHome, 'backend', `${manifest.version}-${manifest.sha256.slice(0, 12)}`)
 const env = { ...process.env, ANTUMI_HOME: antumiHome, HOME: home, XDG_CONFIG_HOME: path.join(home, 'config'), XDG_CACHE_HOME: path.join(home, 'cache') }
 const children = []
@@ -28,8 +30,9 @@ let logs = ''
 try {
   await mkdir(backend, { recursive: true })
   execFileSync('tar', ['-xzf', archive, '-C', backend, '--no-same-owner'])
+  for (const file of ['gateway.mjs', 'wechat-ilink.mjs', 'bridge-server.mjs', 'LICENSE-Curia.txt', 'NOTICE-Lite.txt', 'licenses/THIRD_PARTY_LICENSES.txt']) await readFile(path.join(backend, file))
   const ptyRoot = path.join(backend, 'node_modules/node-pty')
-  assertLinuxBindingCompatible(await readFile(path.join(ptyRoot, 'build/Release/pty.node')), true)
+  if (!manifest.localCandidate) assertLinuxBindingCompatible(await readFile(path.join(ptyRoot, 'build/Release/pty.node')), true)
   const check = JSON.parse(execFileSync(process.execPath, [path.join(backend, 'backend-control.mjs'), 'check'], { env, encoding: 'utf8', timeout: 30_000 }))
   assert.equal(check.pty, true, 'Packaged node-pty loads')
   assert.equal(check.arch, process.arch)

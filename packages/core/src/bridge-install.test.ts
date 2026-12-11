@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MOBILE_BRIDGE_DEFAULT_PORT } from '@antumi/protocol'
@@ -15,8 +16,15 @@ describe('the bridge\'s install script', () => {
     const packed = /<<'BUNDLE' \| gunzip > [^\n]+\n([\s\S]*?)\nBUNDLE\n/.exec(script)?.[1] ?? ''
     expect(packed.split('\n').every((line) => line.length <= 76)).toBe(true)
     expect(gunzipSync(Buffer.from(packed.replace(/\n/g, ''), 'base64'))).toEqual(bundle)
-    expect(script).toContain('--port 7830 --data /var/lib/antumi-bridge')
+    expect(script).toContain('--port 7830 --data /var/lib/curia-bridge')
     expect(script).toContain('DynamicUser=yes')
-    expect(script).toMatch(/^bash <<'ANTUMI_BRIDGE'\n[\s\S]*\nANTUMI_BRIDGE\n$/)
+    expect(script).toContain('/opt/curia-bridge/bridge-server.mjs')
+    expect(script).toContain('systemctl restart curia-bridge')
+    expect(script).toContain('StateDirectory=curia-bridge')
+    expect(script).toContain('systemctl cat antumi-bridge.service')
+    expect(script).not.toContain('systemctl restart antumi-bridge')
+    expect(script).not.toContain('/opt/antumi-bridge')
+    expect(script).not.toContain('/var/lib/antumi-bridge')
+    expect(script).toMatch(/^bash <<'CURIA_BRIDGE'\n[\s\S]*\nCURIA_BRIDGE\n$/)
   })
 })

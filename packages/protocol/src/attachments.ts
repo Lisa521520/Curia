@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import type { UiLocale } from './localization'
 import { z } from 'zod'
 
@@ -14,6 +15,8 @@ const MAX_CHUNK_BASE64 = Math.ceil(ATTACHMENT_CHUNK_BYTES / 3) * 4
 export const MAX_TASK_IMAGES = 20
 // Per chat message; Codex takes no more than this in one turn.
 export const MAX_CHAT_IMAGES = 10
+// Ordinary files attached to a single chat message.
+export const MAX_CHAT_FILES = 10
 export const MAX_IMAGE_NAME_LENGTH = 120
 
 export const IMAGE_MIME_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const

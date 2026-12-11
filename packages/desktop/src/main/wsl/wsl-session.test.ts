@@ -1,10 +1,11 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { CoreEndpoint } from '@antumi/protocol'
 import type { WslBackendPlace, WslBackendStart } from './wsl-backend'
 import type { WslLinkEnds } from './wsl-link'
 import { WslSession, type WslSessionParts } from './wsl-session'
 
-const PLACE: WslBackendPlace = { distro: 'Ubuntu', node: '/usr/bin/node', dir: '/home/me/.antumi/backend/1', home: '/home/me', path: '/usr/bin' }
+const PLACE: WslBackendPlace = { distro: 'Ubuntu', node: '/usr/bin/node', dir: '/home/me/.antumi-lite/backend/1', home: '/home/me', path: '/usr/bin' }
 const core = (port: number, pid = 7): CoreEndpoint => ({ port, token: 't', pid, protocolVersion: 18, version: '1.0.0' })
 const OPTIONS = { distro: 'ubuntu', version: '1.0.0', archive: { file: 'a.tar.gz', sha256: 'ab' } }
 

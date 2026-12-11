@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+// Modified for Curia; see MODIFICATIONS.md.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -40,6 +41,19 @@ describe('AttachmentUploads', () => {
     const file = await uploads.commitText(owner, id, '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30')
     expect(file.startsWith(path.join(dir, 'pasted', '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30'))).toBe(true)
     await expect(uploads.commitText(owner, id, '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30')).rejects.toMatchObject({ reason: 'attachment-upload-not-found' })
+  })
+
+  it('commits ordinary files only from the connection that uploaded them', async () => {
+    const owner = fakeConnection()
+    const bytes = Buffer.from('ordinary file')
+    const id = uploads.begin(owner, bytes.length)
+    uploads.append(owner, id, 0, b64(bytes))
+    const conversationId = '0b5c3a1e-7f2d-4c8e-9a61-2d4f8e7c1b30'
+    await expect(uploads.commitFile(fakeConnection(), id, conversationId, 'notes.txt')).rejects.toMatchObject({ reason: 'attachment-upload-not-found' })
+    const result = await uploads.commitFile(owner, id, conversationId, 'notes.txt')
+    expect(readFileSync(result.path)).toEqual(bytes)
+    expect(result.size).toBe(bytes.length)
+    await expect(uploads.commitFile(owner, id, conversationId, 'notes.txt')).rejects.toMatchObject({ reason: 'attachment-upload-not-found' })
   })
 
   it('keeps an upload to its own connection, and to what it declared', async () => {

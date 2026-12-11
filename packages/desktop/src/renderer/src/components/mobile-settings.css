@@ -1,0 +1,41 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
+/* 设置 → 手机. The QR code reads dark on light in either theme: scanners want that, so the tokens
+   are taken in their light form here. */
+.mobile-inline-form { display: flex; gap: 8px; align-items: center; }
+.wechat-notifications { border-top: 1px solid var(--border); }
+.wechat-notifications-heading { padding: 14px 0 0; }
+.wechat-notifications-heading h4 { margin: 0; }
+.wechat-conversation-picker { max-width: min(16rem, 45vw); }
+.mobile-port { width: 88px; }
+.mobile-push { width: 240px; }
+.mobile-hosts { width: 240px; }
+.mobile-field-error { color: var(--danger); }
+.mobile-state-failed { color: var(--danger); font-size: var(--ui-secondary-size); }
+.mobile-empty { padding: 12px 0; }
+.mobile-connection-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.mobile-connection-tabs button { padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-size); cursor: pointer; }
+.mobile-connection-tabs button:hover { background: var(--fill); color: var(--text); }
+.mobile-connection-tabs button[aria-selected='true'] { background: var(--accent-bg); color: var(--accent); }
+.mobile-app-settings { margin-top: var(--settings-section-gap); }
+.mobile-pairing { display: flex; gap: 20px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.mobile-pairing[role='alertdialog'] { flex-direction: column; align-items: flex-start; gap: 8px; }
+.mobile-pairing-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mobile-pairing-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.mobile-qr { width: 168px; height: 168px; flex-shrink: 0; color-scheme: light; border-radius: var(--radius-sm); }
+.mobile-qr-back { fill: #fff; }
+.mobile-qr-modules { fill: #111; }
+.mobile-code { margin: 4px 0; font-family: var(--mono); font-size: 28px; letter-spacing: 0.12em; color: var(--text); }
+.mobile-device-controls { display: flex; gap: 8px; align-items: center; }
+.mobile-device-name { display: inline-flex; align-items: center; gap: 6px; }
+.mobile-device-online { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--status-done); }
+.mobile-ready { color: var(--status-done); }
+.mobile-relay { display: flex; flex-direction: column; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); }
+.mobile-relay-step { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mobile-relay-step p { margin: 0; }
+.mobile-relay-codes { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 4px; }
+.mobile-relay-codes figure { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; }
+.mobile-relay-reveal { width: 168px; height: 168px; }
+
+
+.settings .mobile-inline-form, .settings .mobile-device-controls { flex-wrap: wrap; }
+.settings .mobile-pairing { flex-wrap: wrap; }

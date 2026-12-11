@@ -582,7 +582,12 @@ export const MIGRATIONS = [
    ALTER TABLE discussion_posts ADD COLUMN images TEXT NOT NULL DEFAULT '[]';
    ALTER TABLE discussion_posts ADD COLUMN files TEXT NOT NULL DEFAULT '[]';`,
   // A discussion's unstarted requests survive a restart, with the round's original visibility.
-  `ALTER TABLE discussion_posts ADD COLUMN queued_request TEXT;`
+  `ALTER TABLE discussion_posts ADD COLUMN queued_request TEXT;`,
+  // Curia's previous release did not run phone or WeChat services. Reopening an older
+  // database must not reactivate its stored authorization until the user enables it here.
+  `UPDATE mobile_settings SET data = json_set(data, '$.enabled', json('false'))
+     WHERE json_valid(data);
+   UPDATE wechat_remote_binding SET enabled = 0;`
 ]
 
 

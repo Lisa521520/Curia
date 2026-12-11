@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ChildProcess, type SpawnOptions } from 'node:child_process'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,8 +75,8 @@ describe('distroArgs', () => {
   })
 
   it('sets Linux env through /usr/bin/env after --exec', () => {
-    expect(distroArgs('Ubuntu', ['node', 'core.mjs'], { PATH: '/usr/bin:/bin', ANTUMI_HOME: '/home/me/.antumi' }))
-      .toEqual(['-d', 'Ubuntu', '--exec', '/usr/bin/env', 'PATH=/usr/bin:/bin', 'ANTUMI_HOME=/home/me/.antumi', 'node', 'core.mjs'])
+    expect(distroArgs('Ubuntu', ['node', 'core.mjs'], { PATH: '/usr/bin:/bin', ANTUMI_HOME: '/home/me/.antumi-lite' }))
+      .toEqual(['-d', 'Ubuntu', '--exec', '/usr/bin/env', 'PATH=/usr/bin:/bin', 'ANTUMI_HOME=/home/me/.antumi-lite', 'node', 'core.mjs'])
   })
 
   it('refuses what would be read as something else', () => {
@@ -190,7 +191,7 @@ describe('launchInDistro', () => {
   it('waits for a hidden launcher with the distro arguments only on stdin', async () => {
     const { host, last } = windowsHost()
     let finished = false
-    const started = launchInDistro('Ubuntu', ['node', '/home/me/.antumi/backend/1.0.0/core.mjs'], { host, env: { PATH: '/home/me/.nvm/bin:/usr/bin' } }).then(() => { finished = true })
+    const started = launchInDistro('Ubuntu', ['node', '/home/me/.antumi-lite/backend/1.0.0/core.mjs'], { host, env: { PATH: '/home/me/.nvm/bin:/usr/bin' } }).then(() => { finished = true })
     const { file, args, options } = last()
     expect(file).toBe('D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
     expect(args.slice(0, 3)).toEqual(['-NoProfile', '-NonInteractive', '-EncodedCommand'])
@@ -198,7 +199,7 @@ describe('launchInDistro', () => {
     expect(finished).toBe(false)
     expect(JSON.parse(Buffer.concat(last().child.input).toString())).toEqual({
       file: 'D:\\Win\\System32\\wsl.exe',
-      args: ['-d', 'Ubuntu', '--exec', '/usr/bin/env', 'PATH=/home/me/.nvm/bin:/usr/bin', 'node', '/home/me/.antumi/backend/1.0.0/core.mjs'],
+      args: ['-d', 'Ubuntu', '--exec', '/usr/bin/env', 'PATH=/home/me/.nvm/bin:/usr/bin', 'node', '/home/me/.antumi-lite/backend/1.0.0/core.mjs'],
       cwd: 'D:\\Win'
     })
     expect(options).toEqual({

@@ -76,7 +76,7 @@ describe('findSshBackendPlace', () => {
     expect(await find(host)).toEqual({
       ok: true,
       archive: ARCHIVE,
-      place: { destination: 'dev@box', node: '/usr/local/bin/node', home: '/home/dev', path: '/usr/local/bin:/usr/bin', dir: `/home/dev/.antumi/backend/0.22.0-${'a'.repeat(12)}` }
+      place: { destination: 'dev@box', node: '/usr/local/bin/node', home: '/home/dev', path: '/usr/local/bin:/usr/bin', dir: `/home/dev/.antumi-lite/backend/0.22.0-${'a'.repeat(12)}` }
     })
   })
 
@@ -112,12 +112,12 @@ describe('findSshBackendPlace', () => {
       if (script.includes('command -v "$1"')) return { code: 127 }
       if (script.includes('.archive.')) {
         asked.push(script)
-        return { code: 0, stdout: '/home/dev/.antumi/node/v24/node\n' }
+        return { code: 0, stdout: '/home/dev/.antumi-lite/node/v24/node\n' }
       }
       return undefined
     })
     const found = await find(host)
-    expect(found.ok && found.place.node).toBe('/home/dev/.antumi/node/v24/node')
+    expect(found.ok && found.place.node).toBe('/home/dev/.antumi-lite/node/v24/node')
     expect(asked[0]).toContain('linux-arm64.tar.gz')
     expect(asked[0]).toContain('https://npmmirror.com/mirrors/node/')
   })

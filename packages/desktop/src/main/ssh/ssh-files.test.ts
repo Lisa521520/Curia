@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { ChildProcess } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -69,13 +70,13 @@ describe('readServerFile', () => {
 })
 
 describe('putOnServer', () => {
-  it('sends a file as itself into a folder of its own under ~/.antumi/drops', async () => {
+  it('sends a file as itself into a folder of its own under ~/.antumi-lite/drops', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'antumi-drop-'))
     const file = join(folder, "it's notes.txt")
     writeFileSync(file, 'hello')
     const { host, calls } = server(() => ({ code: 0 }))
     const put = await putOnServer(host, 'box', '/home/dev', file)
-    expect(put).toMatchObject({ kind: 'ok', path: expect.stringMatching(/^\/home\/dev\/\.antumi\/drops\/[0-9a-f-]{36}\/it's notes\.txt$/) })
+    expect(put).toMatchObject({ kind: 'ok', path: expect.stringMatching(/^\/home\/dev\/\.antumi-lite\/drops\/[0-9a-f-]{36}\/it's notes\.txt$/) })
     expect(calls[0]?.input.toString()).toBe('hello')
     expect(calls[0]?.script.endsWith(` ${shellQuote("it's notes.txt")}`)).toBe(true)
   })

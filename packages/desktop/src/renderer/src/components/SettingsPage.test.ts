@@ -50,19 +50,22 @@ describe('Lite settings', () => {
     ['accounts', 'AgentAccounts.title'],
     ['agent-proxy', 'AgentProxy.title'],
     ['permissions', 'SettingsPage.runAndPermissions'],
+    ['backend-location', 'BackendLocation.title'],
+    ['mobile', 'MobileSettings.title'],
     ['appearance', 'SettingsPage.appearance'],
     ['session-bell', 'SessionBell.title'],
     ['history', 'SetupGuide.title'],
     ['shortcuts', 'ShortcutsDialog.title']
   ] as const
 
-  it('exposes the nine Lite settings categories even on a core offering additional features', () => {
+  it('exposes the eleven Curia settings categories even on a core offering additional features', () => {
     const page = render()
     const navigation = page.match(/<nav class="settings-groups">[\s\S]*?<\/nav>/)?.[0] ?? ''
-    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(9)
+    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(11)
     for (const [, label] of categories) expect(navigation).toContain(t(label))
     expect(page).toContain('type="search"')
     expect(navigation).toContain('引导')
+    expect(navigation).toContain(t('SettingsPage.groupRemote'))
     expect(page).toContain('历史会话')
     expect(page).toContain('键盘快捷键')
     expect(navigation).not.toContain('settings-group-title')

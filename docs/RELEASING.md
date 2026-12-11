@@ -7,7 +7,7 @@
 
 ## 1. 修改和验证
 
-在自己的 Curia 工作区修改源码。正式构建使用 Windows x64 原生开发环境、Node.js 24.x、锁定的 pnpm 12.5.1 和 Git。仓库内只放源码、公开文档、公开素材、测试及构建配置。
+在自己的 Curia 工作区修改源码。正式桌面构建使用 Windows x64 原生开发环境、Node.js 24.x、锁定的 pnpm 12.5.1 和 Git。Linux 后端由 CI 在 Ubuntu 20.04 分别构建 x64 与 arm64 归档。仓库内只放源码、公开文档、公开素材、测试及构建配置。
 
 ```powershell
 git status --short
@@ -16,12 +16,19 @@ pnpm install --frozen-lockfile
 node scripts/check-release-privacy.mjs
 pnpm typecheck
 pnpm test --maxWorkers=6
+# 正式构建前必须准备同一提交的 Linux x64 与 arm64 归档
 pnpm dist:win
 ```
 
 发布前，清查源码、暂存区、Git 历史和实际安装包：**不包含个人会话、凭据、项目文件、机器绝对路径、运行日志、测试用户记录和个人截图。** 隐私检查脚本只是一个门槛，不替代对所有拟提交文件和发布资产的人工检查。如使用全新用户体验验收，不把验收后生成的数据再打进安装包。
 
 保留 Apache-2.0 原许可证、上游归属、修改说明和[第三方许可证](THIRD_PARTY_NOTICES.md)。每次发版更新根目录 `MODIFICATIONS.md`，使其覆盖相对于上游固定 revision 的实际修改路径；查看修改源码时，不应误删原许可证、版权或显著修改声明。
+
+### 远程后端与客户端候选构建
+
+- 正式 Windows 打包必须包含来自同一干净 Git 提交的 Linux x64、arm64 后端归档，以及随包的网关、微信、桥接运行组件。归档版本、SHA-256 和内容清单均会校验。开发阶段可以用 Linux `bundle-backend.mjs --platform linux --linux-backend --local`、`pack-linux-backend.mjs --local`、`smoke-linux-backend.mjs <archive> --local` 构建本机 x64 候选，再用 Windows `pnpm dist:win --local` 打包。此包标记为 local-candidate，不能发布为正式发行。
+- Android 的 `Curia Android candidate` Actions 工作流生成自带 JS bundle 的设备测试 APK，使用测试签名，不自动发布。正式移动发行需要独立稳定签名与实体手机验收。
+- 鸿蒙客户端需要 DevEco Studio、对应 SDK 和设备签名，详见 [手机与微信](MOBILE.md)。
 
 ## 2. 版本与发布资产
 
