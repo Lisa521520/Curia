@@ -50,6 +50,22 @@ describe('native usage scanning', () => {
     expect(result).toEqual({ files: 1, errors: [] })
     expect(found[0]?.file.endsWith('live.jsonl')).toBe(true)
   })
+  it('retains equal last-only usage across turns and deduplicates event copies', () => {
+    const state = emptyParser()
+    const record = (turn: string) => {
+      parseUsageLine('codex', JSON.stringify({ type: 'turn_context', payload: { turn_id: turn } }), state)
+      const line = JSON.stringify({ type: 'event_msg', timestamp: '2026-10-22T10:00:00Z', payload: {
+        type: 'token_count', info: { last_token_usage: { input_tokens: 50, output_tokens: 12 } }
+      } })
+      const event = parseUsageLine('codex', line, state)
+      expect(parseUsageLine('codex', line, state)).toBeNull()
+      expect(event).toMatchObject({ input: 50, output: 12 })
+      return event?.id
+    }
+    const first = record('a')
+    expect(record('b')).not.toBe(first)
+    expect(record('a')).toBe(first)
+  })
   it('keeps equal billable Codex deltas when totals grow and gives fork copies the same event identity', () => {
     const state = emptyParser()
     const line = (total: number) => JSON.stringify({ type: 'event_msg', timestamp: `2026-10-22T10:00:0${total === 20 ? 1 : 2}Z`, payload: {

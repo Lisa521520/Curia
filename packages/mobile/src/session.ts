@@ -1109,8 +1109,8 @@ export async function startConversation(options: {
   })
   if (!created) return null
   useSession.setState((state) => ({ conversations: { ...state.conversations, [created.id]: created } }))
+  const files: UploadedFile[] = []
   if (options.files?.length && link) {
-    const files: UploadedFile[] = []
     try {
       for (const pending of options.files) {
         const bytes = await pending.read()
@@ -1133,7 +1133,10 @@ export async function startConversation(options: {
       return null
     }
     if (connection !== link || useSession.getState().current !== origin || !canOperate()) return null
-    setDraft(created.id, () => ({ text: options.text, images: [], files }))
+  }
+  // Keep the first text in the same receipt-aware path as a draft sent from an open chat.
+  if (files.length || (!options.images.length && options.text.trim())) {
+    setDraft(created.id, () => ({ text: options.text, images: [], ...(files.length ? { files } : {}) }))
     submitDraft(created.id)
     return created.id
   }

@@ -1317,6 +1317,18 @@
       "value": "一条消息最多添加 10 个文件"
     },
     {
+      "name": "restore_images_full",
+      "value": "请先移除 %d 张图片，再恢复这条消息"
+    },
+    {
+      "name": "photo_upload_failed",
+      "value": "这张图片未上传，后续图片已暂停"
+    },
+    {
+      "name": "skip_photo",
+      "value": "跳过这张"
+    },
+    {
       "name": "add_image",
       "value": "添加图片"
     },

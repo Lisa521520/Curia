@@ -273,16 +273,18 @@ export class UsageAnalytics {
     const events = [...canonical.values()]
     const suppressed = new Set<string>()
     const native = new Map<string, UsageEvent[]>()
-    for (const event of events) if (event.origin === 'transcript' || event.origin === 'cursor') {
+    for (const event of events) if (event.precision === 'request' && (event.origin === 'transcript' || event.origin === 'cursor')) {
       const key = `${event.agent}/${event.session}`
       const group = native.get(key) ?? []; group.push(event); native.set(key, group)
     }
     for (const group of native.values()) group.sort((a, b) => a.at - b.at)
     const liveGroups = new Map<string, UsageEvent[]>()
     for (const event of events.filter((entry) => entry.origin === 'live')) {
-      const key = `${event.agent}/${event.session}/${event.turn}`
+      // Live record IDs include the stage and Curia turn, with just the model index at the end.
+      const key = event.id.slice(0, event.id.lastIndexOf('/'))
       const group = liveGroups.get(key) ?? []; group.push(event); liveGroups.set(key, group)
     }
+    const assigned = new Map<UsageEvent, { live: UsageEvent[]; priority: number; start: number }>()
     for (const live of liveGroups.values()) {
       const first = live[0]
       if (!first?.session) continue
@@ -290,14 +292,27 @@ export class UsageAnalytics {
       const start = first.startedAt ?? first.at
       let low = 0, high = group.length
       while (low < high) { const middle = (low + high) >>> 1; if ((group[middle]?.at ?? Infinity) < start) low = middle + 1; else high = middle }
-      const matching: UsageEvent[] = []
       for (let index = low; index < group.length; index++) {
         const event = group[index]
         if (!event || event.at > first.at + 2000) break
-        if (event.precision === 'request') matching.push(event)
+        // Some transcripts have different turn IDs. Use the actual window before its
+        // grace period and the latest start when windows overlap. Each event is used once.
+        const exact = event.turn !== null && event.turn === first.turn
+        const priority = (exact ? 2 : 0) + (event.at <= first.at ? 1 : 0)
+        const prior = assigned.get(event)
+        if (!prior || priority > prior.priority || (priority === prior.priority && start > prior.start)) {
+          assigned.set(event, { live, priority, start })
+        }
       }
-      const total = (list: readonly UsageEvent[]) => list.reduce((sum, event) => sum + event.input + event.output, 0)
-      if (!matching.length) continue
+    }
+    const matches = new Map<UsageEvent[], UsageEvent[]>()
+    for (const [event, { live }] of assigned) {
+      const group = matches.get(live) ?? []
+      group.push(event)
+      matches.set(live, group)
+    }
+    const total = (list: readonly UsageEvent[]) => list.reduce((sum, event) => sum + event.input + event.output, 0)
+    for (const [live, matching] of matches) {
       for (const event of total(matching) >= total(live) ? live : matching) suppressed.add(`${event.agent}/${event.id}`)
     }
     return events.filter((event) => !suppressed.has(`${event.agent}/${event.id}`))

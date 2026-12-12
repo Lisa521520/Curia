@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcError, base64Url, createRpcClient, encodeChatLink, encodePairingCode, MOBILE_PROTOCOL_VERSION, type Conversation, type Task } from '@antumi/protocol'
 import type { MobileConnection, MobileConnectOptions } from '@antumi/protocol/mobile'
@@ -124,6 +125,56 @@ describe('local alerts while a push registration is unconfirmed', () => {
       params: { conversation: { ...running, chat: { turn: 'idle' }, lastTurn: { stageId: 'stage', id: 't1', state: 'completed' } } } }))
     expect(notices.show).toHaveBeenCalledOnce()
     await session.disconnect()
+  })
+})
+
+describe('starting an Android conversation with text', () => {
+  it.each(['continue', 'send', 'uncertain', 'ok'])('retains the first message until confirmed (%s)', async (stage) => {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, access: 'operate' }] })
+    const phone = link()
+    phone.connection.welcome.access = 'operate'
+    const id = '21d98f36-e912-44ca-b990-bbac0f48895b'
+    const created: Conversation = {
+      id, title: 'New', titleLocked: false, agent: 'codex', workspacePath: '/work', projectPaths: ['/work'],
+      managedWorkspace: false, sessionId: null, createdAt: 0, updatedAt: 0, chat: null
+    }
+    const { RpcError: LiveRpcError } = await import('@antumi/protocol')
+    phone.call.mockImplementation(async (method) => {
+      if (method === 'conversations.create') return created
+      if (method === 'conversations.continue') {
+        if (stage === 'continue') throw new LiveRpcError('unavailable', -32000, 'session-not-found')
+        return { ...created, sessionId: 's1', chat: { turn: 'idle' } }
+      }
+      if (method === 'conversations.send') {
+        if (stage === 'send') throw new LiveRpcError('busy', -32000, 'chat-busy')
+        if (stage === 'uncertain') throw new LiveRpcError('pending receipt', -32000, 'delivery-uncertain')
+        return { ok: true }
+      }
+      return []
+    })
+    transport.mockResolvedValue(phone.connection)
+    try {
+      await session.connect(computer.key)
+      const text = 'First instruction'
+      expect(await session.startConversation({
+        agent: 'codex', text, images: [], files: [], projectPaths: ['/work'], worktree: false, permissionMode: 'ask'
+      })).toBe(id)
+      const state = session.useSession.getState
+      if (stage === 'continue' || stage === 'send') {
+        await vi.waitFor(() => expect(state().drafts[id]?.text).toBe(text))
+        expect(state().deliveries[id]).toEqual([])
+      } else {
+        await vi.waitFor(() => expect(state().deliveries[id]).toMatchObject([{
+          phase: stage === 'ok' ? 'sent' : 'failed', text, uncertain: stage === 'uncertain'
+        }]))
+        session.restoreDelivery(id, state().deliveries[id]![0]!.ref)
+        expect(state().drafts[id]).toBeUndefined()
+      }
+      expect(phone.call.mock.calls.filter(([method]) => method === 'conversations.send')).toHaveLength(stage === 'continue' ? 0 : 1)
+    } finally {
+      await session.disconnect()
+    }
   })
 })
 

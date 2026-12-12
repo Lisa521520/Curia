@@ -27,9 +27,12 @@ export class WechatRemoteStore {
     return row ? BindingRow.parse(row) : null
   }
 
-  replace(binding: WechatBinding | null): void {
+  replace(binding: WechatBinding | null, switching = false): void {
     this.transaction(() => {
-      this.db.exec('DELETE FROM wechat_remote_binding; DELETE FROM wechat_remote_inbox; DELETE FROM wechat_remote_outbox')
+      this.db.exec('DELETE FROM wechat_remote_binding; DELETE FROM wechat_remote_outbox')
+      // Keep only receipts across /use so a replayed batch cannot run in the new conversation.
+      if (switching) this.db.exec("UPDATE wechat_remote_inbox SET state = 'handled', text = NULL")
+      else this.db.exec('DELETE FROM wechat_remote_inbox')
       if (binding) this.db.prepare('INSERT INTO wechat_remote_binding (singleton, credential, version, conversation, enabled, since, cursor, reauth, allowed, notifications) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
         binding.credential, binding.version, binding.conversation, Number(binding.enabled), binding.since, binding.cursor, Number(binding.reauth), JSON.stringify(binding.allowed), JSON.stringify(binding.notifications))
     })
@@ -77,13 +80,37 @@ export class WechatRemoteStore {
   }
 
   nextReply(now: number) {
-    const row = this.db.prepare("SELECT * FROM wechat_remote_outbox WHERE state = 'queued' AND due <= ? AND expires > ? ORDER BY rowid LIMIT 1").get(now, now)
-    return row ? OutboxRow.parse(row) : null
+    const pending = this.db.prepare("SELECT * FROM wechat_remote_outbox WHERE state IN ('queued', 'sending') AND expires > ? ORDER BY rowid")
+    const waiting = new Set<string>()
+    for (const row of pending.iterate(now)) {
+      const id = String(row.id)
+      const reply = id.slice(0, id.lastIndexOf(':'))
+      if (waiting.has(reply)) continue
+      if (row.state === 'queued' && Number(row.due) <= now) return OutboxRow.parse(row)
+      // A delayed or in-flight part holds back only the rest of the same reply.
+      waiting.add(reply)
+    }
+    return null
   }
 
   replyState(id: string, state: 'sending' | 'accepted' | 'unknown' | 'rejected' | 'queued', due?: number): void {
     this.db.prepare("UPDATE wechat_remote_outbox SET state = ?, due = COALESCE(?, due), text = CASE WHEN ? IN ('sending', 'queued') THEN text ELSE '' END WHERE id = ?")
       .run(state, due ?? null, state, id)
+  }
+
+  rejectPart(id: string, warning: string): void {
+    this.transaction(() => {
+      this.replyState(id, 'rejected')
+      // Parts use consecutive indices. Match exact IDs, never a different reply sharing the prefix.
+      const prefix = id.slice(0, id.lastIndexOf(':') + 1)
+      let next = Number(id.slice(prefix.length)) + 1
+      const cancel = this.db.prepare("UPDATE wechat_remote_outbox SET state = 'rejected', text = '' WHERE id = ? AND state = 'queued'")
+      while (cancel.run(prefix + next).changes) next++
+      if (next === 1) return // Single-part replies, including the warning itself.
+      this.db.prepare(`INSERT OR IGNORE INTO wechat_remote_outbox (id, text, expires, due, state, approval, notification)
+        SELECT ?, ?, expires, due, 'queued', approval, notification FROM wechat_remote_outbox WHERE id = ?`)
+        .run(`incomplete:${id}:0`, warning, id)
+    })
   }
 
   cancelApproval(code: string): void {

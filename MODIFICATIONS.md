@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 792 modified, 398 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 832 modified, 402 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (792)
+## Modified for Curia — M (832)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -59,6 +59,9 @@ M docs/branding/pets/creating-your-pet.en.md
 M docs/branding/pets/creating-your-pet.md
 M package.json
 M packages/core/package.json
+M packages/core/src/agent-account-home.ts
+M packages/core/src/agent-accounts.test.ts
+M packages/core/src/agent-accounts.ts
 M packages/core/src/agent-cli-installation.ts
 M packages/core/src/agent-cli-maintenance.test.ts
 M packages/core/src/agent-cli-maintenance.ts
@@ -110,6 +113,7 @@ M packages/core/src/agents/codebuddy/codebuddy-acp.test.ts
 M packages/core/src/agents/codebuddy/codebuddy-adapter.ts
 M packages/core/src/agents/codebuddy/codebuddy-dialect.ts
 M packages/core/src/agents/codebuddy/codebuddy-transcripts.ts
+M packages/core/src/agents/codex/codex-account.test.ts
 M packages/core/src/agents/codex/codex-account.ts
 M packages/core/src/agents/codex/codex-adapter.ts
 M packages/core/src/agents/codex/codex-app-server.test.ts
@@ -179,6 +183,7 @@ M packages/core/src/agents/pi/pi-models.ts
 M packages/core/src/agents/pi/pi-modes.ts
 M packages/core/src/agents/pi/pi-rpc.test.ts
 M packages/core/src/agents/pi/pi-rpc.ts
+M packages/core/src/agents/trae/trae-account.test.ts
 M packages/core/src/agents/trae/trae-account.ts
 M packages/core/src/agents/trae/trae-adapter.ts
 M packages/core/src/agents/trae/trae-cli.test.ts
@@ -236,8 +241,12 @@ M packages/core/src/conversation-search.ts
 M packages/core/src/conversation-service.test.ts
 M packages/core/src/conversation-service.ts
 M packages/core/src/conversation-store.ts
+M packages/core/src/delegation-scope.test.ts
 M packages/core/src/discussion-prompt.test.ts
 M packages/core/src/discussion-prompt.ts
+M packages/core/src/discussion-research.test.ts
+M packages/core/src/discussion-research.ts
+M packages/core/src/discussion-review.ts
 M packages/core/src/discussion-service.test.ts
 M packages/core/src/discussion-service.ts
 M packages/core/src/environment-check.test.ts
@@ -316,6 +325,7 @@ M packages/core/src/small-model-store.test.ts
 M packages/core/src/small-model-store.ts
 M packages/core/src/source-fix-service.test.ts
 M packages/core/src/source-fix-service.ts
+M packages/core/src/source-investigation-service.test.ts
 M packages/core/src/source-investigation-service.ts
 M packages/core/src/source-question-loop.test.ts
 M packages/core/src/source-question-loop.ts
@@ -339,6 +349,8 @@ M packages/core/src/squad-service.test.ts
 M packages/core/src/squad-service.ts
 M packages/core/src/squad-store.test.ts
 M packages/core/src/squad-store.ts
+M packages/core/src/stage-launch.test.ts
+M packages/core/src/stage-launch.ts
 M packages/core/src/system-proxy.ts
 M packages/core/src/task-changes.test.ts
 M packages/core/src/task-changes.ts
@@ -351,10 +363,14 @@ M packages/core/src/terminal-service.ts
 M packages/core/src/unattended-answer.ts
 M packages/core/src/usage-analytics.test.ts
 M packages/core/src/usage-analytics.ts
+M packages/core/src/usage-events.ts
 M packages/core/src/usage-scan.test.ts
 M packages/core/src/usage-scan.ts
 M packages/core/src/usage-source.ts
 M packages/core/src/user-mcp-launch.ts
+M packages/core/src/wechat-remote-store.ts
+M packages/core/src/wechat-remote.test.ts
+M packages/core/src/wechat-remote.ts
 M packages/core/src/workspace.ts
 M packages/core/src/worktree-leftovers.ts
 M packages/core/src/worktree-roots.test.ts
@@ -371,6 +387,7 @@ M packages/desktop/electron.vite.config.ts
 M packages/desktop/package.json
 M packages/desktop/scripts/bundle-backend.mjs
 M packages/desktop/scripts/pack-linux-backend.mjs
+M packages/desktop/scripts/smoke-chat-edit.mjs
 M packages/desktop/scripts/smoke-linux-backend.mjs
 M packages/desktop/src/main/app-bundle-swap.test.ts
 M packages/desktop/src/main/app-bundle-swap.ts
@@ -430,6 +447,7 @@ M packages/desktop/src/renderer/src/background-rest.ts
 M packages/desktop/src/renderer/src/browser-activity.ts
 M packages/desktop/src/renderer/src/browser-context.test.ts
 M packages/desktop/src/renderer/src/browser-context.ts
+M packages/desktop/src/renderer/src/chat-mentions.test.ts
 M packages/desktop/src/renderer/src/chat-mentions.ts
 M packages/desktop/src/renderer/src/chat-motion.ts
 M packages/desktop/src/renderer/src/chat-state.test.ts
@@ -536,6 +554,9 @@ M packages/desktop/src/renderer/src/components/EnvironmentNotice.tsx
 M packages/desktop/src/renderer/src/components/ErrorToast.tsx
 M packages/desktop/src/renderer/src/components/FileEditor.test.ts
 M packages/desktop/src/renderer/src/components/FileEditor.tsx
+M packages/desktop/src/renderer/src/components/FileMarkdown.test.ts
+M packages/desktop/src/renderer/src/components/FileMarkdown.tsx
+M packages/desktop/src/renderer/src/components/FileSource.tsx
 M packages/desktop/src/renderer/src/components/FileTree.tsx
 M packages/desktop/src/renderer/src/components/FilesPanel.tsx
 M packages/desktop/src/renderer/src/components/FontSettings.test.ts
@@ -634,9 +655,14 @@ M packages/desktop/src/renderer/src/components/sidebar-pinned-agents.css
 M packages/desktop/src/renderer/src/components/window-frame.css
 M packages/desktop/src/renderer/src/composer-drafts.test.ts
 M packages/desktop/src/renderer/src/composer-drafts.ts
+M packages/desktop/src/renderer/src/composer-files.test.ts
 M packages/desktop/src/renderer/src/composer-files.ts
 M packages/desktop/src/renderer/src/composer-placeholder.test.ts
 M packages/desktop/src/renderer/src/composer-placeholder.ts
+M packages/desktop/src/renderer/src/confirm-dialog.test.ts
+M packages/desktop/src/renderer/src/confirm-dialog.ts
+M packages/desktop/src/renderer/src/conversation-list-items.test.ts
+M packages/desktop/src/renderer/src/conversation-list-items.ts
 M packages/desktop/src/renderer/src/core-store.test.ts
 M packages/desktop/src/renderer/src/core-store.ts
 M packages/desktop/src/renderer/src/delegation-particles.ts
@@ -648,7 +674,10 @@ M packages/desktop/src/renderer/src/draft-choices.test.ts
 M packages/desktop/src/renderer/src/draft-choices.ts
 M packages/desktop/src/renderer/src/environment-text.ts
 M packages/desktop/src/renderer/src/error-toast.test.ts
+M packages/desktop/src/renderer/src/file-actions.ts
+M packages/desktop/src/renderer/src/file-links.test.ts
 M packages/desktop/src/renderer/src/file-links.ts
+M packages/desktop/src/renderer/src/file-tabs.test.ts
 M packages/desktop/src/renderer/src/file-tabs.ts
 M packages/desktop/src/renderer/src/i18n.test.ts
 M packages/desktop/src/renderer/src/image-cache.test.ts
@@ -661,6 +690,8 @@ M packages/desktop/src/renderer/src/main.tsx
 M packages/desktop/src/renderer/src/markdown-syntax.test.ts
 M packages/desktop/src/renderer/src/markdown-theme-css.ts
 M packages/desktop/src/renderer/src/markdown-themes.test.ts
+M packages/desktop/src/renderer/src/message-edits.test.ts
+M packages/desktop/src/renderer/src/message-edits.ts
 M packages/desktop/src/renderer/src/model-cost-format.test.ts
 M packages/desktop/src/renderer/src/model-provider-choice.ts
 M packages/desktop/src/renderer/src/notifications.test.ts
@@ -678,6 +709,8 @@ M packages/desktop/src/renderer/src/project-choices.test.ts
 M packages/desktop/src/renderer/src/project-choices.ts
 M packages/desktop/src/renderer/src/reading-style.ts
 M packages/desktop/src/renderer/src/resumable-sessions.ts
+M packages/desktop/src/renderer/src/search-palette.test.ts
+M packages/desktop/src/renderer/src/search-palette.ts
 M packages/desktop/src/renderer/src/session-import-display.test.ts
 M packages/desktop/src/renderer/src/setup-controller.ts
 M packages/desktop/src/renderer/src/setup-progress.test.ts
@@ -708,15 +741,20 @@ M packages/harmony/AppScope/resources/base/element/string.json
 M packages/harmony/AppScope/resources/base/media/foreground.png
 M packages/harmony/entry/oh-package.json5
 M packages/harmony/entry/src/main/ets/link/connector.ts
+M packages/harmony/entry/src/main/ets/model/chat-text.ts
 M packages/harmony/entry/src/main/ets/model/chat.ts
 M packages/harmony/entry/src/main/ets/model/conversation.ts
+M packages/harmony/entry/src/main/ets/model/mentions.ts
 M packages/harmony/entry/src/main/ets/pages/Chat.ets
 M packages/harmony/entry/src/main/ets/pages/NewConversation.ets
+M packages/harmony/entry/src/main/ets/platform/PhotoPicker.ets
 M packages/harmony/entry/src/main/ets/session/session.ts
 M packages/harmony/entry/src/main/resources/base/element/string.json
 M packages/harmony/hvigorfile.ts
 M packages/harmony/oh-package.json5
 M packages/harmony/scripts/collect-hap.mjs
+M packages/harmony/test/chat.test.ts
+M packages/harmony/test/mentions.test.ts
 M packages/harmony/test/session.test.ts
 M packages/mobile/.gitignore
 M packages/mobile/app.json
@@ -727,10 +765,12 @@ M packages/mobile/package.json
 M packages/mobile/scripts/collect-apks.mjs
 M packages/mobile/src/components/chat.tsx
 M packages/mobile/src/i18n.ts
+M packages/mobile/src/labels.ts
 M packages/mobile/src/release-apk.test.ts
 M packages/mobile/src/release-apk.ts
 M packages/mobile/src/screens/ChatScreen.tsx
 M packages/mobile/src/screens/NewConversationScreen.tsx
+M packages/mobile/src/session-link.test.ts
 M packages/mobile/src/session-send.test.ts
 M packages/mobile/src/session.ts
 M packages/plugin-sdk/README.md
@@ -807,7 +847,7 @@ M scripts/smoke-dsh-catalog.mjs
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (398)
+## Added for Curia — A (402)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1167,6 +1207,8 @@ A packages/desktop/src/renderer/src/discussion-task-handoff.test.ts
 A packages/desktop/src/renderer/src/discussion-task-handoff.ts
 A packages/desktop/src/renderer/src/document-preview-data.test.ts
 A packages/desktop/src/renderer/src/document-preview-data.ts
+A packages/desktop/src/renderer/src/document-preview-search.test.ts
+A packages/desktop/src/renderer/src/document-preview-search.ts
 A packages/desktop/src/renderer/src/document-preview-worker.ts
 A packages/desktop/src/renderer/src/file-open-preference.ts
 A packages/desktop/src/renderer/src/local-adapters/dsh-deliverables.LICENSE.txt
@@ -1200,12 +1242,14 @@ A packages/harmony/entry/src/main/ets/model/picked-file.ts
 A packages/harmony/entry/src/main/ets/model/uploaded-files.ts
 A packages/harmony/entry/src/main/ets/platform/DocumentPicker.ets
 A packages/mobile/src/components/file-attachments.tsx
+A packages/mobile/src/labels.test.ts
 A packages/mobile/src/picked-file.ts
 A packages/mobile/src/uploaded-files.test.ts
 A packages/mobile/src/uploaded-files.ts
 A packages/protocol/src/credential-display.ts
 A packages/protocol/src/deliverables.test.ts
 A packages/protocol/src/deliverables.ts
+A packages/protocol/src/tool-calls.test.ts
 A scripts/check-release-privacy.mjs
 A scripts/package-windows.mjs
 ```

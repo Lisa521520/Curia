@@ -1,5 +1,6 @@
 import { recordOrNull, recordsOf, textOf, textOrNull } from '../link/json'
 import type { JsonValue } from '../link/json'
+import { pathKey } from './conversation'
 
 // What an @ or a / at the caret in the input offers, as the desktop's composer has them
 // (chat-mentions.ts, chat-commands.ts): files and folders of the conversation's projects, the
@@ -126,7 +127,10 @@ export function savedCommands(value: JsonValue | null, projectPaths: string[]): 
     const prompt = textOrNull(record['prompt'])
     if (name === null || prompt === null) continue
     const project = textOrNull(record['projectPath'])
-    if (project !== null && !projectPaths.some((root: string) => root === project || root.startsWith(`${project}/`) || project.startsWith(`${root}/`))) continue
+    if (project !== null) {
+      const base = pathKey(project).replace(/\/+$/, '')
+      if (!projectPaths.some((root: string) => pathKey(root) === base || pathKey(root).startsWith(`${base}/`))) continue
+    }
     out.push({ name: name, description: textOf(record['description'], ''), prompt: prompt, projectPath: project })
   }
   return out

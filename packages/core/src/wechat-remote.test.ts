@@ -30,6 +30,7 @@ describe('WeChat remote control', () => {
   let tool: Extract<ChatItem, { kind: 'tool' }> | null
   let calls: Call[]
   let failure: IlinkResult | null
+  let replyText: string
   let closeWorker: () => void
   let actions: { [Name in keyof WechatOwnerActions]: ReturnType<typeof vi.fn<WechatOwnerActions[Name]>> }
   let now: number
@@ -44,7 +45,7 @@ describe('WeChat remote control', () => {
       },
       items: () => [tool, pending].filter((item) => item !== null),
       pendingRequest: (id, stage, request) => id === FIRST && stage === pending?.stageId && request === pending?.requestId ? pending : null,
-      replyOf: () => 'private-token final text',
+      replyOf: () => replyText,
       sentRef: () => false,
       changed: () => {},
       now: () => now,
@@ -84,6 +85,7 @@ describe('WeChat remote control', () => {
     tool = null
     calls = []
     failure = null
+    replyText = 'private-token final text'
     actions = {
       send: vi.fn<WechatOwnerActions['send']>().mockImplementation(async (_id, _text, _ref, check) => check()),
       interrupt: vi.fn<WechatOwnerActions['interrupt']>(),
@@ -143,6 +145,62 @@ describe('WeChat remote control', () => {
     ...overrides
   })
 
+  it('keeps the parts of a rate-limited reply in order across a restart', () => {
+    const expires = now + 60_000
+    store.reply('turn:one', ['A', 'B', 'C'], expires, now, null)
+    const first = store.nextReply(now)
+    expect(first?.text).toBe('A')
+    store.replyState(first!.id, 'queued', now + 30_000)
+    store.reply('turn:one:other', ['other reply'], expires, now, null)
+    expect(store.nextReply(now + 4000)?.text).toBe('other reply')
+    store.replyState('turn:one:other:0', 'accepted')
+
+    service.stop()
+    store.close()
+    store = new WechatRemoteStore(join(folder, 'antumi.db'))
+    store.recover()
+    expect(store.nextReply(now + 29_999)).toBeNull()
+    expect(store.nextReply(now + 30_000)?.id).toBe(first?.id)
+    store.replyState('turn:one:0', 'sending')
+    expect(store.nextReply(now + 30_000)).toBeNull()
+    store.replyState('turn:one:0', 'accepted')
+    expect(store.nextReply(now + 30_000)?.text).toBe('B')
+    store.replyState('turn:one:1', 'accepted')
+    expect(store.nextReply(now + 30_000)?.text).toBe('C')
+    expect(store.nextReply(expires)).toBeNull()
+  })
+
+  it('cancels a rejected multipart reply and reports the gap once a fresh context arrives', async () => {
+    await pair()
+    replyText = '甲'.repeat(480) + '乙'.repeat(480) + '丙'.repeat(100)
+    const cursor = await publish([packet('104', TEXT)], 'batch-104')
+    failure = { type: 'error', code: 'rejected' }
+    service.observe(FIRST, [turn(actions.send.mock.calls[0]![2])])
+    await vi.waitFor(() => expect(service.status().state).toBe('waiting'))
+    expect(sent()).toEqual(['甲'.repeat(480)])
+    await publish([packet('105', '/status', { context_token: 'new-context' })], 'batch-105', cursor)
+    expect(sent().slice(1)).toEqual([expect.stringContaining('查看完整内容'), '对话空闲，可以发送消息。'])
+  })
+
+  it('keeps another reply and a single gap warning across restarts, even if the last part failed', () => {
+    const expires = now + 60_000
+    store.reply('turn:one', ['A', 'B'], expires, now, null)
+    store.reply('turn:one:other', ['separate'], expires, now, null)
+    store.replyState('turn:one:0', 'accepted')
+    store.replyState('turn:one:1', 'sending')
+    store.rejectPart('turn:one:1', 'incomplete')
+    service.stop()
+    store.close()
+    store = new WechatRemoteStore(join(folder, 'antumi.db'))
+    store.recover()
+    expect(store.nextReply(now)?.text).toBe('separate')
+    store.replyState('turn:one:other:0', 'accepted')
+    const gap = store.nextReply(now)!
+    expect(gap.text).toBe('incomplete')
+    store.rejectPart(gap.id, 'do not repeat')
+    expect(store.nextReply(now)).toBeNull()
+  })
+
   it('keeps pairing temporary and handles a PIN before desktop consent', async () => {
     const status = await service.beginPairing()
     const scan = await next('scan')
@@ -179,7 +237,7 @@ describe('WeChat remote control', () => {
     expect(actions.send).toHaveBeenCalledExactlyOnceWith(FIRST, TEXT, expect.stringMatching(/^wechat-/), expect.any(Function))
     const ref = String(actions.send.mock.calls[0]?.[2])
     service.observe(FIRST, [turn('ordinary-desktop-ref'), turn(ref)])
-    await vi.waitFor(() => expect(sent()).toEqual(['Antumi 中的对话已完成。', '[已隐藏] final text']))
+    await vi.waitFor(() => expect(sent()).toEqual(['Curia 中的对话已完成。', '[已隐藏] final text']))
     const current = await next('poll', cursor)
     expect(current.command).toMatchObject({ cursor: 'cursor-1' })
     expect(store.binding()?.cursor).toBe('cursor-1')
@@ -215,14 +273,14 @@ describe('WeChat remote control', () => {
     await service.setNotification('completed', true)
     await service.setNotification('completed', false)
     const since = await publish([packet('51', TEXT)], 'cursor-51')
-    expect(sent()).not.toContain('Antumi 中的对话已完成。')
+    expect(sent()).not.toContain('Curia 中的对话已完成。')
     const wechatRef = actions.send.mock.calls[0]![2]
     service.observe(FIRST, [turn('desktop-after-mute'), turn('desktop-failure', 'failed'), turn(wechatRef)])
-    await vi.waitFor(() => expect(sent()).toEqual(['对话运行失败，请在 Antumi 中查看。', '[已隐藏] final text']))
+    await vi.waitFor(() => expect(sent()).toEqual(['对话运行失败，请在 Curia 中查看。', '[已隐藏] final text']))
     await service.setNotification('failed', false)
     await publish([packet('52', '/status')], 'cursor-52', since)
     service.observe(FIRST, [turn('other-desktop-failure', 'failed')])
-    expect(sent().filter((text) => text === '对话运行失败，请在 Antumi 中查看。')).toHaveLength(1)
+    expect(sent().filter((text) => text === '对话运行失败，请在 Curia 中查看。')).toHaveLength(1)
   })
 
   it('shows safe progress and an actionable request on demand even with request notices muted', async () => {
@@ -249,6 +307,22 @@ describe('WeChat remote control', () => {
     const code = instructions.match(/\/deny ([a-f0-9]{8})/)![1]
     await publish([packet('63', `/deny ${code}`)], 'cursor-63', since)
     expect(actions.respond).toHaveBeenCalledExactlyOnceWith(FIRST, 'request', { decision: 'deny', choice: 'no' })
+  })
+
+  it('reports skipped messages after /use and ignores their replay in the new conversation', async () => {
+    await pair()
+    await service.setConversationAccess(SECOND, true)
+    const batch = [packet('101', '/use ' + SECOND), packet('102', '/stop'), packet('103', 'original message')]
+    let cursor = await publish(batch, 'batch-103')
+    expect(service.status().conversationId).toBe(SECOND)
+    expect(sent()).toEqual([expect.stringMatching(/已切换到.*2 条消息未执行.*重发/)])
+    expect(store.inbox('queued')).toEqual([])
+    expect(store.binding()?.cursor).toBe('batch-103')
+    cursor = await publish(batch, 'batch-103-again', cursor)
+    expect(actions.send).not.toHaveBeenCalled()
+    expect(actions.interrupt).not.toHaveBeenCalled()
+    await publish([packet('104', 'resubmitted')], 'batch-104', cursor)
+    expect(actions.send).toHaveBeenCalledExactlyOnceWith(SECOND, 'resubmitted', expect.any(String), expect.any(Function))
   })
 
   it('only lists, switches to and resumes conversations authorized on the desktop', async () => {
@@ -353,7 +427,7 @@ describe('WeChat remote control', () => {
     expect(sent().join(' ')).not.toContain('private-token')
     pending = approval({ id: 'a:other', requestId: 'other', tool: 'Bash', title: 'private shell text' })
     service.observe(FIRST, [pending])
-    await vi.waitFor(() => expect(sent()).toContain('对话有操作等待确认，请在 Antumi 中查看。'))
+    await vi.waitFor(() => expect(sent()).toContain('对话有操作等待确认，请在 Curia 中查看。'))
     expect(sent().join(' ')).not.toContain('private shell text')
   })
 
@@ -383,7 +457,7 @@ describe('WeChat remote control', () => {
     expect(sent()).toHaveLength(1)
 
     service.observe(FIRST, [turn('desktop-after-timeout')])
-    await vi.waitFor(() => expect(sent()).toEqual(['对话空闲，可以发送消息。', 'Antumi 中的对话已完成。']))
+    await vi.waitFor(() => expect(sent()).toEqual(['对话空闲，可以发送消息。', 'Curia 中的对话已完成。']))
 
     await publish([packet('11', '/status')], 'cursor-12', index)
     const last = calls.length

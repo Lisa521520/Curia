@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_CHAT_IMAGES } from '@antumi/protocol'
 import type { AgentUsage, ChatItem, Conversation, Environment, ModelProvider, RpcParams, Task, TodoGroup } from '@antumi/protocol'
 import type { RpcHandlers } from '../../core/src/rpc-server'
 import { Rejection } from '../../core/src/rejection'
@@ -134,6 +135,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
   let upload: { size: number; chunks: Array<{ offset: number; bytes: Buffer }> } | null
   let catalogs: string[]
   let fileCommitFailed: boolean
+  let firstFailure: string | null
   const sessions: Session[] = []
 
   function session(store: SessionStore = new MemoryStore()): Session {
@@ -165,6 +167,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     created = []
     catalogs = []
     fileCommitFailed = false
+    firstFailure = null
     const implemented: Partial<RpcHandlers> = {
       'conversations.list': () => [held],
       'conversations.get': () => held,
@@ -175,6 +178,8 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
       'conversations.send': (params) => {
         sent.push(params)
         steps.push(`send ${params.id}`)
+        if (firstFailure === 'send') throw new Rejection('chat-busy')
+        if (firstFailure === 'uncertain') throw new Rejection('delivery-uncertain')
         return { ok: true }
       },
       'conversations.respond': (params) => {
@@ -183,6 +188,7 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
       },
       'conversations.continue': ({ id }) => {
         steps.push(`continue ${id}`)
+        if (firstFailure === 'continue') throw new Rejection('session-not-found')
         held = conversation({ ...held, id, sessionId: 'session-2' })
         return held
       },
@@ -508,6 +514,23 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(phone.conversations.get(NEW_ID)).toMatchObject({ agent: 'codex', sessionId: 'session-2' })
   })
 
+  it.each(['continue', 'send', 'uncertain'])('preserves the first text after a %s failure without resending', async (stage) => {
+    const phone = session()
+    await paired(phone)
+    firstFailure = stage
+    const id = await phone.startConversation({
+      agent: 'codex', projectPaths: ['/Users/me/web'], worktree: false, text: 'Keep this instruction',
+      permissionMode: 'ask', modelProvider: null, model: null, effort: null
+    })
+    expect(id).toBe(NEW_ID)
+    const expected = stage === 'uncertain' ? 'failed' : 'notSent'
+    await until(() => phone.deliveries.get(NEW_ID)?.[0]?.phase === expected ? true : undefined)
+    const message = phone.deliveries.get(NEW_ID)![0]!
+    expect(phone.chatItems(NEW_ID).at(-1)?.text).toBe('Keep this instruction')
+    if (stage !== 'uncertain') expect(phone.takeBack(NEW_ID, message.ref)?.text).toBe('Keep this instruction')
+    expect(sent).toHaveLength(stage === 'continue' ? 0 : 1)
+  })
+
   it('hands a conversation to another agent with a note, stopping the running one when asked', async () => {
     const phone = session()
     await paired(phone)
@@ -572,6 +595,45 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(sent[1]!.queue).toBeUndefined()
     await phone.insertQueued(ID, 'queued-ref')
     expect(steps).toContain('sendQueued queued-ref now')
+  })
+
+  it('uploads a full selection in order, resuming at the failed picture only on request', async () => {
+    const phone = session()
+    const photos = Array.from({ length: MAX_CHAT_IMAGES }, (_, i) => ({ bytes: new Uint8Array([i]), width: 16, height: 16 }))
+    const attempts: number[] = []
+    const attached: number[] = []
+    let active = 0
+    let peak = 0
+    vi.spyOn(phone, 'uploadImage').mockImplementation(async (bytes, width, height) => {
+      const id = bytes[0]
+      attempts.push(id)
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+      return attempts.length === 3 ? null : { id: String(id), width, height }
+    })
+    const remaining = await phone.uploadPhotos(photos, (image) => attached.push(Number(image.id)))
+    expect(remaining).toEqual(photos.slice(2))
+    expect(attached).toEqual([0, 1])
+    expect(await phone.uploadPhotos(remaining, (image) => attached.push(Number(image.id)))).toEqual([])
+    expect(peak).toBe(1)
+    expect(attempts).toEqual([0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(attached).toEqual(photos.map((p) => p.bytes[0]))
+  })
+
+  it('keeps a failed bubble if restored pictures would overflow the draft and deduplicates before merging', () => {
+    const phone = session()
+    const photos = Array.from({ length: MAX_CHAT_IMAGES }, (_, i) => ({ id: String(i), width: 16, height: 16 }))
+    const failed = {
+      ref: 'failed', text: 'keep me', images: [photos[0], photos[1], photos[1]], at: 12, phase: 'notSent', error: null
+    }
+    phone.deliveries.set(ID, [failed])
+    const full = photos.slice(2).concat([{ ...photos[0], id: 'extra1' }, { ...photos[0], id: 'extra2' }])
+    expect(phone.takeBack(ID, failed.ref, full)).toBeNull()
+    expect(phone.notice).toContain('2 张图片')
+    expect(phone.deliveries.get(ID)).toEqual([failed])
+    expect(phone.takeBack(ID, failed.ref, photos.slice(1))?.images).toEqual(photos.slice(1).concat(photos[0]))
+    expect(phone.deliveries.has(ID)).toBe(false)
   })
 
   it('uploads a regular file in chunks and sends its reference and visible metadata', async () => {

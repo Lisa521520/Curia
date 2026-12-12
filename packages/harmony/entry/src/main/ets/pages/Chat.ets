@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { common } from '@kit.AbilityKit';
 import { CallTargets, ChatView, Delivery, Session } from '../session/session';
-import { AgentCommand, ChatDiff, ChatImage, ChatItem, ChatModel, QuestionEntry, QuestionOption, Queued, ShownOptions, StageState, Todo, ToolCall, chatItemKey, latestState, openRequest,
+import { AgentCommand, ChatDiff, ChatImage, ChatItem, ChatModel, MAX_CHAT_IMAGES, QuestionEntry, QuestionOption, Queued, ShownOptions, StageState, Todo, ToolCall, chatItemKey, latestState, mergeDraftImages, openRequest,
   shownOptions } from '../model/chat';
 import { ChatRow, chatRows } from '../model/chat-rows';
 import { RowSource } from '../common/RowSource';
@@ -15,7 +15,8 @@ import { Conversation, agentName, conversationWorking, handOffable, isCommandReq
 import { sessionFor } from '../common/SessionPage';
 import { MarkdownView } from '../common/MarkdownView';
 import { ChatImageView } from '../common/ChatImageView';
-import { pickPhotos, PickedPhoto } from '../platform/PhotoPicker';
+import { pickPhotos } from '../platform/PhotoPicker';
+import { PickedPhoto } from '../model/picked-file';
 import { pickFiles, readPickedFile } from '../platform/DocumentPicker';
 import { MAX_CHAT_FILES, MAX_FILE_BYTES, UploadedFile, fileSizeLabel, textWithoutUploadedFiles, uploadedFiles } from '../model/uploaded-files';
 import { confirmTap, tap } from '../platform/Haptics';
@@ -63,6 +64,8 @@ struct ChatPage {
   @State draft: string = '';
   // Pictures already uploaded for the message being written, and how many are still going up.
   @State draftImages: ChatImage[] = [];
+  @State pendingPhotos: PickedPhoto[] = [];
+  private photoOrigin: string | null = null;
   @State draftFiles: UploadedFile[] = [];
   // How tall the dock over the bottom of the list is: with the system's glass the messages scroll
   // under it, and the list leaves this much room after its last one.
@@ -346,7 +349,8 @@ struct ChatPage {
   }
 
   private hasDraft(): boolean {
-    return (this.draft.trim().length > 0 || this.draftImages.length > 0 || this.draftFiles.length > 0) && this.uploading === 0;
+    return (this.draft.trim().length > 0 || this.draftImages.length > 0 || this.draftFiles.length > 0) &&
+      this.uploading === 0 && this.pendingPhotos.length === 0;
   }
 
   // Whether a message can go into the turn running now, as the desktop's 「立刻插入」: the agent
@@ -447,22 +451,27 @@ struct ChatPage {
     setTimeout(() => this.inputController.caretPosition(placed.caret), 0);
   }
 
-  // Up to ten pictures a message, as core takes; each goes up as soon as it is picked.
-  private async addPhotos(): Promise<void> {
-    tap();
-    const room = 10 - this.draftImages.length;
+  private async addPhotos(skipFailed: boolean = false): Promise<void> {
+    if (this.uploading > 0) return;
+    const session = this.live();
+    const room = MAX_CHAT_IMAGES - this.draftImages.length;
     if (room <= 0) return;
-    const photos = await pickPhotos(room);
-    for (const photo of photos) {
-      this.uploading += 1;
-      this.upload(photo);
+    tap();
+    this.uploading += 1;
+    try {
+      const retry = this.pendingPhotos.length > 0;
+      if (!retry) this.photoOrigin = session.current;
+      const photos = retry ? this.pendingPhotos.slice(skipFailed ? 1 : 0) : await pickPhotos(room);
+      if (session.current !== this.photoOrigin) {
+        this.pendingPhotos = [];
+        return;
+      }
+      this.pendingPhotos = await session.uploadPhotos(photos, (image: ChatImage) => {
+        this.draftImages = mergeDraftImages(this.draftImages, [image]);
+      });
+    } finally {
+      this.uploading -= 1;
     }
-  }
-
-  private async upload(photo: PickedPhoto): Promise<void> {
-    const uploaded = await this.live().uploadImage(photo.bytes, photo.width, photo.height);
-    this.uploading -= 1;
-    if (uploaded !== null) this.draftImages = this.draftImages.concat([uploaded]);
   }
 
   private async addFiles(): Promise<void> {
@@ -652,7 +661,7 @@ struct ChatPage {
           Text(this.deliveryText(this.delivery(item)!))
             .fontSize(12)
             .fontColor(this.deliveryFailed(this.delivery(item)!) ? this.colors.danger : this.colors.textMuted)
-          if (this.deliveryFailed(this.delivery(item)!) && this.operate()) {
+          if (this.deliveryFailed(this.delivery(item)!) && this.operate() && this.uploading === 0 && this.pendingPhotos.length === 0) {
             Text($r('app.string.restore_message'))
               .fontSize(12)
               .fontColor(this.colors.accent)
@@ -661,14 +670,13 @@ struct ChatPage {
                 if (failed === null) return;
                 const all = new Set<string>(this.draftFiles.concat(uploadedFiles(failed.references ?? [])).map((file: UploadedFile) => file.path));
                 if (all.size > MAX_CHAT_FILES) { this.live().fileError(say('draft_files_full')); return; }
-                const message = this.live().takeBack(this.conversationId, failed.ref);
+                const message = this.live().takeBack(this.conversationId, failed.ref, this.draftImages);
                 if (message === null) return;
                 const restored = textWithoutUploadedFiles(message.text, message.references ?? []);
                 this.draft = this.draft.length > 0 && restored.length > 0 ? `${this.draft}\n${restored}` : this.draft + restored;
                 const paths = new Set<string>(this.draftFiles.map((file: UploadedFile) => file.path));
                 this.draftFiles = this.draftFiles.concat(uploadedFiles(message.references ?? []).filter((file: UploadedFile) => !paths.has(file.path)));
-                const held = new Set<string>(this.draftImages.map((each: ChatImage) => each.id));
-                this.draftImages = this.draftImages.concat(message.images.filter((each: ChatImage) => !held.has(each.id)));
+                this.draftImages = message.images;
               })
           }
         }
@@ -1952,6 +1960,23 @@ struct ChatPage {
         }
         .width('100%')
       }
+      if (this.pendingPhotos.length > 0 && this.uploading === 0) {
+        Row({ space: Space.md }) {
+          Text($r('app.string.photo_upload_failed'))
+            .fontSize(13)
+            .fontColor(this.colors.danger)
+            .layoutWeight(1)
+          Text($r('app.string.retry'))
+            .fontSize(13)
+            .fontColor(this.colors.accent)
+            .onClick(() => this.addPhotos())
+          Text($r('app.string.skip_photo'))
+            .fontSize(13)
+            .fontColor(this.colors.accent)
+            .onClick(() => this.addPhotos(true))
+        }
+        .width('100%')
+      }
       if (this.suggestions.length > 0 && this.trigger() !== null) {
         this.PickList()
       }
@@ -1984,6 +2009,7 @@ struct ChatPage {
         .width(36)
         .height(36)
         .backgroundColor(this.colors.raised)
+        .enabled(this.uploading === 0 && this.pendingPhotos.length === 0 && this.draftImages.length < MAX_CHAT_IMAGES)
         .accessibilityText($r('app.string.add_image'))
         .onClick(() => {
           this.addPhotos();

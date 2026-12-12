@@ -49,6 +49,18 @@ describe('the HarmonyOS @ and / menus', () => {
     expect(squadText(team, 'Ops')).toBe(`[@Ops](antumi://squad/${team})`)
   })
 
+  it('inherits a saved command only from this project or an ancestor', () => {
+    const commands = [
+      { name: 'review', prompt: 'Review $ARGUMENTS', projectPath: 'C:\\repo\\' },
+      { name: 'notes', prompt: 'Read notes', projectPath: '/work/src' }
+    ]
+    expect(expandSaved('/review file', savedCommands(commands, ['C:\\repo\\src']))).toBe('Review file')
+    expect(expandSaved('/review file', savedCommands(commands, ['c:/REPO']))).toBe('Review file')
+    expect(savedCommands(commands, ['C:\\repo2', '/work', '/work/src-old'])).toEqual([])
+    expect(expandSaved('/notes', savedCommands(commands, ['/work/src/app']))).toBe('Read notes')
+    expect(expandSaved('/notes', savedCommands(commands, ['/work']))).toBeNull()
+  })
+
   it('offers the user\'s own commands where their project matches, and expands one sent by name', () => {
     const saved = savedCommands([
       { name: 'review', description: 'Review', prompt: 'Review $ARGUMENTS carefully', projectPath: null },

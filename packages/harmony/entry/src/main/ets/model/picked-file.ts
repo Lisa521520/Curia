@@ -8,3 +8,10 @@ export interface PendingFile {
   name: string
   read(): Uint8Array
 }
+
+// JPEG data prepared by the system picker, retained only while a draft is uploading.
+export interface PickedPhoto {
+  bytes: Uint8Array
+  width: number
+  height: number
+}

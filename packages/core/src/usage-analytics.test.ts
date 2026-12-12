@@ -57,6 +57,27 @@ describe('usage ledger', () => {
     ledger.put('native', [event('two', now - 500)])
     expect(ledger.history(filter).totals).toMatchObject({ requests: 2, input: 20, output: 4 })
   })
+  it.each([true, false])('never uses the second turn’s native usage to replace the first (matching IDs: %s)', async (matchingIds) => {
+    const earlier = { ...stage, startedAt: now - 6000 }
+    const { ledger } = await setup([earlier])
+    ledger.observe(earlier, [100, 200].map((input, index) => ({
+      kind: 'turn' as const, id: `live-${index}`, at: now - 3000 + index * 2000,
+      stageId: stage.id, revision: 1, state: 'completed' as const, error: null, durationMs: 1750,
+      providerRef: `turn-${index}`, metering: {
+        models: [{ model: null, input, output: 10, cacheRead: null, cacheWrite: null, cacheWrite1h: null, costUsd: null }],
+        calls: 1, callsEstimated: false, reportedCostUsd: null
+      }
+    })))
+    const transcript = (index: number, at: number, input: number) => usageEvent('codex', `native-${index}`, at, {
+      session: 'session', model: null, cwd: '/project', turn: matchingIds ? `turn-${index}` : `provider-${index}`
+    }, { input, output: 10 })
+    ledger.put('history', [transcript(1, now - 1200, 200)])
+    expect(ledger.history(filter).totals).toMatchObject({ requests: 2, input: 300, output: 20 })
+    expect(ledger.events(0).map(({ id }) => id).sort()).toEqual([`live:${stage.id}/live-0/0`, 'native-1'])
+    ledger.put('history', [transcript(0, now - 3100, 100)])
+    expect(ledger.events(0).map(({ id }) => id).sort()).toEqual(['native-0', 'native-1'])
+    expect(ledger.history(filter).totals).toMatchObject({ requests: 2, input: 300, output: 20 })
+  })
   it('excludes session aggregates from time and model totals rather than assigning them to the last day', async () => {
     const { ledger } = await setup()
     ledger.put('session-db', [{ ...event('aggregate'), precision: 'session', input: 1000 }])

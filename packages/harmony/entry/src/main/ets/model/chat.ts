@@ -15,6 +15,19 @@ export interface ChatImage {
   height: number
 }
 
+export const MAX_CHAT_IMAGES = 10
+
+export function mergeDraftImages(current: ChatImage[], added: ChatImage[]): ChatImage[] {
+  const images: ChatImage[] = []
+  const seen = new Set<string>()
+  for (const image of current.concat(added)) {
+    if (seen.has(image.id)) continue
+    seen.add(image.id)
+    images.push(image)
+  }
+  return images
+}
+
 export interface ChatDiff {
   path: string
   change: string

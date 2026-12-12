@@ -164,15 +164,41 @@ export function where(conversation: Conversation): string {
   return project === null ? agentName(conversation.agent) : `${agentName(conversation.agent)} · ${project}`
 }
 
-// A path the agent named, shown from the conversation's project; macOS reports /tmp and /var
-// under /private.
+// Compare Windows paths case-insensitively while keeping the displayed spelling.
+export function pathKey(path: string): string {
+  return /^(?:[a-zA-Z]:[\\/]|[\\/]{2})/.test(path) ? path.replace(/\\/g, '/').toLowerCase() : path
+}
+
+// Match only at the beginning of a path, including quoted paths in tool descriptions.
 export function relativePath(text: string, roots: string[]): string {
-  let out = text
+  const prefixes: string[] = []
   for (const root of roots) {
-    const trimmed = root.replace(/\/+$/, '')
-    for (const prefix of [`/private${trimmed}/`, `${trimmed}/`]) out = out.split(prefix).join('')
+    if (root.length === 0) continue
+    const prefix = pathKey(root).replace(/\/+$/, '') + '/'
+    prefixes.push(prefix)
+    if (/^\/(?:tmp|var)\//.test(prefix)) prefixes.push('/private' + prefix)
   }
-  return out
+  if (prefixes.length === 0) return text
+  prefixes.sort((a: string, b: string) => b.length - a.length)
+
+  const start = /(^|[\s"'`([{<“‘（【：])(?:\/|[a-zA-Z]:[\\/]|\\\\)/g
+  let shown = ''
+  let cursor = 0
+  let match = start.exec(text)
+  while (match !== null) {
+    const at = match.index + match[1].length
+    for (const prefix of prefixes) {
+      const end = at + prefix.length
+      if (end >= text.length || pathKey(text.slice(at, end)) !== prefix) continue
+      if (/[\s"'`)\]}>”’）】\\/]/.test(text.charAt(end))) continue
+      shown += text.slice(cursor, at)
+      cursor = end
+      start.lastIndex = end
+      break
+    }
+    match = start.exec(text)
+  }
+  return shown + text.slice(cursor)
 }
 
 export function isCommandRequest(tool: string | null): boolean {

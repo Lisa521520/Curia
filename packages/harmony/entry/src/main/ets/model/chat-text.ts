@@ -67,15 +67,42 @@ export interface DiffCounts {
   removed: number
 }
 
+// Hunk sizes count a context line on both sides. Some providers send just @@ or a bare body.
+function diffContentLines(patch: string): string[] {
+  const lines = patch.split(/\r?\n/)
+  const content: string[] = []
+  let remaining = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (line.startsWith('diff --git ')) {
+      remaining = 0
+      continue
+    }
+    if (line.startsWith('index ')) continue
+    if (line.startsWith('@@')) {
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+      remaining = hunk !== null ? Number(hunk[1] ?? 1) + Number(hunk[2] ?? 1) : Infinity
+    } else if (remaining > 0) {
+      if (line.startsWith(' ') || line === '') remaining -= 2
+      else if (line.startsWith('+') || line.startsWith('-')) remaining--
+    } else if (line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ') && lines[i + 2]?.startsWith('@@')) {
+      i++
+      continue
+    }
+    content.push(line)
+  }
+  return content
+}
+
 // Lines a call's changes add and remove, shown as +N in green and −M in red as on the desktop.
 export function diffCounts(tool: ToolCall): DiffCounts | null {
   if (tool.diffs.length === 0) return null
   let added = 0
   let removed = 0
   for (const diff of tool.diffs) {
-    for (const line of diff.patch.split('\n')) {
-      if (line.startsWith('+') && !line.startsWith('+++')) added++
-      else if (line.startsWith('-') && !line.startsWith('---')) removed++
+    for (const line of diffContentLines(diff.patch)) {
+      if (line.startsWith('+')) added++
+      else if (line.startsWith('-')) removed++
     }
   }
   return { added: added, removed: removed }

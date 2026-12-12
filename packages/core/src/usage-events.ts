@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { agentDescriptor, modelPrice, tokenCost, type AgentKind, type ModelMetering, type ModelTokens, type UsageEvent } from '@antumi/protocol'
@@ -82,7 +83,8 @@ export function parseUsageLine(agent: 'claude' | 'codex', raw: string, state: Pa
   const total = payload.info.total_token_usage ?? null, last = payload.info.last_token_usage ?? null
   const at = Date.parse(timestamp ?? '')
   if (!Number.isFinite(at) || (!total && !last)) return null
-  const signature = JSON.stringify(total ?? last)
+  // Equal deltas can belong to distinct calls. Only totals identify a snapshot on their own.
+  const signature = JSON.stringify(total ?? [state.turn, timestamp, last])
   if (state.last === signature) return null
   state.last = signature
   const before = state.total
@@ -96,7 +98,8 @@ export function parseUsageLine(agent: 'claude' | 'codex', raw: string, state: Pa
     cache_write_input_tokens: Math.max(0, (total.cache_write_input_tokens ?? 0) - (before?.cache_write_input_tokens ?? 0))
   } : null)
   if (!delta) return null
-  return usageEvent(agent, fingerprint(`${timestamp}/${JSON.stringify(total)}/${JSON.stringify(last)}`), at, state, {
+  const identity = total ? `${timestamp}/${JSON.stringify(total)}/${JSON.stringify(last)}` : signature
+  return usageEvent(agent, fingerprint(identity), at, state, {
     input: delta.input_tokens ?? 0, output: delta.output_tokens ?? 0, cacheRead: delta.cached_input_tokens ?? null,
     cacheWrite: delta.cache_write_input_tokens ?? 0, cacheWrite1h: 0, requestInputs: [delta.input_tokens ?? 0]
   })

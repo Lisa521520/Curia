@@ -1,14 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { image } from '@kit.ImageKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-
-// A picture the user picked, ready to upload: JPEG bytes no larger than core takes, and its size.
-export interface PickedPhoto {
-  bytes: Uint8Array;
-  width: number;
-  height: number;
-}
+import { PickedPhoto } from '../model/picked-file';
 
 // Core takes up to 10 MB; a phone photo is re-encoded well under that, at most 2560 px on its long
 // side, as the Android app sends at 0.8 quality.

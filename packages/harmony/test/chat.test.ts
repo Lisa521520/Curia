@@ -5,7 +5,7 @@ import { chatRows } from '../entry/src/main/ets/model/chat-rows'
 import { diffCounts, modeName, runSummary, toolLabel, toolStatus, turnText, usageLimitText } from '../entry/src/main/ets/model/chat-text'
 import { backgroundCount, backgroundLabel, backgroundWork, bareCommand, canStop, limitText } from '../entry/src/main/ets/model/background'
 import { checklistDone, checklistOpen, currentStep, doneTodoCount, openTodoCount, parseTodoGroups, todoGroupDone, todoView } from '../entry/src/main/ets/model/todos'
-import { listed, parseConversation, waitingCount, where } from '../entry/src/main/ets/model/conversation'
+import { listed, parseConversation, relativePath, waitingCount, where } from '../entry/src/main/ets/model/conversation'
 import type { JsonRecord } from '../entry/src/main/ets/link/json'
 import { useResourceWords } from './words'
 
@@ -83,6 +83,23 @@ describe('the HarmonyOS chat model', () => {
     const items = parseChatItems(raw)
     expect(diffCounts(items[5]!.tool!)).toEqual({ added: 2, removed: 1 })
     expect(diffCounts(items[2]!.tool!)).toBeNull()
+  })
+
+  it('keeps lines resembling headers in ordinary, compact and headerless changes', () => {
+    const tool = parseChatItems(raw)[5]!.tool!
+    const diffs = [
+      '--- a/a\n+++ b/a\n@@ -1 +1 @@\n--- old comment\n+++ new comment\n@@ -7 +7 @@\n--- old\n+-- new',
+      '--- b\n+++ b\n@@\n--- old comment\n+++ new comment',
+      '--- old comment\n+++ new comment'
+    ].map((patch) => ({ path: 'a', change: 'update', patch }))
+    expect(diffCounts({ ...tool, diffs })).toEqual({ added: 4, removed: 4 })
+  })
+
+  it('shortens only project paths at word boundaries and preserves case in the file name', () => {
+    const text = 'https://demo.test/repo/example.ts /other/repo/example.ts /repository/file file:///repo/a /repo/'
+    expect(relativePath(text, ['/repo'])).toBe(text)
+    expect(relativePath('read "c:/MY repo/Src\\File.ts" and /repo/b', ['C:\\My Repo\\', '/repo'])).toBe('read "Src\\File.ts" and b')
+    expect(relativePath('(/private/tmp/app/a) and /private/var/work/b', ['/tmp/app', '/var/work'])).toBe('(a) and b')
   })
 
   it('lists background work as the desktop does: subagents and background commands still running', () => {

@@ -10,11 +10,11 @@ import { decodeChatLink, decodePairingCode } from '../link/pairing'
 import type { MobileHello, Welcome } from '../link/pairing'
 import { RpcClient, RpcError } from '../link/rpc'
 import type { SocketFactory } from '../link/socket'
-import { appendChatText, chatItemKey, mergeChatItems, parseChatItems, prependChatItems, replaceChatStage } from '../model/chat'
+import { appendChatText, chatItemKey, MAX_CHAT_IMAGES, mergeChatItems, mergeDraftImages, parseChatItems, prependChatItems, replaceChatStage } from '../model/chat'
 import type { ChatImage, ChatItem } from '../model/chat'
 import { appendUploadedFiles, fileReferenceJson, MAX_CHAT_FILES, MAX_FILE_BYTES } from '../model/uploaded-files'
 import type { FileReference, UploadedFile } from '../model/uploaded-files'
-import type { PendingFile } from '../model/picked-file'
+import type { PendingFile, PickedPhoto } from '../model/picked-file'
 import { parseConversation } from '../model/conversation'
 import { USAGE_WINDOW_KINDS, parseProvider, parseUsage } from '../model/usage'
 import { isGit, parseCatalog, readyAgents } from '../model/start'
@@ -724,11 +724,11 @@ export class Session {
     const files = options.files ?? []
     if (files.length > 0 && (!this.filesSupported() || files.length > MAX_CHAT_FILES || rpc === null)) return null
     const created = parseConversation(await this.call('conversations.create', params))
-    if (created === null) return null
+    if (created === null || this.rpc !== rpc || this.current !== origin) return null
     this.conversations.set(created.id, created)
     this.changed()
+    const uploaded: UploadedFile[] = []
     if (files.length > 0 && rpc !== null) {
-      const uploaded: UploadedFile[] = []
       try {
         for (const pending of files) {
           if (this.rpc !== rpc || this.current !== origin) throw new Error(say('offline'))
@@ -752,14 +752,17 @@ export class Session {
         return null
       }
       if (this.rpc !== rpc || this.current !== origin || !this.canOperate()) return null
+    }
+    // Register a recoverable delivery before continuing the new conversation.
+    if (uploaded.length > 0 || options.text.trim().length > 0) {
       this.submit(created.id, options.text, [], false, uploaded)
       return created.id
     }
     const started = parseConversation(await this.call('conversations.continue', { id: created.id }))
-    if (started === null) return created.id
-    this.conversations.set(started.id, started)
-    this.changed()
-    if (options.text.length > 0) this.submit(created.id, options.text)
+    if (started !== null) {
+      this.conversations.set(started.id, started)
+      this.changed()
+    }
     return created.id
   }
 
@@ -895,6 +898,19 @@ export class Session {
       if (this.rpc === rpc) this.tell(failureText(asError(error)))
       return null
     }
+  }
+
+  // Only retry the failed image and the untouched tail, in the original selection order.
+  async uploadPhotos(photos: PickedPhoto[], attach: (image: ChatImage) => void): Promise<PickedPhoto[]> {
+    const origin = this.current
+    for (let index = 0; index < photos.length; index++) {
+      const photo = photos[index]
+      const image = await this.uploadImage(photo.bytes, photo.width, photo.height)
+      if (this.current !== origin) return []
+      if (image === null) return photos.slice(index)
+      attach(image)
+    }
+    return []
   }
 
   // A picked image into core's attachment store, as the desktop uploads one; what to send it as.
@@ -1235,6 +1251,7 @@ export class Session {
     const previous = this.outgoing.get(id) ?? Promise.resolve()
     const delivery: Promise<void> = previous.then(async () => {
       let preparingTask = false
+      let submitting = false
       try {
         if (rpc === null || this.rpc !== rpc) throw new Error(say('offline'))
         const conversation = this.conversations.get(id)
@@ -1250,10 +1267,9 @@ export class Session {
           this.keepTask(resumed)
         } else if (conversation !== undefined && conversation.sessionId === null) {
           const continued = parseConversation(await rpc.call('conversations.continue', { id: id }))
-          if (continued !== null) {
-            this.conversations.set(id, continued)
-            this.changed()
-          }
+          if (continued === null || this.rpc !== rpc) throw new Error(say('offline'))
+          this.conversations.set(id, continued)
+          this.changed()
         }
         if (this.rpc !== rpc) throw new Error(say('offline'))
         // The task's chat is ready: from here a failure is a failed send, not a task that was not prepared.
@@ -1263,10 +1279,13 @@ export class Session {
         if (references.length > 0 && this.hasFeature('chat-references')) params['references'] = references.map(fileReferenceJson)
         if (steer) params['steer'] = true
         else params['queue'] = true
+        submitting = true
         await rpc.call('conversations.send', params)
         update('sent', null)
       } catch (error) {
-        update(preparingTask ? 'notSent' : 'failed', failureText(asError(error), preparingTask))
+        // A lost response or JSON-RPC internal error cannot prove the message was not sent.
+        const uncertain = submitting && (!(error instanceof RpcError) || error.code === -32603 || error.reason === 'delivery-uncertain')
+        update(uncertain ? 'failed' : 'notSent', failureText(asError(error), preparingTask))
       }
     }).finally(() => {
       if (this.outgoing.get(id) === delivery) this.outgoing.delete(id)
@@ -1275,15 +1294,20 @@ export class Session {
   }
 
   // A failed message goes back to the input, and off the list.
-  takeBack(id: string, ref: string): Delivery | null {
+  takeBack(id: string, ref: string, draftImages: ChatImage[] = []): Delivery | null {
     const messages = this.deliveries.get(id) ?? []
     const message = messages.find((each: Delivery) => each.ref === ref && (each.phase === 'failed' || each.phase === 'notSent'))
     if (message === undefined) return null
+    const images = mergeDraftImages(draftImages, message.images)
+    if (images.length > MAX_CHAT_IMAGES) {
+      this.tell(say('restore_images_full', images.length - MAX_CHAT_IMAGES))
+      return null
+    }
     const left = messages.filter((each: Delivery) => each.ref !== ref)
     if (left.length > 0) this.deliveries.set(id, left)
     else this.deliveries.delete(id)
     this.changed()
-    return message
+    return { ref: message.ref, text: message.text, images: images, references: message.references, at: message.at, phase: message.phase, error: message.error }
   }
 
   async respond(id: string, requestId: string, decision: string, choice: string | null, mode: string | null, answers: Map<string, string[]> | null): Promise<boolean> {

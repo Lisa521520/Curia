@@ -6,7 +6,7 @@ import {
   type LucideIcon
 } from 'lucide-react-native'
 import {
-  CONTEXT_COMPACTED, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
+  CONTEXT_COMPACTED, agentResultCallIds, browserToolKind, commandExitCode, deliveredResults, diffContentLines, diffCounts, formatTokens, isCommandTool, isPlanApproval, isPreviewTool, isSubagent,
   isTerminalRunTool, parseHandoffMessage, parseQuotes, subagentBrief, terminalToolKind, toolDisplayStatus, toolRunStatus, withoutBranchSwitchNote, withoutDelegationWritingNote,
   type AgentKind, type ChatDecision, type ChatDiff, type ChatImage, type ChatItem, type ChatPermissionMode, type Conversation
 } from '@antumi/protocol'
@@ -150,7 +150,7 @@ const DIFF_LINES = 300
 function DiffView({ diff }: { diff: ChatDiff }) {
   const theme = useTheme()
   const relative = useRelative()
-  const lines = diff.patch.split('\n').filter((line) => !/^(diff --git|index |--- |\+\+\+ )/.test(line))
+  const lines = diffContentLines(diff.patch)
   const shown = lines.slice(0, DIFF_LINES)
   const change = diff.change === 'add' ? `${t('newFile')} ` : diff.change === 'delete' ? `${t('deletedFile')} ` : ''
   return (
