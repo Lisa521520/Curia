@@ -5,7 +5,7 @@ import { ProviderPicker } from './ProviderPicker'
 import { usePreferences } from '../preferences'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { agentDescriptor, AgentKind, checkStart, IMAGE_MIME_TYPES, type RpcParams, type TaskImage } from '@antumi/protocol'
+import { agentDescriptor, AgentKind, checkStart, IMAGE_MIME_TYPES, MAX_TASK_IMAGES, type RpcParams, type TaskImage } from '@antumi/protocol'
 import { dismissError, perform, selectTask, setNewTaskOpen, useCore } from '../core-store'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
@@ -68,6 +68,7 @@ export function NewTaskDialog() {
   const [detailsKey, setDetailsKey] = useState(0)
   const [images, setImages] = useState<TaskImage[]>([])
   const [uploading, setUploading] = useState(0)
+  const pendingImages = useRef(0)
   const [viewing, setViewing] = useState<number | null>(null)
   const [expanded, setExpanded] = useState(false)
   const { sizing, begin: beginSizeMotion } = useLayoutSizeMotion()
@@ -76,17 +77,32 @@ export function NewTaskDialog() {
   const [busy, setBusy] = useState(false)
   // State lags a render behind; the ref stops a double press from creating twice.
   const submitting = useRef(false)
-  const canSubmit = title.trim() !== '' && connected && !busy && uploading === 0
+  const canSubmit = title.trim() !== '' && connected && !busy && uploading === 0 && images.length <= MAX_TASK_IMAGES
 
   const canLaunch = canSubmit && !createMore && repos.length > 0 && Boolean(agent || squadId)
     && (!squadId || dependsOn.every((id) => tasks[id]?.status === 'done'))
 
   // Images go up as soon as they are added; the task only names them on creation.
   const addImages = async (files: File[]) => {
-    setUploading((count) => count + files.length)
-    const added = await uploadImageFiles(files)
-    setUploading((count) => count - files.length)
-    setImages((current) => [...current, ...added.filter((image) => !current.some((each) => each.id === image.id))])
+    if (submitting.current) return
+    // Reserve the batch before the first await, including drops and pastes in the same render.
+    const available = Math.max(0, MAX_TASK_IMAGES - images.length - pendingImages.current)
+    if (files.length > available) useCore.setState({ error: t('labels.upTo20ImagesPerTask') })
+    const accepted = files.slice(0, available)
+    if (!accepted.length) return
+    pendingImages.current += accepted.length
+    setUploading(pendingImages.current)
+    try {
+      const added = await uploadImageFiles(accepted)
+      setImages((current) => {
+        const next = new Map(current.map((image) => [image.id, image]))
+        for (const image of added) if (!next.has(image.id) && next.size < MAX_TASK_IMAGES) next.set(image.id, image)
+        return [...next.values()]
+      })
+    } finally {
+      pendingImages.current -= accepted.length
+      setUploading(pendingImages.current)
+    }
   }
 
   useEffect(() => {
@@ -101,10 +117,14 @@ export function NewTaskDialog() {
     return () => element?.close()
   }, [])
 
+  useEffect(() => {
+    if (detailsKey > 0) titleInput.current?.focus()
+  }, [detailsKey])
+
   const close = () => setNewTaskOpen(false)
 
   async function submit(launch = false) {
-    if (!canSubmit || (launch && !canLaunch) || submitting.current) {
+    if (!canSubmit || (launch && !canLaunch) || submitting.current || pendingImages.current) {
       return
     }
     submitting.current = true
@@ -139,7 +159,6 @@ export function NewTaskDialog() {
       setDependsOn([])
       setImages([])
       setLastCreated(task.title)
-      titleInput.current?.focus()
     } else {
       // The RPC response can arrive before its task event. Make the new task available to
       // the launch dialog without replacing a later event that has already reached the store.
@@ -213,13 +232,14 @@ export function NewTaskDialog() {
           </div>
         </header>
 
-        <div className="new-task-content">
+        <div className="new-task-content" inert={busy}>
           <div className="new-task-editor">
             <label className="task-field-heading" htmlFor={`${ids}-title`}>{t('NewTaskDialog.taskTitle')}</label>
             <input
               id={`${ids}-title`}
               ref={titleInput}
               className="new-task-title"
+              disabled={busy}
               aria-label={t('NewTaskDialog.taskTitle')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -322,11 +342,12 @@ export function NewTaskDialog() {
         )}
 
         <footer className="modal-footer new-task-footer">
-          <button type="button" className="new-task-attach" aria-label={t('ChatImages.addImages')} title={t('NewTaskDialog.addImagesOrPasteOrDragThemHere')} onClick={() => imageInput.current?.click()}>
+          <button type="button" className="new-task-attach" disabled={busy} aria-label={t('ChatImages.addImages')} title={t('NewTaskDialog.addImagesOrPasteOrDragThemHere')} onClick={() => imageInput.current?.click()}>
             <PaperclipIcon /><span>{t('ChatImages.addImages')}</span>
           </button>
           <input
             ref={imageInput}
+            disabled={busy}
             type="file"
             hidden
             multiple

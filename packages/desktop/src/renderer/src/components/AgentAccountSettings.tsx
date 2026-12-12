@@ -105,6 +105,7 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
             <span className="environment-pill" data-level={account.signedIn ? 'ok' : 'warning'}>{account.signedIn ? t('InstalledAgentsSettings.signedIn') : t('InstalledAgentsSettings.notSignedIn')}</span>
           </div>
           {detail ? <p className="settings-row-description">{detail}</p> : null}
+          {account.unsharedConfig?.length ? <p className="settings-row-description" role="status">{t('AgentAccounts.unsharedConfig', { files: account.unsharedConfig.join(', ') })}</p> : null}
 
         </div>
         <div className="account-entry-actions">

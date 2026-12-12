@@ -5,6 +5,7 @@ export const MESSAGES = {
   "composerPlaceholder.nextMessage": {"zh": "输入下一条消息…", "en": "Enter the next message…"},
   "ConversationDraft.reuseShort": {"zh": "沿用配置 · 不继承历史", "en": "Reuse configuration · No history"},
   "ArchivedBar.readOnly": {"zh": "只读", "en": "Read-only"},
+  "DiscussionView.ambiguousMention": {"zh": "@{name} 的收件人不明确，请选择收件人", "en": "Choose the recipient for @{name}."},
   "DiscussionView.discussThisDraftHint": {"zh": "讨论此稿", "en": "Discuss this draft"},
   "DiscussionView.discussThisReportHint": {"zh": "讨论此报告", "en": "Discuss this report"},
   "DiscussionView.draftFromThisHint": {"zh": "据此起草一份文稿", "en": "Draft a document from this"},
@@ -307,6 +308,7 @@ export const MESSAGES = {
   "KeyboardShortcuts.findPrevious": {"zh": "上一个查找结果", "en": "Previous search result"},
   "KeyboardShortcuts.searchEverything": {"zh": "搜索会话、任务、智能体和文件", "en": "Search chats, tasks, agents and files"},
   "SearchPalette.label": {"zh": "搜索", "en": "Search"},
+  "SearchPalette.includeArchived": {"zh": "包含已归档会话", "en": "Include archived chats"},
   "SearchPalette.placeholder": {"zh": "搜索会话、任务、智能体和文件", "en": "Search chats, tasks, agents and files"},
   "SearchPalette.all": {"zh": "全部", "en": "All"},
   "SearchPalette.conversations": {"zh": "会话", "en": "Chats"},
@@ -2959,6 +2961,14 @@ export const MESSAGES = {
     "zh": "导出文件与附件",
     "en": "Export files and attachments"
   },
+  "ConversationActions.delivery": {"zh": "交付文件", "en": "Deliverable"},
+  "ConversationActions.attachment": {"zh": "附件", "en": "Attachment"},
+  "ConversationActions.image": {"zh": "图片", "en": "Image"},
+  "ConversationActions.exportFilesHint": {"zh": "导出所选文件？仅包含勾选的文件和清单，不含聊天记录。请核对文件内容，未能打包的文件会在清单中注明原因。", "en": "Export selected files? Only checked files and a manifest will be included. No transcript is saved. Check the files for sensitive content. The manifest lists any files that could not be included."},
+  "ConversationActions.exportFullHint": {"zh": "导出完整会话？包含当前及关联会话的消息原文、工具记录和所选文件，可能含敏感信息。取消勾选只排除文件本身。", "en": "Export full conversation? Includes messages, tool records and selected files from this and related chats. They may contain sensitive data. Unchecking a file only excludes its contents."},
+  "ConversationActions.exportBranchHint": {"zh": "导出当前会话？包含本会话的消息原文、工具记录和所选文件，可能含敏感信息。取消勾选只排除文件本身。", "en": "Export this conversation? Includes the original messages, tool records and selected files. They may contain sensitive data. Unchecking a file only excludes its contents."},
+  "ConversationActions.exportLegacyHint": {"zh": "旧版服务仍会附带提问和工具记录，可能含敏感信息，也无法选择交付文件。仍要导出？", "en": "This older server includes prompts and tool records that may contain sensitive data. It cannot select deliverables. Export anyway?"},
+  "ConversationActions.exportNoFiles": {"zh": "当前会话没有可导出的文件或附件。", "en": "There are no files or attachments to export in this conversation."},
   "ConversationActions.exportSensitiveHint": {
     "zh": "归档含聊天原文，可能含敏感信息。仍要导出？",
     "en": "The archive keeps the chat verbatim and may contain sensitive information. Export anyway?"
@@ -9394,6 +9404,7 @@ export const MESSAGES = {
   "AgentAccounts.signInLinkCopied": { "zh": "已复制", "en": "Copied" },
   "AgentAccounts.freshBrowserHint": { "zh": "登录其他账号前，请退出浏览器当前的 {value1} 账号，或用无痕窗口打开登录链接。", "en": "To add a different account, first sign out of the {value1} account in your browser, or open the sign-in link in a private window; otherwise the page authorizes the account the browser is already signed in to." },
   "AgentAccounts.duplicate": { "zh": "「{value1}」已添加。请先退出浏览器已登录的 {value2} 账号，或在无痕窗口打开登录链接，再试一次。", "en": "That is the same account as {value1}, so none was added. The {value2} authorization page uses the account the browser is already signed in to: sign out of it in the browser, or open the sign-in link in a private window, then add again." },
+  "AgentAccounts.unsharedConfig": { "zh": "此账号未共享本机账号的 {files}。", "en": "This account has separate settings for {files}." },
   "AgentAccounts.addKey": { "zh": "添加", "en": "Add" },
   "AgentAccounts.changeKey": { "zh": "更换 API Key", "en": "Change API key" },
   "AgentAccounts.keyAccount": { "zh": "API Key · {value1}", "en": "API key · {value1}" },

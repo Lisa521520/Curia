@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
-import { browserToolKind, CONTEXT_COMPACTED, takeImageMarkers, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatTurnActivity, type ChatTurnState, type ModelTokens } from '@antumi/protocol'
+import { browserToolKind, CONTEXT_COMPACTED, diffContentLines, takeImageMarkers, type ChatDiff, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatTurnActivity, type ChatTurnState, type ModelTokens } from '@antumi/protocol'
 import { offeredCommand } from '../../agent-commands'
 import { AntumiRequests } from '../../antumi-requests'
 import { describeBrowserTool, showBrowserInput } from '../../browser-tools'
@@ -136,7 +136,7 @@ function toolDiffs(name: string, args: Record<string, unknown>): ChatDiff[] {
 function appliedDiff(name: string, path: string | null, details: unknown): ChatDiff | null {
   const patch = z.looseObject({ patch: z.string() }).safeParse(details).data?.patch
   if (name !== 'edit' || !patch || !path) return null
-  const body = patch.split('\n').filter((line) => !line.startsWith('--- ') && !line.startsWith('+++ ')).join('\n').replace(/\n$/, '')
+  const body = diffContentLines(patch).join('\n').replace(/\n$/, '')
   return { path, change: 'update', patch: clip(body, MAX_PATCH) }
 }
 

@@ -10,16 +10,29 @@ export type ReviewNext =
 type Facts = Pick<Discussion, 'round' | 'lastRound' | 'chairId' | 'members' | 'step'>
 type Post = Pick<DiscussionPost, 'round' | 'memberId' | 'stage' | 'state' | 'verdict' | 'version'>
 
-// Each member's latest post in a round: one asked again answers for itself by its newest.
+// Only a new attempt at the same stage replaces an answer. Named replies have no stage.
 function latest(posts: readonly Post[], round: number): Map<string, Post> {
   const found = new Map<string, Post>()
-  for (const post of posts) if (post.round === round && post.memberId && post.stage !== 'final') found.set(post.memberId, post)
+  const { stage } = reviewRound(round)
+  for (const post of posts) if (post.round === round && post.memberId && post.stage === stage) found.set(post.memberId, post)
   return found
+}
+
+export function latestReviewDraft<T extends Post>(discussion: Facts, posts: readonly T[]): T | undefined {
+  return posts.findLast((post) => (post.stage === 'draft' || post.stage === 'revise') && post.state === 'done' && post.memberId === discussion.chairId)
+}
+
+// A paused review may have failed before its first draft, or before the current revision.
+// Older sessions could even have advanced to reviewing a version that was never written.
+export function missingReviewDraft(discussion: Facts, posts: readonly Post[]): number | null {
+  const draft = latestReviewDraft(discussion, posts)
+  if (!draft) return 1
+  return draft.round + 2 <= discussion.round ? draft.round + 2 : null
 }
 
 // The newest draft the author finished, and whether every reviewer passed that very version.
 export function finalVerdict(discussion: Facts, posts: readonly Post[]): { version: number; verdict: 'pass' | 'change' } | null {
-  const draft = posts.findLast((post) => (post.stage === 'draft' || post.stage === 'revise') && post.state === 'done' && post.memberId === discussion.chairId)
+  const draft = latestReviewDraft(discussion, posts)
   if (!draft) return null
   const version = draft.version ?? reviewRound(draft.round).version
   const reviewers = discussion.members.filter((member) => member.id !== discussion.chairId)
@@ -42,6 +55,10 @@ export function nextReviewStep(discussion: Facts, posts: readonly Post[], retry 
     return settled ? { kind: 'finish', ...settled } : { kind: 'pause', notice: '还没有写好的稿件，评审已暂停；继续时重试起草。' }
   }
   if (discussion.round === 0) return { kind: 'ask', round: 1, memberIds: [author] }
+  if (retry) {
+    const missing = missingReviewDraft(discussion, posts)
+    if (missing !== null) return { kind: 'ask', round: missing, memberIds: [author] }
+  }
   const round = discussion.round
   const { stage, version } = reviewRound(round)
   const answers = latest(posts, round)

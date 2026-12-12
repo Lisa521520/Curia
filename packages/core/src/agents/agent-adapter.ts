@@ -69,6 +69,7 @@ export type AccountSupport = {
   env(home: string): Record<string, string>
   // Readies the folder for a start, sharing with the user's own what is not tied to the sign-in.
   prepare(home: string): Promise<void>
+  unsharedConfig?(home: string): Promise<string[]>
   identity(home: string | undefined): Promise<{ email: string | null }>
   // Its CLI's arguments to sign in, and out, in the folder its env names.
   login: readonly string[]

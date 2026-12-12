@@ -221,11 +221,6 @@ export async function deleteConversation(conversation: Conversation): Promise<bo
   return deleted
 }
 
-// The archive keeps the chat verbatim, so it may carry secrets the display masks: say so before exporting.
-async function exportWithSensitiveHint(id: string, scope: 'full' | 'branch' | 'deliverables' = 'full'): Promise<void> {
-  if (await askConfirm({ message: t('ConversationActions.exportSensitiveHint'), confirm: t('ConversationActions.export') })) await exportConversation(id, scope)
-}
-
 // The row's right-click menu: the header's actions, and the one place a conversation is deleted.
 export function ConversationContextMenu({ conversation, at, onClose, onRename, onHandoff, split = null }: {
   conversation: Conversation
@@ -259,9 +254,9 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
       {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} hint={t('ConversationActions.click', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })} onSelect={pick(() => openBeside(conversation.id))} />}
       {pinnable && !archived && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
       <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />
-      {exportSupported && <MenuItem label={t('ConversationActions.exportFull')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id))} />}
-      {exportSupported && <MenuItem label={t('ConversationActions.exportBranch')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id, 'branch'))} />}
-      {exportSupported && <MenuItem label={t('ConversationActions.exportDeliverables')} icon={<DownloadIcon />} onSelect={pick(() => void exportWithSensitiveHint(conversation.id, 'deliverables'))} />}
+      {exportSupported && <MenuItem label={t('ConversationActions.exportFull')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id))} />}
+      {exportSupported && <MenuItem label={t('ConversationActions.exportBranch')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'branch'))} />}
+      {exportSupported && <MenuItem label={t('ConversationActions.exportDeliverables')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'deliverables'))} />}
       {/* A chat with an agent the user saved leads to that agent; saving it again would only copy it
           without its skills or servers. A direct call's stand-in profile is saved nowhere: it may be. */}
       {profilesSupported && savedProfile && <MenuItem label={t('AgentProfiles.editAgent')} icon={<SquadIcon />} onSelect={pick(() => openAgentProfile(savedProfile))} />}

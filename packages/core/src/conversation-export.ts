@@ -3,12 +3,13 @@ import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { MAX_ATTACHMENT_BYTES, validChatReferences, type ChatItem, type Conversation, type ConversationMessage, type ConversationStage } from '@antumi/protocol'
-import type { AttachmentStore } from './attachment-store'
+import { MAX_ATTACHMENT_BYTES, presentedFiles, validChatReferences, type ChatItem, type Conversation, type ConversationMessage, type ConversationStage } from '@antumi/protocol'
+import { uploadFileName, type AttachmentStore } from './attachment-store'
 import type { Connection } from './rpc-server'
+import { conversationPresentRoots, presentFiles } from './mcp-present'
 import { Rejection } from './rejection'
 
-export type ExportConversationRecord = { conversation: Conversation; stages: ConversationStage[]; messages: ConversationMessage[]; items: ChatItem[] }
+export type ExportConversationRecord = { conversation: Conversation; stages: ConversationStage[]; messages: ConversationMessage[]; items: ChatItem[]; deliveries?: string[]; sessionsRoot?: string }
 type ArchiveEntry = { name: string; data: Buffer }
 const MAX_BYTES = 256 * 1024 * 1024
 const MAX_ENTRIES = 65534
@@ -64,25 +65,47 @@ function isWithin(root: string, file: string): boolean {
   return !!relative && !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative)
 }
 
-// Only explicitly referenced user files under the conversation's actual project/workspace or
-// a content-addressed paste created for this conversation. Symlink targets must stay in scope.
-async function exportUserFile(record: ExportConversationRecord, reference: string, pasted: boolean, store: AttachmentStore): Promise<Buffer> {
+// Only the exact managed attachment, selected project roots or a verified delivery can be read.
+async function exportFile(record: ExportConversationRecord, candidate: Candidate, store: AttachmentStore): Promise<Buffer> {
+  const { source: reference, pasted, uploaded, kind } = candidate
   if (!path.isAbsolute(reference)) throw new Error('out-of-scope')
   const conversation = record.conversation
-  const pasteDir = store.pastedTextDir(conversation.id)
-  const pasteName = /^pasted-([0-9a-f]{64})\.txt$/.exec(path.basename(reference))
-  const isPaste = pasted && pasteName && path.dirname(path.normalize(reference)) === path.normalize(pasteDir)
-  const roots = isPaste ? [pasteDir] : [...conversation.projectPaths, conversation.workspacePath]
-  const file = await realpath(reference)
-  const allowed = await Promise.all(roots.map(async (root) => {
-    try {
-      const real = await realpath(root)
-      // In the managed paste directory even a link on an ancestor is out of scope.
-      if (isPaste && real !== path.normalize(root)) return false
-      return isWithin(path.normalize(root), path.normalize(reference)) && isWithin(real, file)
-    } catch { return false }
-  }))
-  if (!allowed.some(Boolean)) throw new Error('out-of-scope')
+  const roots = [...conversation.projectPaths, conversation.workspacePath]
+  let expectedHash: string | undefined
+  let file: string
+  if (kind === 'delivery') {
+    const sessions = record.sessionsRoot
+    const allowed = sessions
+      ? conversationPresentRoots(conversation, sessions, path.join(sessions, conversation.id + '.previews'))
+      : conversation.managedWorkspace ? [] : roots.map((path) => ({ path }))
+    const [result] = await presentFiles([{ path: reference }], conversation.workspacePath, allowed)
+      .catch(() => { throw new Error('delivery-unavailable-or-out-of-scope') })
+    if (!result || path.relative(result.path, reference) !== '') throw new Error('changed')
+    file = result.path
+  } else if (pasted || uploaded) {
+    const dir = store.pastedTextDir(conversation.id)
+    const name = path.basename(reference)
+    const expectedDir = uploaded ? path.join(dir, 'uploads') : dir
+    if (path.dirname(reference) !== expectedDir || (pasted && uploaded)) throw new Error('out-of-scope')
+    if (uploaded) {
+      const match = /^([0-9a-f]{16})-(.+)$/.exec(name)
+      if (!match || match[2] !== uploadFileName(uploaded.name)) throw new Error('out-of-scope')
+      expectedHash = match[1]
+    } else {
+      expectedHash = /^pasted-([0-9a-f]{64})\.txt$/.exec(name)?.[1]
+    }
+    if (!expectedHash) throw new Error('out-of-scope')
+    file = await realpath(reference)
+    if (file !== path.normalize(reference)) throw new Error('out-of-scope')
+  } else {
+    file = await realpath(reference)
+    const allowed = await Promise.all(roots.map(async (root) => {
+      try {
+        return isWithin(path.normalize(root), path.normalize(reference)) && isWithin(await realpath(root), file)
+      } catch { return false }
+    }))
+    if (!allowed.some(Boolean)) throw new Error('out-of-scope')
+  }
   if (!(await lstat(file)).isFile()) throw new Error('not-a-file')
   const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0))
   try {
@@ -101,17 +124,72 @@ async function exportUserFile(record: ExportConversationRecord, reference: strin
     if (length !== info.size || final.size !== info.size || final.mtimeMs !== info.mtimeMs || await realpath(reference) !== file) throw new Error('changed')
     const bytes = buffer.subarray(0, length)
 
-    if (isPaste && createHash('sha256').update(bytes).digest('hex') !== pasteName[1]) throw new Error('changed')
+    if (uploaded && uploaded.size !== bytes.length) throw new Error('changed')
+    if (expectedHash && !createHash('sha256').update(bytes).digest('hex').startsWith(expectedHash)) throw new Error('changed')
     return Buffer.from(bytes)
   } finally { await handle.close() }
 }
 
-export async function buildConversationExport(rootId: string, records: readonly ExportConversationRecord[], store: AttachmentStore): Promise<Buffer> {
+// Match the reply cards. A failed or interrupted turn never grants an export candidate.
+export function completedDeliveries(items: readonly ChatItem[]): string[] {
+  const result = new Set<string>()
+  const pending = new Map<string, string[]>()
+  for (const item of items) {
+    if (item.kind === 'user') pending.delete(item.stageId)
+    if (item.kind === 'tool') {
+      const files = presentedFiles(item)
+      if (files.length) {
+        const paths = pending.get(item.stageId) ?? []
+        for (const file of files) paths.push(file.path)
+        pending.set(item.stageId, paths)
+      }
+    }
+    if (item.kind === 'turn') {
+      if (item.state === 'completed') for (const file of pending.get(item.stageId) ?? []) result.add(file)
+      pending.delete(item.stageId)
+    }
+  }
+  return [...result]
+}
+
+type Candidate = { kind: 'image' | 'attachment' | 'delivery'; source: string; pasted: boolean; uploaded?: { name: string; size: number }; key: string }
+// List names from the transcript without reading files. The client only returns opaque keys.
+function candidates(record: ExportConversationRecord, images: Set<string>): Candidate[] {
+  const entries = new Map<string, Candidate>()
+  const add = (kind: Candidate['kind'], source: string, pasted = false, uploaded?: Candidate['uploaded']) => {
+    const key = createHash('sha256').update(JSON.stringify([record.conversation.id, kind, source, pasted, uploaded])).digest('hex')
+    entries.set(source, { kind, source, pasted, uploaded, key })
+  }
+  for (const item of record.items) {
+    if (item.kind === 'user') for (const { target } of validChatReferences(item.text, item.references)) {
+      if (target.kind === 'file') add('attachment', target.path, Boolean(target.pasted), target.uploaded)
+    }
+    if (item.kind !== 'user' && item.kind !== 'tool') continue
+    for (const image of item.images ?? []) if (!images.has(image.id)) {
+      add('image', image.id)
+      images.add(image.id)
+    }
+  }
+  for (const file of record.deliveries ?? completedDeliveries(record.items)) {
+    if (!entries.has(file)) add('delivery', file)
+  }
+  return [...entries.values()]
+}
+
+export function conversationExportList(records: readonly ExportConversationRecord[]) {
+  const images = new Set<string>()
+  return records.flatMap((record) => candidates(record, images).map(({ key, kind, source }) => ({ key, kind, label: source })))
+}
+
+export async function buildConversationExport(rootId: string, records: readonly ExportConversationRecord[], store: AttachmentStore,
+  scope: ExportScope = 'full', selection?: readonly string[]): Promise<Buffer> {
   if (!records.some((record) => record.conversation.id === rootId)) throw new Rejection('conversation-not-found')
   const entries: ArchiveEntry[] = []
   const missing: { conversationId: string; source: string; reason: string }[] = []
   const includedFiles: { conversationId: string; source: string; entry: string }[] = []
   const includedImages = new Set<string>()
+  const chosen = selection && new Set(selection)
+  let excluded = 0
   let total = 0
   const add = (name: string, data: Buffer) => {
     total += data.length + Buffer.byteLength(name) * 2 + 100
@@ -122,50 +200,50 @@ export async function buildConversationExport(rootId: string, records: readonly 
   for (const record of records) {
     const id = record.conversation.id
     const prefix = 'conversations/' + id
-    json(prefix + '/conversation.json', record.conversation)
-    json(prefix + '/stages.json', record.stages)
-    json(prefix + '/messages.json', record.messages)
-    // Chat items retain tool output, reasoning/activity (where recorded), and binary image IDs.
-    add(prefix + '/chat.jsonl', Buffer.from(record.items.map((item) => JSON.stringify(item)).join('\n') + '\n'))
-    const references = new Map<string, boolean>()
-    for (const item of record.items) {
-      if (item.kind === 'user') for (const { target } of validChatReferences(item.text, item.references)) {
-        if (target.kind === 'file') references.set(target.path, Boolean(target.pasted))
-      }
-      if (item.kind !== 'user' && item.kind !== 'tool') continue
-      for (const image of item.images ?? []) {
-        if (includedImages.has(image.id)) continue
-        let bytes: Buffer
-        try {
-          const info = await store.info(image.id)
-          if (!info || info.size > MAX_ATTACHMENT_BYTES) throw new Error('missing')
-          bytes = Buffer.from(await store.read(image.id, 0, info.size))
-          if (bytes.length !== info.size || createHash('sha256').update(bytes).digest('hex') !== image.id.split('.')[0]) throw new Error('changed')
-        } catch {
-          missing.push({ conversationId: id, source: image.id, reason: 'image-unavailable' })
-          continue
-        }
-        includedImages.add(image.id)
-        add('attachments/images/' + image.id, bytes)
-      }
+    if (scope !== 'deliverables') {
+      json(prefix + '/conversation.json', record.conversation)
+      json(prefix + '/stages.json', record.stages)
+      json(prefix + '/messages.json', record.messages)
+      add(prefix + '/chat.jsonl', Buffer.from(record.items.map((item) => JSON.stringify(item)).join('\n') + '\n'))
     }
     let index = 0
-    for (const [source, pasted] of references) {
+    for (const candidate of candidates(record, includedImages)) {
+      const { key, kind, source } = candidate
+      const label = scope === 'deliverables' ? path.basename(source) : source
+      if (chosen && !chosen.delete(key)) { excluded++; continue }
+      if (!chosen && kind === 'delivery') {
+        missing.push({ conversationId: id, source: label, reason: 'selection-required' })
+        continue
+      }
       let bytes: Buffer
-      try { bytes = await exportUserFile(record, source, pasted, store) }
+      if (kind === 'image') {
+        try {
+          const info = await store.info(source)
+          if (!info || info.size > MAX_ATTACHMENT_BYTES) throw new Error('missing')
+          bytes = Buffer.from(await store.read(source, 0, info.size))
+          if (bytes.length !== info.size || createHash('sha256').update(bytes).digest('hex') !== source.split('.')[0]) throw new Error('changed')
+        } catch {
+          missing.push({ conversationId: id, source: label, reason: 'image-unavailable' })
+          continue
+        }
+        add('attachments/images/' + source, bytes)
+        continue
+      }
+      try { bytes = await exportFile(record, candidate, store) }
       catch (error) {
-        const reason = error instanceof Error && ['out-of-scope', 'not-a-file', 'file-too-large', 'changed'].includes(error.message) ? error.message : 'file-unavailable'
-        missing.push({ conversationId: id, source, reason })
+        const reason = error instanceof Error && ['out-of-scope', 'not-a-file', 'file-too-large', 'changed', 'delivery-unavailable-or-out-of-scope'].includes(error.message) ? error.message : 'file-unavailable'
+        missing.push({ conversationId: id, source: label, reason })
         continue
       }
       // Keep a useful basename, but no drive letters, path separators or special ZIP paths.
       const basename = path.basename(source).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^\.+$/, '_').slice(0, 180) || 'file'
       const entry = prefix + '/attachments/' + (++index) + '-' + basename
       add(entry, bytes)
-      includedFiles.push({ conversationId: id, source, entry })
+      includedFiles.push({ conversationId: id, source: label, entry })
     }
   }
-  json('manifest.json', { format: 'antumi-conversation-export-v1', rootId, exportedAt: new Date().toISOString(), conversations: records.map((record) => record.conversation.id), includedFiles, missing })
+  if (chosen?.size) throw new Rejection('conversation-export-invalid')
+  json('manifest.json', { scope, excluded, format: 'antumi-conversation-export-v1', rootId, exportedAt: new Date().toISOString(), conversations: records.map((record) => record.conversation.id), includedFiles, missing })
   return zipConversationEntries(entries)
 }
 
@@ -176,14 +254,14 @@ type Owner = Pick<Connection, 'onClose'>
 type Transfer = { id: string; bytes?: Buffer; timer?: ReturnType<typeof setTimeout>; dispose: () => void }
 export class ConversationExportTransfers {
   private readonly transfers = new Map<Owner, Transfer>()
-  constructor(private readonly create: (root: string, scope: ExportScope) => Promise<Buffer>) {}
-  async begin(owner: Owner, root: string, scope: ExportScope = 'full'): Promise<{ transferId: string; size: number }> {
+  constructor(private readonly create: (root: string, scope: ExportScope, selection?: readonly string[]) => Promise<Buffer>) {}
+  async begin(owner: Owner, root: string, scope: ExportScope = 'full', selection?: readonly string[]): Promise<{ transferId: string; size: number }> {
     if (this.transfers.has(owner)) throw new Rejection('conversation-export-busy')
     const transfer: Transfer = { id: randomUUID(), dispose: () => {} }
     this.transfers.set(owner, transfer)
     transfer.dispose = owner.onClose(() => this.drop(owner))
     try {
-      const bytes = await this.create(root, scope)
+      const bytes = await this.create(root, scope, selection)
       if (this.transfers.get(owner) !== transfer) throw new Rejection('conversation-export-expired')
       transfer.bytes = bytes
       this.refresh(owner, transfer)

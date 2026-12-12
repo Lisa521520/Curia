@@ -28,6 +28,8 @@ describe('search palette', () => {
   it('finds conversations by title, then project, then what was said; archived ones and others never lead', () => {
     const list = [conversation('a', 'Quota card', { archivedAt: 1 }), conversation('b', 'Quota forecast'), conversation('c', 'Other', { taskId: 't' }), conversation('d', 'Untitled')]
     const found = conversationEntries(list, 'quota', new Map([['d', 'the quota ran out']]), project)
+    expect(found.filter((entry) => entry.archived).map((entry) => entry.id)).toEqual(['a'])
+    expect(discussionEntries([group('g', 'Quota', { archivedAt: 1 })], 'quota', project)[0]?.archived).toBe(true)
     expect(found.map((entry) => [entry.id, entry.detail])).toEqual([['a', 'antumi'], ['b', 'antumi'], ['d', 'the quota ran out']])
     expect(searchSections(found, 'conversations')[0]?.entries.map((entry) => entry.id)).toEqual(['b', 'a', 'd'])
   })
@@ -48,6 +50,16 @@ describe('search palette', () => {
       { conversation: project, task: () => null }
     )
     expect(recent.map((entry) => entry.id)).toEqual(['new', 'open', 'old'])
+  })
+
+  it('takes the eight most recent items within the requested category, including group chats', () => {
+    const chats = Array.from({ length: 8 }, (_, i) => conversation('c' + i, 'Chat', { updatedAt: i + 2 }))
+    const tasks = [task('old', 'Old', { updatedAt: 1 }), task('done', 'Done', { status: 'done', updatedAt: 12 })]
+    const projects = { conversation: project, task: () => null }
+    expect(recentEntries(chats, tasks, projects).map((entry) => entry.id)).toEqual(['c7', 'c6', 'c5', 'c4', 'c3', 'c2', 'c1', 'c0'])
+    expect(recentEntries(chats, tasks, projects, [group('g', 'Group')], 'tasks').map((entry) => entry.id)).toEqual(['old'])
+    const newer = Array.from({ length: 8 }, (_, i) => task('t' + i, 'Task', { updatedAt: i + 10 }))
+    expect(recentEntries(chats.slice(0, 1), newer, projects, [group('g', 'Group')], 'conversations').map((entry) => entry.id)).toEqual(['c0', 'g'])
   })
 
   it('finds group chats among the conversations, by title or project, and offers recent ones', () => {

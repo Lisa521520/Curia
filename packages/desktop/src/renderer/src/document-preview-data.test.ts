@@ -49,6 +49,54 @@ describe('document preview table model', () => {
       { text: '30', formula: '=10+20' }
     ])
   })
+  it('preserves zero, false and error results stored in general-format formulas', async () => {
+    const book = new Workbook()
+    const sheet = book.addWorksheet('Formulas')
+    sheet.addRow([
+      { formula: '1-1', result: 0 },
+      { formula: '1>2', result: false },
+      { formula: '2>1', result: true },
+      { formula: '1/0', result: { error: '#DIV/0!' } },
+      { formula: '2+2' }
+    ])
+    const actual = new Workbook()
+    await actual.xlsx.load(await book.xlsx.writeBuffer())
+    expect(workbookSheets(actual)[0]?.rows[0]).toMatchObject([
+      { text: '0', formula: '=1-1' },
+      { text: 'FALSE', formula: '=1>2' },
+      { text: 'TRUE', formula: '=2>1' },
+      { text: '#DIV/0!', formula: '=1/0' },
+      { text: '', formula: '=2+2' }
+    ])
+  })
+
+  it('hides worksheet rows and columns, projecting merges onto visible original coordinates', async () => {
+    const book = new Workbook()
+    const sheet = book.addWorksheet('Hidden')
+    sheet.getCell('A1').value = 'visible merge'
+    sheet.mergeCells('A1:C3')
+    sheet.getCell('D1').value = 'hidden merge anchor'
+    sheet.mergeCells('D1:E3')
+    sheet.getCell('F2').value = 'hidden row'
+    sheet.getCell('B4').value = 'hidden column'
+    sheet.getCell('F4').value = 'visible'
+    sheet.getRow(2).hidden = true
+    sheet.getColumn(2).hidden = true
+    sheet.getColumn(4).hidden = true
+    const actual = new Workbook()
+    await actual.xlsx.load(await book.xlsx.writeBuffer())
+    const preview = workbookSheets(actual)[0]!
+    expect(preview.rowIndices).toEqual([0, 2, 3])
+    expect(preview.columnIndices).toEqual([0, 2, 4, 5])
+    expect(preview.rows.map((row) => row.map((cell) => cell.text))).toEqual([
+      ['visible merge', '', '', ''], ['', '', '', ''], ['', '', '', 'visible']
+    ])
+    expect(preview.rows[0]?.[0]).toMatchObject({ rowSpan: 2, colSpan: 2 })
+    expect(preview.rows[0]?.[2]).toMatchObject({ rowSpan: 2, colSpan: 1, text: '' })
+    expect(preview.rows[1]?.[1]?.covered).toEqual({ row: 0, col: 0 })
+    expect(preview.rows[1]?.[2]?.covered).toEqual({ row: 0, col: 2 })
+  })
+
   it.each([false, true])('uses persisted Excel formats and raw formula-bar values (date1904=%s)', async (date1904) => {
     const book = new Workbook()
     book.properties.date1904 = date1904
@@ -70,7 +118,7 @@ describe('document preview table model', () => {
       { text: '12.5%', raw: '0.125' },
       { text: '000012', raw: '12' },
       { text: '12.35', raw: '12.345678' },
-      { text: '2026-12-08 23:36:54' },
+      { text: '2026-12-08 23:36:54', sortNumber: Date.parse('2026-12-08T23:36:54Z') / 86_400_000 + 25569 - (date1904 ? 1462 : 0) },
       { text: '12.5%', raw: '0.125', formula: '=1/8' },
       { text: '000012' }
     ])

@@ -1,17 +1,37 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type ClipboardEvent, type DragEvent, type RefObject } from 'react'
 import type { EditorView } from '@codemirror/view'
+import type { ChangeDesc } from '@codemirror/state'
 import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES } from '@antumi/protocol'
 import { bytesToBase64 } from './base64'
-import { CLIPBOARD_TYPE, heldPastePath, isHeldPaste, pathTarget, placeTargets, shiftMentions, type Mention, type MentionedText, type MentionTarget } from './chat-mentions'
+import { CLIPBOARD_TYPE, heldPastePath, isHeldPaste, pathTarget, placeTargets, readMentionedText, shiftMentions, type Mention, type MentionedText, type MentionTarget } from './chat-mentions'
 import { useCore } from './core-store'
 import { canPathFiles, pathForFile, putDropped } from './desktop-bridge'
 import { t } from './i18n'
-import { beginComposerWork, finishComposerWork, useComposerPending } from './composer-drafts'
+import { beginComposerWork, draftReferencesFile, finishComposerWork, useComposerPending, type ComposerDraft } from './composer-drafts'
+import { beginEditPaste, editReferencesFile } from './message-edits'
 
 // Past this many characters a paste goes to the agent as a file it reads rather than in the
 // message: an agent takes only so much in one message, and the input stays readable.
 export const PASTE_AS_FILE_CHARS = 4000
+
+// A pending paste follows document edits, never a later selection. If its original selection
+// was edited in the meantime, insert beside the new text without deleting any of it.
+type PasteRange = { from: number; to: number }
+const pendingRanges = new WeakMap<EditorView, Set<PasteRange>>()
+
+export function mapPasteRange(range: PasteRange, changes: ChangeDesc): PasteRange {
+  let replace = range.from < range.to
+  changes.iterChangedRanges((from, to) => {
+    if (from < range.to && to > range.from) replace = false
+  })
+  const from = changes.mapPos(range.from, replace ? 1 : -1)
+  return { from, to: replace ? changes.mapPos(range.to, -1) : from }
+}
+
+export function mapPendingPastes(view: EditorView, changes: ChangeDesc): void {
+  pendingRanges.get(view)?.forEach((range) => Object.assign(range, mapPasteRange(range, changes)))
+}
 
 export function pastedLines(text: string): number {
   return text.replace(/\r?\n$/, '').split(/\r\n|\r|\n/).length
@@ -44,13 +64,64 @@ export function holdPaste(text: string): MentionTarget {
   return { kind: 'file', path, relative: null, pasted: { lines: pastedLines(text) } }
 }
 
+export function isLostPaste(target: MentionTarget): boolean {
+  return target.kind === 'file' && isHeldPaste(target) && !held.has(target.path)
+}
+
 export function lostPastes(value: MentionedText): boolean {
-  return value.mentions.some(({ target }) => target.kind === 'file' && isHeldPaste(target) && !held.has(target.path))
+  return value.mentions.some(({ target }) => isLostPaste(target))
+}
+
+export function hasHeldPastes(value: MentionedText): boolean {
+  return value.mentions.some(({ target }) => isHeldPaste(target))
+}
+
+export function releaseHeldPastes(value: MentionedText): void {
+  for (const { target } of value.mentions) {
+    if (target.kind === 'file' && isHeldPaste(target) && !draftReferencesFile(target.path) && !editReferencesFile(target.path)) held.delete(target.path)
+  }
+}
+
+// User commands can move or repeat their arguments. Keep any temporary paste as an attachment
+// until the new conversation exists instead of turning its private id into ordinary text.
+export function expandedPastes(expanded: string, original: MentionedText): MentionedText {
+  const mentions: Mention[] = []
+  const seen = new Set<string>()
+  for (const { target } of original.mentions) {
+    if (target.kind !== 'file' || !isHeldPaste(target) || seen.has(target.path)) continue
+    seen.add(target.path)
+    for (let start = expanded.indexOf(target.path); start >= 0; start = expanded.indexOf(target.path, start + target.path.length)) {
+      mentions.push({ start, end: start + target.path.length, target })
+    }
+  }
+  return readMentionedText(expanded, mentions.sort((a, b) => a.start - b.start))
 }
 
 // The draft's held pastes kept for the conversation now made for it. One core did not keep goes in
 // as the text it was, so nothing pasted is lost.
-export async function keepHeldPastes(conversationId: string, value: MentionedText): Promise<MentionedText> {
+export async function keepHeldPastes(conversationId: string, value: MentionedText): Promise<MentionedText | null> {
+  // A pasted copy may use the same id more than once. Snapshot before uploading, since the
+  // original draft can be submitted in another view while this request is still in flight.
+  const pending = new Map<string, string>()
+  for (const { target } of value.mentions) {
+    if (target.kind !== 'file' || !isHeldPaste(target)) continue
+    const contents = held.get(target.path)
+    if (contents === undefined) {
+      useCore.setState({ error: t('composerFiles.pasteLost') })
+      return null
+    }
+    pending.set(target.path, contents)
+  }
+  if (!pending.size) return value
+  const uploaded = new Map<string, MentionTarget | null>()
+  for (const [path, contents] of pending) {
+    const target = await keepPastedText(conversationId, contents)
+    if (target && isHeldPaste(target)) {
+      useCore.setState({ error: t('composerFiles.pasteLost') })
+      return null
+    }
+    uploaded.set(path, target)
+  }
   let text = ''
   let at = 0
   let failed = false
@@ -59,16 +130,15 @@ export async function keepHeldPastes(conversationId: string, value: MentionedTex
     text += value.text.slice(at, mention.start)
     at = mention.end
     const { target } = mention
-    const pasted = target.kind === 'file' && isHeldPaste(target) ? held.get(target.path) : undefined
-    const kept = pasted === undefined ? target : await keepPastedText(conversationId, pasted)
-    if (target.kind === 'file') held.delete(target.path)
+    const temporary = target.kind === 'file' && isHeldPaste(target)
+    const kept = temporary ? uploaded.get(target.path) : target
     if (kept) {
       const shown = value.text.slice(mention.start, mention.end)
       mentions.push({ start: text.length, end: text.length + shown.length, target: kept })
       text += shown
     } else {
       failed = true
-      text += pasted ?? ''
+      if (temporary) text += pending.get(target.path)
     }
   }
   if (failed) useCore.setState({ error: t('composerFiles.pasteKeptAsText') })
@@ -81,10 +151,11 @@ const isImage = (file: File) => IMAGE_MIME_TYPES.some((type) => type === file.ty
 // them; any other file or folder becomes a mention of its path, where the drop landed. A long paste
 // becomes a mention of the file core keeps it in; the message waits for it (`pasting`). A draft
 // (no `conversationId` yet) holds it instead, for keepHeldPastes once the conversation is made.
-export function useComposerFiles({ conversationId, draftId, cwd, input, setValue, addImages, images, mentions, pastes, readOnly }: {
+export function useComposerFiles({ conversationId, draftId, editPasting, cwd, input, setValue, addImages, images, mentions, pastes, readOnly }: {
   conversationId: string | null
   // Undefined means the independent historical-message editor, not the ordinary composer.
   draftId?: string | null
+  editPasting?: number
   cwd: string | null
   input: RefObject<EditorView | null>
   setValue: (change: (current: MentionedText) => MentionedText) => void
@@ -94,9 +165,8 @@ export function useComposerFiles({ conversationId, draftId, cwd, input, setValue
   pastes: boolean
   readOnly: boolean
 }) {
-  const [localPasting, setLocalPasting] = useState(0)
   const pending = useComposerPending(draftId)
-  const pasting = draftId === undefined ? localPasting : pending.pasting
+  const pasting = editPasting ?? pending.pasting
   const caret = useRef<number | null>(null)
   useLayoutEffect(() => {
     if (caret.current === null || !input.current) return
@@ -116,42 +186,43 @@ export function useComposerFiles({ conversationId, draftId, cwd, input, setValue
     input.current?.focus()
   }
 
-  // The asynchronous operation is owned by its original draft, not by the editor that happened to
-  // start it. Use the caret if that editor is still mounted and current; otherwise append without
-  // disturbing the editor of another conversation.
+  // The original draft owns the result. If its editor went away, append to that draft only.
   const beginPasting = () => {
-    if (draftId === undefined) { setLocalPasting((count) => count + 1); return null }
-    return beginComposerWork(draftId, 'pasting', 1)
-  }
-  const finishPasting = (work: ReturnType<typeof beginPasting>, targets: readonly MentionTarget[], fallback?: string) => {
-    if (!work) {
-      setLocalPasting((count) => count - 1)
-      const view = input.current
-      if (!view) return
-      if (targets.length) return place(targets, null)
-      if (fallback !== undefined) {
-        const { from, to } = view.state.selection.main
-        view.dispatch({ changes: { from, to, insert: fallback }, selection: { anchor: from + fallback.length }, userEvent: 'input.paste' })
-      }
-      return
+    const editor = input.current
+    const selection = editor?.state.selection.main
+    const range = selection && { from: selection.from, to: selection.to }
+    if (editor && range) {
+      const ranges = pendingRanges.get(editor) ?? new Set<PasteRange>()
+      ranges.add(range)
+      pendingRanges.set(editor, ranges)
     }
-    const view = input.current
-    const accepted = finishComposerWork(work, (draft) => {
+    if (draftId === undefined) return { editor, range, finish: conversationId ? beginEditPaste(conversationId) : null }
+    const work = beginComposerWork(draftId, 'pasting', 1)
+    return { editor, range, finish: (change: (draft: ComposerDraft) => ComposerDraft) => finishComposerWork(work, change) }
+  }
+  const finishPasting = ({ editor, range, finish }: ReturnType<typeof beginPasting>, targets: readonly MentionTarget[], fallback?: string): boolean => {
+    if (editor && range) pendingRanges.get(editor)?.delete(range)
+    const view = input.current === editor ? editor : null
+    const current = view?.state.selection.main
+    const moveCaret = current && current.from === range?.from && current.to === range.to
+    if (!finish) return false
+    const accepted = finish((draft) => {
       if (!targets.length && fallback === undefined) return draft
-      const selection = view?.state.doc.toString() === draft.text ? view.state.selection.main : null
+      const selection = view?.state.doc.toString() === draft.text ? range : null
       const from = selection?.from ?? draft.text.length
       const to = selection?.to ?? from
       if (targets.length) {
         const placed = placeTargets(draft, from, to, targets)
-        if (view) caret.current = placed.caret
+        if (moveCaret) caret.current = placed.caret
         return { ...draft, ...placed.value }
       }
       const text = draft.text.slice(0, from) + fallback + draft.text.slice(to)
       const at = from + (fallback?.length ?? 0)
-      if (view) caret.current = at
+      if (moveCaret) caret.current = at
       return { ...draft, text, mentions: shiftMentions(draft.mentions, draft.text, text, at) }
     })
     if (accepted && view?.hasFocus) view.focus()
+    return accepted
   }
 
   const onPasteCapture = (event: ClipboardEvent) => {
@@ -163,10 +234,9 @@ export function useComposerFiles({ conversationId, draftId, cwd, input, setValue
     if (conversationId === null) return place([holdPaste(text)], null)
     const work = beginPasting()
     void keepPastedText(conversationId, text).then((target) => {
-      if (target) return finishPasting(work, [target])
-      // Nothing pasted is lost: it goes in as the text it was.
-      useCore.setState({ error: t('composerFiles.pasteKeptAsText') })
-      finishPasting(work, [], text)
+      if (target) finishPasting(work, [target])
+      // A cancelled history edit or a discarded draft no longer receives the fallback.
+      else if (finishPasting(work, [], text)) useCore.setState({ error: t('composerFiles.pasteKeptAsText') })
     })
   }
 

@@ -327,12 +327,25 @@ export function ConversationList() {
   // The open one, a conversation, a group chat or a task, stays in sight in its group.
   const current = section === 'conversations' ? selected : section === 'discussions' ? selectedDiscussion : section === 'tasks' ? selectedTask : null
   // A search opens every group, so nothing it found is folded away.
-  const folded = usePreferences((p) => p.foldedConversationGroups)
+  const savedFolds = usePreferences((p) => p.foldedConversationGroups)
   const foldKey = (key: string) => `${groupBy}:${key}`
-  const isFolded = (key: string) => !searching && folded.includes(foldKey(key))
+  const folded = new Set(savedFolds)
+  // Older preferences used a project name, sometimes shared by more than one folder.
+  if (groupBy === 'project' && savedFolds.length) {
+    for (const group of groups) {
+      if (!group.project) continue
+      const legacy = foldKey(`group:${projectName(group.project)}`)
+      if (legacy !== foldKey(`group:${t('ProjectPicker.noProject')}`) && savedFolds.includes(legacy)) {
+        folded.delete(legacy)
+        folded.add(foldKey(group.key))
+      }
+    }
+  }
+  const isFolded = (key: string) => !searching && folded.has(foldKey(key))
   const toggleFold = (key: string) => {
     const id = foldKey(key)
-    setPreference('foldedConversationGroups', folded.includes(id) ? folded.filter((each) => each !== id) : [...folded, id])
+    if (!folded.delete(id)) folded.add(id)
+    setPreference('foldedConversationGroups', [...folded])
   }
   // How many rows each group shows beyond the first few; a search shows every row anyway.
   const [limits, setLimits] = useState<Record<string, number>>({})

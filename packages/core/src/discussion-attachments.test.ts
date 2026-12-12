@@ -35,6 +35,22 @@ describe('discussion attachments', () => {
     expect(existsSync(a!.copy!)).toBe(false); expect(existsSync(b!.copy!)).toBe(false)
     expect(readFileSync(own, 'utf8')).toBe('keep')
   })
+  it('copies through deep session paths and distinguishes a missing source from a size limit', async () => {
+    const sessions = path.join(root, 'a'.repeat(130))
+    const id = randomUUID(), workspacePath = path.join(sessions, id, 'workspace')
+    mkdirSync(workspacePath, { recursive: true })
+    const owner = { id, discussionId: randomUUID(), workspacePath, managedWorkspace: true, projectPaths: [] }
+    const source = path.join(root, '文档.pdf')
+    writeFileSync(source, Buffer.from([0, 255, 17]))
+    const [ok, missing] = await prepareDiscussionFiles(sessions, owner, [source, source + '.missing'])
+    expect(readFileSync(ok!.copy!)).toEqual(readFileSync(source))
+    expect(ok?.copyFailed).toBeUndefined()
+    expect(missing?.copyFailed).toBe(true)
+    expect(missing?.copyLimited).toBeUndefined()
+    await removeDiscussionAttachmentCopies(sessions, owner)
+    expect(existsSync(ok!.copy!)).toBe(false)
+    expect(existsSync(source)).toBe(true)
+  })
   it('provides full or bounded UTF-8 data without writing a project workspace or interpreting binary', async () => {
     const owner = createOwner(true)
     const short = path.join(root, 'short.txt'), long = path.join(root, 'long.txt'), binary = path.join(root, 'binary.txt')
@@ -80,5 +96,28 @@ describe('discussion attachments', () => {
     expect(plain).toMatchObject({ text: 'text' }); expect(plain?.copy).toBeUndefined()
     expect(link?.text).toBeUndefined(); expect(link?.copy).toBeUndefined()
     expect(readdirSync(outside)).toEqual([])
+  })
+
+  it('recognizes unmarked Chinese UTF-16LE text and mixed ASCII, preserving ordinary UTF-8 and GB18030', async () => {
+    const owner = createOwner(true)
+    const cases = [
+      { bytes: Buffer.from('测试文档', 'utf16le'), text: '测试文档' },
+      { bytes: Buffer.from('中文测试ABC', 'utf16le'), text: '中文测试ABC' },
+      { bytes: Buffer.from('普通 UTF-8'), text: '普通 UTF-8' },
+      { bytes: Buffer.from('abcd'), text: 'abcd' },
+      { bytes: Buffer.alloc(0), text: '' },
+      { bytes: Buffer.from([0xd6, 0xd0, 0xce, 0xc4]), text: '中文' },
+      { bytes: Buffer.from([0x94, 0x39, 0xfc, 0x36]), text: '😀' }
+    ]
+    const files = cases.map(({ bytes }, index) => {
+      const file = path.join(root, `${index}.txt`)
+      writeFileSync(file, bytes)
+      return file
+    })
+    const prepared = await prepareDiscussionFiles(root, owner, files)
+    expect(prepared.map((file) => file.text)).toEqual(cases.map(({ text }) => text))
+    expect(prepared[0]?.inferredEncoding).toBe('UTF-16LE')
+    expect(prepared[3]?.inferredEncoding).toBe('UTF-8') // 'abcd' also decodes as two Han characters.
+    expect(prepared[5]?.inferredEncoding).toBe('GB18030')
   })
 })

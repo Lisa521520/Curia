@@ -53,6 +53,7 @@ describe('codexAccounts.prepare', () => {
       expect(realpathSync(shared), name).toBe(realpathSync(path.join(own, name)))
     }
     if (!fileLinks) for (const name of files) expect(existsSync(path.join(home, name)), name).toBe(false)
+    expect(await codexAccounts.unsharedConfig?.(home)).toEqual(fileLinks ? [] : ['config.toml'])
     expect(existsSync(path.join(own, 'sessions'))).toBe(true)
     for (const name of ['auth.json', 'state_5.sqlite-wal', 'state_5.sqlite-shm']) expect(existsSync(path.join(home, name)), name).toBe(false)
     writeFileSync(path.join(home, 'auth.json'), '{}')

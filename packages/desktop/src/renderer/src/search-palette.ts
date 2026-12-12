@@ -7,7 +7,7 @@ export type SearchCategory = (typeof SEARCH_CATEGORIES)[number]
 export type SearchKind = Exclude<SearchCategory, 'all'>
 
 // A group chat is found among the conversations, as the sidebar lists it; `discussion` opens its page.
-export type SearchEntry = { kind: SearchKind; id: string; title: string; detail: string | null; at: number; score: number; discussion?: true }
+export type SearchEntry = { kind: SearchKind; id: string; title: string; detail: string | null; at: number; score: number; discussion?: true; archived?: boolean }
 export type SearchSection = { kind: SearchKind; entries: SearchEntry[] }
 
 const PER_KIND_IN_ALL = 5
@@ -36,7 +36,7 @@ export function isListedConversation(conversation: Conversation): boolean {
 }
 
 // A title match first, then the project it is in; a conversation found only by what was said in it
-// comes last, with the words that matched. An archived one never leads.
+// comes last, with the words that matched. Prefer active conversations on equal matches.
 export function conversationEntries(conversations: readonly Conversation[], query: string, snippets: ReadonlyMap<string, string>, projectOf: (conversation: Conversation) => string | null): SearchEntry[] {
   return conversations.filter(isListedConversation).flatMap((conversation) => {
     const project = projectOf(conversation)
@@ -44,8 +44,8 @@ export function conversationEntries(conversations: readonly Conversation[], quer
     const snippet = snippets.get(conversation.id)
     const score = named > 0 ? named : snippet ? 0.5 : 0
     if (score === 0) return []
-    const archived = conversation.archivedAt != null ? 0.25 : 0
-    return [{ kind: 'conversations' as const, id: conversation.id, title: conversation.title, detail: named > 0 ? project : snippet ?? project, at: conversation.updatedAt, score: score - archived }]
+    const archived = conversation.archivedAt != null
+    return [{ kind: 'conversations' as const, id: conversation.id, title: conversation.title, detail: named > 0 ? project : snippet ?? project, at: conversation.updatedAt, score: score - (archived ? 0.25 : 0), archived }]
   })
 }
 
@@ -55,8 +55,8 @@ export function discussionEntries(discussions: readonly Discussion[], query: str
     const project = projectOf(discussion)
     const score = Math.max(matchScore(discussion.title, query), project ? matchScore(project, query) - 0.5 : 0)
     if (score === 0) return []
-    const archived = discussion.archivedAt !== null ? 0.25 : 0
-    return [{ kind: 'conversations' as const, id: discussion.id, title: discussion.title, detail: project, at: discussion.updatedAt, score: score - archived, discussion: true as const }]
+    const archived = discussion.archivedAt != null
+    return [{ kind: 'conversations' as const, id: discussion.id, title: discussion.title, detail: project, at: discussion.updatedAt, score: score - (archived ? 0.25 : 0), archived, discussion: true as const }]
   })
 }
 
@@ -79,12 +79,12 @@ export function agentEntries(profiles: readonly AgentProfile[], query: string): 
 }
 
 // With nothing typed: the conversations, group chats and tasks touched last, to go back to in one key.
-export function recentEntries(conversations: readonly Conversation[], tasks: readonly Task[], projectOf: { conversation: (conversation: { projectPaths: readonly string[] }) => string | null; task: (task: Task) => string | null }, discussions: readonly Discussion[] = []): SearchEntry[] {
-  const open = conversations.filter((conversation) => isListedConversation(conversation) && conversation.archivedAt == null)
+export function recentEntries(conversations: readonly Conversation[], tasks: readonly Task[], projectOf: { conversation: (conversation: { projectPaths: readonly string[] }) => string | null; task: (task: Task) => string | null }, discussions: readonly Discussion[] = [], category: 'all' | 'conversations' | 'tasks' = 'all'): SearchEntry[] {
+  const open = category === 'tasks' ? [] : conversations.filter((conversation) => isListedConversation(conversation) && conversation.archivedAt == null)
     .map((conversation) => ({ kind: 'conversations' as const, id: conversation.id, title: conversation.title, detail: projectOf.conversation(conversation), at: conversation.updatedAt, score: 0 }))
-  const groups = discussions.filter((discussion) => discussion.archivedAt === null)
+  const groups = category === 'tasks' ? [] : discussions.filter((discussion) => discussion.archivedAt === null)
     .map((discussion) => ({ kind: 'conversations' as const, id: discussion.id, title: discussion.title, detail: projectOf.conversation(discussion), at: discussion.updatedAt, score: 0, discussion: true as const }))
-  const working = tasks.filter((task) => task.status !== 'done' && task.status !== 'abandoned')
+  const working = category === 'conversations' ? [] : tasks.filter((task) => task.status !== 'done' && task.status !== 'abandoned')
     .map((task) => ({ kind: 'tasks' as const, id: task.id, title: task.title, detail: projectOf.task(task), at: task.updatedAt, score: 0 }))
   return [...open, ...groups, ...working].sort((a, b) => b.at - a.at).slice(0, RECENT)
 }

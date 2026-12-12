@@ -100,6 +100,14 @@ export function memberLetter(discussion: Pick<Discussion, 'members' | 'formerMem
   return letter
 }
 
+// What a member sees in a prompt is also what the chair must use in a research assignment.
+export function discussionSpeakerName(discussion: Pick<Discussion, 'members' | 'formerMembers' | 'anonymous'>, memberId: string): string {
+  const member = discussion.members.find((each) => each.id === memberId) ?? discussion.formerMembers.find((each) => each.id === memberId)
+  const letter = memberLetter(discussion, memberId)
+  if (!member || !letter) return '已移除的成员'
+  return discussion.anonymous ? `成员 ${letter}` : member.name
+}
+
 // running: turns are out, or the next step is about to go; pausing: the user paused, and the turns
 // still out are let finish; paused: nothing out, more to come when resumed; done: summed up.
 export const DiscussionState = z.enum(['running', 'pausing', 'paused', 'done'])
@@ -299,8 +307,39 @@ export function researchRound(round: number): 'split' | 'research' | 'report' {
 
 export type ResearchStep = { stage: 'split' | 'research' | 'report'; state: 'done' | 'current' | 'failed' | 'todo'; done: number; total: number }
 
+// Match the whole name before its separator. A longer name can itself contain a colon.
+export function researchAssignments(text: string, members: readonly Pick<DiscussionMember, 'id' | 'name'>[], chairId: string): Map<string, string> {
+  const lines = text.split(/\r?\n/)
+  const start = lines.findIndex((line) => /^\s*#*\s*\**\s*分工\s*[:：]?\s*\**\s*$/.test(line))
+  const found = new Map<string, string>()
+  const candidates = members.filter((member) => member.id !== chairId).sort((a, b) => b.name.length - a.name.length)
+  for (const line of start < 0 ? [] : lines.slice(start + 1)) {
+    if (/^\s*#/.test(line) && found.size > 0) break
+    const entry = line.trimStart().replace(/^(?:-|\*(?!\*))\s*/, '').replace(/^\*\*/, '')
+    for (const { id, name } of candidates) {
+      if (entry.slice(0, name.length).toLowerCase() !== name.toLowerCase()) continue
+      const match = /^(?:\*\*)?\s*[:：](.*)$/.exec(entry.slice(name.length))
+      if (!match) continue
+      const part = match[1]!.trim()
+      if (part && !found.has(id)) found.set(id, part)
+      break
+    }
+  }
+  return found
+}
+
+type ResearchRoster = Pick<Discussion, 'members' | 'chairId'> & Partial<Pick<Discussion, 'formerMembers' | 'anonymous'>>
+
+export function researchParts(discussion: ResearchRoster, text: string): Map<string, string> {
+  const roster = { members: discussion.members, formerMembers: discussion.formerMembers ?? [], anonymous: discussion.anonymous ?? false }
+  const members = roster.anonymous
+    ? roster.members.map(({ id }) => ({ id, name: discussionSpeakerName(roster, id) }))
+    : roster.members
+  return researchAssignments(text, members, discussion.chairId)
+}
+
 // Research's three steps and how far each got, for the page's progress line.
-export function researchSteps(discussion: Pick<Discussion, 'members' | 'chairId'>, posts: readonly Pick<DiscussionPost, 'round' | 'memberId' | 'stage' | 'state'>[]): ResearchStep[] {
+export function researchSteps(discussion: ResearchRoster, posts: readonly (Pick<DiscussionPost, 'round' | 'memberId' | 'stage' | 'state'> & { text?: string })[]): ResearchStep[] {
   const researchers = discussion.members.filter((member) => member.id !== discussion.chairId).length
   return (['split', 'research', 'report'] as const).map((stage) => {
     const latest = new Map<string, (typeof posts)[number]>()
@@ -308,7 +347,8 @@ export function researchSteps(discussion: Pick<Discussion, 'members' | 'chairId'
     for (const post of posts) if (post.stage === own && post.memberId) latest.set(post.memberId, post)
     const answers = [...latest.values()]
     const total = stage === 'research' ? researchers : 1
-    const done = answers.filter((post) => post.state === 'done').length
+    const done = answers.filter((post) => post.state === 'done' &&
+      (stage !== 'split' || post.text === undefined || researchParts(discussion, post.text).size === researchers)).length
     const state = answers.length === 0 ? 'todo' : answers.some((post) => post.state === 'pending') ? 'current' : done < total ? 'failed' : 'done'
     return { stage, state, done, total }
   })
@@ -342,7 +382,7 @@ export function reviewSteps(discussion: Pick<Discussion, 'members' | 'chairId' |
     const verdict = stage === 'review' && state === 'done' ? (done.every((post) => post.verdict === 'pass') ? 'pass' : 'change') : null
     return { stage, version, state, passed: done.filter((post) => post.verdict === 'pass').length, total, verdict }
   })
-  const final = posts.findLast((post) => post.stage === 'final')
+  const final = discussion.state === 'done' && posts.findLast((post) => post.stage === 'final')
   if (final) return [...steps, { stage: 'final', version: final.version ?? 1, state: 'done', passed: 0, total: 0, verdict: final.verdict }]
   return discussion.state === 'done' ? steps : [...steps, { stage: 'final', version: 0, state: 'todo', passed: 0, total: 0, verdict: null }]
 }

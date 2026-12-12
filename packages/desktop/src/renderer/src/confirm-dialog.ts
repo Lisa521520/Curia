@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { create } from 'zustand'
 
 export type ConfirmRequest = {
@@ -9,9 +10,12 @@ export type ConfirmRequest = {
   danger?: boolean
   // Something more to do along with it, ticked or not to begin with; askConfirmWithOption reads it back.
   option?: { label: string; checked: boolean }
+  choices?: readonly { key: string; label: string; checked: boolean }[]
+  requireChoice?: boolean
 }
 
-type Asking = ConfirmRequest & { answer(confirmed: boolean, option?: boolean): void }
+type Asking = ConfirmRequest & { id: number; answer(confirmed: boolean, option?: boolean, selection?: string[]): void }
+let requestId = 0
 
 export const useConfirmDialog = create<{ asking: Asking | null }>()(() => ({ asking: null }))
 
@@ -27,14 +31,20 @@ export async function askConfirmWithOption(request: ConfirmRequest & { option: N
   return confirmed ? { option } : null
 }
 
-function ask(request: ConfirmRequest): Promise<{ confirmed: boolean; option: boolean }> {
+export async function askConfirmWithSelection(request: ConfirmRequest & { choices: NonNullable<ConfirmRequest['choices']> }): Promise<string[] | null> {
+  const { confirmed, selection } = await ask(request)
+  return confirmed ? selection : null
+}
+
+function ask(request: ConfirmRequest): Promise<{ confirmed: boolean; option: boolean; selection: string[] }> {
   useConfirmDialog.getState().asking?.answer(false)
   return new Promise((resolve) => {
     const asking: Asking = {
       ...request,
-      answer: (confirmed, option = request.option?.checked ?? false) => {
+      id: ++requestId,
+      answer: (confirmed, option = request.option?.checked ?? false, selection = []) => {
         if (useConfirmDialog.getState().asking === asking) useConfirmDialog.setState({ asking: null })
-        resolve({ confirmed, option })
+        resolve({ confirmed, option, selection })
       }
     }
     useConfirmDialog.setState({ asking })

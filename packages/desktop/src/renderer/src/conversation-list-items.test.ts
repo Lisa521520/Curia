@@ -67,6 +67,22 @@ describe('conversation list items', () => {
     expect(groupOf(chat(3), 'project')).toEqual({ label: '无项目', rank: 1 })
   })
 
+  it('keeps same-named projects and their actions separate across sorts', () => {
+    const a = 'C:/workA/app'
+    const b = 'D:/workB/app'
+    const items = [chat(1, { projectPaths: [a], updatedAt: 5 }), chat(2, { projectPaths: [b] })]
+    for (const order of ['created', 'recent'] as const) {
+      const groups = arrangeItems(items, 'project', order)
+      expect(groups.map((each) => [each.project, each.label, each.items.map((item) => item.id)])).toEqual([
+        [a, 'app · C:/workA', [id(1)]], [b, 'app · D:/workB', [id(2)]]
+      ])
+      expect(new Set(groups.map((each) => each.key)).size).toBe(2)
+    }
+    const same = arrangeItems([items[0]!, group(3, { projectPaths: ['C:\\workA\\app\\'] }), task(4, { repos: [repo(a)] })], 'project', 'created')
+    expect(same).toHaveLength(1)
+    expect(same[0]?.label).toBe('app')
+  })
+
   it('gives group chats a group of their own after the agents', () => {
     const groups = arrangeItems([chat(1), group(2), chat(3, { agent: 'codex' })], 'agent', 'recent')
     expect(groups.map((each) => [each.label, each.items.map((item) => item.id)])).toEqual([['Claude Code', [id(1)]], ['Codex', [id(3)]], ['群聊', [id(2)]]])

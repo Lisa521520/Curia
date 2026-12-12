@@ -1,4 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
+import { useEffect, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import rehypeRaw from 'rehype-raw'
@@ -10,7 +12,7 @@ import type { FileScope } from '../file-tabs'
 import type { MarkdownThemePack } from '../markdown-theme-packs'
 import { MarkdownSurface } from './MarkdownSurface'
 import type { ReadingPreferences } from '../reading-style'
-import { isAbsolutePath, isImagePath, linkTarget, previewUrl, urlPath, type FileReference } from '../file-links'
+import { isAbsolutePath, isImagePath, linkTarget, markdownHeading, previewUrl, urlPath, type FileReference } from '../file-links'
 
 // Relative links and images belong to this document, including on Windows.
 export function markdownFileReference(href: string, path: string): FileReference | null {
@@ -19,16 +21,43 @@ export function markdownFileReference(href: string, path: string): FileReference
   if (isAbsolutePath(target.path)) return target
   const relative = target.path.split(/[\\/]/).map(encodeURIComponent).join('/')
   const resolved = linkTarget(new URL(relative, `file://${urlPath(path)}`).href)
-  return resolved?.kind === 'file' ? { path: resolved.path, line: target.line } : null
+  return resolved?.kind === 'file' ? { path: resolved.path, line: target.line, ...(target.heading && { heading: target.heading }) } : null
+}
+
+// Resolve in this preview only. Repeated titles get -1, -2, etc. in document order.
+function revealHeading(container: HTMLElement | null, fragment: string) {
+  if (!container) return
+  const slug = (text: string) => text.normalize().trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-')
+  const wanted = slug(fragment)
+  if (!wanted) return
+  const used = new Set<string>()
+  for (const node of container.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+    const base = slug(node.textContent ?? '')
+    let name = base, count = 0
+    while (used.has(name)) name = base + '-' + (++count)
+    if (name === wanted) {
+      node.scrollIntoView({ block: 'start', inline: 'nearest' })
+      return
+    }
+    used.add(name)
+  }
 }
 
 const plugins = [rehypeRaw, rehypeSanitize, rehypeHighlight]
 
-export function FileMarkdown({ text, file, scope, theme = 'default', packs = [], reading }: { text: string; file: ResolvedFile; scope: FileScope; theme?: string; packs?: readonly MarkdownThemePack[]; reading?: ReadingPreferences }) {
+export function FileMarkdown({ text, file, scope, theme = 'default', packs = [], reading, container, heading, reveal }: {
+  text: string; file: ResolvedFile; scope: FileScope; theme?: string; packs?: readonly MarkdownThemePack[]; reading?: ReadingPreferences
+  container?: RefObject<HTMLDivElement | null>; heading?: string; reveal?: number
+}) {
+  useEffect(() => {
+    if (heading && container) revealHeading(container.current, heading)
+  }, [container, heading, reveal, text])
   return <MarkdownSurface className="file-markdown" theme={theme} packs={packs} reading={reading}>
     <Markdown remarkPlugins={remarkPlugins} rehypePlugins={plugins} components={{
       pre: ({ children }) => <pre className="code__pre">{children}</pre>,
       a: ({ href, children, title }) => {
+        const anchor = href && markdownHeading(href)
+        if (anchor && container) return <button type="button" className="chat-link" title={title} onClick={() => revealHeading(container.current, anchor)}>{children}</button>
         const reference = href ? markdownFileReference(href, file.path) : null
         if (reference) return <button type="button" className="chat-link" title={reference.path} onClick={() => void showChatFile(scope, reference)}>{children}</button>
         return <a href={href} title={title} target={href?.startsWith('#') ? undefined : '_blank'} rel="noreferrer">{children}</a>

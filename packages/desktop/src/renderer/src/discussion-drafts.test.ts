@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDiscussionDraftStore, discussionDraftKey, newDiscussionDraftKey, type DiscussionDraftData } from './discussion-drafts'
+import { createDiscussionDraftStore, discussionDraftKey, editDiscussionDraft, newDiscussionDraftKey, type DiscussionDraftData } from './discussion-drafts'
 
 const draft = (text = ''): DiscussionDraftData => ({ text, images: [], files: [], asTopic: false })
 function memory() {
@@ -8,6 +8,23 @@ function memory() {
 }
 const image = { id: 'a'.repeat(64) + '.png', width: 20, height: 10 }
 describe('group drafts', () => {
+  it('keeps picked recipients through reload and nearby edits, clearing only the edited tag', () => {
+    const storage = memory()
+    const store = createDiscussionDraftStore(storage)
+    const key = discussionDraftKey('one')
+    const personal = { start: 0, end: 4, memberId: 'user' }
+    const everyone = { start: 5, end: 9, memberId: null }
+    store.update(key, (data) => editDiscussionDraft(data, '@所有人 ', 5, personal))
+    store.update(key, (data) => editDiscussionDraft(data, '@所有人 @所有人 ', 10, everyone))
+    const restored = createDiscussionDraftStore(storage).get(key).data
+    expect(restored.mentionPicks).toEqual([personal, everyone])
+    expect(editDiscussionDraft(restored, '@所有人 ', 0).mentionPicks).toEqual([{ start: 0, end: 4, memberId: null }])
+    expect(editDiscussionDraft(restored, '@所有人 ', 5).mentionPicks).toEqual([personal])
+    expect(editDiscussionDraft(restored, '@所 @所有人 ', 2).mentionPicks).toEqual([{ start: 3, end: 7, memberId: null }])
+    expect(editDiscussionDraft(restored, restored.text, 9, { ...everyone, memberId: 'user' }).mentionPicks)
+      .toEqual([personal, { ...everyone, memberId: 'user' }])
+  })
+
   it('keeps existing discussion text, mode and attachments separate and reloadable', () => {
     const storage = memory()
     const store = createDiscussionDraftStore(storage)

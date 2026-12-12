@@ -9,7 +9,7 @@ import { createServer } from 'vite'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const entry = '/scripts/chat-edit-fixture.tsx'
 const server = await createServer({
-  configFile: false, root, esbuild: { jsx: 'automatic' }, server: { host: '127.0.0.1', port: 0 },
+  configFile: false, root, esbuild: { jsx: 'automatic' }, server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
   optimizeDeps: { entries: [entry.slice(1)] },
   plugins: [{
     name: 'chat-edit-fixture',
@@ -104,9 +104,10 @@ try {
     await editor.press('Control+ArrowRight')
     await editor.press('Control+ArrowRight')
   }
-  const uploadIn = async (page, upload) => {
+  const uploadIn = async (page, upload, inMiddle = false) => {
     const editor = input(page)
-    await editor.press('End')
+    if (inMiddle) await atMiddle(editor)
+    else await editor.press('End')
     await editor.evaluate((element, { upload, longPaste }) => {
       const data = new DataTransfer()
       // Drive CodeMirror's real DOM entry points without changing the system clipboard.
@@ -180,7 +181,7 @@ try {
     assert.deepEqual(await content(page), { references: [], images: 0, quotes: history ? [] : ['original quote'] })
     assert.equal(await editor.locator('.cm-placeholder').count(), 1, 'the editor starts with no body')
     if (history) {
-      await page.getByRole('button', { name: copy ? '编辑后发送' : '编辑这条消息，从这里重新开始', exact: true }).press('Enter')
+      await page.getByRole('button', { name: copy ? '编辑后作为新消息发送' : '编辑这条消息，从这里重新开始', exact: true }).press('Enter')
       const path = body.split(' ')[0]
       refs.push({ path, relative: null })
       if (copy) refs.push({ path: '/project/history.ts', relative: 'history.ts' })
@@ -286,9 +287,10 @@ try {
     const before = await ordinaryDraft(page)
     const inMiddle = !fromHistory && finish === 'during-edit' && upload !== 'paste-rejected'
     if (!fromHistory) {
-      await uploadIn(page, upload)
+      await uploadIn(page, upload, inMiddle)
       await noDispatchWhilePending(page, 'conversations.send', 'ordinary input before entering edit')
-      if (inMiddle) await atMiddle(input(page))
+      // A later selection must never replace text that was not selected at paste time.
+      if (inMiddle) await input(page).press('Control+a')
       else await input(page).press('End')
     }
     await edit()
@@ -378,7 +380,7 @@ try {
       await checkInput(page, { ...original, images: 1 })
       const originalStored = await ordinaryDraft(page)
       if (copy) {
-        await page.getByRole('button', { name: '编辑后发送', exact: true }).press('Enter')
+        await page.getByRole('button', { name: '编辑后作为新消息发送', exact: true }).press('Enter')
         const copied = {
           text: original.text + '\n\n' + historical.text, references: [...original.references, ...historical.references],
           quotes: [...original.quotes, ...historical.quotes], notes: [...original.notes, ...historical.notes],

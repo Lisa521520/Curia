@@ -1,7 +1,8 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { create } from 'zustand'
 import { chatReferencesIn, type ChatItem, type FileRewind } from '@antumi/protocol'
 import { perform } from './core-store'
-import { readMentionedText } from './chat-mentions'
+import { readMentionedText, type MentionedText } from './chat-mentions'
 import { identifyQuotes, parseQuotes } from './chat-quotes'
 import { saidText } from './chat-state'
 import type { ComposerDraft } from './composer-drafts'
@@ -15,11 +16,17 @@ import { t } from './i18n'
 export type MessageEdit = {
   stageId: string; itemId: string; files: boolean; preview: FileRewind | null; restoreFiles: boolean
   submitting: boolean
+  pasting: number
   // Kept when switching views in this renderer. Closing it ends the edit.
-  draft: { current: ComposerDraft }
+  draft: { current: ComposerDraft; show?: (value: MentionedText) => void }
 }
 
 const useEdits = create<Record<string, MessageEdit>>()(() => ({}))
+
+export function editReferencesFile(path: string): boolean {
+  return Object.values(useEdits.getState()).some(({ draft }) =>
+    draft.current.mentions.some(({ target }) => target.kind === 'file' && target.path === path))
+}
 
 export function messageEditOf(conversationId: string): MessageEdit | null {
   return useEdits.getState()[conversationId] ?? null
@@ -27,6 +34,22 @@ export function messageEditOf(conversationId: string): MessageEdit | null {
 
 export function useMessageEdit(conversationId: string): MessageEdit | null {
   return useEdits((s) => s[conversationId] ?? null)
+}
+
+// A paste belongs to one in-place edit, even when its editor is temporarily unmounted.
+export function beginEditPaste(id: string) {
+  const edit = messageEditOf(id)
+  if (!edit) return null
+  useEdits.setState({ [id]: { ...edit, pasting: edit.pasting + 1 } })
+  return (change: (draft: ComposerDraft) => ComposerDraft) => {
+    const active = messageEditOf(id)
+    if (active?.draft !== edit.draft) return false
+    const draft = active.draft
+    draft.current = change(draft.current)
+    draft.show?.(draft.current)
+    useEdits.setState({ [id]: { ...active, pasting: active.pasting - 1 } })
+    return true
+  }
 }
 
 export function setRestoreFiles(conversationId: string, restoreFiles: boolean): void {
@@ -57,7 +80,7 @@ export async function editMessage(conversationId: string, item: Extract<ChatItem
   useEdits.setState({
     [conversationId]: {
       stageId: item.stageId, itemId: item.id, files: check.files, preview: check.preview, restoreFiles: false,
-      submitting: false,
+      submitting: false, pasting: 0,
       draft: {
         current: {
           ...readMentionedText(body, chatReferencesIn(item.text, body, item.references)),

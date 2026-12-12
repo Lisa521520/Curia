@@ -106,6 +106,16 @@ it('keeps skipping available without advertising Escape in a popup that uses it 
 })
 
 
+it.each([[2, '3'], [8, '9'], [9, '0'], [10, '0']] as const)('shows a usable Other shortcut after %i options', (count, key) => {
+  const options = Array.from({ length: count }, (_, i) => ({ label: String(i), description: null }))
+  const item: Extract<ChatItem, { kind: 'question' }> = {
+    id: 'q:keys', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'keys',
+    questions: [{ id: 'q', header: '', question: 'Choose', options, multiSelect: false }], answers: null, resolution: null
+  }
+  const html = renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item }))
+  expect(html.slice(html.indexOf('class="chat-ask-other"'))).toContain(`class="chat-ask-key">${key}</span>`)
+})
+
 it('keeps the full pending question in its tooltip and card, not as a duplicate timeline sentence', () => {
   const item: Extract<ChatItem, { kind: 'question' }> = {
     id: 'q:copy', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'copy',

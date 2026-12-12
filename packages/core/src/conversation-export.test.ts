@@ -5,8 +5,8 @@ import { fromBuffer } from 'yauzl'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AttachmentStore } from './attachment-store'
 import { pngBytes } from './image-fixtures'
-import { buildConversationExport, ConversationExportTransfers, zipConversationEntries, type ExportConversationRecord } from './conversation-export'
-import type { ChatItem, ChatReference } from '@antumi/protocol'
+import { buildConversationExport, conversationExportList, ConversationExportTransfers, zipConversationEntries, type ExportConversationRecord } from './conversation-export'
+import { ChatItem, type ChatReference } from '@antumi/protocol'
 
 const rootId = '11111111-1111-4111-8111-111111111111'
 const childId = '22222222-2222-4222-8222-222222222222'
@@ -52,11 +52,14 @@ describe('conversation ZIP export', () => {
     const attachments = path.join(root, 'attachments')
     mkdirSync(workspace); mkdirSync(attachments)
     const input = path.join(workspace, '采购.csv')
-    const outside = path.join(root, 'unrelated.txt')
-    const link = path.join(workspace, 'link.txt')
+    const outsideDir = path.join(root, 'outside')
+    const outside = path.join(outsideDir, 'unrelated.txt')
+    const linkedDir = path.join(workspace, 'link')
+    const link = path.join(linkedDir, 'unrelated.txt')
+    mkdirSync(outsideDir)
     writeFileSync(input, 'item,amount\nbooks,1')
     writeFileSync(outside, 'outside content')
-    symlinkSync(outside, link)
+    symlinkSync(outsideDir, linkedDir, process.platform === 'win32' ? 'junction' : 'dir')
     const store = new AttachmentStore(attachments)
     const pasted = await store.putText(rootId, Buffer.from('long paste'))
     const otherPaste = await store.putText(childId, Buffer.from('child paste'))
@@ -81,6 +84,70 @@ describe('conversation ZIP export', () => {
     expect(manifest.missing.map((entry: { source: string }) => entry.source)).toEqual([outside, link, otherPaste])
     expect([...entries.values()].some((entry) => entry.toString().includes('outside content'))).toBe(false)
   })
+  it('exports only selected completed deliveries, rechecks scope and keeps transcripts out of files-only archives', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'curia-export-'))
+    const workspace = path.join(root, 'project')
+    const sessions = path.join(root, 'sessions')
+    const previews = path.join(sessions, rootId + '.previews')
+    mkdirSync(workspace); mkdirSync(previews, { recursive: true })
+    const store = new AttachmentStore(path.join(root, 'attachments'))
+    const paths = [path.join(workspace, '结果.csv'), path.join(previews, '报告.txt'), path.join(root, 'outside.txt'), path.join(workspace, 'lost.txt')]
+    paths.slice(0, 3).forEach((file, i) => writeFileSync(file, 'result-' + i))
+    const tool = ChatItem.parse({ stageId, revision: 1, at: 1, kind: 'tool', id: 't:present', name: 'antumi.present', title: '交付文件', status: 'done',
+      input: JSON.stringify({ files: paths.map((path) => ({ path })) }), output: paths.map((path) => 'Presented ' + path).join('\n') })
+    const turn = ChatItem.parse({ stageId, revision: 1, at: 2, kind: 'turn', id: 'turn:1', state: 'completed', error: null, durationMs: 200 })
+    const user = ChatItem.parse({ stageId, revision: 1, at: 0, kind: 'user', id: 'u:1', text: 'private prompt', images: [] })
+    const chat = { ...record(rootId, workspace, [user, tool, turn]), sessionsRoot: sessions }
+    expect(conversationExportList([{ ...chat, items: [tool] }])).toEqual([])
+    const choices = conversationExportList([chat])
+    expect(choices.map((choice) => choice.label)).toEqual(paths)
+    const legacy = await unzip(await buildConversationExport(rootId, [chat], store))
+    expect(JSON.parse(legacy.get('manifest.json')!.toString()).missing[0].reason).toBe('selection-required')
+    const selection = choices.map((choice) => choice.key)
+    for (const scope of ['branch', 'full', 'deliverables'] as const) {
+      const entries = await unzip(await buildConversationExport(rootId, [chat], store, scope, selection))
+      const manifest = JSON.parse(entries.get('manifest.json')!.toString())
+      expect(manifest.includedFiles.map(({ entry }: { entry: string }) => entries.get(entry)?.toString())).toEqual(['result-0', 'result-1'])
+      expect(manifest.missing).toHaveLength(2)
+      expect(manifest.missing.every(({ reason }: { reason: string }) => !!reason)).toBe(true)
+      if (scope === 'deliverables') {
+        expect(entries.size).toBe(3)
+        expect(entries.get('manifest.json')!.toString()).not.toContain('project')
+        expect(entries.get('manifest.json')!.toString()).not.toContain('previews')
+      } else expect(entries.get('conversations/' + rootId + '/chat.jsonl')?.toString()).toContain('private prompt')
+    }
+    const partial = await unzip(await buildConversationExport(rootId, [chat], store, 'deliverables', selection.slice(1, 2)))
+    expect([...partial.keys()]).toEqual(['conversations/' + rootId + '/attachments/1-报告.txt', 'manifest.json'])
+    expect(partial.get('manifest.json')!.toString()).not.toContain('结果.csv')
+    await expect(buildConversationExport(rootId, [chat], store, 'deliverables', ['0'.repeat(64)])).rejects.toThrow()
+  })
+  it('checks the name, owner, byte count and content hash of phone uploads in each scope', async () => {
+    root = mkdtempSync(path.join(tmpdir(), 'curia-uploads-'))
+    const workspace = path.join(root, 'project'), directory = path.join(root, 'attachments')
+    mkdirSync(workspace); mkdirSync(directory)
+    const store = new AttachmentStore(directory)
+    const name = '原始.csv', bytes = Buffer.from('sku,qty\na,2')
+    const own = await store.putFile(rootId, name, bytes)
+    const other = await store.putFile(childId, name, bytes)
+    const conversation = (file: typeof own, uploaded = { name, size: bytes.length }) => record(rootId, workspace, [{
+      kind: 'user', stageId, id: 'u:1', at: 1, revision: 0, text: name, images: [],
+      references: [{ start: 0, end: name.length, target: { kind: 'file', path: file.path, relative: null, uploaded } }]
+    }])
+    const selected = async (chat: ExportConversationRecord, scope: 'branch' | 'deliverables' | 'full' = 'deliverables') => {
+      const files = conversationExportList([chat])
+      return unzip(await buildConversationExport(rootId, [chat], store, scope, files.map((file) => file.key)))
+    }
+    for (const scope of ['full', 'branch', 'deliverables'] as const) {
+      const zip = await selected(conversation(own), scope)
+      expect([...zip.values()].some((value) => value.equals(bytes))).toBe(true)
+    }
+    for (const chat of [conversation(other), conversation(own, { name: 'other', size: bytes.length }), conversation(own, { name, size: 1 })]) {
+      expect([...(await selected(chat)).keys()]).toEqual(['manifest.json'])
+    }
+    writeFileSync(own.path, Buffer.alloc(bytes.length))
+    expect((await selected(conversation(own))).get('manifest.json')?.toString()).toContain('changed')
+  })
+
   it('owns transfers by connection and releases them at finish/disconnect', async () => {
     const owner = () => {
       let close = () => {}

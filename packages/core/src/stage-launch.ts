@@ -38,30 +38,28 @@ export async function privateDir(dir: string, platform: NodeJS.Platform = proces
   await chmod(dir, 0o700)
 }
 
-// The account, as `whoami /user /fo csv /nh` prints it: its name and its SID.
-export function parseWhoami(printed: string): { name: string; sid: string } | null {
-  const match = /^"([^"]+)","(S-1-[\d-]+)"/m.exec(printed.trim())
-  return match?.[1] && match[2] ? { name: match[1], sid: match[2] } : null
-}
-
-// Whether icacls lists the folder as reachable by that account alone. Each grant is a line naming a
-// principal, by name or (unresolved) by SID, then its rights in parentheses; the first line starts
-// with the path. A summary line ends the listing.
-export function onlyGrantedTo(printed: string, dir: string, account: { name: string; sid: string }): boolean {
-  const principals = printed.split(/\r?\n/)
-    .map((line) => (line.toLowerCase().startsWith(dir.toLowerCase()) ? line.slice(dir.length) : line).trim())
-    .filter((line) => /:\(/.test(line))
-    .map((line) => line.slice(0, line.indexOf(':(')).toLowerCase())
-  return principals.length > 0 && principals.every((principal) => principal === account.name.toLowerCase() || principal === account.sid.toLowerCase())
-}
-
-// Inheritance off, then full control for the user alone, granted to what the folder will hold.
 async function protectWindowsDir(dir: string, run: CommandRunner): Promise<void> {
-  const account = parseWhoami(await run('whoami', ['/user', '/fo', 'csv', '/nh']).catch(() => ''))
-  if (!account) throw new Rejection('launch-dir-unprotected', '读不到当前 Windows 用户，没法把启动文件限定为只有本人可读')
+  // Compare the ACL's SIDs directly. The localized listing from icacls can corrupt the
+  // path or account name when its console code page differs from Node's UTF-8.
+  const directory = Buffer.from(dir, 'utf8').toString('base64')
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `$directory = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${directory}'))`,
+    '$sidType = [Security.Principal.SecurityIdentifier]',
+    '$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+    '& (Join-Path $env:SystemRoot "System32/icacls.exe") $directory /inheritance:r /grant:r ("*" + $sid + ":(OI)(CI)F") | Out-Null',
+    'if ($LASTEXITCODE -ne 0) { exit 1 }',
+    '$acl = [IO.Directory]::GetAccessControl($directory)',
+    '$rules = $acl.GetAccessRules($true, $true, $sidType)',
+    'if (!$acl.AreAccessRulesProtected -or $rules.Count -eq 0) { exit 1 }',
+    'foreach ($rule in $rules) { if ($rule.IdentityReference.Value -ne $sid -or $rule.AccessControlType -ne "Allow") { exit 1 } }',
+    '[Console]::WriteLine("verified")'
+  ].join('\n')
+  const program = Buffer.from(script, 'utf16le').toString('base64')
+  const powershell = path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   try {
-    await run('icacls', [dir, '/inheritance:r', '/grant:r', `*${account.sid}:(OI)(CI)F`])
-    if (onlyGrantedTo(await run('icacls', [dir]), dir, account)) return
+    const result = await run(powershell, ['-NoProfile', '-NonInteractive', '-EncodedCommand', program])
+    if (result.trim() === 'verified') return
   } catch {
     // Reported below: the folder is not known to be the user's alone.
   }

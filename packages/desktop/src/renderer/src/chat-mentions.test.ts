@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { caretOutside, fileTarget, insertMention, markedRuns, matchConversations, matchProjects, mentionBeside, mentionLabel, mentionQuery, mentionText, pathTarget, placeMention, placeTargets, shiftMentions, writeMentions, writeMentionedText, messageReferences, readMentionedText, type Mention, type MentionTarget } from './chat-mentions'
 import { conversationReference, type Conversation } from '@antumi/protocol'
@@ -150,6 +151,20 @@ ${text}`, null)).toEqual([at(6, 13)])
 })
 
 describe('writeMentions', () => {
+  it('rebases a copied file or directory for the receiving project, preserving the source chip', () => {
+    const value = { text: 'font.ts', mentions: [at(0, 7)] }
+    expect(writeMentionedText(value, 'codex', '/repo').text).toBe('src/font.ts')
+    expect(writeMentionedText(value, 'codex', '/repo/src').text).toBe('font.ts')
+    expect(writeMentionedText(value, 'codex', null).text).toBe('/repo/src/font.ts')
+    const elsewhere = writeMentionedText(value, 'claude', '/other')
+    expect(elsewhere.text).toBe('@/repo/src/font.ts')
+    expect(elsewhere.references).toEqual([at(0, elsewhere.text.length, { ...fontFile, relative: null })])
+    expect(value.mentions[0]?.target).toMatchObject({ relative: 'src/font.ts' })
+    const win = { text: '文档/', mentions: [at(0, 3, { kind: 'directory', path: 'D:\\项目\\文档', relative: '文档' })] }
+    expect(writeMentionedText(win, 'claude', 'C:\\项目').text).toBe('@D:\\项目\\文档/')
+    expect(writeMentionedText(win, 'codex', 'D:\\项目').text).toBe('文档/')
+  })
+
   it('retains short names and targets independently of the native text, including trim and quote wrappers', () => {
     const reviewer: MentionTarget = { kind: 'agent', id: 'bbbbbbbb-0000-4000-8000-000000000002', name: '代码审查员' }
     const value = { text: ' font.ts 代码审查员 ', mentions: [at(1, 8), at(9, 14, reviewer)] }

@@ -14,6 +14,12 @@ describe('fileReference', () => {
     expect(fileReference('/etc/hosts')).toEqual({ path: '/etc/hosts', line: null })
   })
 
+  it('recognizes downloads and dynamic route filenames in inline code', () => {
+    expect(fileReference('C:/project/name (1).pdf')).toEqual({ path: 'C:/project/name (1).pdf', line: null })
+    expect(fileReference('src/pages/[id].tsx:20')).toEqual({ path: 'src/pages/[id].tsx', line: 20 })
+    expect(fileReference('src/(group)/[id].tsx')).toEqual({ path: 'src/(group)/[id].tsx', line: null })
+  })
+
   it('leaves code that only looks a little like a path alone', () => {
     for (const text of ['module.exports', 'v1.2.3', 'origin/main', 'hello()', 'git status', 'https://example.com/a.js']) {
       expect(fileReference(text)).toBeNull()
@@ -52,6 +58,14 @@ describe('linkTarget', () => {
     expect(linkTarget('app.ts:42:7')).toEqual({ kind: 'file', path: 'app.ts', line: 42 })
     expect(linkTarget('/repo/src/app.ts#L10-L20')).toEqual({ kind: 'file', path: '/repo/src/app.ts', line: 10 })
     expect(linkTarget('C:/repo/a.ts')).toEqual({ kind: 'file', path: 'C:/repo/a.ts', line: null })
+  })
+
+  it('keeps escaped fragments in filenames and treats literal fragments as positions', () => {
+    expect(linkTarget('guide.md#install')).toEqual({ kind: 'file', path: 'guide.md', line: null, heading: 'install' })
+    expect(linkTarget('file:///C:/repo/guide.md#install')).toEqual({ kind: 'file', path: 'C:/repo/guide.md', line: null, heading: 'install' })
+    expect(linkTarget('report%23L12')).toEqual({ kind: 'file', path: 'report#L12', line: null })
+    expect(linkTarget('file://host/share/a%23L12#L7')).toEqual({ kind: 'file', path: '//host/share/a#L12', line: 7 })
+    expect(linkTarget('/repo/note%3A4')).toEqual({ kind: 'file', path: '/repo/note:4', line: null })
   })
 
   it('leaves anchors and other schemes alone, but opens a note in Obsidian', () => {

@@ -45,6 +45,8 @@ const messages = {
   fontMono: ['等宽', 'Monospace']
 } as const
 
+export const appearanceSearchText = Object.values(messages).flat().join(' ')
+
 function msg(key: keyof typeof messages, english: boolean): string {
   return messages[key][english ? 1 : 0]
 }

@@ -4,6 +4,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { delegationScopeNote, overlapping, resolveDelegationScope, sameScope } from './delegation-scope'
 
+const directoryLink = process.platform === 'win32' ? 'junction' : 'dir'
+
 describe('the directories a delegated member may edit', () => {
   let root: string
   let repo: string
@@ -24,7 +26,7 @@ describe('the directories a delegated member may edit', () => {
 
   it('refuses a directory out of the caller\'s writable projects, through a link or in a reference', async () => {
     const outside = path.join(root, 'outside'); mkdirSync(outside)
-    symlinkSync(outside, path.join(repo, 'link'))
+    symlinkSync(outside, path.join(repo, 'link'), directoryLink)
     const docs = path.join(root, 'docs'); mkdirSync(docs)
     for (const scope of [['../outside'], ['link/new'], [outside], [docs]]) {
       await expect(resolveDelegationScope(scope, [repo], [docs])).rejects.toMatchObject({ reason: 'invalid-params' })
@@ -33,7 +35,7 @@ describe('the directories a delegated member may edit', () => {
   })
 
   it('keeps a scope under the project as the caller has it, though it is reached by a link', async () => {
-    const linked = path.join(root, 'linked'); symlinkSync(repo, linked)
+    const linked = path.join(root, 'linked'); symlinkSync(repo, linked, directoryLink)
     expect(await resolveDelegationScope(['sim'], [linked], [])).toEqual([path.join(linked, 'sim')])
   })
 

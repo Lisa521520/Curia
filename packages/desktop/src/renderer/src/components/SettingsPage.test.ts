@@ -6,7 +6,7 @@ import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { setSettingsOpen, useCore } from '../core-store'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { SettingsPage } from './SettingsPage'
+import { matchingSettingsSections, SettingsPage } from './SettingsPage'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -72,6 +72,22 @@ describe('Lite settings', () => {
     expect(page).toContain('历史会话')
     expect(page).toContain('键盘快捷键')
     expect(navigation).not.toContain('settings-group-title')
+  })
+
+  it('matches group names, full row labels and keywords without opening their sections', () => {
+    const ids = (query: string) => matchingSettingsSections(query).map((section) => section.id)
+    expect(ids('远程接入')).toEqual(['backend-location', 'mobile'])
+    expect(ids('模型与智能体')).toEqual(['agents', 'model-providers', 'accounts'])
+    for (const term of ['阅读字号', '界面字号', '代码字号', '界面动效', '字体与阅读', '字号']) expect(ids(term)).toContain('appearance')
+    expect(ids('同时运行的 Agent 总数')).toEqual(['permissions'])
+    expect(ids(t('SettingsPage.letAgentsReadYourAntumiRecords'))).toContain('permissions')
+    expect(ids(t('KeyboardShortcuts.searchEverything'))).toContain('shortcuts')
+    expect(ids('   ')).toHaveLength(categories.length)
+    expect(ids('no such setting')).toEqual([])
+    setLocale('en')
+    expect(ids('  rEaDiNg FoNt SiZe ')).toEqual(['appearance'])
+    expect(ids('remote access')).toEqual(['backend-location', 'mobile'])
+    expect(ids('maximum concurrent agents')).toEqual(['permissions'])
   })
 
   it('opens appearance by default', () => {

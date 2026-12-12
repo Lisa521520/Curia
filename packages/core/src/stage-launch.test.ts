@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, syml
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { foldersInUse, launchDir, launchLeftovers, onlyGrantedTo, parseWhoami, privateDir, removeLaunch, writePrivateFile } from './stage-launch'
+import { foldersInUse, launchDir, launchLeftovers, privateDir, removeLaunch, writePrivateFile } from './stage-launch'
 
 let root: string
 beforeEach(() => { root = mkdtempSync(path.join(os.tmpdir(), 'antumi-launch-')) })
@@ -35,29 +35,18 @@ describe('a stage launch folder', () => {
     await expect(privateDir(dir)).rejects.toThrow(/不是普通文件夹/)
   })
 
-  it('on Windows, takes inheritance off and grants the user alone, or refuses', async () => {
+  it('refuses an unverified Windows ACL', async () => {
     const dir = path.join(root, 'w')
-    const calls: string[][] = []
-    const listing = (who: string) => `${dir} ${who}:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files\n`
-    const run = (printed: string) => async (file: string, args: readonly string[]) => {
-      calls.push([file, ...args])
-      if (file === 'whoami') return '"desktop-1\\ann","S-1-5-21-1-2-3-1001"\r\n'
-      return args.length === 1 ? printed : 'processed file'
-    }
-    await privateDir(dir, 'win32', run(listing('DESKTOP-1\\ann')))
-    expect(calls).toContainEqual(['icacls', dir, '/inheritance:r', '/grant:r', '*S-1-5-21-1-2-3-1001:(OI)(CI)F'])
-    await expect(privateDir(dir, 'win32', run(`${listing('DESKTOP-1\\ann')}${dir} BUILTIN\\Users:(RX)\n`))).rejects.toThrow(/只有当前用户/)
-    await expect(privateDir(dir, 'win32', async () => { throw new Error('no whoami') })).rejects.toThrow(/读不到当前 Windows 用户/)
+    await expect(privateDir(dir, 'win32', async () => '')).rejects.toThrow(/只有当前用户/)
+    await expect(privateDir(dir, 'win32', async () => { throw new Error('ACL read failed') })).rejects.toThrow(/只有当前用户/)
   })
 
-  it('reads the account and icacls listings', () => {
-    expect(parseWhoami('"pc\\ann","S-1-5-21-9-1001"\r\n')).toEqual({ name: 'pc\\ann', sid: 'S-1-5-21-9-1001' })
-    expect(parseWhoami('')).toBeNull()
-    const account = { name: 'pc\\ann', sid: 'S-1-5-21-9-1001' }
-    expect(onlyGrantedTo('C:\\x PC\\ann:(OI)(CI)(F)\n', 'C:\\x', account)).toBe(true)
-    expect(onlyGrantedTo('C:\\x S-1-5-21-9-1001:(OI)(CI)(F)\n', 'C:\\x', account)).toBe(true)
-    expect(onlyGrantedTo('C:\\x PC\\ann:(F)\n    NT AUTHORITY\\SYSTEM:(F)\n', 'C:\\x', account)).toBe(false)
-    expect(onlyGrantedTo('Successfully processed 0 files', 'C:\\x', account)).toBe(false)
+  it.runIf(process.platform === 'win32')('protects a folder with a localized name and literal path characters', async () => {
+    const dir = path.join(root, "启动 [中文]'目录")
+    await privateDir(dir)
+    const file = path.join(dir, 'sample.txt')
+    await writePrivateFile(file, 'fixture')
+    expect(readFileSync(file, 'utf8')).toBe('fixture')
   })
 
   it('lists what stages left, and removes one', async () => {

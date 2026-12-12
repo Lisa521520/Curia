@@ -9,6 +9,8 @@ import { ChatReference, validChatReferences } from '@antumi/protocol'
 import { LinkMark, ReferenceMark, useOpenReference } from './ChatReference'
 import { textLinks } from '../text-links'
 import { composerDraft, updateComposerDraft, useComposerDraft } from '../composer-drafts'
+import { isLostPaste, mapPendingPastes } from '../composer-files'
+import { getLocale, t } from '../i18n'
 import { CLIPBOARD_TYPE, shiftMentions, type Mention, type MentionedText, type MentionTarget } from '../chat-mentions'
 
 const EMPTY: MentionedText = { text: '', mentions: [] }
@@ -93,8 +95,21 @@ const referenceState = StateField.define<readonly Mention[]>({
 })
 
 const widgetRoots = new WeakMap<HTMLElement, Root>()
-function WidgetContent({ target, view, open }: { target: MentionTarget; view: EditorView; open: (target: MentionTarget) => void }) {
+function WidgetContent({ target, view, open, element }: { target: MentionTarget; view: EditorView; open: (target: MentionTarget) => void; element: HTMLElement }) {
   useLayoutEffect(() => { view.requestMeasure() }, [view])
+  if (isLostPaste(target)) {
+    const replace = () => {
+      if (view.state.readOnly) return
+      const start = view.posAtDOM(element)
+      const mention = view.state.field(referenceState).find((item) => item.start === start)
+      if (!mention) return
+      view.dispatch({ selection: { anchor: start, head: mention.end }, scrollIntoView: true })
+      view.focus()
+    }
+    return <ReferenceMark target={target} title={t('composerFiles.pasteLost')} tabIndex={0} onMouseDown={(event) => event.preventDefault()} onClick={replace}>
+      {getLocale() === 'en' ? 'Expired · Select to paste again' : '长文本已失效 · 选中后重新粘贴'}
+    </ReferenceMark>
+  }
   return <ReferenceMark target={target} tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onClick={() => open(target)} />
 }
 
@@ -106,7 +121,7 @@ class ReferenceWidget extends WidgetType {
     element.className = 'cm-reference'
     const root = createRoot(element)
     widgetRoots.set(element, root)
-    root.render(<WidgetContent target={this.target} view={view} open={this.open} />)
+    root.render(<WidgetContent target={this.target} view={view} open={this.open} element={element} />)
     return element
   }
   override destroy(element: HTMLElement): void {
@@ -223,6 +238,7 @@ export function MentionField({ value, setValue, input, onSelectionChange, placeh
             }
           }),
           EditorView.updateListener.of((update) => {
+            if (update.docChanged) mapPendingPastes(update.view, update.changes)
             if (update.docChanged || update.startState.field(referenceState) !== update.state.field(referenceState)) {
               if (!update.transactions.some((transaction) => transaction.annotation(external))) handlers.current.setValue({ text: update.state.doc.toString(), mentions: update.state.field(referenceState) })
             }
@@ -266,7 +282,10 @@ export function MentionField({ value, setValue, input, onSelectionChange, placeh
     if (view.state.field(predictionState) !== next) view.dispatch({ effects: setPrediction.of(next), annotations: external.of(true) })
   }, [input, prediction, value.text, readOnly])
 
-  return <div {...props} className="chat-input-field" ref={host} />
+  // Enter on a focused attachment button acts on that attachment, never on the whole message.
+  return <div {...props} className="chat-input-field" ref={host} onKeyDownCapture={(event) => {
+    if (!(event.target instanceof HTMLButtonElement)) props.onKeyDownCapture?.(event)
+  }} />
 }
 
 function copy(event: ClipboardEvent, view: EditorView, cut: boolean): boolean {

@@ -1,5 +1,6 @@
 import { constants } from 'node:fs'
-import { lstat, mkdir, mkdtemp, open, realpath, rm, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { lstat, mkdir, open, realpath, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { MAX_ATTACHMENT_BYTES, type Conversation } from '@antumi/protocol'
 
@@ -17,8 +18,10 @@ export type PreparedDiscussionFile = {
   path: string
   copy?: string
   text?: string
+  inferredEncoding?: 'UTF-8' | 'UTF-16LE' | 'GB18030'
   truncated?: boolean
   copyLimited?: boolean
+  copyFailed?: boolean
   textLimited?: boolean
 }
 const sameFile = (left: { dev: number; ino: number; size: number; mtimeMs: number }, right: typeof left) =>
@@ -104,8 +107,7 @@ function controlText(text: string): boolean {
   return false
 }
 
-// UTF-8 优先，GBK/UTF-16 回退：中文 Windows 文本文件不再静默没有内联预览。
-function inlineText(bytes: Buffer, truncated: boolean): string | undefined {
+function inlineText(bytes: Buffer, truncated: boolean): Pick<PreparedDiscussionFile, 'text' | 'inferredEncoding'> {
   const decode = (encoding: string): string | undefined => {
     try {
       // With a truncated buffer, a trailing partial code point is withheld instead of corrupted.
@@ -113,26 +115,37 @@ function inlineText(bytes: Buffer, truncated: boolean): string | undefined {
       return controlText(text) ? undefined : text
     } catch { return undefined }
   }
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return decode('utf-16le')
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return decode('utf-16be')
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return { text: decode('utf-16le') }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return { text: decode('utf-16be') }
   const asUtf8 = decode('utf-8')
-  if (asUtf8 !== undefined) return asUtf8
-  // UTF-16 without BOM: ASCII text puts 0x00 in every other byte; GBK never contains 0x00.
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return { text: asUtf8 }
+  // Unmarked Chinese UTF-16LE can have no zero bytes at all. Some byte sequences even
+  // spell valid ASCII, so retain UTF-8 priority and flag ambiguous readings for verification.
+  const asUtf16 = decode('utf-16le')
+  // GB18030's four-byte characters can also look like two Extension A ideographs (U+34xx).
+  // Require a common unified ideograph before preferring unmarked UTF-16 over a valid fallback.
+  const han = (text: string | undefined) => text !== undefined && /[\u4e00-\u9fff]/u.test(text) && /^[\p{Script=Han}\p{P}\s]+$/u.test(text)
+  if (asUtf8 !== undefined) return han(asUtf16) ? { text: asUtf8, inferredEncoding: 'UTF-8' } : { text: asUtf8 }
+  const asGb18030 = decode('gb18030')
   let zeros = 0
   for (let index = 1; index < bytes.length; index += 2) if (bytes[index] === 0) zeros++
-  if (zeros * 4 >= bytes.length) {
-    const asUtf16 = decode('utf-16le')
-    if (asUtf16 !== undefined) return asUtf16
+  if (asUtf16 !== undefined) {
+    const mixed = zeros > 0 && /\p{Script=Han}/u.test(asUtf16) && /^[\p{Script=Han}\p{P}\s\x20-\x7e]+$/u.test(asUtf16)
+    if (zeros * 4 >= bytes.length || mixed || (han(asUtf16) && !han(asGb18030))) {
+      return { text: asUtf16, inferredEncoding: 'UTF-16LE' }
+    }
   }
-  // gb18030 是 GBK 的超集。
-  return decode('gb18030')
+  return { text: asGb18030, inferredEncoding: 'GB18030' }
 }
 
 async function makeCopy(root: string, source: string, bytes: Buffer): Promise<string | undefined> {
   let directory: string | undefined
   try {
     if (!samePath(await realpath(root), root)) return undefined
-    directory = await mkdtemp(path.join(root, 'file-'))
+    // Windows mkdtemp rejects long prefixes even when mkdir and writeFile support them.
+    const candidate = path.join(root, 'file-' + randomBytes(12).toString('hex'))
+    await mkdir(candidate, { mode: 0o700 })
+    directory = candidate
     if (!samePath(await realpath(directory), directory) || !samePath(path.dirname(directory), root)) return undefined
     const file = path.join(directory, path.basename(source))
     await writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
@@ -170,9 +183,9 @@ export async function prepareDiscussionFiles(sessions: string, owner: Owner, fil
       } else if (root) item.copyLimited = true
       if (textLimit) {
         const bytes = value.bytes.subarray(0, textLimit)
-        const text = inlineText(bytes, value.size > bytes.length)
-        if (text !== undefined) {
-          item.text = text
+        const preview = inlineText(bytes, value.size > bytes.length)
+        if (preview.text !== undefined) {
+          Object.assign(item, preview)
           item.truncated = value.size > bytes.length
           textLeft -= bytes.length
         }
@@ -180,6 +193,9 @@ export async function prepareDiscussionFiles(sessions: string, owner: Owner, fil
     } else {
       if (root && !copyLimit) item.copyLimited = true
       if (mayText && !textLimit) item.textLimited = true
+    }
+    if (!item.copy && !item.copyLimited && owner.discussionId && owner.managedWorkspace && !owner.projectPaths.length) {
+      item.copyFailed = true
     }
     prepared.push(item)
   }

@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import type { DiscussionPost } from '@antumi/protocol'
-import { defaultMemberName, discussionMemberNames, freeDiscussionName, discussionProgress, EVERYONE, mentionChoices, mentionedMembers, mentionQuery, mergePosts } from './discussions'
+import { defaultMemberName, discussionMemberNames, discussionMentionParts, discussionRecipients, freeDiscussionName, discussionProgress, EVERYONE, mentionChoices, mentionedMembers, mentionQuery, mergePosts } from './discussions'
 
 const post = (sequence: number, patch: Partial<DiscussionPost> = {}): DiscussionPost => ({
   id: `00000000-0000-4000-8000-${String(sequence).padStart(12, '0')}`, discussionId: '00000000-0000-4000-8000-000000000100',
@@ -42,6 +42,46 @@ describe('group chat helpers', () => {
   it('reads @所有人 as every member', () => {
     const members = [{ id: 'a', name: 'Claude' }, { id: 'c', name: 'Codex' }]
     expect(mentionedMembers('@所有人 再想想', members)).toEqual(['a', 'c'])
+    expect(mentionedMembers('请看：@Everyone，收到吗？', members)).toEqual(['a', 'c'])
+    expect(mentionedMembers('（@所有人）', members)).toEqual(['a', 'c'])
+  })
+
+  it.each(['所有人', 'Everyone', 'Ann'])('keeps an explicit selection of %s before matching a longer member name', (name) => {
+    const members = [{ id: 'b', name }, { id: 'c', name: name + ' hello' }]
+    const text = '@' + name + ' hello'
+    const pick = { start: 0, end: 1 + name.length, memberId: 'b' }
+    expect(discussionRecipients(text, members).ids).toEqual(['c'])
+    expect(discussionRecipients(text, members, [pick])).toEqual({ ids: ['b'], ambiguous: null })
+    expect(discussionRecipients(text, members.slice(1), [pick]).ambiguous?.name).toBe(name)
+    if (name !== 'Ann') expect(discussionRecipients(text, members, [{ ...pick, memberId: null }]).ids).toEqual(['b', 'c'])
+  })
+
+  it.each(['所有人', 'Everyone', 'EVERYONE'])('requires an explicit choice when a member is named %s', (name) => {
+    const members = [{ id: 'a', name: 'Ann' }, { id: 'b', name }, { id: 'c', name: 'Cid' }]
+    const tag = '@' + name
+    const text = 'Hi ' + tag + '!'
+    const range = { start: 3, end: 3 + tag.length }
+    expect(discussionRecipients(text, members)).toEqual({ ids: [], ambiguous: { name, ...range } })
+    const personal = { ...range, memberId: 'b' }
+    expect(discussionRecipients(text, members, [personal])).toEqual({ ids: ['b'], ambiguous: null })
+    expect(discussionRecipients(text + ' @Cid', members, [personal]).ids).toEqual(['b', 'c'])
+    expect(discussionRecipients(text, members, [{ ...range, memberId: null }])).toEqual({ ids: ['a', 'b', 'c'], ambiguous: null })
+    const withoutMember = members.filter((each) => each.id !== 'b')
+    expect(discussionRecipients(text, withoutMember, [personal])).toEqual({ ids: [], ambiguous: { name, ...range } })
+    expect(discussionRecipients(text, withoutMember)).toEqual({ ids: ['a', 'c'], ambiguous: null })
+  })
+
+  it('uses complete names outside email addresses with the same start as the picker', () => {
+    const members = [{ id: 'a', name: 'Bob' }, { id: 'b', name: '小林' }, { id: 'c', name: 'C++' }]
+    for (const text of ['联系 qa@Bob.com', 'qa@everyone.com', '@Bobby', '@Bob.com', '@Bob-2', '@everyoneElse', '@所有人类', '@小林子']) {
+      expect(mentionedMembers(text, members)).toEqual([])
+    }
+    expect(mentionQuery('qa@Bo', 5)).toBeNull()
+    expect(mentionQuery('请看：@Bo', 6)).toEqual({ start: 3, query: 'Bo' })
+    expect(mentionedMembers('请看：@小林，@C++! @Bob. @Bob', members)).toEqual(['a', 'b', 'c'])
+    expect(discussionMentionParts('qa@Bob.com，@Bob！', ['Bob'])).toEqual([
+      { text: 'qa@Bob.com，' }, { text: '@Bob', name: 'Bob' }, { text: '！' }
+    ])
   })
 
   it('finds the @ being typed at the caret, as one word after a space or at the start', () => {

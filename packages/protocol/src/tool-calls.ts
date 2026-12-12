@@ -89,14 +89,41 @@ export function subagentBrief(input: string | null): { kind: string | null; prom
   return { kind: null, prompt: input }
 }
 
+// Hunk sizes count a context line on both sides. Some providers send just @@ or a bare body.
+export function diffContentLines(patch: string): string[] {
+  const lines = patch.split(/\r?\n/)
+  const content: string[] = []
+  let remaining = 0
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (line.startsWith('diff --git ')) {
+      remaining = 0
+      continue
+    }
+    if (line.startsWith('index ')) continue
+    if (line.startsWith('@@')) {
+      const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line)
+      remaining = hunk ? Number(hunk[1] ?? 1) + Number(hunk[2] ?? 1) : Infinity
+    } else if (remaining > 0) {
+      if (line.startsWith(' ') || line === '') remaining -= 2
+      else if (line.startsWith('+') || line.startsWith('-')) remaining--
+    } else if (line.startsWith('--- ') && lines[i + 1]?.startsWith('+++ ') && lines[i + 2]?.startsWith('@@')) {
+      i++
+      continue
+    }
+    content.push(line)
+  }
+  return content
+}
+
 // Lines added and removed across a call's diffs, from the patches themselves.
 export function diffCounts(diffs: readonly Pick<ChatDiff, 'patch'>[]): { added: number; removed: number } {
   let added = 0
   let removed = 0
   for (const diff of diffs) {
-    for (const line of diff.patch.split('\n')) {
-      if (line.startsWith('+') && !line.startsWith('+++')) added++
-      else if (line.startsWith('-') && !line.startsWith('---')) removed++
+    for (const line of diffContentLines(diff.patch)) {
+      if (line.startsWith('+')) added++
+      else if (line.startsWith('-')) removed++
     }
   }
   return { added, removed }

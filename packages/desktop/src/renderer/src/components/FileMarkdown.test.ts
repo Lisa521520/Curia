@@ -55,6 +55,15 @@ describe('Markdown file preview', () => {
     expect(render('![Diagram](images/diagram.png)')).toContain('src="antumi-preview://file/project/docs/images/diagram.png"')
   })
 
+  it('opens the document file for a heading link and keeps encoded hashes in filenames', () => {
+    const file = 'C:/project/a.md'
+    expect(markdownFileReference('guide.md#install', file)).toEqual({ path: 'C:/project/guide.md', line: null, heading: 'install' })
+    expect(markdownFileReference('a%23b.md#%E5%AE%89%E8%A3%85-1', file)).toEqual({ path: 'C:/project/a#b.md', line: null, heading: '安装-1' })
+    expect(markdownFileReference('guide.md#L12', file)).toEqual({ path: 'C:/project/guide.md', line: 12 })
+    expect(markdownFileReference('report%23L12', file)).toEqual({ path: 'C:/project/report#L12', line: null })
+    expect(render('[Next](next.md#usage)')).toContain('title="/project/docs/next.md"')
+  })
+
   it('removes executable HTML and offers remote images as links', () => {
     const html = render('<script>alert(1)</script>\n\n<iframe src="https://example.com"></iframe>\n\n<img src="images/a.png" onerror="alert(2)" />\n\n[bad](javascript:alert(3))\n\n![Badge](https://example.com/badge.png)')
     expect(html).not.toMatch(/<script|<iframe|onerror|javascript:|alert\(/)

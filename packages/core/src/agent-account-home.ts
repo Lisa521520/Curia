@@ -1,4 +1,4 @@
-import { appendFile, lstat, mkdir, readdir, rename, rmdir, stat, symlink } from 'node:fs/promises'
+import { appendFile, lstat, mkdir, readdir, realpath, rename, rmdir, stat, symlink } from 'node:fs/promises'
 import path from 'node:path'
 
 // An account's config folder shares with the user's own folder whatever is not tied to the sign-in,
@@ -55,4 +55,20 @@ export async function linkShared(home: string, own: string, entries: readonly Sh
       if (error.code !== 'EEXIST' && error.code !== 'EPERM') throw error
     })
   }
+}
+
+// Inspect only known configuration filenames. A file link can be refused on Windows
+// even when the account's shared directories were created successfully.
+export async function unsharedConfig(home: string, own: string, files: readonly string[]): Promise<string[]> {
+  const unshared: string[] = []
+  for (const name of files) {
+    const source = path.join(own, name)
+    if (await kind(source, true) !== 'file') continue
+    const [expected, actual] = await Promise.all([
+      realpath(source).catch(() => null),
+      realpath(path.join(home, name)).catch(() => null)
+    ])
+    if (expected !== null && expected !== actual) unshared.push(name)
+  }
+  return unshared
 }

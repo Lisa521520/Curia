@@ -10,8 +10,12 @@ const Settings = z.object({
   anonymous: z.boolean(),
   requirements: z.string()
 })
+// The same literal tag can be either a member or the all-members action. null means all.
+const MentionPick = z.object({ start: z.number().int().nonnegative(), end: z.number().int().positive(), memberId: z.string().nullable() })
+export type DiscussionMentionPick = z.infer<typeof MentionPick>
 const Draft = z.object({
   text: z.string(),
+  mentionPicks: z.array(MentionPick).optional(),
   images: z.array(ChatImage).max(MAX_CHAT_IMAGES),
   files: z.array(z.string()).max(MAX_DISCUSSION_FILES),
   asTopic: z.boolean(),
@@ -24,6 +28,23 @@ export type DiscussionDraftData = Readonly<Omit<Draft, 'images' | 'files' | 'pro
   readonly images: readonly ChatImage[]
   readonly files: readonly string[]
   readonly projects?: readonly string[]
+}
+
+// Keep only picks wholly outside the edit. The caret distinguishes repeated identical tags.
+export function editDiscussionDraft(data: DiscussionDraftData, text: string, caret: number, pick?: DiscussionMentionPick): DiscussionDraftData {
+  if (!data.mentionPicks?.length && !pick) return { ...data, text }
+  const before = data.text
+  const limit = Math.min(before.length, text.length)
+  let suffix = 0
+  while (suffix < Math.min(limit, text.length - caret) && before[before.length - suffix - 1] === text[text.length - suffix - 1]) suffix++
+  let prefix = 0
+  while (prefix < limit - suffix && before[prefix] === text[prefix]) prefix++
+  const delta = text.length - before.length
+  const picks = (data.mentionPicks ?? []).flatMap((entry) => entry.end <= prefix ? [entry]
+    : entry.start >= before.length - suffix ? [{ ...entry, start: entry.start + delta, end: entry.end + delta }] : [])
+    .filter((entry) => !pick || entry.end <= pick.start || entry.start >= pick.end)
+  if (pick) picks.push(pick)
+  return { ...data, text, mentionPicks: picks.length ? picks : undefined }
 }
 type Entry = {
   data: DiscussionDraftData

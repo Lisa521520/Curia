@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -56,13 +56,27 @@ describe('TRAE accounts', () => {
   })
 
   it('shares the user’s config, skills and history, but never the sign-in, its lock or a database’s journal', async () => {
+    let fileLinks = true
+    try {
+      symlinkSync(path.join(own, 'traecli.toml'), path.join(root, 'file-link-probe'), 'file')
+    } catch (error) {
+      if (process.platform !== 'win32' || !(error instanceof Error) || !('code' in error) || error.code !== 'EPERM') throw error
+      fileLinks = false
+    }
     await traeAccounts.prepare(home)
     const linked = (...parts: string[]) => lstatSync(path.join(home, ...parts)).isSymbolicLink()
-    expect(linked('traecli.toml')).toBe(true)
     expect(linked('skills')).toBe(true)
-    expect(linked('cli', 'models_cache.json')).toBe(true)
-    expect(linked('cli', 'state_5.sqlite')).toBe(true)
-    expect(readlinkSync(path.join(home, 'cli', 'state_5.sqlite'))).toBe(path.join(own, 'cli', 'state_5.sqlite'))
+    expect(linked('sessions')).toBe(true)
+    if (fileLinks) {
+      expect(linked('traecli.toml')).toBe(true)
+      expect(linked('cli', 'models_cache.json')).toBe(true)
+      expect(linked('cli', 'state_5.sqlite')).toBe(true)
+      expect(readlinkSync(path.join(home, 'cli', 'state_5.sqlite'))).toBe(path.join(own, 'cli', 'state_5.sqlite'))
+    } else {
+      expect(existsSync(path.join(home, 'traecli.toml'))).toBe(false)
+      expect(existsSync(path.join(home, 'cli', 'state_5.sqlite'))).toBe(false)
+    }
+    expect(await traeAccounts.unsharedConfig?.(home)).toEqual(fileLinks ? [] : ['traecli.toml'])
     for (const name of ['auth.json', 'auth.json.lock', 'installation_id', 'state_5.sqlite-wal']) expect(existsSync(path.join(home, 'cli', name))).toBe(false)
   })
 

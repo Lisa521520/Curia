@@ -67,6 +67,8 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<SearchCategory>(initial)
   const [selected, setSelected] = useState(0)
+  const [includeArchived, setIncludeArchived] = useState(true)
+  const list = useRef<HTMLDivElement>(null)
   const conversations = useCore((s) => s.conversations)
   const discussions = useCore((s) => s.discussions)
   const tasks = useCore((s) => s.tasks)
@@ -87,9 +89,9 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
       return primary ? projectName(primary) : null
     }
     const taskProject = (task: { repos: readonly { path: string }[] }) => (task.repos[0] ? projectName(task.repos[0].path) : null)
-    if (!needle && category === 'all') {
-      const recent = recentEntries(Object.values(conversations), Object.values(tasks), { conversation: conversationProject, task: taskProject }, Object.values(discussions))
-      return recent.length > 0 ? [{ kind: 'conversations', entries: recent }] : []
+    if (!needle && (category === 'all' || category === 'conversations' || category === 'tasks')) {
+      const recent = recentEntries(Object.values(conversations), Object.values(tasks), { conversation: conversationProject, task: taskProject }, Object.values(discussions), category)
+      return recent.length > 0 ? [{ kind: category === 'all' ? 'conversations' : category, entries: recent }] : []
     }
     const fileEntries: SearchEntry[] = files.map((match, index) => ({
       kind: 'files', id: match.path, title: `${match.path.split(/[\\/]/).at(-1) ?? match.path}${match.kind === 'directory' ? '/' : ''}`,
@@ -97,15 +99,17 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
     }))
     const entries = needle
       ? [...conversationEntries(Object.values(conversations), needle, snippets, conversationProject), ...discussionEntries(Object.values(discussions), needle, conversationProject), ...taskEntries(Object.values(tasks), needle, taskProject), ...agentEntries(Object.values(profiles), needle), ...fileEntries]
-      : category === 'files' ? fileEntries
-        : category === 'conversations' || category === 'tasks' ? recentEntries(Object.values(conversations), Object.values(tasks), { conversation: conversationProject, task: taskProject }, Object.values(discussions)).filter((entry) => entry.kind === category)
-          : category === 'agents' ? agentEntries(Object.values(profiles), '') : []
-    return searchSections(entries, category)
-  }, [needle, category, conversations, discussions, tasks, profiles, snippets, files])
+      : category === 'files' ? fileEntries : agentEntries(Object.values(profiles), '')
+    return searchSections(includeArchived ? entries : entries.filter((entry) => !entry.archived), category)
+  }, [needle, category, conversations, discussions, tasks, profiles, snippets, files, includeArchived])
 
   const rows = sections.flatMap((section) => section.entries)
   const recent = !needle && category === 'all'
-  useEffect(() => { setSelected(0) }, [needle, category])
+  useEffect(() => { setSelected(0) }, [needle, category, includeArchived])
+  useEffect(() => {
+    if (selected >= rows.length) { setSelected(0); return }
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [selected, rows.length, rows[selected]?.id, category])
 
   const choose = (entry: SearchEntry | undefined) => {
     if (!entry) return
@@ -169,16 +173,23 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
       {SEARCH_CATEGORIES.map((each) => <button key={each} type="button" role="tab" aria-selected={each === category} className="search-palette-tab"
         onMouseDown={(event) => event.preventDefault()} onClick={() => setCategory(each)}>{t(CATEGORY_LABEL[each])}</button>)}
     </div>
-    <div id="search-palette-list" className="search-palette-list" role="listbox" aria-label={t('SearchPalette.label')}>
+    {needle && wants('conversations') && <label className="search-palette-archive">
+      <input type="checkbox" checked={includeArchived} onChange={(event) => {
+        setIncludeArchived(event.target.checked)
+        dialog.current?.querySelector('input')?.focus()
+      }} />{t('SearchPalette.includeArchived')}
+    </label>}
+    <div ref={list} id="search-palette-list" className="search-palette-list" role="listbox" aria-label={t('SearchPalette.label')}>
       {sections.map((section) => <section key={section.kind} className="search-palette-section">
         {(recent || category === 'all') && <h3 className="search-palette-heading">{recent ? t('SearchPalette.recent') : t(CATEGORY_LABEL[section.kind])}</h3>}
         {section.entries.map((entry) => {
           index += 1
           const at = index
           return <div key={`${entry.kind}/${entry.id}`} id={`search-palette-${at}`} role="option" aria-selected={at === selected}
-            className="search-palette-row" onMouseMove={() => setSelected(at)} onClick={() => choose(entry)}>
+            className="search-palette-row" onMouseMove={(event) => { if (event.movementX || event.movementY) setSelected(at) }} onClick={() => choose(entry)}>
             <span className="search-palette-icon">{icon(entry)}</span>
             <span className="search-palette-title">{entry.title}</span>
+            {entry.archived && <span className="search-palette-badge">{t('ConversationList.archived')}</span>}
             {entry.detail && <span className="search-palette-detail muted" title={entry.detail}>{entry.detail}</span>}
           </div>
         })}

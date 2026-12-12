@@ -101,6 +101,7 @@ export class AgentAccountStore {
   private active: Partial<Record<AgentKind, string>> = {}
   private autoSwitch = true
   private readonly signedIn = new Map<string, boolean>()
+  private readonly unsharedConfig = new Map<string, string[]>()
   private readonly activeLogins = new Set<string>()
   // The terminal each running sign-in is in, for the address it printed.
   private readonly loginTerminals = new Map<string, string>()
@@ -134,7 +135,11 @@ export class AgentAccountStore {
       return [own ?? { id: DEFAULT_ACCOUNT, agent, label: null, email: null, plan: null, createdAt: 0 }, ...this.saved.filter((each) => each.agent === agent && each.id !== DEFAULT_ACCOUNT)]
     })
     return {
-      accounts: accounts.map((account): AgentAccount => ({ ...account, signedIn: this.signedIn.get(key(account.agent, account.id)) ?? false })),
+      accounts: accounts.map((account): AgentAccount => {
+        const accountKey = key(account.agent, account.id)
+        const unsharedConfig = this.unsharedConfig.get(accountKey)
+        return { ...account, signedIn: this.signedIn.get(accountKey) ?? false, ...(unsharedConfig?.length ? { unsharedConfig } : {}) }
+      }),
       active: Object.fromEntries(AGENT_KINDS.filter(accountsSupported).map((agent) => [agent, this.activeOf(agent)])),
       autoSwitch: this.autoSwitch
     }
@@ -163,7 +168,20 @@ export class AgentAccountStore {
     const home = this.home(agent, id)
     if (!home) return { id, env: null }
     await accounts.prepare(home)
+    await this.checkConfigSharing(agent, id, home, accounts)
     return { id, env: { ...accounts.env(home), ...this.keyEnv(agent, id, accounts) } }
+  }
+
+  private async checkConfigSharing(agent: AgentKind, id: string, home: string, accounts: AccountSupport): Promise<void> {
+    if (!accounts.unsharedConfig) return
+    const files = await accounts.unsharedConfig(home)
+    if (!this.find(agent, id)) return
+    const accountKey = key(agent, id)
+    const before = this.unsharedConfig.get(accountKey) ?? []
+    if (files.length === before.length && files.every((file, i) => file === before[i])) return
+    if (files.length) this.unsharedConfig.set(accountKey, files)
+    else this.unsharedConfig.delete(accountKey)
+    this.deps.changed(this.list())
   }
 
   // An API key account's variables; nothing for one signed in in a terminal.
@@ -209,6 +227,7 @@ export class AgentAccountStore {
       await accounts.prepare(home)
       if (given) await this.saveKey(agent, id, given.apiKey)
       await this.write([...this.saved, { id, agent, label: label || null, email: null, plan: null, createdAt: Date.now(), ...(edition ? { edition } : {}), ...(chosenSite ? { site: chosenSite } : {}) }])
+      await this.checkConfigSharing(agent, id, home, accounts)
       if (given) {
         this.signedIn.set(key(agent, id), true)
         this.deps.changed(this.list())
@@ -243,7 +262,10 @@ export class AgentAccountStore {
     const accounts = support(agent)
     this.require(agent, id)
     const home = this.home(agent, id)
-    if (home) await accounts.prepare(home)
+    if (home) {
+      await accounts.prepare(home)
+      await this.checkConfigSharing(agent, id, home, accounts)
+    }
     return this.signIn(agent, id)
   }
 
@@ -265,6 +287,7 @@ export class AgentAccountStore {
       }
       await rm(home, { recursive: true, force: true })
       this.signedIn.delete(key(agent, id))
+      this.unsharedConfig.delete(key(agent, id))
       this.deps.accountChanged(agent, id, true)
       return true
     })
@@ -278,8 +301,8 @@ export class AgentAccountStore {
   async rename(agent: AgentKind, id: string, label: string | null): Promise<AgentAccount> {
     support(agent)
     return this.serially(async () => {
-      const current = this.require(agent, id)
-      await this.write(this.upsert({ ...current, label: label || null }))
+      this.require(agent, id)
+      await this.write(this.upsert({ ...this.find(agent, id)!, label: label || null }))
       return this.require(agent, id)
     })
   }
@@ -318,6 +341,7 @@ export class AgentAccountStore {
       }
       await rm(home, { recursive: true, force: true })
       this.signedIn.delete(key(agent, id))
+      this.unsharedConfig.delete(key(agent, id))
       this.deps.accountChanged(agent, id, true)
     })
   }
@@ -442,6 +466,7 @@ export class AgentAccountStore {
   private async checkIdentity(agent: AgentKind, id: string): Promise<boolean | null> {
     const adapter = adapterOf(agent)
     const home = this.home(agent, id)
+    if (home && adapter.accounts) await this.checkConfigSharing(agent, id, home, adapter.accounts)
     // Unknown keeps what was last known: a failed check is no sign-out.
     const known = this.signedIn.get(key(agent, id)) ?? false
     const keyed = this.find(agent, id)?.edition

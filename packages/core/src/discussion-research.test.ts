@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { researchAssignments } from './discussion-research'
 
@@ -11,5 +12,11 @@ describe('research assignments', () => {
 
   it('finds nothing without the line', () => {
     expect(researchAssignments('- Ann：查 core', members, 'c').size).toBe(0)
+  })
+
+  it('rejects whitespace-only assignments and takes the first non-empty assignment by the longest name', () => {
+    const roster = [...members, { id: 'ext', name: 'Ann: UI' }]
+    const text = '分工：\n- Ann：  \n- Bob Lee：\t　\n- **ANN: UI**：   \n- Ann: UI: Check forms: errors\n- Ann: UI: duplicate'
+    expect([...researchAssignments(text, roster, 'c')]).toEqual([['ext', 'Check forms: errors']])
   })
 })

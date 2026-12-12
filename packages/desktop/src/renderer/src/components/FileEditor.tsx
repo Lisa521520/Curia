@@ -199,7 +199,7 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
             </div>}
           </div>
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
-            : document && (!tableText || preview)
+            : document && (!tableText || (preview && !active.dirty))
               ? <Suspense fallback={<p className="inspector-empty muted" role="status">{t('DocumentPreview.loading')}</p>}><DocumentPreview key={active.file.path} path={active.file.path} refresh={refresh} /></Suspense>
               : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}

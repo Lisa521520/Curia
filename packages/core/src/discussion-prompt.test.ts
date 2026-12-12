@@ -82,12 +82,18 @@ describe('discussion prompts', () => {
     expect(holdsPosition('I agree.\n\n**立场：维持**')).toBe(true)
     expect(holdsPosition('立场: 维持')).toBe(true)
     expect(holdsPosition('立场：已修改')).toBe(false)
+    expect(holdsPosition('立场：维持不下去，已修改')).toBe(false)
+    expect(holdsPosition('立场：维持（部分）')).toBe(false)
+    expect(holdsPosition('  ')).toBe(false)
     expect(holdsPosition('立场：维持\nbut one more thing')).toBe(false)
   })
 
   it("reads a review's verdict from its last line, counting anything unclear as asking for changes", () => {
     expect(reviewVerdict('看过了。\n\n**结论：通过**')).toBe('pass')
     expect(reviewVerdict('问题一……\n结论: 需修改')).toBe('change')
+    expect(reviewVerdict('结论：通过不了，需修改')).toBe('change')
+    expect(reviewVerdict('结论：通过（仍有修改项）')).toBe('change')
+    expect(reviewVerdict('  结论: 通过  \n')).toBe('pass')
     expect(reviewVerdict('结论：通过\n不过还有一点')).toBe('change')
     expect(reviewVerdict('')).toBe('change')
   })

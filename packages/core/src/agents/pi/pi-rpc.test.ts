@@ -140,6 +140,18 @@ describe('Pi over RPC', () => {
     expect(shown(replayed)).toEqual(shown(live))
   })
 
+  it('keeps an applied edit’s comment lines when stripping the patch header', () => {
+    const driver = opened(OPTIONS)
+    send(driver, 'edit the comment')
+    const tool = { toolCallId: '1', toolName: 'edit' }
+    receive(driver, { type: 'tool_execution_start', ...tool, args: { path: 'a.sql' } })
+    receive(driver, { type: 'tool_execution_end', ...tool, isError: false, result: {
+      content: [{ type: 'text', text: 'ok' }],
+      details: { patch: '--- a/a.sql\n+++ b/a.sql\n@@ -1 +1 @@\n--- old comment\n+-- new comment\n' }
+    } })
+    expect(items(driver, 'tool')[0]?.diffs[0]?.patch).toBe('@@ -1 +1 @@\n--- old comment\n+-- new comment')
+  })
+
   it('fails a turn the provider could not answer, with its words', () => {
     const { live, replayed } = play('pi-provider-error')
     expect(items(live, 'turn')).toEqual([expect.objectContaining({ state: 'failed', error: 'fetch failed' })])

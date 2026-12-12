@@ -28,7 +28,8 @@
 .document-search-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .document-search-bar .input { flex: 1; min-width: 0; }
 .document-search-count { color: var(--text-muted); white-space: nowrap; }
-.document-pdf-text .document-search-hit { background: color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 2px; }
+.document-pdf-text ::highlight(curia-pdf-match) { background-color: color-mix(in srgb, var(--warning) 40%, transparent); }
+.document-pdf-text ::highlight(curia-pdf-current) { background-color: color-mix(in srgb, var(--warning) 70%, transparent); }
 .document-outline { position: absolute; top: 0; left: 0; bottom: 0; width: 260px; overflow: auto; background: var(--surface); border-right: 1px solid var(--border); z-index: 2; padding: 8px; }
 .document-outline-list { list-style: none; margin: 0; padding: 0; }
 .document-outline-list .document-outline-list { padding-left: 12px; }

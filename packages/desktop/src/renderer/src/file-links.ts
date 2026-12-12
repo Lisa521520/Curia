@@ -10,10 +10,15 @@ const EXTENSIONS = new Set([
   'graphql', 'dart', 'lua', 'ex', 'exs', 'env', 'properties', 'conf', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'tsv'
 ])
 
-export type FileReference = { path: string; line: number | null }
+export type FileReference = { path: string; line: number | null; heading?: string }
+
+export function markdownHeading(fragment: string): string | undefined {
+  if (!fragment.startsWith('#') || /^#L\d+(?:-L?\d+)?$/.test(fragment)) return
+  try { return decodeURIComponent(fragment.slice(1)) || undefined } catch { return }
+}
 
 export function fileReference(text: string): FileReference | null {
-  const match = /^((?:[a-zA-Z]:[\\/]|[\\/]{2}|(?:~|\.{1,2})?[\\/]?)?(?:[\p{L}\p{N}_.@+ -]+[\\/])*[\p{L}\p{N}_.@+ -]+)(?::(\d+)(?::\d+)?)?$/u.exec(text.trim())
+  const match = /^((?:[a-zA-Z]:[\\/]|[\\/]{2}|(?:~|\.{1,2})?[\\/]?)?(?:[\p{L}\p{N}_.@+()[\] -]+[\\/])*[\p{L}\p{N}_.@+()[\] -]+)(?::(\d+)(?::\d+)?)?$/u.exec(text.trim())
   const path = match?.[1]
   if (!path) return null
   const extension = path.includes('.') ? path.split('.').at(-1)?.toLowerCase() : undefined
@@ -56,11 +61,13 @@ export type LinkTarget = { kind: 'web'; href: string } | { kind: 'app'; href: st
 export function linkTarget(href: string): LinkTarget | null {
   if (/^https?:\/\//i.test(href)) return { kind: 'web', href }
   if (/^obsidian:/i.test(href)) return { kind: 'app', href }
-  let path = href
+  let path: string
+  let fragment: string
   if (/^file:\/\//i.test(href)) {
     try {
       const url = new URL(href)
-      path = (url.host ? `//${url.host}${url.pathname}` : url.pathname) + url.hash
+      path = url.host ? `//${url.host}${url.pathname}` : url.pathname
+      fragment = url.hash
       if (/^\/[a-zA-Z]:\//.test(path)) path = path.slice(1)
     } catch {
       return null
@@ -68,16 +75,23 @@ export function linkTarget(href: string): LinkTarget | null {
   } else if (href.startsWith('#') || (/^[a-z][a-z\d+.-]*:(?!\d+(?::\d+)?$)/i.test(href) && !/^[a-z]:[\\/]/i.test(href))) {
     // A scheme, unless it is a drive letter or the colon only starts a line number (a.ts:12).
     return null
+  } else {
+    const hash = href.indexOf('#')
+    path = hash === -1 ? href : href.slice(0, hash)
+    fragment = hash === -1 ? '' : href.slice(hash)
   }
+  // Find positions before decoding escapes that belong to the filename.
+  const lineFragment = /^#L(\d+)(?:-L?\d+)?$/.exec(fragment)?.[1]
+  const lineSuffix = /:(\d+)(?::\d+)?$/.exec(path)
+  if (lineSuffix) path = path.slice(0, lineSuffix.index)
+  const line = lineFragment ?? lineSuffix?.[1]
   try {
     path = decodeURIComponent(path)
   } catch {
     // A stray % is part of the name.
   }
-  // Agents point at a line as file.ts:12 or as GitHub does, file.ts#L12.
-  const line = /(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)$/.exec(path)
-  if (line) path = path.slice(0, line.index)
-  return path ? { kind: 'file', path, line: line ? Number(line[1] ?? line[2]) : null } : null
+  const heading = !line && isMarkdownPath(path) ? markdownHeading(fragment) : undefined
+  return path ? { kind: 'file', path, line: line ? Number(line) : null, ...(heading && { heading }) } : null
 }
 
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico'])

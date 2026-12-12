@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
-import { linkShared, type SharedEntry } from '../../agent-account-home'
+import { linkShared, unsharedConfig, type SharedEntry } from '../../agent-account-home'
 import { parseJson } from '../../usage-source'
 import type { AccountSupport } from '../agent-adapter'
 
@@ -44,6 +44,7 @@ async function identity(home: string | undefined): Promise<{ email: string | nul
 export const codexAccounts: AccountSupport = {
   env: (home) => ({ CODEX_HOME: home }),
   prepare,
+  unsharedConfig: (home) => unsharedConfig(home, codexDefaultHome(), ['config.toml', 'AGENTS.md']),
   identity,
   login: ['login'],
   logout: ['logout']

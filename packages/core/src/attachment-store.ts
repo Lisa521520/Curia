@@ -14,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const renameConflict = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && (error.code === 'EPERM' || error.code === 'EEXIST')
 
-function uploadFileName(name: string): string {
+export function uploadFileName(name: string): string {
   if (!name.trim() || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) throw new Rejection('attachment-invalid-name')
   const base = name
   const safe = base.replace(/[\x00-\x1f\x7f<>:"/\\|?*`$]/g, '_').replace(/^\.+/, '').replace(/[. ]+$/g, '').trim()

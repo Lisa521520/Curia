@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
 import { perform } from './core-store'
 import { agentLabel } from './labels'
-import { discussionDraftKey, discussionDrafts } from './discussion-drafts'
+import { discussionDraftKey, discussionDrafts, type DiscussionMentionPick } from './discussion-drafts'
 import { discussionModelId } from './discussion-model-identity'
 
 // Each open group chat's posts, by discussion id: fetched when its page opens, kept up by
@@ -160,27 +160,79 @@ export function discussionMemberNames(members: readonly { agent: AgentKind; mode
 // Names every member at once: each answers now, rather than all in the next round as an unnamed post does.
 export const EVERYONE = '所有人'
 
-// The names the composer's @ picks members by, longest first so a name that starts another wins.
-export function mentionedMembers(text: string, members: readonly Pick<Discussion['members'][number], 'id' | 'name'>[]): string[] {
-  if (text.includes(`@${EVERYONE}`) || /@everyone\b/i.test(text)) return members.map((member) => member.id)
-  const sorted = [...members].sort((a, b) => b.name.length - a.name.length)
-  const found = new Set<string>()
-  let rest = text
-  for (const member of sorted) {
-    const tag = `@${member.name}`
-    if (rest.includes(tag)) {
-      found.add(member.id)
-      rest = rest.split(tag).join(' ')
-    }
+const mentionBreak = (char: string | undefined) => char === undefined || /[\s，。！？；：、…“”‘’「」『』（）《》【】,!?;:()[\]{}"']/.test(char)
+
+// A period can finish a sentence or continue a model name or domain.
+function mentionEndsAt(text: string, end: number): boolean {
+  return mentionBreak(text[end]) || (text[end] === '.' && mentionBreak(text[end + 1]))
+}
+
+// Route and highlight the same complete names. A member name can contain spaces or punctuation.
+export function discussionMentionParts(text: string, names: readonly string[], picks: readonly DiscussionMentionPick[] = []): { text: string; name?: string }[] {
+  const sorted = [EVERYONE, 'everyone', ...names].sort((a, b) => b.length - a.length)
+  const parts: { text: string; name?: string }[] = []
+  let cursor = 0
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    if (!mentionBreak(text[at - 1])) continue
+    const start = at + 1
+    // A selected @Ann stays Ann when the next word happens to complete a longer name.
+    const pick = picks.find((entry) => entry.start === at && entry.end > start && entry.end <= text.length && mentionEndsAt(text, entry.end))
+    const name = pick ? text.slice(start, pick.end) : sorted.find((candidate) => {
+      const end = start + candidate.length
+      const matches = candidate === 'everyone' ? text.slice(start, end).toLowerCase() === candidate : text.startsWith(candidate, start)
+      return matches && mentionEndsAt(text, end)
+    })
+    if (!name) continue
+    if (cursor < at) parts.push({ text: text.slice(cursor, at) })
+    cursor = start + name.length
+    parts.push({ text: text.slice(at, cursor), name: reservedMention(name) ? EVERYONE : name })
+    at = cursor - 1
   }
-  return members.filter((member) => found.has(member.id)).map((member) => member.id)
+  if (cursor < text.length) parts.push({ text: text.slice(cursor) })
+  return parts
+}
+
+type Recipient = Pick<Discussion['members'][number], 'id' | 'name'>
+
+export function reservedMention(name: string): boolean {
+  return name === EVERYONE || name.toLowerCase() === 'everyone'
+}
+
+export function discussionRecipients(text: string, members: readonly Recipient[], picks: readonly DiscussionMentionPick[] = []): {
+  ids: string[]
+  ambiguous: { name: string; start: number; end: number } | null
+} {
+  const parts = discussionMentionParts(text, members.map((member) => member.name), picks)
+  const names = new Set<string>()
+  const chosen = new Set<string>()
+  let all = false
+  let offset = 0
+  for (const part of parts) {
+    const start = offset
+    offset += part.text.length
+    if (!part.name) continue
+    const name = part.text.slice(1)
+    const pick = picks.find((entry) => entry.start === start && entry.end === offset)
+    if (!pick && part.name !== EVERYONE) { names.add(part.name); continue }
+    const member = members.find((each) => each.name.toLowerCase() === name.toLowerCase())
+    if (part.name === EVERYONE && (pick?.memberId === null || (!member && !pick))) all = true
+    else if (member && pick?.memberId === member.id) chosen.add(member.id)
+    // A stale personal pick must never silently turn into a broadcast after a member leaves.
+    else return { ids: [], ambiguous: { name, start, end: offset } }
+  }
+  const ids = members.filter((member) => all || names.has(member.name) || chosen.has(member.id)).map((member) => member.id)
+  return { ids, ambiguous: null }
+}
+
+export function mentionedMembers(text: string, members: readonly Recipient[]): string[] {
+  return discussionRecipients(text, members).ids
 }
 
 // The @ being typed at the caret: where it starts and what follows it, while that is one word.
 export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, caret)
   const at = before.lastIndexOf('@')
-  if (at < 0 || (at > 0 && !/\s/.test(before[at - 1] ?? ''))) return null
+  if (at < 0 || !mentionBreak(before[at - 1])) return null
   const query = before.slice(at + 1)
   return /\s/.test(query) ? null : { start: at, query }
 }

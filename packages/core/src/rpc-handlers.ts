@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { buildConversationExport, ConversationExportTransfers } from './conversation-export'
+import { buildConversationExport, conversationExportList, ConversationExportTransfers, type ExportScope } from './conversation-export'
 import { realpath } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import type { MobileService } from './mobile-service'
@@ -163,13 +163,15 @@ export function createRpcHandlers(
     if (!writeback) throw new Rejection('source-writeback-unavailable')
     return writeback
   }
-  const conversationExports = new ConversationExportTransfers(async (id, scope) => {
+  const exportRecords = (id: string, scope: ExportScope) => {
     const conversation = conversations.get(id)
-    const related = conversation.taskId && squads
+    const related = scope === 'full' && conversation.taskId && squads
       ? squads.runs(conversation.taskId).filter((run) => run.leaderConversationId === id).flatMap((run) => run.works.flatMap((work) => work.conversationId ? [work.conversationId] : []))
       : []
-    return buildConversationExport(id, conversations.exportSnapshot(id, related, scope), attachments.store)
-  })
+    return conversations.exportSnapshot(id, related, scope)
+  }
+  const conversationExports = new ConversationExportTransfers((id, scope, selection) =>
+    buildConversationExport(id, exportRecords(id, scope), attachments.store, scope, selection))
   const mobileService = (): MobileService => {
     if (!mobile) throw new Rejection('mobile-unavailable')
     return mobile
@@ -819,7 +821,8 @@ export function createRpcHandlers(
     'tasks.diff': ({ id, repo, file }) => service.diff(id, repo, file),
     'conversations.list': ({ includeTasks, includeSquads, includeDelegates }) => conversations.list(includeTasks, includeSquads, includeDelegates),
     'conversations.get': ({ id }) => conversations.get(id),
-    'conversations.exportBegin': ({ id, scope }, connection) => conversationExports.begin(connection, id, scope),
+    'conversations.exportList': ({ id, scope = 'full' }) => conversationExportList(exportRecords(id, scope)),
+    'conversations.exportBegin': ({ id, scope, selection }, connection) => conversationExports.begin(connection, id, scope, selection),
     'conversations.exportRead': ({ transferId, offset, length }, connection) => ({ data: conversationExports.read(connection, transferId, offset, length).toString('base64') }),
     'conversations.exportFinish': ({ transferId }, connection) => { conversationExports.finish(connection, transferId); return OK },
 

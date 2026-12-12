@@ -1,4 +1,5 @@
-import { researchRound, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { researchParts, researchRound, type Discussion, type DiscussionPost } from '@antumi/protocol'
+export { researchAssignments, researchParts } from '@antumi/protocol'
 
 // What research does next once nothing is out, decided from what its posts say.
 export type ResearchNext =
@@ -6,32 +7,8 @@ export type ResearchNext =
   | { kind: 'pause'; notice: string }
   | { kind: 'done' }
 
-type Facts = Pick<Discussion, 'round' | 'chairId' | 'members' | 'step'>
+type Facts = Pick<Discussion, 'round' | 'chairId' | 'members' | 'formerMembers' | 'anonymous' | 'step'>
 type Post = Pick<DiscussionPost, 'round' | 'memberId' | 'stage' | 'state' | 'text'>
-
-const LINE = /^\s*[-*]?\s*(?:\*\*)?([^:：*]+?)(?:\*\*)?\s*[:：]\s*(.+)$/
-
-// The parts the chair gave out, by member: lines under its 「分工」 heading as 「- 名字：要查的事」.
-// A name matches a member's, ignoring case; a part for no one, or for the chair, is left out.
-export function researchAssignments(text: string, members: readonly Pick<DiscussionMember, 'id' | 'name'>[], chairId: string): Map<string, string> {
-  const lines = text.split(/\r?\n/)
-  const start = lines.findIndex((line) => /^\s*#*\s*\**\s*分工\s*[:：]?\s*\**\s*$/.test(line))
-  const found = new Map<string, string>()
-  for (const line of start < 0 ? [] : lines.slice(start + 1)) {
-    if (/^\s*#/.test(line) && found.size > 0) break
-    const match = LINE.exec(line)
-    if (!match) continue
-    const member = members.find((each) => each.id !== chairId && each.name.toLowerCase() === match[1]!.trim().toLowerCase())
-    if (member && !found.has(member.id)) found.set(member.id, match[2]!.trim())
-  }
-  return found
-}
-
-function latest(posts: readonly Post[], round: number): Map<string, Post> {
-  const found = new Map<string, Post>()
-  for (const post of posts) if (post.round === round && post.memberId) found.set(post.memberId, post)
-  return found
-}
 
 // retry: the user asked to go on after a pause, so what failed is asked again. A concluded research
 // (step 'summary') goes to the report with the findings it has.
@@ -42,16 +19,22 @@ export function nextResearchStep(discussion: Facts, posts: readonly Post[], retr
   if (discussion.round === 0) return { kind: 'ask', round: 1, memberIds: [chair] }
   const round = discussion.round
   const stage = researchRound(round)
-  const answers = latest(posts, round)
-  if (stage === 'split') {
-    const split = answers.get(chair)
-    if (split?.state !== 'done') return retry ? { kind: 'ask', round, memberIds: [chair] } : { kind: 'pause', notice: '主持人没能拆好题，调研已暂停；继续时重试。' }
-    const parts = researchAssignments(split.text, discussion.members, chair)
+  // A direct reply during a pause is in this round too, but cannot stand in for an assignment.
+  const expected = stage === 'report' ? 'final' : stage
+  const answers = new Map<string, Post>()
+  for (const post of posts) {
+    if (post.round === round && post.stage === expected && post.memberId) answers.set(post.memberId, post)
+  }
+  // An older session may already have reached research with an empty assignment.
+  if (stage === 'split' || stage === 'research') {
+    const split = posts.findLast((post) => post.stage === 'split' && post.memberId === chair)
+    if (split?.state !== 'done') return retry ? { kind: 'ask', round: 1, memberIds: [chair] } : { kind: 'pause', notice: '主持人没能拆好题，调研已暂停；继续时重试。' }
+    const parts = researchParts(discussion, split.text)
     const missing = researchers.filter((member) => !parts.has(member.id))
     if (missing.length > 0) {
-      return retry ? { kind: 'ask', round, memberIds: [chair] } : { kind: 'pause', notice: `拆题没有给 ${missing.map((member) => member.name).join('、')} 分配要查的事，调研已暂停；继续时请主持人重新拆题。` }
+      return retry ? { kind: 'ask', round: 1, memberIds: [chair] } : { kind: 'pause', notice: `拆题没有给 ${missing.map((member) => member.name).join('、')} 分配要查的事，调研已暂停；继续时请主持人重新拆题。` }
     }
-    return { kind: 'ask', round: 2, memberIds: researchers.map((member) => member.id) }
+    if (stage === 'split') return { kind: 'ask', round: 2, memberIds: researchers.map((member) => member.id) }
   }
   if (stage === 'research') {
     const missing = researchers.filter((member) => answers.get(member.id)?.state !== 'done')

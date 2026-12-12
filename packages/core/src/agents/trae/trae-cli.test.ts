@@ -43,7 +43,7 @@ describe('TRAE CLI', () => {
   it('trusts the folder it starts in for this process alone, by its real path', () => {
     const project = path.join(root, 'project')
     mkdirSync(project)
-    symlinkSync(project, path.join(root, 'link'))
+    symlinkSync(project, path.join(root, 'link'), process.platform === 'win32' ? 'junction' : 'dir')
     const real = realpathSync(project)
     const args = trae.command({ providerSessionId: null, resume: false, handoffPath: null, cwd: path.join(root, 'link'), extraProjects: [] }).args
     expect(args).toEqual(['-c', `projects={${JSON.stringify(real)}={trust_level="trusted"}}`, 'acp', 'serve'])

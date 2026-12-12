@@ -10,7 +10,7 @@ import { getLocale, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
 import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
-import { keepHeldPastes, lostPastes, useComposerFiles } from '../composer-files'
+import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
@@ -32,7 +32,7 @@ import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
 import { AgentIcon, CloseIcon, SendIcon } from './icons'
 import { ProjectPicker } from './ProjectPicker'
 import { DraftBranchPicker, useNonGitProjects, useProjectBranches } from './DraftBranchPicker'
-import { composerDraft, composerPending, EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
+import { beginComposerWork, composerDraft, composerPending, EMPTY_DRAFT, finishComposerWork, saveComposerDraft, useComposerPending } from '../composer-drafts'
 import { draftModeKey, rememberedPick, type DraftChoice } from '../draft-choices'
 import { catalogKey, providerFor } from '../model-provider-choice'
 import { ProviderPicker } from './ProviderPicker'
@@ -117,7 +117,7 @@ export function ConversationDraft() {
   useLayoutEffect(() => { if (carry) saveComposerDraft(composerId, draft) }, [composerId, carry, draft])
   const { value, setText, setValue } = useMentionedText(draft, composerId)
   const { text } = value
-  const [busy, setBusy] = useState(false)
+  const busy = useComposerPending(composerId).sending > 0
   // The model provider picked, for whichever agent it serves; null is the agent's own account.
   const [pickedProviderId, setProviderId] = useState<string | null>(() => profile ? profile.modelProvider ?? null : initial ? initial.modelProvider ?? null : carry?.modelProvider ?? (agent ? usePreferences.getState().defaultProviders[agent] : null) ?? null)
   const providerId = profile ? profile.modelProvider ?? null : pickedProviderId
@@ -208,11 +208,11 @@ export function ConversationDraft() {
     images: imagesSupported, mentions: mentionsSupported, pastes: pastedTextSupported, readOnly: busy
   })
   // Written out for the agent picked when it goes, which may not be the one picked before.
-  const writtenMessage = agent ? writeMentionedText(value, agent) : { text, references: [] }
+  const writtenMessage = agent ? writeMentionedText(value, agent, projectPaths[0] ?? null) : { text, references: [] }
   const written = writtenMessage.text
 
   const settingsLoading = Boolean(initial && agent && optionsSupported && catalog === undefined)
-  const canSend = agent !== null && !busy && !settingsLoading && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0)
+  const canSend = agent !== null && !busy && !settingsLoading && !lostPastes(value) && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0)
   const prediction = useComposerPrediction({ route: agent ? { agent, modelProvider: providerId, account: pickedAccount, model: selectedModel } : null,
     draft: text, input: mentionMenu.inputProps.input,
     allowed: !profile && !busy && !settingsLoading && !value.mentions.length && !attached.images.length && !attached.uploading && !files.pasting })
@@ -256,30 +256,34 @@ export function ConversationDraft() {
   }
   // Open before launching; the first message keeps its own delivery and retry state.
   const send = async () => {
-    const expanded = commandMenu.expand(written)
-    if (expanded !== null) {
-      setText(expanded)
-      return
-    }
-    if (!canSend || composerPending(composerId).uploading || composerPending(composerId).pasting) return
-    const submitted = composerDraft(composerId)
+    if (composerPending(composerId).sending) return
     if (lostPastes(value)) {
       useCore.setState({ error: t('composerFiles.pasteLost') })
       return
     }
-    setBusy(true)
-    const created = await create()
-    if (created) {
+    const expanded = commandMenu.expand(written)
+    if (expanded !== null) {
+      if (hasHeldPastes(value)) setValue(expandedPastes(expanded, value))
+      else setText(expanded)
+      return
+    }
+    if (!canSend || composerPending(composerId).uploading || composerPending(composerId).pasting) return
+    const submitted = composerDraft(composerId)
+    const work = beginComposerWork(composerId, 'sending', 1)
+    try {
+      const created = await create()
+      if (!created) return
       // The long pastes go to the conversation now that there is one, their paths into the message.
-      const kept = agent ? writeMentionedText(await keepHeldPastes(created.id, value), agent) : writtenMessage
+      const resolved = await keepHeldPastes(created.id, value)
+      if (!resolved) return
+      const kept = agent ? writeMentionedText(resolved, agent, projectPaths[0] ?? null) : writtenMessage
       const message = kept.text.trim()
       if (await openWithFirstMessage(created, message, attached.images, deferStart, messageReferences(kept, message))) {
         if (composerDraft(composerId) === submitted && !composerPending(composerId).uploading && !composerPending(composerId).pasting) saveComposerDraft(composerId, EMPTY_DRAFT)
+        releaseHeldPastes(value)
         if (carry?.sourceDiscussionDraftKey) clearTransferredDiscussionDraft(carry.sourceDiscussionDraftKey, carry)
       }
-      return
-    }
-    setBusy(false)
+    } finally { finishComposerWork(work) }
   }
   return (
     <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('ConversationDraft.newConversation')}>

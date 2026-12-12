@@ -1,5 +1,6 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
-import { askConfirm, confirmParts, useConfirmDialog } from './confirm-dialog'
+import { askConfirm, askConfirmWithSelection, confirmParts, useConfirmDialog } from './confirm-dialog'
 
 describe('confirm parts', () => {
   it('takes the leading question as the title', () => {
@@ -31,4 +32,12 @@ describe('ask confirm', () => {
     expect(await second).toBe(true)
     expect(useConfirmDialog.getState().asking).toBeNull()
   })
+})
+it('resolves only the active selection and discards a superseded request', async () => {
+  const request = { message: 'Export?', confirm: 'Export', choices: [{ key: 'report', label: 'Report', checked: false }] }
+  const first = askConfirmWithSelection(request)
+  const second = askConfirmWithSelection(request)
+  expect(await first).toBeNull()
+  useConfirmDialog.getState().asking?.answer(true, false, ['report'])
+  expect(await second).toEqual(['report'])
 })

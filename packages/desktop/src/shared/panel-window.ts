@@ -34,6 +34,7 @@ const FileDraftMessage = z.object({
 const FileTabMessage = z.object({
   file: ResolvedFile,
   line: z.number().nullable(),
+  heading: z.string().optional(),
   reveal: z.number(),
   scrollTop: z.number(),
   scrollLeft: z.number(),
@@ -76,7 +77,7 @@ export const PanelCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('focus-tab'), tabId: z.string() }),
   z.object({ type: z.literal('select-terminal'), id: z.string().nullable() }),
   z.object({ type: z.literal('show-files'), scope: FileScopeMessage.nullable().optional() }),
-  z.object({ type: z.literal('open-file'), scope: FileScopeMessage, file: ResolvedFile, line: z.number().nullable() }),
+  z.object({ type: z.literal('open-file'), scope: FileScopeMessage, file: ResolvedFile, line: z.number().nullable(), heading: z.string().optional() }),
   z.object({ type: z.literal('reveal-folder'), scope: FileScopeMessage, folder: z.string() }),
   z.object({ type: z.literal('files-state'), snapshot: FilesSnapshot })
 ])

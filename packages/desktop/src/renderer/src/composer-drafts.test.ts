@@ -34,6 +34,16 @@ describe('composer drafts', () => {
     expect(composerDraft(null).text).toBe('第一条消息')
   })
 
+  it('keeps the same submission pending across remounts and unrelated work until its own finish', () => {
+    const send = beginComposerWork(null, 'sending', 1)
+    const other = beginComposerWork(null, 'pasting', 1)
+    finishComposerWork(other)
+    expect(composerPending(null).sending).toBe(1)
+    expect(composerPending('another').sending).toBe(0)
+    expect(finishComposerWork(send)).toBe(true)
+    expect(composerPending(null).sending).toBe(0)
+  })
+
   it('owns pending work by draft and commits against its latest value', () => {
     const image = { id: `${'a'.repeat(64)}.png`, width: 1, height: 1 }
     saveComposerDraft('one', { ...EMPTY_DRAFT, text: 'first' })

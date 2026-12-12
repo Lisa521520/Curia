@@ -8,6 +8,8 @@
 .search-palette-tab:hover { color: var(--text); }
 .search-palette-tab[aria-selected='true'] { background: var(--fill-2); color: var(--text); }
 .search-palette-list { max-height: min(420px, 60vh); padding: 4px; overflow: auto; }
+.search-palette-archive { display: flex; align-items: center; gap: 6px; padding: 6px 16px; color: var(--text-muted); font-size: var(--ui-secondary-size); cursor: pointer; }
+.search-palette-badge { flex: none; padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-muted); font-size: var(--ui-secondary-size); }
 .search-palette-section + .search-palette-section { margin-top: 4px; }
 .search-palette-heading { margin: 0; padding: 8px 12px 2px; color: var(--text-3); font-size: var(--ui-secondary-size); font-weight: 500; }
 .search-palette-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-radius: var(--radius-sm); cursor: pointer; }

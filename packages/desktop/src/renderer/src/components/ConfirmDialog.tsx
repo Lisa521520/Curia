@@ -8,7 +8,7 @@ import { WarningIcon } from './icons'
 // The app's own confirm box, in every window: the question as the title, what it means under it.
 export function ConfirmDialog() {
   const asking = useConfirmDialog((state) => state.asking)
-  return asking ? <ConfirmForm key={asking.message} /> : null
+  return asking ? <ConfirmForm key={asking.id} /> : null
 }
 
 function ConfirmForm() {
@@ -17,6 +17,7 @@ function ConfirmForm() {
   const submit = useRef<HTMLButtonElement>(null)
   const asking = useConfirmDialog((state) => state.asking)
   const [ticked, setTicked] = useState(asking?.option?.checked ?? false)
+  const [selected, setSelected] = useState(() => new Set(asking?.choices?.filter((choice) => choice.checked).map((choice) => choice.key)))
   // Enter takes the action only when it loses nothing; otherwise focus stays on Cancel, first.
   useEffect(() => {
     dialog.current?.showModal()
@@ -27,16 +28,29 @@ function ConfirmForm() {
   const { message, confirm, cancel, danger, option, answer } = asking
   const { title, body } = confirmParts(message)
   return <dialog ref={dialog} className="modal confirm-dialog" data-danger={danger || undefined} aria-labelledby="confirm-dialog-title" aria-describedby={body ? 'confirm-dialog-body' : undefined} onCancel={(event) => { event.preventDefault(); answer(false) }}>
-    <form className="confirm-dialog-body" onSubmit={(event) => { event.preventDefault(); answer(true, ticked) }}>
+    <form className="confirm-dialog-body" onSubmit={(event) => {
+      event.preventDefault()
+      if (!asking.requireChoice || selected.size) answer(true, ticked, [...selected])
+    }}>
       {danger && <span className="confirm-dialog-icon" aria-hidden="true"><WarningIcon /></span>}
       <div className="confirm-dialog-text">
         <h2 id="confirm-dialog-title">{title}</h2>
         {body && <p id="confirm-dialog-body">{body}</p>}
         {option && <label className="confirm-dialog-option"><input type="checkbox" checked={ticked} onChange={(event) => setTicked(event.target.checked)} />{option.label}</label>}
+        {!!asking.choices?.length && <div className="confirm-dialog-choices">
+          {asking.choices.map((choice) => <label key={choice.key} className="confirm-dialog-option">
+            <input type="checkbox" checked={selected.has(choice.key)} onChange={(event) => {
+              const next = new Set(selected)
+              if (event.target.checked) next.add(choice.key)
+              else next.delete(choice.key)
+              setSelected(next)
+            }} />{choice.label}
+          </label>)}
+        </div>}
       </div>
       <footer className="confirm-dialog-footer">
         <button type="button" className="button" onClick={() => answer(false)}>{cancel ?? t('Common.cancel')}</button>
-        <button ref={submit} type="submit" className={danger ? 'button danger' : 'button primary'}>{confirm}</button>
+        <button ref={submit} disabled={asking.requireChoice && !selected.size} type="submit" className={danger ? 'button danger' : 'button primary'}>{confirm}</button>
       </footer>
     </form>
   </dialog>

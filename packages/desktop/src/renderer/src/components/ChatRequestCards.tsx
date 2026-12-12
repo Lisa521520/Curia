@@ -181,6 +181,7 @@ export function ChatApprovalCard({ conversationId, item, tool, singleApproval = 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
     if (event.key === 'Enter') {
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, a[href]'))) return
       event.preventDefault()
       if (!busy) submit()
     } else if (/^[1-9]$/.test(event.key) && !(event.target instanceof HTMLInputElement)) {
@@ -308,9 +309,10 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
 
   const question = questions[index]
   if (!question) return null
-  const replying = reply.trim() !== ''
+  // Keep both drafts when switching tabs. Only the direct reply tab replaces the individual answers.
+  const replying = mode === 'reply'
   const answer = (each: ChatQuestion) => {
-    if (replying) return [reply.trim()]
+    if (replying) return reply.trim() ? [reply.trim()] : []
     const own = answerOf(picked[each.id] ?? [], typing[each.id] ? typed[each.id] : undefined)
     return own.length > 0 && note.trim() ? [...own, note.trim()] : own
   }
@@ -320,6 +322,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
   const submit = () => void respond('allow', { answers: Object.fromEntries(questions.map((each) => [each.id, answer(each)])) })
   const chosen = picked[question.id] ?? []
   const free = mode !== 'question'
+  const otherKey = question.options.length < 9 ? String(question.options.length + 1) : '0'
 
   const choose = (label: string) => {
     if (question.multiSelect) {
@@ -368,15 +371,15 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
       event.preventDefault()
       const at = rows.findIndex((row) => row === document.activeElement)
       rows[(at + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus()
+    } else if (!free && (event.key === otherKey || event.key === '0')) {
+      event.preventDefault()
+      toggleTyping()
     } else if (/^[1-9]$/.test(event.key) && !free) {
       const option = question.options[Number(event.key) - 1]
       if (option) {
         event.preventDefault()
         choose(option.id ?? option.label)
       }
-    } else if (event.key === '0' && !free) {
-      event.preventDefault()
-      toggleTyping()
     }
   }
 
@@ -398,7 +401,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
             </button>
           ))}
           <button type="button" role="tab" aria-selected={mode === 'note'} className="chat-ask-tab chat-ask-tab-alt" onClick={() => setMode('note')}>{tr('ChatRequestCards.additionalNotes', { value1: note.trim() && <CheckIcon /> })}</button>
-          <button type="button" role="tab" aria-selected={mode === 'reply'} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && <CheckIcon /> })}</button>
+          <button type="button" role="tab" aria-selected={replying} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && reply.trim() && <CheckIcon /> })}</button>
         </div>
         <span className="chat-dock-spacer" />
         {item.async && <span className="chat-ask-async muted">{t('ChatRequestCards.agentHasNotPausedYourAnswerWillBe')}</span>}
@@ -467,7 +470,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
             disabled={busy}
             onClick={toggleTyping}
           >
-            <span className="chat-ask-key" data-multi={question.multiSelect || undefined}>{question.options.length < 9 ? question.options.length + 1 : '…'}</span>
+            <span className="chat-ask-key" data-multi={question.multiSelect || undefined}>{otherKey}</span>
             <span className="chat-ask-text"><span className="chat-ask-label">{t('ChatRequestCards.otherWriteYourOwn')}</span></span>
           </button>
           {typing[question.id] && (

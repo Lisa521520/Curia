@@ -94,6 +94,26 @@ describe('AgentAccountStore', () => {
     expect(await accounts.launch('cursor')).toBeNull()
   })
 
+  it('shows unshared configuration on an existing account without replacing its files', async () => {
+    const accounts = store()
+    const local = process.env.CODEX_HOME!
+    const separate = accounts.home('codex', 'work')!
+    mkdirSync(local, { recursive: true })
+    mkdirSync(separate, { recursive: true })
+    writeFileSync(path.join(local, 'config.toml'), '# local')
+    writeFileSync(path.join(separate, 'config.toml'), '# separate')
+    writeFileSync(path.join(root, 'agent-accounts.json'), JSON.stringify({
+      version: 1, accounts: [{ agent: 'codex', id: 'work', label: null, email: null, plan: null, createdAt: 1 }],
+      active: { codex: 'work' }, autoSwitch: true
+    }))
+    await accounts.load()
+    expect(accounts.list().accounts.find((account) => account.agent === 'codex' && account.id === 'work')?.unsharedConfig).toEqual(['config.toml'])
+    expect(await accounts.launch('codex')).toEqual({ id: 'work', env: { CODEX_HOME: separate } })
+    expect(readFileSync(path.join(separate, 'config.toml'), 'utf8')).toBe('# separate')
+    await accounts.rename('codex', 'work', 'Work')
+    expect(readFileSync(path.join(root, 'agent-accounts.json'), 'utf8')).not.toContain('unsharedConfig')
+  })
+
   it('adds CodeBuddy’s other accounts as API keys, kept in the credential store and run in a folder of their own', async () => {
     const codebuddyOwn = path.join(root, 'own-codebuddy')
     vi.stubEnv('CODEBUDDY_CONFIG_DIR', codebuddyOwn)

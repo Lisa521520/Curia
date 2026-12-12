@@ -200,6 +200,8 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
       event.preventDefault()
       if (!busy && !saving) void stop()
     } else if (event.key === 'Enter') {
+      // Let the focused control (e.g. View plan) handle its own activation.
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('button, a[href]'))) return
       event.preventDefault()
       void submit()
     } else if (/^[1-9]$/.test(event.key) && !(event.target instanceof HTMLInputElement)) {

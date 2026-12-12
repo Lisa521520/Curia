@@ -628,9 +628,13 @@ describe('ConversationService', () => {
 
   it('exports only the current conversation or only its files and attachments when scoped', async () => {
     const parent = await service.create('claude', [root], false, { deferStart: true })
-    await delegateOf(parent.id)
-    expect(service.exportSnapshot(parent.id, [], 'branch').map((record) => record.conversation.id)).toEqual([parent.id])
-    const deliverables = service.exportSnapshot(parent.id, [], 'deliverables')
+    const child = await delegateOf(parent.id)
+    const stages = vi.spyOn(store, 'stages')
+    const children = vi.spyOn(store, 'children')
+    expect(service.exportSnapshot(parent.id, [child.id], 'branch').map((record) => record.conversation.id)).toEqual([parent.id])
+    const deliverables = service.exportSnapshot(parent.id, [child.id], 'deliverables')
+    expect(stages).not.toHaveBeenCalledWith(child.id)
+    expect(children).not.toHaveBeenCalled()
     expect(deliverables.map((record) => record.conversation.id)).toEqual([parent.id])
     const first = deliverables[0]
     if (!first) throw new Error('no deliverables record')

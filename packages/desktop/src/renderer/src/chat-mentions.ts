@@ -33,7 +33,7 @@ export function fileTarget(match: ProjectFileMatch, cwd: string | null): Mention
 }
 
 // A file or folder dropped on the input, by its path on disk.
-export function pathTarget(path: string, kind: 'file' | 'directory', cwd: string | null): MentionTarget {
+export function pathTarget(path: string, kind: 'file' | 'directory', cwd: string | null): Extract<MentionTarget, { kind: 'file' | 'directory' }> {
   const inside = cwd !== null && (path.startsWith(`${cwd}/`) || path.startsWith(`${cwd}\\`))
   return { kind, path, relative: inside ? path.slice(cwd.length + 1) : null }
 }
@@ -127,7 +127,7 @@ export function placeTargets(value: MentionedText, from: number, to: number, tar
 
 // The message as the agent reads it: each name written out as mentionText has it, set apart from
 // text running into it, since Claude takes an @path to the next space.
-export function writeMentionedText(value: MentionedText, agent: AgentKind): { text: string; references: ChatReference[] } {
+export function writeMentionedText(value: MentionedText, agent: AgentKind, cwd?: string | null): { text: string; references: ChatReference[] } {
   let written = ''
   const references: ChatReference[] = []
   let at = 0
@@ -138,8 +138,13 @@ export function writeMentionedText(value: MentionedText, agent: AgentKind): { te
     const trail = next === undefined || /\s/.test(next) ? '' : ' '
     written += lead
     const start = written.length
-    written += mentionText(mention.target, agent)
-    references.push({ start, end: written.length, target: mention.target })
+    // A copied chip may come from another project. Its old relative name only made sense there.
+    const source = mention.target
+    const target = cwd !== undefined && (source.kind === 'file' || source.kind === 'directory') && source.relative !== null
+      ? { ...source, relative: pathTarget(source.path, source.kind, cwd).relative }
+      : source
+    written += mentionText(target, agent)
+    references.push({ start, end: written.length, target })
     written += trail
     at = mention.end
   }

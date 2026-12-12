@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, memberLetter, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, discussionSpeakerName as speakerName, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+export { speakerName }
 
 // What each member of a group chat is sent. A member keeps its own agent session, so after the
 // first message it is sent only what was said since it last spoke.
@@ -7,8 +8,8 @@ import { agentDescriptor, DEFAULT_DISCUSSION_REQUIREMENTS, memberLetter, type Di
 type Members = Pick<Discussion, 'members' | 'formerMembers' | 'anonymous' | 'chairId'>
 
 const CLOSING_TAG = /<\/discussion-post/gi
-const HOLDS = /^立场[:：]\s*维持/
-const VERDICT = /^结论[:：]\s*(通过|需修改)/
+const HOLDS = /^立场[:：]维持$/
+const PASS = /^结论[:：]通过$/
 
 function rules(discussion: Pick<Discussion, 'requirements'>): string[] {
   const requirements = (discussion.requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS).trim()
@@ -17,15 +18,6 @@ function rules(discussion: Pick<Discussion, 'requirements'>): string[] {
     '- 这是只读讨论：可以阅读项目代码、运行只读命令来佐证；不要修改任何文件，不要提交计划或请求执行计划，直接用文字回答。',
     ...(requirements ? ['', '## 用户的讨论要求', requirements] : [])
   ]
-}
-
-// How the others are named to a member: by code when anonymous, so no one leans on a brand. A
-// member's code is its letter, which stays when another leaves.
-export function speakerName(discussion: Members, memberId: string): string {
-  const member = discussion.members.find((each) => each.id === memberId) ?? discussion.formerMembers.find((each) => each.id === memberId)
-  const letter = memberLetter(discussion, memberId)
-  if (!member || !letter) return '已移除的成员'
-  return discussion.anonymous ? `成员 ${letter}` : member.name
 }
 
 function describe(discussion: Members, member: DiscussionMember): string {
@@ -160,7 +152,7 @@ export function holdsPosition(text: string): boolean {
 // so a review that says nothing clear never passes a draft.
 export function reviewVerdict(text: string): 'pass' | 'change' {
   const last = text.trim().split(/\r?\n/).map((line) => line.replace(/[*_`#>\s]/g, '')).filter(Boolean).at(-1) ?? ''
-  return VERDICT.exec(last)?.[1] === '通过' ? 'pass' : 'change'
+  return PASS.test(last) ? 'pass' : 'change'
 }
 
 function reviewers(discussion: Discussion): DiscussionMember[] {

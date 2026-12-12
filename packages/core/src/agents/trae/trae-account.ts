@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { z } from 'zod'
-import { linkShared, type SharedEntry } from '../../agent-account-home'
+import { linkShared, unsharedConfig, type SharedEntry } from '../../agent-account-home'
 import { parseJson } from '../../usage-source'
 import type { AccountSupport } from '../agent-adapter'
 // The user's own folder, as TRAE CLI finds it without Curia (TRAE_HOME, or ~/.trae).
@@ -61,6 +61,7 @@ export const TRAE_SITES: Record<string, { TRAECLI_LOGIN_URL: string; TRAECLI_ACC
 export const traeAccounts: AccountSupport = {
   env: (home) => ({ TRAE_HOME: home }),
   prepare,
+  unsharedConfig: (home) => unsharedConfig(home, traeDefaultHome(), ['traecli.toml', 'AGENTS.md']),
   identity: async (home) => traeIdentity(await readAuth(home)),
   login: PERSONAL_SIGN_IN,
   logout: ['logout'],

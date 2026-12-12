@@ -19,16 +19,17 @@ export function fileScopeParams(scope: FileScope): { conversationId: string } | 
 }
 
 // `dirty`: the editor holds changes not saved to disk.
-export type FileTab = { file: ResolvedFile; line: number | null; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean }
+export type FileTab = { file: ResolvedFile; line: number | null; heading?: string; reveal: number; scrollTop: number; scrollLeft: number; dirty: boolean; preview: boolean }
 // `expanded` lists the open folders of the file tree; null until the user folds one, when every project is open.
 export type FileTabs = { tabs: FileTab[]; active: string | null; wrap: boolean; tree: boolean; expanded: string[] | null }
 export const EMPTY_FILE_TABS: FileTabs = { tabs: [], active: null, wrap: true, tree: true, expanded: null }
 export const useFileTabs = create<Record<string, FileTabs>>()(() => ({}))
 
-export function openedFile(state: FileTabs, file: ResolvedFile, line: number | null): FileTabs {
+export function openedFile(state: FileTabs, file: ResolvedFile, line: number | null, heading?: string): FileTabs {
   const existing = state.tabs.find((tab) => tab.file.path === file.path)
-  const preview = line === null && (existing?.preview ?? (isMarkdownPath(file.path) || isTableTextPath(file.path) || /\.svg$/i.test(file.path)))
-  const tab: FileTab = { file, line, reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview }
+  const anchor = line === null && isMarkdownPath(file.path) ? heading : undefined
+  const preview = line === null && (!!anchor || (existing?.preview ?? (isMarkdownPath(file.path) || isTableTextPath(file.path) || /\.svg$/i.test(file.path))))
+  const tab: FileTab = { file, line, ...(anchor && { heading: anchor }), reveal: (existing?.reveal ?? 0) + 1, scrollTop: existing?.scrollTop ?? 0, scrollLeft: existing?.scrollLeft ?? 0, dirty: existing?.dirty ?? false, preview }
   return { ...state, active: file.path, tabs: existing ? state.tabs.map((each) => each.file.path === file.path ? tab : each) : [...state.tabs, tab] }
 }
 

@@ -8,14 +8,14 @@ import { ChatScrollFollow, opensHistoryDisclosure, scrollKeyIntent } from '../ch
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelId } from '../discussion-model-identity'
 import { taskFromSummary } from '../discussion-task-handoff'
-import { discussionDraftKey, discussionDrafts, useDiscussionDraft } from '../discussion-drafts'
+import { discussionDraftKey, discussionDrafts, editDiscussionDraft, useDiscussionDraft, type DiscussionMentionPick } from '../discussion-drafts'
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, EVERYONE, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, mentionedMembers, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, controlDiscussion, discussionMentionParts, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -191,9 +191,7 @@ function PostHead({ post, member, chair, left, phaseCovered = false }: { post: D
 
 // The user's words with the members it names standing out, as a chat app marks an @.
 function MentionedText({ text, names }: { text: string; names: readonly string[] }) {
-  const tags = [EVERYONE, ...names].map((name) => `@${name}`).sort((a, b) => b.length - a.length)
-  const pattern = new RegExp(`(${tags.map((tag) => tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`)
-  return <>{text.split(pattern).map((part, index) => (tags.includes(part) ? <span key={index} className="discussion-at">{part}</span> : part))}</>
+  return <>{discussionMentionParts(text, names).map((part, index) => part.name ? <span key={index} className="discussion-at">{part.text}</span> : part.text)}</>
 }
 
 function UserPost({ text, names = [], markdown = false, fresh, images, files }: { text: string; names?: readonly string[]; markdown?: boolean; fresh?: boolean; images?: readonly ChatImage[]; files?: readonly string[] }) {
@@ -506,8 +504,8 @@ export function DiscussionView({ id }: { id: string }) {
   const typeface = useChatTypeface()
   const [renaming, setRenaming] = useState(false)
   const draftKey = discussionDraftKey(id)
-  const { data: { text, asTopic }, busy } = useDiscussionDraft(draftKey)
-  const setText = (next: string | ((current: string) => string)) => discussionDrafts.update(draftKey, (data) => ({ ...data, text: typeof next === 'function' ? next(data.text) : next }))
+  const { data: { text, asTopic, mentionPicks }, busy } = useDiscussionDraft(draftKey)
+  const setText = (next: string, caret: number, pick?: DiscussionMentionPick) => discussionDrafts.update(draftKey, (data) => editDiscussionDraft(data, next, caret, pick))
   const setBusy = (value: boolean) => discussionDrafts.runtime(draftKey, () => ({ busy: value }))
   // The next send moves the group on to a new topic rather than adding to this one.
   const setAsTopic = (value: boolean) => discussionDrafts.update(draftKey, (data) => ({ ...data, asTopic: value }))
@@ -540,7 +538,7 @@ export function DiscussionView({ id }: { id: string }) {
   }, [posts, find.open])
 
   if (!discussion) return null
-  const mentions = asTopic ? [] : mentionedMembers(text, discussion.members)
+  const { ids: mentions, ambiguous } = discussionRecipients(asTopic ? '' : text, discussion.members, mentionPicks)
   const busyNamed = discussion.members.filter((member) => mentions.includes(member.id) && member.status !== 'idle')
   const topicBlocked = checkNewDiscussionTopic(discussion) !== null
   const review = discussion.format === 'review'
@@ -549,7 +547,7 @@ export function DiscussionView({ id }: { id: string }) {
   // In a review names wait until nothing is out, so no reviewer sees another's review.
   const mentionBlocked = mentions.length > 0 && checkDiscussionMention(discussion) !== null
   const postBlocker = asTopic || mentions.length ? null : checkDiscussionPost(discussion)
-  const canSend = !busy && !uploading && !attachments.invalid && !archived && (text.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && busyNamed.length === 0 && !mentionBlocked && !postBlocker && !(asTopic && topicBlocked)
+  const canSend = !busy && !uploading && !attachments.invalid && !archived && (text.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && busyNamed.length === 0 && !ambiguous && !mentionBlocked && !postBlocker && !(asTopic && topicBlocked)
   const chairId = discussion.chairId
 
   const act = async (action: DiscussionAction) => {
@@ -568,17 +566,21 @@ export function DiscussionView({ id }: { id: string }) {
       const payload = discussionAttachmentPayload(attachments.images, attachments.files, attachmentsSupported)
       const sent = asTopic ? await newDiscussionTopic(id, said, payload) : await postToDiscussion(id, said, mentions, payload)
       if (sent && discussionDrafts.epoch(draftKey) === epoch) discussionDrafts.update(draftKey, (current) => ({
-        ...current, text: current.text === text ? '' : current.text, asTopic: false, images: [], files: []
+        ...current, ...(current.text === text && current.mentionPicks === mentionPicks ? { text: '', mentionPicks: undefined } : {}), asTopic: false, images: [], files: []
       }))
     } finally { if (discussionDrafts.epoch(draftKey) === epoch) setBusy(false) }
   }
   const mention = (member: DiscussionMember) => {
     const tag = `@${member.name} `
-    discussionDrafts.update(draftKey, (data) => ({
-      ...data,
-      asTopic: false,
-      text: mentionedMembers(data.text, discussion.members).includes(member.id) ? data.text : `${tag}${data.text}`
-    }))
+    discussionDrafts.update(draftKey, (data) => {
+      const draft = { ...data, asTopic: false }
+      const { ids, ambiguous } = discussionRecipients(data.text, discussion.members, data.mentionPicks)
+      if (ids.includes(member.id)) return draft
+      if (ambiguous && ambiguous.name.toLowerCase() === member.name.toLowerCase()) {
+        return editDiscussionDraft(draft, data.text, ambiguous.end, { start: ambiguous.start, end: ambiguous.end, memberId: member.id })
+      }
+      return editDiscussionDraft(draft, tag + data.text, tag.length, { start: 0, end: tag.length - 1, memberId: member.id })
+    })
     input.current?.focus()
   }
 
@@ -652,7 +654,7 @@ export function DiscussionView({ id }: { id: string }) {
                   : t('DiscussionView.addANoteForEveryoneToSeeNext')}
                 {...mentionMenu.inputProps}
                 onChange={(event) => {
-                  setText(event.target.value)
+                  setText(event.target.value, event.target.selectionStart)
                   mentionMenu.track(event.target)
                 }}
                 onKeyDown={(event) => {
@@ -690,6 +692,7 @@ export function DiscussionView({ id }: { id: string }) {
                   </SlidingSegments>
                 )}
                 {asTopic && topicBlocked && <span className="chat-options-note muted">{t('DiscussionView.membersAreStillSpeakingPauseOrWaitUntil_917')}</span>}
+                {ambiguous && <button type="button" className="link-button" onClick={() => mentionMenu.chooseAt(ambiguous.end)}>{t('DiscussionView.ambiguousMention', { name: ambiguous.name })}</button>}
                 {mentionBlocked && <span className="chat-options-note muted">{t(research ? 'DiscussionView.namesWaitForResearch' : 'DiscussionView.namesWaitForTheReview')}</span>}
                 {busyNamed.length > 0 && <span className="chat-options-note muted">{tr('DiscussionView.isStillSpeakingWaitBeforeAskingAgain', { value1: busyNamed.map((member) => member.name).join('、') })}</span>}
                 <span className="chat-dock-spacer" />

@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from '../i18n'
 import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
@@ -11,6 +12,7 @@ import { tags } from '@lezer/highlight'
 import { perform } from '../core-store'
 import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
+import { isTableTextPath } from '../file-links'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { ChatIcon, CheckIcon, CopyIcon, DocumentIcon } from './icons'
@@ -23,6 +25,7 @@ import { usePreferences } from '../preferences'
 import { resolveMarkdownTheme } from '../markdown-theme-packs'
 
 const FileMarkdown = lazy(() => import('./FileMarkdown').then((module) => ({ default: module.FileMarkdown })))
+const DraftTable = lazy(() => import('./DocumentPreview').then((module) => ({ default: module.DraftTable })))
 
 const highlight = HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--code-keyword)' },
@@ -239,7 +242,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
   useEffect(() => {
     if (preview) setPreviewText(editor.current?.state.sliceDoc() ?? disk.text)
     else editor.current?.requestMeasure()
-  }, [preview, disk])
+  }, [preview, disk, tab.dirty])
   useEffect(() => {
     const view = editor.current
     if (!view || tab.line === null) return
@@ -262,7 +265,9 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : isTableTextPath(path)
+      ? <Suspense fallback={<p role="status">{t('DocumentPreview.loading')}</p>}><DraftTable text={previewText} format={/\.tsv$/i.test(path) ? 'tsv' : 'csv'} /></Suspense>
+      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} heading={tab.heading} reveal={tab.reveal} container={rendered} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current

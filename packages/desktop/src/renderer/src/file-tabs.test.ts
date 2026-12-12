@@ -1,9 +1,20 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, expect, it } from 'vitest'
 import type { ResolvedFile } from '@antumi/protocol'
 import { closedFile, EMPTY_FILE_TABS, expandedFolders, exportFileTabs, fileDraft, fileScopeKey, fileScopeParams, forgetFileTabs, importFileTabs, keepFileDraft, markedDirty, openedFile, registerFileDraft, revealedFile, revealedFolder, saveFileScroll, toggledFolder, updateFileTabs, useFileTabs } from './file-tabs'
 
 const file: ResolvedFile = { path: '/project/a.ts', root: '/project', relative: 'a.ts', kind: 'file' }
 afterEach(() => importFileTabs({ tabs: {}, drafts: [] }))
+
+it('reopens Markdown in preview at the requested heading, with explicit line numbers taking priority', () => {
+  const md = { ...file, path: '/project/guide.md' }
+  const source = openedFile(EMPTY_FILE_TABS, md, 2)
+  const preview = openedFile(source, md, null, '安装-1')
+  expect(preview.tabs[0]).toMatchObject({ preview: true, heading: '安装-1', reveal: 2 })
+  const line = openedFile(preview, md, 10, '安装')
+  expect(line.tabs[0]).toMatchObject({ preview: false, line: 10 })
+  expect(line.tabs[0]?.heading).toBeUndefined()
+})
 
 it('deduplicates file tabs while honoring another request to reveal a line', () => {
   const first = openedFile(EMPTY_FILE_TABS, file, 10)

@@ -2,7 +2,9 @@ import { AGENT_KINDS, type AgentKind, type Conversation, type Discussion, type T
 import { getLocale, t } from './i18n'
 import { agentLabel } from './labels'
 import { conversationState, delegationNeedsInput } from './conversation-state'
-import { primaryProjectName, projectName } from './components/ProjectPicker'
+import { primaryProjectName, projectLocation, projectName } from './components/ProjectPicker'
+import { projectColorKey } from './project-colors'
+import { projectFolderName } from './project-names'
 import type { Preferences } from './preferences'
 
 type GroupBy = Preferences['conversationGroup']
@@ -131,13 +133,22 @@ export function arrangeItems(items: readonly ListItem[], by: GroupBy, sort: Sort
   const top: ItemGroup[] = pinned.length > 0 ? [{ key: 'pinned', label: t('ConversationList.pinned'), rank: -1, items: pinned }] : []
   if (by === 'none') return rest.length > 0 ? [...top, { key: 'all', label: null, rank: 0, items: rest }] : top
   const groups = new Map<string, ItemGroup>()
+  const names = new Map<string, number>()
   for (const item of rest) {
     const { label, rank } = groupOf(item, by)
     const project = by === 'project' ? fields(item).projectPaths[0] : undefined
     const mark = by === 'agent' ? (item.kind !== 'discussion' ? { agent: item.conversation.agent } : { discussions: true as const }) : {}
-    const group = groups.get(label) ?? { key: `group:${label}`, label, rank, items: [], ...(project ? { project } : {}), ...mark }
+    const key = project ? `path:${projectColorKey(project)}` : `group:${label}`
+    const group = groups.get(key) ?? { key, label, rank, items: [], ...(project ? { project } : {}), ...mark }
+    if (by === 'project' && !groups.has(key)) names.set(label, (names.get(label) ?? 0) + 1)
     group.items.push(item)
-    groups.set(label, group)
+    groups.set(key, group)
+  }
+  // A folder name or an alias can stand for several projects. Keep their actions and headings distinct.
+  for (const group of groups.values()) {
+    if (!group.project || !group.label || names.get(group.label) === 1) continue
+    const location = group.label === projectFolderName(group.project) ? projectLocation(group.project) : group.project
+    group.label = `${group.label} · ${location}`
   }
   return [...top, ...[...groups.values()].sort((a, b) => a.rank - b.rank || (a.label ?? '').localeCompare(b.label ?? '', getLocale()))]
 }

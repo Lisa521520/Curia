@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSy
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_DISCUSSION_REQUIREMENTS, type Discussion, type DiscussionCreate, type DiscussionPost, type ModelProviderInput } from '@antumi/protocol'
+import { DEFAULT_DISCUSSION_REQUIREMENTS, researchSteps, reviewSteps, type Discussion, type DiscussionCreate, type DiscussionPost, type ModelProviderInput } from '@antumi/protocol'
 import { DatabaseSync } from 'node:sqlite'
 import { AttachmentStore } from './attachment-store'
 import { pngBytes } from './image-fixtures'
@@ -467,6 +467,16 @@ describe('DiscussionService', () => {
     expect(discussions.get(discussion.id).images?.map((image) => image.id)).toEqual([one.id])
     expect(discussions.posts(discussion.id).find((item) => item.id === post.id)?.files).toEqual([canonical])
     expect(discussions.posts(discussion.id).find((item) => item.id === topic.id)?.images?.map((image) => image.id)).toEqual([three.id])
+  })
+
+  it('flags an inferred attachment encoding before quoting the preview', async () => {
+    const file = path.join(root, '中文.txt')
+    writeFileSync(file, '测试文档', 'utf16le')
+    const discussion = await discussions.create(fields({ maxRounds: 1, files: [file] }))
+    await until(() => state(discussion.id) === 'done')
+    const prompt = prompts(discussion, 'Bob')[0]
+    expect(prompt).toContain('暂按 UTF-16LE 解读')
+    expect(prompt).toContain('"测试文档"')
   })
 
   it('keeps a text-only member in the discussion with a read-only image reference rather than a false vision claim', async () => {
@@ -1012,6 +1022,62 @@ describe('DiscussionService', () => {
       await until(() => state(discussion.id) === 'done' && discussions.posts(discussion.id).filter((post) => post.stage === 'final').length === 2)
     })
 
+    it.each(['conclude', 'nextRound', 'post'])('restarts a missing draft before requesting reviews after %s', async (action) => {
+      answer = () => null
+      const discussion = await discussions.create(review())
+      const { id } = discussion
+      await until(() => state(id) === 'paused')
+      expect(stages(discussions.posts(id))).toEqual(['1:draft:failed'])
+      answer = (member) => member === 'Ann' ? 'recovered draft' : '结论：通过'
+      if (action === 'conclude') {
+        await discussions.control(id, 'conclude')
+        expect(state(id)).toBe('paused')
+        await discussions.control(id, 'resume')
+      } else if (action === 'nextRound') await discussions.control(id, 'nextRound')
+      else await discussions.post(id, 'Keep the examples.')
+      await until(() => state(id) === 'done')
+      const author = prompts(discussion, 'Ann')
+      expect(author).toHaveLength(2)
+      if (action === 'post') expect(author[1]).toContain('Keep the examples.')
+      for (const name of ['Bob', 'Cid']) expect(prompts(discussion, name)[0]).toContain('recovered draft')
+      expect(stages(discussions.posts(id))).toEqual(['1:draft:failed', ...(action === 'post' ? ['1:null:done'] : []), '1:draft:done', '2:review:done:pass', '2:review:done:pass', '2:final:done:pass'])
+    })
+
+    it('retries the missing revision before re-reviewing it and does not present an older final as current', async () => {
+      answer = (name) => name === 'Ann' ? 'draft one' : '结论：通过'
+      const discussion = await discussions.create(review())
+      const { id } = discussion
+      await until(() => state(id) === 'done')
+      answer = () => null
+      await discussions.post(id, 'Rewrite it.')
+      await until(() => state(id) === 'paused')
+      expect(reviewSteps(discussions.get(id), discussions.posts(id)).at(-1)).toMatchObject({ stage: 'final', state: 'todo' })
+      answer = (name) => name === 'Ann' ? 'draft two' : '结论：通过'
+      await discussions.control(id, 'nextRound')
+      await until(() => state(id) === 'done')
+      expect(prompts(discussion, 'Bob').at(-1)).toContain('draft two')
+      expect(discussions.posts(id).at(-1)).toMatchObject({ text: 'draft two', stage: 'final', version: 2, verdict: 'pass' })
+    })
+
+    it('keeps a named reply separate from the missing review when resuming', async () => {
+      answer = (member) => member === 'Ann' ? 'draft' : member === 'Bob' ? null : 'Cid independent review\n结论：通过'
+      const discussion = await discussions.create(review())
+      await until(() => state(discussion.id) === 'paused')
+      answer = (_, prompt) => prompt.includes('## 用户点名问你') ? '你好' : '结论：通过'
+      await discussions.post(discussion.id, '@Bob 你好', [by(discussion, 'Bob').id])
+      await until(() => discussions.posts(discussion.id).some((post) => post.kind === 'reply' && post.state === 'done'))
+      await discussions.control(discussion.id, 'resume')
+      await until(() => state(discussion.id) === 'done')
+      const posts = discussions.posts(discussion.id)
+      expect(posts.filter((post) => post.stage === 'review' && post.memberId === by(discussion, 'Bob').id).map((post) => post.state)).toEqual(['failed', 'done'])
+      const bob = prompts(discussion, 'Bob')
+      expect(bob).toHaveLength(3)
+      expect(bob[1]).toContain('@Bob 你好')
+      expect(bob[2]).toContain('draft')
+      expect(bob.join('\n')).not.toContain('Cid independent review')
+      expect(posts.at(-1)).toMatchObject({ stage: 'final', version: 1, verdict: 'pass' })
+    })
+
     it('rejects an ordinary post during the final review rather than recording an undeliverable message', async () => {
       answer = (member, prompt) => prompt.includes('评审第') ? `${member}: no\n结论：需修改` : `${member} draft`
       const reply = daemon.reply
@@ -1092,6 +1158,69 @@ describe('DiscussionService', () => {
       await until(() => discussions.posts(discussion.id).some((post) => post.kind === 'reply' && post.state === 'done'))
     })
 
+    it('assigns anonymous parts using the same member codes the chair was shown', async () => {
+      answer = (member, prompt) => prompt.includes('## 拆题') ? '分工：\n- 成员 B：查失效策略\n- 成员 A：查缓存放哪' : `${member} done`
+      const discussion = await discussions.create(research({ anonymous: true }))
+      await until(() => state(discussion.id) !== 'running')
+      expect(state(discussion.id)).toBe('done')
+      expect(prompts(discussion, 'Cid')[0]).toContain('- 成员 A')
+      expect(prompts(discussion, 'Cid')[0]).not.toContain('Ann')
+      expect(prompts(discussion, 'Ann')[0]).toContain('查缓存放哪')
+      expect(prompts(discussion, 'Bob')[0]).toContain('查失效策略')
+      expect(stages(discussions.posts(discussion.id)).at(-1)).toBe('3:final:done')
+    })
+
+    it.each([
+      ['split', 'Cid', '## 拆题'],
+      ['research', 'Bob', '## 你负责的部分'],
+      ['final', 'Cid', '## 汇总']
+    ])('retries a failed %s after a successful named reply in the same round', async (stage, name, heading) => {
+      let failing = true
+      answer = (member, prompt) => {
+        if (failing && member === name && prompt.includes(heading)) return null
+        if (prompt.includes('## 用户点名问你')) return '你好'
+        return prompt.includes('## 拆题') ? split : `${member} done`
+      }
+      const discussion = await discussions.create(research())
+      await until(() => state(discussion.id) === 'paused')
+      const member = by(discussion, name)
+      failing = false
+      await discussions.post(discussion.id, `@${name} 你好`, [member.id])
+      await until(() => discussions.posts(discussion.id).some((post) => post.kind === 'reply' && post.state === 'done'))
+      await discussions.control(discussion.id, 'resume')
+      await until(() => state(discussion.id) === 'done')
+      const posts = discussions.posts(discussion.id)
+      expect(posts.filter((post) => post.memberId === member.id && post.stage === stage).map((post) => post.state)).toEqual(['failed', 'done'])
+      if (stage === 'research') {
+        const bob = prompts(discussion, 'Bob')
+        expect(bob).toHaveLength(3)
+        expect(bob[1]).toContain('@Bob 你好')
+        expect(bob.join('\n')).not.toContain('Ann done')
+        expect(bob[2]).toContain('查失效策略')
+      }
+      expect(posts.at(-1)).toMatchObject({ stage: 'final', state: 'done', text: 'Cid done' })
+    })
+
+    it.each(['Bob：供应链', 'Bob:供应链'])('rejects empty parts and hands a valid split to %s by the entire name', async (name) => {
+      let retry = false
+      answer = (member, prompt) => prompt.includes('## 拆题')
+        ? '分工：\n- ' + name + '：' + (retry ? '查交货速度' : '  ') + '\n- Bob: 查成本'
+        : member + ' done'
+      const members = [name, 'Bob', 'Cid'].map((label) => ({ agent: 'claude' as const, name: label }))
+      const discussion = await discussions.create(research({ members }))
+      const { id } = discussion
+      await until(() => state(id) === 'paused')
+      expect(discussions.posts(id).at(-1)?.text).toContain('没有给 ' + name + ' 分配')
+      expect(researchSteps(discussions.get(id), discussions.posts(id))[0]).toMatchObject({ state: 'failed', done: 0 })
+      expect(prompts(discussion, name)).toHaveLength(0)
+      retry = true
+      await discussions.control(id, 'resume')
+      await until(() => state(id) === 'done')
+      expect(prompts(discussion, name)[0]).toContain('## 你负责的部分\n查交货速度')
+      expect(prompts(discussion, 'Bob')[0]).toContain('## 你负责的部分\n查成本')
+      expect(researchSteps(discussions.get(id), discussions.posts(id)).map((step) => step.state)).toEqual(['done', 'done', 'done'])
+    })
+
     it('pauses on a split that leaves a member out, and asks the chair again going on', async () => {
       let splits = 0
       answer = (member, prompt) => prompt.includes('## 拆题') ? (++splits === 1 ? '分工：\n- Ann：全部' : split) : prompt.includes('## 汇总') ? 'report' : `${member} found`
@@ -1102,6 +1231,24 @@ describe('DiscussionService', () => {
       await until(() => state(discussion.id) === 'done')
       expect(splits).toBe(2)
       await expect(discussions.control(discussion.id, 'nextRound')).rejects.toMatchObject({ reason: 'discussion-format' })
+    })
+
+    it('asks the chair to replace an empty assignment on resuming an older session already researching', async () => {
+      answer = (member, prompt) => prompt.includes('## 拆题') ? split : member === 'Bob' ? null : member + ' done'
+      const discussion = await discussions.create(research())
+      const { id } = discussion
+      await until(() => state(id) === 'paused')
+      expect(discussions.get(id).round).toBe(2)
+      const db = new DatabaseSync(path.join(root, 'antumi.db'))
+      try {
+        db.prepare("UPDATE discussion_posts SET text = ? WHERE discussion_id = ? AND stage = 'split'").run(split.replace('查失效策略', '  '), id)
+      } finally { db.close() }
+      answer = (member, prompt) => prompt.includes('## 拆题') ? split.replace('查失效策略', '新任务') : member + ' done'
+      await discussions.control(id, 'resume')
+      await until(() => state(id) === 'done')
+      expect(prompts(discussion, 'Cid').filter((prompt) => prompt.includes('## 拆题'))).toHaveLength(2)
+      expect(prompts(discussion, 'Bob')).toHaveLength(2)
+      expect(prompts(discussion, 'Bob')[1]).toContain('## 你负责的部分\n新任务')
     })
 
     it('reports on the findings in once concluded, without one still failing', async () => {

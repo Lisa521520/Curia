@@ -59,6 +59,10 @@ export function composerDraft(conversationId: string | null): ComposerDraft {
   return drafts[keyOf(conversationId)] ?? EMPTY_DRAFT
 }
 
+export function draftReferencesFile(path: string): boolean {
+  return Object.values(drafts).some((draft) => draft.mentions.some(({ target }) => target.kind === 'file' && target.path === path))
+}
+
 export function useComposerDraft(conversationId: string | null | undefined): ComposerDraft {
   const snapshot = () => conversationId === undefined ? EMPTY_DRAFT : composerDraft(conversationId)
   return useSyncExternalStore(subscribe, snapshot, snapshot)
@@ -105,11 +109,11 @@ export function updateComposerDraft(conversationId: string | null, change: (draf
   storeDraft(conversationId, change(current), queueEditsOf(conversationId), false)
 }
 
-// Pending uploads and pastes are runtime-only; results are persisted as ordinary draft references.
-type ComposerPending = { uploading: number; pasting: number }
+// Pending uploads, pastes and submissions are runtime-only; results are persisted as ordinary draft references.
+type ComposerPending = { uploading: number; pasting: number; sending: number }
 type PendingEntry = ComposerPending & { epoch: symbol }
 type WorkToken = { id: string | null; kind: keyof ComposerPending; count: number; epoch: symbol; done?: boolean }
-const EMPTY_PENDING: ComposerPending = { uploading: 0, pasting: 0 }
+const EMPTY_PENDING: ComposerPending = { uploading: 0, pasting: 0, sending: 0 }
 const pendingWork = new Map<string, PendingEntry>()
 
 export function composerPending(id: string | null): ComposerPending {
@@ -137,7 +141,7 @@ export function finishComposerWork(token: WorkToken, change?: (draft: ComposerDr
   const entry = pendingWork.get(key)
   if (!entry || entry.epoch !== token.epoch) return true
   const next = { ...entry, [token.kind]: Math.max(0, entry[token.kind] - token.count) }
-  if (next.uploading || next.pasting) pendingWork.set(key, next)
+  if (next.uploading || next.pasting || next.sending) pendingWork.set(key, next)
   else pendingWork.delete(key)
   publish()
   return true

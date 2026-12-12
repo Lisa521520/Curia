@@ -49,6 +49,32 @@ describe('conversations and group chats in the sidebar', () => {
     expect(html).toContain('无项目')
   })
 
+  it('keeps previously folded same-named projects folded and lets each folder open independently', () => {
+    const a = { ...chat(1, 'First', null), projectPaths: ['C:/workA/app'] }
+    const b = { ...chat(2, 'Second', null), projectPaths: ['D:/workB/app'] }
+    useCore.setState({ conversations: { [a.id]: a, [b.id]: b }, discussions: {} })
+    usePreferences.setState({ foldedConversationGroups: ['project:group:app'] })
+    const legacy = renderToStaticMarkup(createElement(ConversationList))
+    expect(legacy).toContain('app · C:/workA')
+    expect(legacy).toContain('app · D:/workB')
+    expect(legacy).not.toContain('data-conversation-id')
+    usePreferences.setState({ foldedConversationGroups: ['project:path:C:/workA/app'] })
+    const opened = renderToStaticMarkup(createElement(ConversationList))
+    expect(opened).not.toContain(`data-conversation-id="${a.id}"`)
+    expect(opened).toContain(`data-conversation-id="${b.id}"`)
+  })
+
+  it('keeps a folder named like the unassigned group separate from that group', () => {
+    const a = { ...chat(1, 'First', null), projectPaths: ['/work/无项目'] }
+    const b = chat(2, 'Second', null)
+    useCore.setState({ conversations: { [a.id]: a, [b.id]: b }, discussions: {} })
+    usePreferences.setState({ foldedConversationGroups: ['project:group:无项目'] })
+    const html = renderToStaticMarkup(createElement(ConversationList))
+    expect(html).toContain('无项目 · /work')
+    expect(html).toContain(`data-conversation-id="${a.id}"`)
+    expect(html).not.toContain(`data-conversation-id="${b.id}"`)
+  })
+
   it('keeps the most urgent status compact while the tooltip includes every state', () => {
     const first = { ...chat(1, '等待批准', null), sessionId: 's', chat: { turn: 'awaiting' as const } }
     const second = { ...chat(2, '正在运行', null), sessionId: 's', chat: { turn: 'running' as const } }

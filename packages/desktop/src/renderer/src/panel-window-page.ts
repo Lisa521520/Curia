@@ -88,7 +88,7 @@ function apply(command: PanelCommand): void {
     return
   }
   if (command.type === 'open-file') {
-    showResolvedFile(command.scope, command.file, command.line)
+    showResolvedFile(command.scope, command.file, command.line, command.heading)
     return
   }
   if (command.type === 'reveal-folder') {

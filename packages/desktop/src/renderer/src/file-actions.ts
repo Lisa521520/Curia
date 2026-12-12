@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
 import type { ResolvedFile } from '@antumi/protocol'
 import { perform, showFilesPanel, showError, useCore } from './core-store'
@@ -25,13 +26,13 @@ function filesAreOut(): boolean {
   return useCore.getState().panelWindows.includes('files')
 }
 
-export function showResolvedFile(scope: FileScope, file: ResolvedFile, line: number | null): void {
+export function showResolvedFile(scope: FileScope, file: ResolvedFile, line: number | null, heading?: string): void {
   if (filesAreOut()) {
-    sendPanelCommand('files', { type: 'open-file', scope: wireScope(scope), file, line })
+    sendPanelCommand('files', { type: 'open-file', scope: wireScope(scope), file, line, heading })
     focusPanelWindow('files')
     return
   }
-  updateFileTabs(fileScopeKey(scope), (state) => openedFile(state, file, line))
+  updateFileTabs(fileScopeKey(scope), (state) => openedFile(state, file, line, heading))
   showFilesPanel(scope)
 }
 
@@ -56,7 +57,7 @@ export async function resolveChatFile(scope: FileScope, reference: FileReference
 export async function showChatFile(scope: FileScope, reference: FileReference): Promise<void> {
   if (filePreviewSupported()) {
     const found = await resolveChatFile(scope, reference)
-    if (found) showResolvedFile(scope, found, reference.line)
+    if (found) showResolvedFile(scope, found, reference.line, reference.heading)
   } else if (canRevealFile()) {
     if (await revealFile(fileCandidates(reference.path, scope.roots))) return
     const found = useCore.getState().rpc?.features.includes('find-file')

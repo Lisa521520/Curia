@@ -1,7 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
-import { getLocale, localized, t, useLocale } from '../i18n'
+import { SHORTCUTS, SHORTCUT_GROUP_LABELS } from '../../../shared/keyboard-shortcuts'
+import { getLocale, localized, messageSearchText, t, useLocale } from '../i18n'
 import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
@@ -17,7 +18,7 @@ import { SettingsEmptyState } from './SettingsEmptyState'
 import { SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
-import { LiteAppearanceSettings } from './LiteAppearanceSettings'
+import { appearanceSearchText, LiteAppearanceSettings } from './LiteAppearanceSettings'
 import { SessionBellSettings } from './SessionBellSettings'
 import { HistorySessionsSettings } from './ResumableSessions'
 import { ShortcutsSettings } from './ShortcutsDialog'
@@ -170,10 +171,19 @@ function GitRow() {
   )
 }
 
+const GROUPS = localized(() => ({
+  app: t('SettingsPage.groupApp'),
+  integrations: t('SettingsPage.groupIntegrations'),
+  network: t('SettingsPage.groupNetwork'),
+  permissions: t('SettingsPage.groupPermissions'),
+  remote: t('SettingsPage.groupRemote'),
+  guide: t('SettingsPage.groupGuide')
+}))
+
 type Section = {
   id: string
   title: string
-  group: 'app' | 'integrations' | 'network' | 'permissions' | 'remote' | 'guide'
+  group: keyof typeof GROUPS
   Icon: () => ReactElement
   Body: () => ReactElement
 }
@@ -192,18 +202,40 @@ const SECTIONS: readonly Section[] = localized(() => ([
   { id: 'shortcuts', title: t('ShortcutsDialog.title'), group: 'guide', Icon: TerminalIcon, Body: ShortcutsSettings }
 ]))
 
+// Search the labels of unmounted sections without starting their effects or fetching their data.
+const terms = (...labels: string[]) => labels.map(messageSearchText).join(' ')
 const SEARCH_TERMS: Record<string, string> = {
-  appearance: '半透明侧边栏 半透明 侧栏 透明 translucent sidebar transparency 颜色 模式 主题 强调色 背景 前景 字体 字号 动效 语言 theme colour color font motion language appearance',
-  'session-bell': '通知 铃声 回合 提问 审批 后台 notification bell approval question',
-  'model-providers': '服务商 模型 接口 导入 API Key providers models endpoint',
-  agents: '安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
-  accounts: '账号 登录 额度 切换 account login quota',
-  'agent-proxy': '代理 连接 网络 系统 手动 proxy network connection',
-  permissions: '权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
-  'backend-location': '运行位置 远程 Linux SSH WSL 服务器 backend remote',
-  mobile: '手机 微信 配对 安卓 鸿蒙 远程 WiFi Tailscale WireGuard mobile wechat',
-  history: '引导 历史 会话 导入 恢复 history sessions import resume guide',
-  shortcuts: '引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide'
+  appearance: terms('侧栏 透明 transparency colour appearance', appearanceSearchText, t('SettingsPage.theme')),
+  'session-bell': terms('通知 铃声 回合 提问 审批 后台 notification bell approval question 桌面通知 普通会话提醒事件 通知测试 Desktop notifications Session events Notification test',
+    t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval')),
+  'model-providers': terms('服务商 模型 接口 导入 API Key providers models endpoint',
+    t('ModelProviderSettings.plan'), t('ModelProviderSettings.addresses'), t('ModelProviderSettings.smallJobs'), t('SettingsPage.providerAdvanced')),
+  agents: terms('安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
+    t('InstalledAgentsSettings.backend'), t('InstalledAgentsSettings.installed'), t('InstalledAgentsSettings.availableToInstall'), t('InstalledAgentsSettings.notSupportedYet')),
+  accounts: terms('账号 登录 额度 切换 account login quota', t('AgentAccounts.autoSwitch'), t('AgentAccounts.optionalName'), t('AgentAccounts.apiKey')),
+  'agent-proxy': terms('代理 连接 网络 系统 手动 proxy network connection 配置方式 Configuration HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY',
+    t('AgentProxy.globalTitle'), t('AgentProxy.mode'), t('AgentProxy.systemDetected'), t('AgentProxy.address'), t('AgentProxy.testTitle'), t('AgentProxy.cliTitle')),
+  permissions: terms('权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
+    t('ComposerPredictions.setting'), t('SettingsPage.maximumConcurrentAgents'), t('SettingsPage.perAgentLimits'),
+    t('SettingsPage.letClaudeCodeUseYourChrome'), t('SettingsPage.letAgentsReadYourAntumiRecords'), t('SettingsPage.alwaysAllowedSites')),
+  'backend-location': terms('运行位置 远程 Linux SSH WSL 服务器 backend remote',
+    t('BackendLocation.running'), t('BackendLocation.choose'), t('BackendLocation.sshHost')),
+  mobile: terms('手机 微信 配对 安卓 鸿蒙 远程 WiFi Tailscale WireGuard mobile wechat',
+    t('MobileSettings.ways'), t('MobileSettings.app'), t('MobileSettings.allow'), t('MobileSettings.state'), t('MobileSettings.guide'),
+    t('MobileSettings.devices'), t('MobileSettings.addPhone'), t('MobileSettings.push'), t('MobileSettings.pushUrl'), t('MobileSettings.download'),
+    t('MobileSettings.android'), t('MobileSettings.harmony'), t('MobileSettings.port'), t('MobileSettings.wifi'), t('MobileSettings.extraHosts'),
+    t('MobileSettings.relay'), t('MobileSettings.bridge'), t('WechatRemote.title'), t('WechatRemote.connection'), t('WechatRemote.account'),
+    t('WechatRemote.conversation'), t('WechatRemote.enabled'), t('WechatRemote.authorizedConversations')),
+  history: terms('引导 历史 会话 导入 恢复 history sessions import resume guide', t('ResumableSessions.search')),
+  shortcuts: terms('引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide',
+    ...Object.values(SHORTCUT_GROUP_LABELS).map((label) => t(label)), ...Object.values(SHORTCUTS).map(({ label }) => t(label)))
+}
+
+export function matchingSettingsSections(query: string): readonly Section[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return SECTIONS
+  return SECTIONS.filter((section) => [GROUPS[section.group], section.title, SEARCH_TERMS[section.id]]
+    .some((text) => text?.toLowerCase().includes(needle)))
 }
 
 const keepDraftSections = new Set(['model-providers', 'agent-proxy'])
@@ -220,7 +252,7 @@ export function SettingsPage() {
   const requestedId = useCore((state) => state.settingsSection)
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : requestedId
   const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS[0]!
-  const matches = SECTIONS.filter((section) => (section.title + ' ' + SEARCH_TERMS[section.id]).toLowerCase().includes(query.trim().toLowerCase()))
+  const matches = matchingSettingsSections(query)
   useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
   useEffect(() => {
     if (!open) {
@@ -245,14 +277,7 @@ export function SettingsPage() {
           <input type="search" className="settings-search" aria-label={getLocale() === 'zh-CN' ? '搜索设置' : 'Search settings'} placeholder={getLocale() === 'zh-CN' ? '搜索设置' : 'Search settings'} value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
         <nav className="settings-groups">
-          {([
-            ['app', t('SettingsPage.groupApp')],
-            ['integrations', t('SettingsPage.groupIntegrations')],
-            ['network', t('SettingsPage.groupNetwork')],
-            ['permissions', t('SettingsPage.groupPermissions')],
-            ['remote', t('SettingsPage.groupRemote')],
-            ['guide', t('SettingsPage.groupGuide')]
-          ] as const).filter(([group]) => matches.some((section) => section.group === group)).map(([group, label]) => (
+          {Object.entries(GROUPS).filter(([group]) => matches.some((section) => section.group === group)).map(([group, label]) => (
             <div className="settings-nav-group" key={group}>
               <div className="settings-nav-group-label">{label}</div>
               {matches.filter((section) => section.group === group).map((section) => (
