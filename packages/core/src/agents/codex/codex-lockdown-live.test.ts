@@ -88,24 +88,12 @@ describe.skipIf(!live)('Codex channel isolation with the real CLI', () => {
   }
 
   function channelLaunch(repo: string, port: number, modelId: string): AgentLaunch {
-    const loader = fileURLToPath(new URL('../../../node_modules/tsx/dist/loader.mjs', import.meta.url))
-    const toolsModule = fileURLToPath(new URL('../../channel-tools/index.ts', import.meta.url))
-    const handlerModule = fileURLToPath(new URL('../../mcp-channel-tools.ts', import.meta.url))
-    const mcpScript = `
-      import { createInterface } from 'node:readline';
-      import { runChannelTool } from ${JSON.stringify(toolsModule)};
-      import { channelMcpHandler } from ${JSON.stringify(handlerModule)};
-      const createTask=async input=>({id:'task0063-live',title:input.title,status:'pending'});
-      const handle=channelMcpHandler((tool,args)=>runChannelTool({roots:[${JSON.stringify(repo)}],createTask},tool,args));
-      const lines=createInterface({input:process.stdin});
-      lines.on('line',async line=>{
-        const result=await handle(line);
-        if(result)process.stdout.write(JSON.stringify(result)+'\\n');
-      });`
+    const loader = new URL('../../../node_modules/tsx/dist/loader.mjs', import.meta.url).href
+    const mcpScript = fileURLToPath(new URL('../lockdown-mcp-fixture.ts', import.meta.url))
     return {
       providerSessionId: null, resume: false, handoffPath: null, extraProjects: [],
       instructions: 'CHANNEL_INSTRUCTIONS: answer from project tools only.',
-      mcp: { command: process.execPath, args: ['--import', loader, '--input-type=module', '-e', mcpScript] },
+      mcp: { command: process.execPath, args: ['--import', loader, mcpScript, repo, '--mock-tasks'] },
       lockdown: { tools: CHANNEL_TOOL_NAMES },
       preferred: { model: modelId },
       provider: {

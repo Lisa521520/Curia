@@ -1,5 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createConnection, createServer, type Server, type Socket } from 'node:net'
 import type { Readable, Writable } from 'node:stream'
+import { bindWebPort } from './web-port'
 
 // Loopback TCP connections carried over a pair of byte streams, the stdio of a `wsl.exe` child
 // (docs/WSL.md, 连接): neither side's 127.0.0.1 reliably reaches the other, those pipes always do.
@@ -55,7 +57,7 @@ function connectAddress(target: string): { host: string; port: number } | null {
 }
 
 // A server handed in should be created with allowHalfOpen, or a half-close ends both directions.
-export type TunnelOffer = { target: string; server: Server } | { target: string; port?: number }
+export type TunnelOffer = { target: string; server: Server } | { target: string; port?: number; web?: boolean }
 
 export type StdioTunnelOptions = {
   input: Readable
@@ -97,7 +99,11 @@ export async function openStdioTunnel(options: StdioTunnelOptions): Promise<Stdi
   try {
     for (const offer of options.offers ?? []) {
       if ('server' in offer) listening.push({ target: offer.target, server: offer.server, owned: false })
-      else listening.push({ target: offer.target, server: await listenLoopback(offer.port ?? 0), owned: true })
+      else {
+        const port = offer.port ?? 0
+        const server = offer.web ? (await bindWebPort(port, () => listenLoopback(port))).server : await listenLoopback(port)
+        listening.push({ target: offer.target, server, owned: true })
+      }
     }
   } catch (error) {
     for (const entry of listening) if (entry.owned) entry.server.close()
@@ -432,7 +438,8 @@ export async function connectTunnelHelper(options: {
     input: fromHelper,
     output: toHelper,
     head: rest,
-    offers: config.dial ? [{ target: TUNNEL_TARGETS.helper, port: options.listenPort ?? 0 }] : [],
+    // The desktop renderer reaches core through this end with a browser WebSocket.
+    offers: config.dial ? [{ target: TUNNEL_TARGETS.helper, port: options.listenPort ?? 0, web: true }] : [],
     dials: config.listen && options.appPort !== undefined ? { [TUNNEL_TARGETS.app]: options.appPort } : {}
   })
   const localPort = tunnel.ports[TUNNEL_TARGETS.helper]

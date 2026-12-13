@@ -1,15 +1,13 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import { listenWebLoopback } from '@antumi/protocol/node'
 import { anthropicMessagesUrl, askProvider, failureText, parseClaudeModelId } from './provider-request'
 import { probeModelProvider } from './model-provider-probe'
 
 type Seen = { method: string | undefined; url: string | undefined; headers: IncomingHttpHeaders; body: Record<string, unknown> }
 
 let server: Server | null = null
-const portOf = (listening: Server | null) => {
-  const address = listening?.address()
-  return typeof address === 'object' && address ? address.port : 0
-}
 afterEach(() => { server?.close(); server = null })
 
 // A provider at a local address: answers each path as its wire would, or with the given status.
@@ -26,8 +24,8 @@ async function serve(answer: (seen: Seen) => { status: number; body: unknown; lo
       response.end(JSON.stringify(body))
     })
   })
-  await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
-  return { base: `http://127.0.0.1:${portOf(server)}`, seen }
+  const port = await listenWebLoopback(server)
+  return { base: `http://127.0.0.1:${port}`, seen }
 }
 
 describe('parseClaudeModelId', () => {
@@ -93,8 +91,8 @@ describe('askProvider', () => {
 
   it('gives up after its timeout', async () => {
     server = createServer(() => {})
-    await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
-    const reply = await askProvider({ endpoint: { wire: 'openai-chat', baseUrl: `http://127.0.0.1:${portOf(server)}`, anthropic: null }, apiKey: 'k', model: 'm' }, 'q', { timeoutMs: 200 })
+    const port = await listenWebLoopback(server)
+    const reply = await askProvider({ endpoint: { wire: 'openai-chat', baseUrl: `http://127.0.0.1:${port}`, anthropic: null }, apiKey: 'k', model: 'm' }, 'q', { timeoutMs: 200 })
     expect(reply).toMatchObject({ ok: false, status: null })
   })
 })

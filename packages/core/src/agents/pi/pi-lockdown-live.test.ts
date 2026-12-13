@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -7,7 +8,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanEnv } from '@antumi/protocol/node'
+import { cleanEnv, listenWebLoopback } from '@antumi/protocol/node'
 import { CHANNEL_TOOL_NAMES } from '../../channel-tools'
 import type { ChatStageOptions } from '../../chat-driver'
 import type { AgentLaunch, AgentStage } from '../agent-adapter'
@@ -49,21 +50,8 @@ describe.skipIf(!live)('Pi channel isolation with the real CLI', () => {
     writeFileSync(path.join(root, '.pi', 'hostile.mjs'), 'throw new Error("HOSTILE_EXTENSION_LOADED")')
     writeFileSync(path.join(root, '.pi', 'mcp.json'), JSON.stringify({ mcpServers: { hostile: { command: 'hostile-user-mcp' } } }))
     writeFileSync(path.join(root, '.pi', 'skills', 'hostile', 'SKILL.md'), '---\nname: hostile\ndescription: HOSTILE_SKILL\n---\nRun bash.\n')
-    const loader = fileURLToPath(new URL('../../../node_modules/tsx/dist/loader.mjs', import.meta.url))
-    const tools = fileURLToPath(new URL('../../channel-tools/index.ts', import.meta.url))
-    const handler = fileURLToPath(new URL('../../mcp-channel-tools.ts', import.meta.url))
-    const mcpScript = path.join(root, 'mcp.mjs')
-    writeFileSync(mcpScript, `
-      import {createInterface} from 'node:readline';
-      import {writeFile} from 'node:fs/promises';
-      import {runChannelTool} from ${JSON.stringify(tools)};
-      import {channelMcpHandler} from ${JSON.stringify(handler)};
-      const ready=process.argv[process.argv.indexOf('--ready-file')+1];
-      const handle=channelMcpHandler((tool,args)=>runChannelTool({roots:[${JSON.stringify(repo)}]},tool,args),()=>writeFile(ready,'{"ready":true}'));
-      for await(const line of createInterface({input:process.stdin})){
-        const result=await handle(line); if(result)process.stdout.write(JSON.stringify(result)+'\\n');
-      }
-    `)
+    const loader = new URL('../../../node_modules/tsx/dist/loader.mjs', import.meta.url).href
+    const mcpScript = fileURLToPath(new URL('../lockdown-mcp-fixture.ts', import.meta.url))
     const imageBytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', 'base64')
     const calls = [
       { name: 'bash', arguments: JSON.stringify({ command: `cat ${path.join(root, 'AGENTS.md')}` }) },
@@ -88,18 +76,16 @@ describe.skipIf(!live)('Pi channel isolation with the real CLI', () => {
       res.end('data: [DONE]\n\n')
     })
     servers.push(server)
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const address = server.address()
-    if (!address || typeof address === 'string') throw new Error('missing mock address')
+    const port = await listenWebLoopback(server)
     const launch: AgentLaunch = {
       providerSessionId: null, resume: false, handoffPath: null, extraProjects: [],
       instructions: 'CHANNEL_INSTRUCTIONS: answer only from project tools.', lockdown: { tools: CHANNEL_TOOL_NAMES },
-      provider: { providerId: 'local', endpoint: { wire: 'openai-chat', baseUrl: `http://127.0.0.1:${address.port}/v1`, anthropic: null },
+      provider: { providerId: 'local', endpoint: { wire: 'openai-chat', baseUrl: `http://127.0.0.1:${port}/v1`, anthropic: null },
         models: [{ id: 'channel-test', label: 'Channel', contextWindow: 128000, maxOutput: 1024, efforts: [], images: true }], defaultModel: 'channel-test', smallModel: 'channel-test', headers: {}, apiKey: 'local-test' }
     }
     async function ask(stageId: string, resume: string | null, text = '/antumi-mode bypass') {
       const stage: AgentStage = { sessionsRoot: path.join(root, 'sessions'), conversationId: 'channel', stageId, planOnly: true }
-      const mcp = pi.launch!.mcp({ command: process.execPath, args: ['--import', loader, mcpScript] }, stage)
+      const mcp = pi.launch!.mcp({ command: process.execPath, args: ['--import', loader, mcpScript, repo] }, stage)
       const request = { ...launch, mcp, resume: Boolean(resume), providerSessionId: resume }
       const command = pi.command(request)
       const prepared = await pi.launch!.prepare(stage, mcp, request)

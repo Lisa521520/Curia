@@ -1,5 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createServer, type Server } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import { listenWebLoopback } from '@antumi/protocol/node'
 import { probeMcpServer } from './mcp-probe'
 
 // A server that answers as an MCP server does, and says on stderr which token it was given.
@@ -45,9 +47,8 @@ describe('probing an MCP server', () => {
         response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }))
       })
     })
-    await new Promise<void>((resolve) => http?.listen(0, '127.0.0.1', resolve))
-    const address = http.address()
-    const url = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}/mcp`
+    const port = await listenWebLoopback(http)
+    const url = `http://127.0.0.1:${port}/mcp`
     expect(await probeMcpServer({ name: 'web', transport: { type: 'http', url, headers: { authorization: 'Bearer t' } } })).toMatchObject({ ok: true, tools: [{ name: 'fetch' }] })
     expect(await probeMcpServer({ name: 'web', transport: { type: 'http', url, headers: {} } })).toMatchObject({ ok: false, error: '初始化失败：HTTP 401：no token' })
   })

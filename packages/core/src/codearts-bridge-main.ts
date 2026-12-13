@@ -5,6 +5,7 @@ import { createServer } from 'node:net'
 import os from 'node:os'
 import { createInterface } from 'node:readline'
 import { z } from 'zod'
+import { closeListener, listenWebLoopback } from '@antumi/protocol/node'
 import { CodeartsApiError, CodeartsBridge } from './agents/codearts/codearts-bridge'
 import { codeartsSkillDirs } from './agents/codearts/codearts-config'
 
@@ -25,15 +26,11 @@ const password = randomBytes(24).toString('hex')
 const authorization = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
 
 // Ours, rather than its default 4096, which OpenCode's own server takes too.
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address()
-      server.close(() => typeof address === 'object' && address ? resolve(address.port) : reject(new Error('no port')))
-    })
-  })
+async function freePort(): Promise<number> {
+  const server = createServer()
+  const port = await listenWebLoopback(server)
+  await closeListener(server)
+  return port
 }
 
 // What it printed, as a person would read it: without colours, its frame drawing and its pointer

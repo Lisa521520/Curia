@@ -44,6 +44,16 @@ function since(discussion: Members, posts: readonly DiscussionPost[]): string[] 
     : lines
 }
 
+// A parallel answer has no reason to see the other routes, names or instructions.
+export function independentPrompt(discussion: Pick<Discussion, 'topic' | 'requirements'>, member: Pick<DiscussionMember, 'role'>): string {
+  return [
+    '请独立回答以下问题，直接给出结论、依据和必要的限制条件。',
+    '## 问题', discussion.topic,
+    ...(member.role ? ['## 你的角度', member.role] : []),
+    ...rules(discussion)
+  ].join('\n\n')
+}
+
 // background: what members said before the topic now discussed, for one that joins as the group moves on to it.
 export function openingPrompt(discussion: Discussion, member: DiscussionMember, topic: string, userPosts: readonly DiscussionPost[], background: readonly DiscussionPost[] = []): string {
   const others = discussion.members.filter((each) => each.id !== member.id)

@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { fromBuffer } from 'yauzl'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AttachmentStore } from './attachment-store'
@@ -41,10 +43,27 @@ function unzip(bytes: Buffer): Promise<Map<string, Buffer>> {
 describe('conversation ZIP export', () => {
   it('produces a readable ZIP without treating caller paths as archive paths', async () => {
     const data = Buffer.from('汉字'.repeat(128))
-    const entries = await unzip(zipConversationEntries([{ name: 'folder/结果.txt', data }, { name: 'empty', data: Buffer.alloc(0) }]))
+    const bytes = await zipConversationEntries([{ name: 'folder/结果.txt', data }, { name: 'empty', data: Buffer.alloc(0) }])
+    const entries = await unzip(bytes)
+    expect(bytes.readUInt16LE(8)).toBe(8)
     expect(entries.get('folder/结果.txt')).toEqual(data)
     expect(entries.get('empty')).toEqual(Buffer.alloc(0))
-    expect(() => zipConversationEntries([{ name: '../bad', data }])).toThrow()
+    await expect(zipConversationEntries([{ name: '../bad', data }])).rejects.toThrow('conversation-export-invalid')
+    await expect(zipConversationEntries([{ name: '汉'.repeat(22000), data }])).rejects.toThrow('conversation-export-too-large')
+  })
+  it('yields during a large export and preserves stored bytes and both ZIP checksums', async () => {
+    const data = randomBytes(8 * 1024 * 1024 + 37)
+    const pending = zipConversationEntries([{ name: 'large.bin', data }])
+    let ticked = false
+    setImmediate(() => { ticked = true })
+    const bytes = await pending
+    expect(ticked).toBe(true)
+    expect(bytes.readUInt16LE(8)).toBe(0)
+    const central = bytes.readUInt32LE(bytes.length - 6)
+    const crc = crc32(data)
+    expect(bytes.readUInt32LE(14)).toBe(crc)
+    expect(bytes.readUInt32LE(central + 16)).toBe(crc)
+    expect((await unzip(bytes)).get('large.bin')?.equals(data)).toBe(true)
   })
   it('includes complete supplied records and user images, scopes file reads, and records omissions', async () => {
     root = mkdtempSync(path.join(tmpdir(), 'antumi-export-'))
@@ -148,11 +167,24 @@ describe('conversation ZIP export', () => {
     expect((await selected(conversation(own))).get('manifest.json')?.toString()).toContain('changed')
   })
 
+  function owner() {
+    let close = () => {}
+    return { onClose: (listener: () => void) => { close = listener; return () => { close = () => {} } }, close: () => close() }
+  }
+  it('drops failed exports and never publishes a ZIP completed after disconnect', async () => {
+    const client = owner()
+    const transfers = new ConversationExportTransfers((name) => zipConversationEntries([{ name, data: Buffer.from(name) }]))
+    await expect(transfers.begin(client, '../bad')).rejects.toThrow('conversation-export-invalid')
+    const pending = transfers.begin(client, rootId)
+    client.close()
+    const next = transfers.begin(client, childId)
+    await expect(pending).rejects.toThrow('conversation-export-expired')
+    const { transferId, size } = await next
+    const entries = await unzip(transfers.read(client, transferId, 0, size))
+    expect([...entries.keys()]).toEqual([childId])
+    transfers.finish(client, transferId)
+  })
   it('owns transfers by connection and releases them at finish/disconnect', async () => {
-    const owner = () => {
-      let close = () => {}
-      return { onClose: (listener: () => void) => { close = listener; return () => { close = () => {} } }, close: () => close() }
-    }
     const a = owner(), b = owner()
     const transfers = new ConversationExportTransfers(async () => Buffer.from('abcdef'))
     const { transferId } = await transfers.begin(a, rootId)

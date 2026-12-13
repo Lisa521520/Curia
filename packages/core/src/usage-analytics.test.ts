@@ -83,6 +83,34 @@ describe('usage ledger', () => {
     ledger.put('session-db', [{ ...event('aggregate'), precision: 'session', input: 1000 }])
     expect(ledger.history(filter)).toMatchObject({ totals: { input: 0, requests: 0 }, unallocated: { input: 1000 }, models: [] })
   })
+  it('groups filtered requests at local midnight and keeps empty days and session totals separate', async () => {
+    const { ledger } = await setup()
+    const midnight = Date.parse('2026-10-21T16:00:00Z')
+    const before = { ...event('before', midnight - 1), costUsd: 0.25, costKind: 'reported' as const, cacheRead: 3 }
+    const after = { ...event('after', midnight), costUsd: 0, costKind: 'estimated' as const, cacheWrite: 4 }
+    ledger.put('history', [
+      before, after, { ...event('aggregate'), precision: 'session', input: 1000 },
+      event('too-early', Date.parse('2026-10-19T15:59:59.999Z')),
+      { ...event('account'), account: 'work' }, { ...event('identity'), identity: 'other' },
+      { ...event('model'), model: 'other' }, { ...event('source'), source: 'antumi' }, { ...event('agent'), agent: 'claude' }
+    ])
+    ledger.put('copy', [after])
+    const selected = { range: 3, agent: 'codex', account: null, identity: null, model: null, source: 'external' } as const
+    const local = ledger.history({ ...selected, timeZone: 'Asia/Shanghai' })
+    expect(local.totals).toEqual({ requests: 2, input: 20, output: 4, cacheRead: 3, cacheWrite: 4, costUsd: 0.25, reportedUsd: 0.25, estimatedUsd: 0, priced: 2 })
+    expect(local.unallocated).toMatchObject({ requests: 1, input: 1000 })
+    expect(local.days).toMatchObject([
+      { day: '2026-10-20', requests: 0, costUsd: null },
+      { day: '2026-10-21', requests: 1, reportedUsd: 0.25, estimatedUsd: null, cacheRead: 3 },
+      { day: '2026-10-22', requests: 1, reportedUsd: null, estimatedUsd: 0, cacheWrite: 4 }
+    ])
+    expect(local.models).toEqual([{ agent: 'codex', model: null, ...local.totals }])
+    expect(local.accounts).toEqual([{ agent: 'codex', account: null, identity: null, ...local.totals }])
+    expect(local.sessions).toEqual([{ agent: 'codex', session: 'session', cwd: '/project', at: midnight, ...local.totals }])
+    const utc = ledger.history({ ...selected, timeZone: 'UTC' })
+    expect(utc.days.map((day) => day.requests)).toEqual([0, 2, 0])
+    expect(utc.totals).toEqual(local.totals)
+  })
   it('keeps an unambiguous reported amount even when the model cannot be priced, but never prices a provider route', async () => {
     const { ledger } = await setup()
     const metering = { models: [{ model: null, input: 10, output: 2, cacheRead: null, cacheWrite: null, cacheWrite1h: null, costUsd: null }], reportedCostUsd: 0.2, calls: 1, callsEstimated: false }

@@ -27,7 +27,9 @@ describe('TaskStore migrations', () => {
 
   it('requires explicit remote reactivation on upgrade, then keeps the new choice on restart', () => {
     const raw = new DatabaseSync(file)
-    applyLegacyMigrations(raw, MIGRATIONS.slice(0, -1))
+    const remoteReset = MIGRATIONS.findIndex(sql => sql.includes('UPDATE wechat_remote_binding SET enabled = 0'))
+    expect(remoteReset).toBeGreaterThan(0)
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, remoteReset))
     raw.prepare('INSERT INTO mobile_settings (id, data) VALUES (1, ?)').run(JSON.stringify({ enabled: true, port: 7820 }))
     raw.prepare('INSERT INTO mobile_devices (id, name, platform, public_key, access, paired_at) VALUES (?, ?, ?, ?, ?, ?)').run('mobile-id', 'Test phone', 'android', 'test-public-key', 'view', 1)
     raw.prepare('INSERT INTO wechat_remote_binding (singleton, credential, version, conversation, enabled, since, cursor, reauth, allowed, notifications) VALUES (1, ?, ?, NULL, 1, 0, ?, 0, ?, ?)').run('test-credential', 'version', '', '[]', '{}')
@@ -48,6 +50,28 @@ describe('TaskStore migrations', () => {
     expect(restarted.prepare("SELECT json_extract(data, '$.enabled') AS enabled FROM mobile_settings").get()).toMatchObject({ enabled: 1 })
     expect(restarted.prepare('SELECT enabled FROM wechat_remote_binding').get()).toMatchObject({ enabled: 1 })
     restarted.close()
+  })
+
+  it('leaves old and newly written regular groups unmarked across the parallel question upgrade', () => {
+    const at = MIGRATIONS.findIndex(sql => sql.includes('ADD COLUMN parallel_request'))
+    expect(at).toBeGreaterThan(0)
+    const insert = "INSERT INTO discussions (id, title, topic, chair_id, max_rounds, state, last_round, created_at, updated_at) VALUES (?, 'Old', 'Question', 'a', 1, 'paused', 1, 1, 1)"
+    const raw = new DatabaseSync(file)
+    applyLegacyMigrations(raw, MIGRATIONS.slice(0, at))
+    raw.prepare(insert).run('before')
+    raw.close()
+    new TaskStore(file).close()
+    const old = new DatabaseSync(file)
+    old.prepare(insert).run('after')
+    old.close()
+    new TaskStore(file).close()
+    const db = new DatabaseSync(file)
+    expect(db.prepare('SELECT id, topic, state, parallel_request FROM discussions ORDER BY id').all()).toEqual([
+      { id: 'after', topic: 'Question', state: 'paused', parallel_request: null },
+      { id: 'before', topic: 'Question', state: 'paused', parallel_request: null }
+    ])
+    expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
+    db.close()
   })
 
   it('upgrades a version-1 database: the repo moves to its own table', () => {

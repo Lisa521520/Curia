@@ -587,7 +587,9 @@ export const MIGRATIONS = [
   // database must not reactivate its stored authorization until the user enables it here.
   `UPDATE mobile_settings SET data = json_set(data, '$.enabled', json('false'))
      WHERE json_valid(data);
-   UPDATE wechat_remote_binding SET enabled = 0;`
+   UPDATE wechat_remote_binding SET enabled = 0;`,
+  // A digest keyed by the original question's random id. Existing groups stay ordinary.
+  `ALTER TABLE discussions ADD COLUMN parallel_request TEXT;`
 ]
 
 

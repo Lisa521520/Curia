@@ -324,20 +324,27 @@ export class UsageAnalytics {
       const parts = Object.fromEntries(date.formatToParts(at).map((part) => [part.type, part.value]))
       return `${parts.year}-${parts.month}-${parts.day}`
     }
-    const days = calendarDays(key(this.now()), filter.range)
-    const allowed = new Set(days)
-    const matched = this.events(this.now() - (filter.range + 2) * 86400_000).filter((event) => allowed.has(key(event.at)) &&
-      (filter.agent === undefined || event.agent === filter.agent) && (filter.account === undefined || event.account === filter.account) &&
-      (filter.identity === undefined || event.identity === filter.identity) && (filter.model === undefined || event.model === filter.model) && (filter.source === undefined || event.source === filter.source))
-    const events = matched.filter((event) => event.precision === 'request')
+    const now = this.now()
+    const days = calendarDays(key(now), filter.range)
+    const byDay = new Map<string, UsageEvent[]>(days.map((day) => [day, []]))
+    const events: UsageEvent[] = [], unallocated: UsageEvent[] = []
+    for (const event of this.events(now - (filter.range + 2) * 86400_000)) {
+      if ((filter.agent !== undefined && event.agent !== filter.agent) || (filter.account !== undefined && event.account !== filter.account) ||
+        (filter.identity !== undefined && event.identity !== filter.identity) || (filter.model !== undefined && event.model !== filter.model) ||
+        (filter.source !== undefined && event.source !== filter.source)) continue
+      const day = byDay.get(key(event.at))
+      if (!day) continue
+      if (event.precision === 'session') unallocated.push(event)
+      else { events.push(event); day.push(event) }
+    }
     const grouped = (by: (event: UsageEvent) => string) => {
       const groups = new Map<string, UsageEvent[]>()
       for (const event of events) { const name = by(event); const group = groups.get(name) ?? []; group.push(event); groups.set(name, group) }
       return [...groups.values()]
     }
     return {
-      totals: usageTotals(events), unallocated: usageTotals(matched.filter((event) => event.precision === 'session')), scan: this.status(),
-      days: days.map((day) => ({ day, ...usageTotals(events.filter((event) => event.precision === 'request' && key(event.at) === day)) })),
+      totals: usageTotals(events), unallocated: usageTotals(unallocated), scan: this.status(),
+      days: Array.from(byDay, ([day, group]) => ({ day, ...usageTotals(group) })),
       models: grouped((event) => JSON.stringify([event.agent, event.model])).flatMap((group) => group[0] ? [{ agent: group[0].agent, model: group[0].model, ...usageTotals(group) }] : []).sort((a, b) => b.input + b.output - a.input - a.output),
       accounts: grouped((event) => JSON.stringify([event.agent, event.account, event.identity])).flatMap((group) => group[0] ? [{ agent: group[0].agent, account: group[0].account, identity: group[0].identity, ...usageTotals(group) }] : []).sort((a, b) => b.input + b.output - a.input - a.output),
       sessions: grouped((event) => JSON.stringify([event.agent, event.session])).flatMap((group) => group[0] ? [{ agent: group[0].agent, session: group[0].session, cwd: group[0].cwd, at: Math.max(...group.map((event) => event.at)), ...usageTotals(group) }] : []).sort((a, b) => b.at - a.at).slice(0, 100)

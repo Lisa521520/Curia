@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
@@ -5,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { antumiPaths } from '@antumi/protocol/node'
+import { antumiPaths, listenWebLoopback } from '@antumi/protocol/node'
 import type { McpServerInput } from '@antumi/protocol'
 import { CredentialStore } from './credential-store'
 import { mcpCommand } from './mcp-command'
@@ -106,9 +107,7 @@ describe('the launcher of a user\'s MCP server', () => {
         }
       })
     })
-    await new Promise<void>((resolve) => http?.listen(0, '127.0.0.1', resolve))
-    const address = http.address()
-    const port = typeof address === 'object' && address ? address.port : 0
+    const port = await listenWebLoopback(http)
     await save({ name: 'docs', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [{ key: 'Authorization', value: 'Bearer secret' }] } })
     const replies = await exchange('docs', [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'agent', version: '1' } } }

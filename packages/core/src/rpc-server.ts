@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
 import type { IncomingMessage } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { WebSocketServer, WebSocket } from 'ws'
 import { ZodError } from 'zod'
 import {
@@ -19,6 +19,7 @@ import {
   type RpcParsedParams,
   type RpcResult
 } from '@antumi/protocol'
+import { bindWebPort, closeListener } from '@antumi/protocol/node'
 import { Rejection } from './rejection'
 
 export type Connection = {
@@ -85,7 +86,7 @@ function errorFrame(id: number | null, code: number, message: string, reason?: s
   return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message, data } })
 }
 
-export function startRpcServer(options: {
+export async function startRpcServer(options: {
   port: number
   token: string
   handlers: RpcHandlers
@@ -134,14 +135,29 @@ export function startRpcServer(options: {
     }
   }
 
+  async function stop(server: WebSocketServer): Promise<void> {
+    // The HTTP listener can finish before WebSocket close handlers run. Core
+    // disposes its stores after this resolves, so wait for those handlers too.
+    const clients = Array.from(server.clients, (client) => {
+      const closed = new Promise<void>((resolve) => client.once('close', () => resolve()))
+      client.terminate()
+      return closed
+    })
+    await Promise.all([closeListener(server), ...clients])
+  }
   // Loopback only, and every client must present the token from core.json:
   // any web page can open ws://127.0.0.1, so the port alone is not a boundary.
-  const wss = new WebSocketServer({
-    host: '127.0.0.1',
-    port: options.port,
-    maxPayload: 4 * 1024 * 1024,
-    verifyClient: ({ req }: { req: IncomingMessage }) => tokenMatches(req.url, token)
-  })
+  const { server: wss, port } = await bindWebPort(options.port, async () => {
+    const server = new WebSocketServer({
+      host: '127.0.0.1',
+      port: options.port,
+      maxPayload: 4 * 1024 * 1024,
+      verifyClient: ({ req }: { req: IncomingMessage }) => tokenMatches(req.url, token)
+    })
+    await once(server, 'listening')
+    return server
+  }, stop)
+  wss.on('error', (error) => console.error('[antumi-core] RPC listener failed', error))
 
   wss.on('connection', (socket) => {
     const send = (frame: string) => {
@@ -177,20 +193,11 @@ export function startRpcServer(options: {
     })
   })
 
-  return new Promise((resolve, reject) => {
-    wss.once('error', reject)
-    wss.once('listening', () => {
-      const address: AddressInfo | string | null = wss.address()
-      resolve({
-        port: address !== null && typeof address === 'object' ? address.port : options.port,
-        connections,
-        broadcast: (name, params) => connections.forEach((c) => c.notify(name, params)),
-        close: () =>
-          new Promise((done) => {
-            wss.clients.forEach((client) => client.terminate())
-            wss.close(() => done())
-          })
-      })
-    })
-  })
+  let closing: Promise<void> | undefined
+  return {
+    port,
+    connections,
+    broadcast: (name, params) => connections.forEach((c) => c.notify(name, params)),
+    close: () => (closing ??= stop(wss))
+  }
 }

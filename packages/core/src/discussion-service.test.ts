@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_DISCUSSION_REQUIREMENTS, researchSteps, reviewSteps, type Discussion, type DiscussionCreate, type DiscussionPost, type ModelProviderInput } from '@antumi/protocol'
 import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
 import { AttachmentStore } from './attachment-store'
 import { pngBytes } from './image-fixtures'
 import { ConversationService } from './conversation-service'
@@ -179,6 +180,298 @@ describe('DiscussionService', () => {
     }
     return { held, seen, release, peak: () => peak }
   }
+
+  const parallel = (summarize = false) => ({ id: randomUUID(), topic: TOPIC, members: fields().members, chair: 2, summarize })
+
+  it('binds the id to the original normalized question without accepting collisions or changing regular groups', async () => {
+    const request = parallel()
+    const first = discussions.parallel(request)
+    await expect(discussions.parallel({ ...request, summarize: true })).rejects.toMatchObject({ reason: 'invalid-params' })
+    const created = await first
+    expect(created.parallel).toBe(true)
+    await until(() => state(created.id) === 'paused')
+    expect((await discussions.parallel({ ...request, topic: '  ' + TOPIC })).id).toBe(created.id)
+    await expect(discussions.parallel({ ...request, topic: 'Different' })).rejects.toMatchObject({ reason: 'invalid-params' })
+    expect(discussions.posts(created.id)).toHaveLength(3)
+    const ordinary = await discussions.create(fields({ maxRounds: 1 }))
+    await until(() => state(ordinary.id) === 'done')
+    expect(ordinary.parallel).toBeUndefined()
+    await expect(discussions.parallel({ ...request, id: ordinary.id })).rejects.toMatchObject({ reason: 'invalid-params' })
+    expect(kinds(discussions.posts(ordinary.id))).toEqual(['1:opening:done', '1:opening:done', '1:opening:done', '1:summary:done'])
+  })
+
+  it('cleans up a failed member setup and allows a safe submission with the same id', async () => {
+    const request = parallel()
+    const create = conversations.create.bind(conversations)
+    const stub = vi.spyOn(conversations, 'create').mockImplementationOnce(create).mockRejectedValueOnce(new Error('unavailable'))
+    await expect(discussions.parallel(request)).rejects.toThrow('unavailable')
+    stub.mockRestore()
+    expect(discussions.list()).toEqual([])
+    expect(conversations.listAll().some(item => item.discussionId === request.id)).toBe(false)
+    await discussions.parallel(request)
+    await until(() => state(request.id) === 'paused')
+    expect(discussions.posts(request.id)).toHaveLength(3)
+  })
+
+  it('asks five members independently, deduplicates sends and waits for a manual summary', async () => {
+    conversations.setCapacity({ maxConcurrentAgents: 5, agentConcurrency: { claude: 5 } }, () => discussions.tick())
+    const wire = holdDiscussionReplies()
+    const request = { ...parallel(), members: manyMembers(5) }
+    const [group, duplicate] = await Promise.all([discussions.parallel(request), discussions.parallel(request)])
+    expect(duplicate.id).toBe(group.id)
+    expect(discussions.list()).toHaveLength(1)
+    await until(() => wire.held.size === 5)
+    await expect(discussions.post(group.id, 'not yet')).rejects.toMatchObject({ reason: 'discussion-busy' })
+    await expect(discussions.control(group.id, 'resume')).rejects.toMatchObject({ reason: 'discussion-format' })
+    expect(wire.seen.every(call => call.prompt.includes(TOPIC) && !call.prompt.includes('<discussion-post'))).toBe(true)
+    expect(wire.peak()).toBe(5)
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    expect(kinds(discussions.posts(group.id))).toEqual(Array(5).fill('1:opening:done'))
+    await discussions.control(group.id, 'conclude')
+    await until(() => wire.held.size === 1)
+    expect(wire.seen.at(-1)?.name).toBe(request.members[request.chair]!.name)
+    wire.release()
+    await until(() => state(group.id) === 'done')
+    expect(wire.seen).toHaveLength(6)
+  })
+
+  it('automatically summarizes just once when explicitly requested', async () => {
+    const group = await discussions.parallel(parallel(true))
+    await until(() => state(group.id) === 'done')
+    expect(kinds(discussions.posts(group.id))).toEqual(['1:opening:done', '1:opening:done', '1:opening:done', '1:summary:done'])
+  })
+
+  it('waits for an explicit decision before summarizing incomplete answers, even if auto-summary was selected', async () => {
+    answer = member => member === 'Bob' ? null : 'complete'
+    const group = await discussions.parallel(parallel(true))
+    await until(() => state(group.id) === 'paused')
+    expect(kinds(discussions.posts(group.id))).toEqual(['1:opening:done', '1:opening:failed', '1:opening:done'])
+    const attempts = discussions.posts(group.id).map(post => post.id)
+    await expect(discussions.control(group.id, 'conclude')).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    await discussions.control(group.id, 'conclude', attempts.reverse())
+    await until(() => state(group.id) === 'done')
+    expect(discussions.posts(group.id).filter(p => p.kind === 'summary')).toHaveLength(1)
+    expect(prompts(group, 'Bob')).toHaveLength(1)
+  })
+
+  it('does not summarize an empty batch or suggest a prohibited resume action', async () => {
+    answer = () => null
+    const group = await discussions.parallel(parallel(true))
+    await until(() => state(group.id) === 'paused')
+    await expect(discussions.control(group.id, 'conclude')).rejects.toMatchObject({ reason: 'no-reply' })
+    expect(kinds(discussions.posts(group.id))).toEqual(Array(3).fill('1:opening:failed'))
+    const failed = discussions.posts(group.id).map(post => post.id)
+    await expect(discussions.control(group.id, 'conclude', failed)).rejects.toMatchObject({ reason: 'no-reply' })
+    answer = () => 'recovered'
+    await discussions.retryOpening(group.id, discussions.posts(group.id)[0]!.id)
+    await until(() => state(group.id) === 'paused')
+    await discussions.control(group.id, 'conclude', discussions.posts(group.id).slice(1).map(post => post.id))
+    await until(() => state(group.id) === 'done')
+    expect(kinds(discussions.posts(group.id)).slice(-2)).toEqual(['1:opening:done', '1:summary:done'])
+  })
+
+  it('keeps ordinary roundtable behavior when a member fails', async () => {
+    answer = member => member === 'Bob' ? null : 'complete'
+    const group = await discussions.create(fields({ maxRounds: 1 }))
+    await until(() => state(group.id) === 'done')
+    expect(kinds(discussions.posts(group.id))).toContain('1:summary:done')
+  })
+
+  it('rejects a delayed request for a whole round after the last answer fails', async () => {
+    const wire = holdDiscussionReplies()
+    answer = member => member === 'Bob' ? null : 'complete'
+    const group = await discussions.parallel({ ...parallel(), members: fields().members.slice(0, 2), chair: 0 })
+    await until(() => wire.held.size === 2)
+    // Made while both are pending, delivered only after the missing answer is visible.
+    const delayed = () => discussions.control(group.id, 'conclude')
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    await expect(delayed()).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    expect(state(group.id)).toBe('paused')
+    expect(kinds(discussions.posts(group.id))).toEqual(['1:opening:done', '1:opening:failed'])
+    expect(wire.seen).toHaveLength(2)
+    const attempts = discussions.posts(group.id).map(post => post.id)
+    const confirm = () => discussions.control(group.id, 'conclude', attempts)
+    const requests = await Promise.allSettled([confirm(), confirm()])
+    expect(requests.map(item => item.status)).toEqual(['fulfilled', 'rejected'])
+    await until(() => wire.held.size === 1)
+    wire.release()
+    await until(() => state(group.id) === 'done')
+    expect(wire.seen).toHaveLength(3)
+  })
+
+  it('binds a partial summary to every current attempt even when a retry fails again', async () => {
+    const wire = holdDiscussionReplies()
+    answer = member => member === 'Bob' ? null : 'complete'
+    const group = await discussions.parallel({ ...parallel(), members: fields().members.slice(0, 2), chair: 0 })
+    await until(() => wire.held.size === 2)
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    const [done, failed] = discussions.posts(group.id)
+    const attempts = [done!.id, failed!.id]
+    const stale = () => discussions.control(group.id, 'conclude', attempts)
+    await expect(discussions.control(group.id, 'conclude', [done!.id, randomUUID()])).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    await expect(discussions.control(group.id, 'conclude', [done!.id, done!.id])).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    await discussions.retryOpening(group.id, failed!.id)
+    await until(() => wire.held.size === 1)
+    await expect(stale()).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    wire.release()
+    await until(() => state(group.id) === 'paused')
+    await expect(stale()).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    expect(wire.seen).toHaveLength(3)
+    const retried = discussions.posts(group.id).at(-1)!
+    expect(retried.state).toBe('failed')
+    await discussions.control(group.id, 'conclude', [done!.id, retried.id])
+    await until(() => wire.held.size === 1)
+    wire.release()
+    await until(() => state(group.id) === 'done')
+    expect(wire.seen).toHaveLength(4)
+  })
+
+  it('pauses early summaries on failure and serializes later requests after a membership change', async () => {
+    conversations.setCapacity({ maxConcurrentAgents: 3, agentConcurrency: { claude: 3 } }, () => discussions.tick())
+    const wire = holdDiscussionReplies()
+    answer = member => member === 'Bob' ? null : 'complete'
+    const group = await discussions.parallel(parallel())
+    await until(() => wire.held.size === 3)
+    await discussions.control(group.id, 'conclude')
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    const failed = discussions.posts(group.id).find(p => p.state === 'failed')!
+    expect(wire.seen).toHaveLength(3)
+    await discussions.removeMember(group.id, by(group, 'Bob').id)
+    await discussions.addMember(group.id, { agent: 'claude', name: 'Late' })
+    await expect(discussions.retryOpening(group.id, failed.id)).rejects.toMatchObject({ reason: 'discussion-busy' })
+    const attempts = discussions.posts(group.id).filter(post => post.kind === 'opening').map(post => post.id)
+    const confirm = () => discussions.control(group.id, 'conclude', attempts)
+    const requests = await Promise.allSettled([confirm(), confirm()])
+    expect(requests.map(x => x.status)).toEqual(['fulfilled', 'rejected'])
+    await until(() => wire.held.size === 1)
+    wire.release()
+    await until(() => state(group.id) === 'done')
+    expect(wire.seen).toHaveLength(4)
+  })
+
+  it('does not restart a failed batch on resume, and refuses stale retries after a follow-up', async () => {
+    answer = () => null
+    const group = await discussions.parallel(parallel())
+    await until(() => state(group.id) === 'paused')
+    await expect(discussions.control(group.id, 'resume')).rejects.toMatchObject({ reason: 'discussion-format' })
+    const failed = discussions.posts(group.id)
+    expect(kinds(failed)).toEqual(Array(3).fill('1:opening:failed'))
+    answer = () => 'direct'
+    await discussions.post(group.id, 'Follow up', [by(group, 'Bob').id])
+    await until(() => discussions.posts(group.id).at(-1)?.state === 'done')
+    await expect(discussions.retryOpening(group.id, failed[0]!.id)).rejects.toMatchObject({ reason: 'discussion-busy' })
+    expect(prompts(group, 'Ann')).toHaveLength(1)
+    expect(prompts(group, 'Bob')).toHaveLength(2)
+  })
+
+  it('preserves regular pause and resume semantics after a failed first round', async () => {
+    answer = () => null
+    const group = await discussions.create(fields({ maxRounds: 1 }))
+    await until(() => state(group.id) === 'paused')
+    const failed = discussions.posts(group.id)[0]!
+    await expect(discussions.retryOpening(group.id, failed.id)).rejects.toMatchObject({ reason: 'discussion-busy' })
+    answer = () => 'ok'
+    await discussions.control(group.id, 'resume')
+    await until(() => state(group.id) === 'done')
+    expect(discussions.posts(group.id).filter(post => post.kind === 'summary')).toHaveLength(1)
+  })
+
+  it('retries only the failed independent answer, once, without revealing successful answers', async () => {
+    answer = member => member === 'Bob' ? null : 'private-peer-' + member
+    const group = await discussions.parallel(parallel())
+    await until(() => state(group.id) === 'paused')
+    const posts = discussions.posts(group.id)
+    const failed = posts.find(post => post.state === 'failed')!
+    expect(failed.memberId).toBe(by(group, 'Bob').id)
+    expect(prompts(group, 'Ann')[0]).toContain('argue for it')
+    expect(prompts(group, 'Bob')[0]).not.toMatch(/argue for it|Ann|Cid/)
+    await expect(discussions.retryOpening(group.id, posts.find(post => post.state === 'done')!.id)).rejects.toMatchObject({ reason: 'discussion-busy' })
+    answer = () => 'recovered'
+    const retry = () => discussions.retryOpening(group.id, failed.id)
+    const both = await Promise.allSettled([retry(), retry()])
+    expect(both.map(value => value.status)).toEqual(['fulfilled', 'rejected'])
+    await until(() => state(group.id) === 'paused')
+    expect(prompts(group, 'Ann')).toHaveLength(1)
+    expect(prompts(group, 'Cid')).toHaveLength(1)
+    expect(prompts(group, 'Bob')).toHaveLength(2)
+    expect(prompts(group, 'Bob').at(-1)).toContain(TOPIC)
+    expect(prompts(group, 'Bob').at(-1)).toEqual(prompts(group, 'Bob')[0])
+    expect(prompts(group, 'Bob').at(-1)).not.toContain('private-peer-')
+    expect(discussions.posts(group.id).at(-1)).toMatchObject({ kind: 'opening', state: 'done', text: 'recovered' })
+    await expect(discussions.control(group.id, 'conclude', posts.map(post => post.id))).rejects.toMatchObject({ reason: 'discussion-answers-changed' })
+    expect(discussions.posts(group.id).some(post => post.kind === 'summary')).toBe(false)
+    await expect(retry()).rejects.toMatchObject({ reason: 'discussion-busy' })
+  })
+
+  it('stops queued parallel calls without dispatching them or starting a summary', async () => {
+    conversations.setCapacity({ maxConcurrentAgents: 1, agentConcurrency: { claude: 1 } }, () => discussions.tick())
+    const wire = holdDiscussionReplies()
+    const group = await discussions.parallel(parallel())
+    await until(() => wire.held.size === 1)
+    expect(discussions.get(group.id).members.filter(member => member.status === 'queued')).toHaveLength(2)
+    await discussions.control(group.id, 'stop')
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    expect(wire.seen).toHaveLength(1)
+    expect(discussions.posts(group.id).filter(post => post.error === 'interrupted').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it.each([false, true])('restores an interrupted parallel opening without resending claimed requests (summarize=%s)', async (summarize) => {
+    const request = parallel(summarize)
+    conversations.setCapacity({ maxConcurrentAgents: 1, agentConcurrency: { claude: 1 } }, () => discussions.tick())
+    const wire = holdDiscussionReplies()
+    const group = await discussions.parallel(request)
+    await until(() => wire.held.size === 1)
+    const [session] = wire.held.keys()
+    daemon.sessions.delete(session!)
+    wire.held.clear()
+    discussions.close()
+    serve()
+    discussions.beginRecovery()
+    await conversations.reconcile((await daemon.request('list', {})).sessions)
+    await discussions.reconcile()
+    await until(() => wire.held.size > 0)
+    for (let i = 0; i < 2; i++) {
+      await until(() => wire.held.size > 0)
+      wire.release()
+    }
+    await until(() => state(group.id) === 'paused')
+    expect(new Set(wire.seen.map(turn => turn.name)).size).toBe(3)
+    expect(wire.seen).toHaveLength(3)
+    expect(discussions.posts(group.id).filter(post => post.error === 'agent-lost')).toHaveLength(1)
+    expect((await discussions.parallel(request)).id).toBe(group.id)
+    expect(discussions.posts(group.id)).toHaveLength(3)
+  })
+
+  it.each([false, true])('recovers a pre-queue interruption only on explicit resume (summarize=%s)', async (summarize) => {
+    const group = await discussions.parallel(parallel(summarize))
+    await until(() => state(group.id) === (summarize ? 'done' : 'paused'))
+    // Equivalent to an interruption between creating the second and third member sessions.
+    await conversations.delete(group.members[2]!.conversationId)
+    discussions.close()
+    const db = new DatabaseSync(path.join(root, 'antumi.db'))
+    try {
+      db.prepare('DELETE FROM discussion_posts WHERE discussion_id = ?').run(group.id)
+      db.prepare("UPDATE discussions SET state = 'pausing', step = NULL, round = 0 WHERE id = ?").run(group.id)
+    } finally { db.close() }
+    serve()
+    const wire = holdDiscussionReplies()
+    await conversations.reconcile((await daemon.request('list', {})).sessions)
+    await discussions.reconcile()
+    expect(state(group.id)).toBe('paused')
+    expect(wire.seen).toHaveLength(0)
+    const attempts = await Promise.allSettled([discussions.control(group.id, 'resume'), discussions.control(group.id, 'resume')])
+    expect(attempts.map(item => item.status)).toEqual(['fulfilled', 'rejected'])
+    await until(() => wire.held.size === 3)
+    expect(wire.seen.every(turn => turn.prompt.includes(TOPIC) && !turn.prompt.includes('<discussion-post'))).toBe(true)
+    while (wire.held.size) wire.release()
+    await until(() => state(group.id) === 'paused')
+    expect(wire.seen).toHaveLength(3)
+  })
 
   it.each([8, 10])('queues %i members across rounds at no more than five active turns, respecting the process capacity', async (size) => {
     conversations.setCapacity({ maxConcurrentAgents: 5, agentConcurrency: { claude: 5 } }, () => discussions.tick())

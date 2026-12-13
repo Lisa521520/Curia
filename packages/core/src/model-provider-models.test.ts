@@ -1,5 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import { listenWebLoopback } from '@antumi/protocol/node'
 import { fetchProviderModels, listedModel } from './model-provider-models'
 
 const KEY = 'sk-list-secret-9012'
@@ -20,9 +22,8 @@ async function serve(answer: (seen: Seen) => Answer): Promise<{ base: string; se
       response.end(typeof body === 'string' ? body : JSON.stringify(body))
     }, delayMs ?? 0)
   })
-  await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve))
-  const address = server.address()
-  return { base: `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`, seen }
+  const port = await listenWebLoopback(server)
+  return { base: `http://127.0.0.1:${port}`, seen }
 }
 
 const openai = (base: string) => ({ anthropic: null, openai: { chatUrl: `${base}/v1`, responsesUrl: `${base}/v1/` } })

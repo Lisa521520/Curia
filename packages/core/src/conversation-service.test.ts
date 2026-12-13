@@ -24,6 +24,8 @@ import { ProjectRegistry } from './project-registry'
 import { GitService } from './git-service'
 import { GitFavoriteStore } from './git-favorite-store'
 import { TaskStore } from './task-store'
+import { TodoStore } from './todo-store'
+import type { RoutineService } from './routine-service'
 import { TaskService } from './task-service'
 import { SourceService } from './source-service'
 import { WorktreeService } from './worktree-service'
@@ -70,7 +72,7 @@ describe('ConversationService', () => {
     notify() {}, onClose: () => () => {}
   }
 
-  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService, slim = false) {
+  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService, slim = false, optional: { todos?: TodoStore; routines?: RoutineService } = {}) {
     const worktreesRoot = path.join(root, 'worktrees')
     const attachments = attachmentsAt(root)
     const taskService = new TaskService(tasks, projects, worktreesRoot, () => {}, attachments)
@@ -79,8 +81,8 @@ describe('ConversationService', () => {
     return createRpcHandlers(taskService, service, projects, favorites,
       daemon, undefined!, sources, { store: attachments, uploads: new AttachmentUploads(attachments) }, undefined!, worktrees,
       undefined!, undefined!, undefined!, limits, undefined!, undefined!, undefined!, undefined!, undefined!,
-      undefined!, undefined!, undefined!, undefined!,
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined!, optional.routines, undefined!, undefined!,
+      undefined, undefined, optional.todos, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, profiles)
   }
 
@@ -702,6 +704,27 @@ describe('ConversationService', () => {
     expect(daemon.written(next.sessionId!).at(-1)).toMatchObject({ type: 'user', message: { content: 'next' } })
     expect(service.chatPage(first.id).items.filter((item) => item.id === 'u:next-ref')).toHaveLength(1)
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'surviving-queue', held: true }] })
+  })
+
+  it('advertises the open to-do list independently of the scheduler', async () => {
+    const todos = new TodoStore(path.join(root, 'antumi.db'))
+    try {
+      await withLimits(async limits => {
+        // Only the presence of the scheduler matters to hello. This test never starts one.
+        for (const routines of [undefined, {} as RoutineService]) {
+          const without = chatRpc(limits, undefined, true, { routines })
+          const withTodos = chatRpc(limits, undefined, true, { todos, routines })
+          const hello = async (rpc: typeof without) => (await rpc['system.hello']({ protocolVersion: PROTOCOL_VERSION }, connection)).features ?? []
+          const before = await hello(without)
+          const after = await hello(withTodos)
+          expect(before).not.toContain('todo-overview')
+          expect(after).toContain('todo-overview')
+          expect(after.filter(key => key !== 'todo-overview')).toEqual(before)
+          expect(after.includes('routines')).toBe(Boolean(routines))
+          expect(await withTodos['todos.open']({}, connection)).toEqual([])
+        }
+      })
+    } finally { todos.close() }
   })
 
   it('does not advertise or start removed services in the slim desktop', async () => {

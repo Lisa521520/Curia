@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { deflateRawSync } from 'node:zlib'
+import { setImmediate as yieldToLoop } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import { crc32, deflateRaw } from 'node:zlib'
 import { MAX_ATTACHMENT_BYTES, presentedFiles, validChatReferences, type ChatItem, type Conversation, type ConversationMessage, type ConversationStage } from '@antumi/protocol'
 import { uploadFileName, type AttachmentStore } from './attachment-store'
 import type { Connection } from './rpc-server'
@@ -15,29 +17,45 @@ const MAX_BYTES = 256 * 1024 * 1024
 const MAX_ENTRIES = 65534
 const IDLE = 120_000
 
-// ZIP32, with UTF-8 names and optional deflate. A bounded archive never crosses ZIP32 limits.
-const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, initial) => {
-  let value = initial
-  for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ ((value & 1) ? 0xedb88320 : 0)
-  return value >>> 0
-})
-function crc32(data: Buffer): number {
-  let crc = 0xffffffff
-  for (const byte of data) crc = CRC_TABLE[(crc ^ byte) & 255]! ^ (crc >>> 8)
-  return (crc ^ 0xffffffff) >>> 0
+const compress = promisify(deflateRaw)
+// CRC and the final copy still run on core's thread, even with asynchronous deflate.
+const CHUNK_BYTES = 8 * 1024 * 1024
+async function checksum(data: Buffer): Promise<number> {
+  let crc = 0
+  for (let start = 0; start < data.length; start += CHUNK_BYTES) {
+    if (start) await yieldToLoop()
+    crc = crc32(data.subarray(start, start + CHUNK_BYTES), crc)
+  }
+  return crc
 }
 
-export function zipConversationEntries(entries: readonly ArchiveEntry[]): Buffer {
+async function assemble(parts: readonly Buffer[], size: number): Promise<Buffer> {
+  if (size <= CHUNK_BYTES) return Buffer.concat(parts, size)
+  const archive = Buffer.alloc(size)
+  let offset = 0, nextYield = CHUNK_BYTES
+  for (const part of parts) {
+    for (let start = 0; start < part.length; start += CHUNK_BYTES) {
+      offset += part.copy(archive, offset, start, start + CHUNK_BYTES)
+      if (offset >= nextYield) { await yieldToLoop(); nextYield = offset + CHUNK_BYTES }
+    }
+  }
+  return archive
+}
+
+// ZIP32, with UTF-8 names and optional deflate. A bounded archive never crosses ZIP32 limits.
+export async function zipConversationEntries(entries: readonly ArchiveEntry[]): Promise<Buffer> {
+  if (entries.length > MAX_ENTRIES) throw new Rejection('conversation-export-too-large')
   const local: Buffer[] = [], central: Buffer[] = []
   let offset = 0, centralSize = 0
   for (const { name, data } of entries) {
     // Entries are produced separately by core; never interpolate an arbitrary path as a ZIP name.
     if (!name || name.startsWith('/') || /\\|(^|\/)\.\.(\/|$)/.test(name)) throw new Rejection('conversation-export-invalid')
     const filename = Buffer.from(name)
-    const deflated = deflateRawSync(data, { level: 3 })
+    if (filename.length > 0xffff || offset + centralSize + data.length + filename.length * 2 + 100 > MAX_BYTES) throw new Rejection('conversation-export-too-large')
+    const deflated = await compress(data, { level: 3 })
     const compressed = deflated.length < data.length
     const bytes = compressed ? deflated : data
-    const crc = crc32(data)
+    const crc = await checksum(data)
     const header = Buffer.alloc(30)
     header.writeUInt32LE(0x04034b50, 0); header.writeUInt16LE(20, 4)
     header.writeUInt16LE(0x800, 6); header.writeUInt16LE(compressed ? 8 : 0, 8)
@@ -57,7 +75,7 @@ export function zipConversationEntries(entries: readonly ArchiveEntry[]): Buffer
   const end = Buffer.alloc(22)
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10)
   end.writeUInt32LE(centralSize, 12); end.writeUInt32LE(offset, 16)
-  return Buffer.concat([...local, ...central, end], offset + centralSize + end.length)
+  return assemble([...local, ...central, end], offset + centralSize + end.length)
 }
 
 function isWithin(root: string, file: string): boolean {

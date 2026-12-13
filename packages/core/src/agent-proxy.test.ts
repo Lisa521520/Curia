@@ -1,8 +1,10 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createServer, type Server } from 'node:http'
 import { connect, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProxyAgent, getGlobalDispatcher, setGlobalDispatcher } from 'undici'
 import { AGENT_KINDS, AGENT_PROXY_POLICIES, GLOBAL_PROXY_MODES, AgentProxySettings, type GlobalProxyMode } from '@antumi/protocol'
+import { listenWebLoopback } from '@antumi/protocol/node'
 import { AgentProxyService, PROXY_UNSET_KEYS, applyActiveAgentProxy, blankProxyUnset, buildActiveAgentChildEnv, buildProxyEnvVars, proxyTestErrorCode, readExplicitEnvProxy, refreshActiveAgentProxy, resolveAgentProxy, setActiveAgentProxy } from './agent-proxy'
 import type { ProxyHost } from './system-proxy'
 
@@ -132,7 +134,7 @@ async function proxyFixture(redirectHost?: string) {
     else response.writeHead(204)
     response.end()
   })
-  const port = await listen(target)
+  const port = await listenWebLoopback(target)
   let reject = false
   const connections: Array<{ target: string | undefined; authorization: string | undefined }> = []
   const proxy = createServer()
