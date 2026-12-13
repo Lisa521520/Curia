@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import type { BackendLocationState, BackendProblem } from '../../../shared/backend-location'
 import { notStarted, sameLocation, useBackendLocation } from '../backend-location-state'
+import { setBackendLocation } from '../desktop-bridge'
 import { setLocale } from '../i18n'
 import { BackendLocationNotice } from './BackendLocationNotice'
 import { backendLocationOptions, BackendLocationSettings, confirmSwitch, sshLocation } from './BackendLocationSettings'
@@ -38,6 +39,18 @@ beforeEach(() => useBackendLocation.setState(useBackendLocation.getInitialState(
 afterEach(() => setLocale('zh-CN'))
 
 describe('backend location settings', () => {
+  it('distinguishes keeping an unsent paste from failing to save a backend choice', async () => {
+    const choose = vi.fn().mockResolvedValueOnce('cancelled').mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce(true)
+    vi.stubGlobal('window', { antumi: { setBackendLocation: choose } })
+    try {
+      expect(await setBackendLocation(LOCAL.chosen)).toBe('cancelled')
+      expect(await setBackendLocation(LOCAL.chosen)).toBe(false)
+      expect(await setBackendLocation(LOCAL.chosen)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows nothing where the app cannot run its backend elsewhere', () => {
     expect(settings(null)).toBe('')
     expect(settings({ ...LOCAL, wsl: false, distros: [] })).toBe('')

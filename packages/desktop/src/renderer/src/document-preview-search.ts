@@ -5,6 +5,30 @@ type TextRun = { item: number; start: number; end: number }
 type SearchLine = { text: string; runs: TextRun[] }
 export type PdfMatch = { page: number; runs: TextRun[] }
 
+// Cached pages can otherwise monopolize the renderer. Publish the first matching page early.
+export async function scanPdfPages(
+  count: number, query: string, linesAt: (page: number) => Promise<SearchLine[] | null>,
+  current: () => boolean, first: (matches: PdfMatch[]) => void
+): Promise<PdfMatch[] | null> {
+  const found: PdfMatch[] = []
+  let start = performance.now()
+  for (let page = 1; page <= count; page++) {
+    if (!current()) return null
+    const lines = await linesAt(page)
+    if (!current()) return null
+    if (lines) {
+      const matches = findPdfMatches(lines, page, query)
+      if (!found.length && matches.length) first(matches)
+      for (const match of matches) found.push(match)
+    }
+    if (page < count && performance.now() - start >= 12) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      start = performance.now()
+    }
+  }
+  return found
+}
+
 export function pdfSearchLines(items: PdfTextItems): SearchLine[] {
   const lines: SearchLine[] = []
   let line: SearchLine = { text: '', runs: [] }

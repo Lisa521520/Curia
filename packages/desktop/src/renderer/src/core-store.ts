@@ -73,7 +73,7 @@ import { resolveCoreEndpoint } from './core-endpoint'
 import { agentLabel, humanizeRpcError, reasonText } from './labels'
 import { accountName } from './agent-accounts'
 import { askProjectTrust } from './project-trust'
-import { receiveTodos } from './conversation-todos'
+import { receiveTodos, refreshOpenTodos, resetTodos } from './conversation-todos'
 import { openUtilityPanel, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from './utility-panel-order'
 import { closePanelWindow, focusPanelWindow, sendPanelCommand } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
@@ -257,6 +257,7 @@ export type CoreState = {
   browserHistoryVersion: number
   // The user's own chat commands, oldest first; empty from a core that keeps none.
   chatCommands: SavedChatCommand[]
+  chatCommandsStatus: 'loading' | 'ready' | 'failed'
   // The skills repositories core installed; empty from a core without a library.
   skillRepos: SkillRepo[]
   // The user's MCP servers (Settings → MCP), on a core that keeps them.
@@ -363,6 +364,7 @@ export const useCore = create<CoreState>()(() => ({
   bookmarks: [],
   browserHistoryVersion: 0,
   chatCommands: [],
+  chatCommandsStatus: 'loading',
   skillRepos: [],
   mcpServers: [],
   modelProviders: [],
@@ -717,6 +719,19 @@ export async function importBookmarks(bookmarks: readonly BookmarkFields[]): Pro
     total.skipped += result.skipped
   }
   return total
+}
+
+// A notification contains the whole list and takes precedence over an older snapshot.
+let commandRead = 0
+export async function refreshChatCommands(): Promise<void> {
+  const { rpc } = useCore.getState()
+  if (!rpc?.features.includes('chat-commands')) return
+  const read = ++commandRead
+  useCore.setState({ chatCommandsStatus: 'loading' })
+  const commands = await rpc.call('chatCommands.list', {}).catch(() => null)
+  const state = useCore.getState()
+  if (state.rpc !== rpc || read !== commandRead || state.chatCommandsStatus !== 'loading') return
+  useCore.setState(commands ? { chatCommands: commands, chatCommandsStatus: 'ready' } : { chatCommandsStatus: 'failed' })
 }
 
 // The list updates when core says so, through chatCommands.changed.
@@ -1225,7 +1240,7 @@ export function openAttentionItem(item: ActionableItem): void {
 export async function refreshAttentionSummaries(): Promise<void> {
   const { rpc, attentionSummaryLoading } = useCore.getState()
   if (!rpc || attentionSummaryLoading) return
-  useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null, agentCli: {} })
+  useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null })
   try {
     const conversations = await fetchAttentionSummaries(rpc)
     if (useCore.getState().rpc !== rpc) return
@@ -1783,7 +1798,9 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('browser.changed', ({ status }) => useCore.setState({ browser: status }))
         rpc.on('browser.showTab', ({ tabId }) => showBrowserTab(tabId))
         rpc.on('system.awakeChanged', ({ status }) => useCore.setState({ awake: status }))
-        rpc.on('system.chatSettingsChanged', ({ settings }) => useCore.setState({ chatSettings: settings }))
+        rpc.on('system.chatSettingsChanged', ({ settings }) => {
+          if (useCore.getState().rpc === rpc) useCore.setState({ chatSettings: settings })
+        })
         rpc.on('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
         rpc.on('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
         rpc.on('browser.tabsChanged', ({ conversationId, tabs }) => receiveBrowserTabs(conversationId, tabs))
@@ -1812,7 +1829,9 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('terminalCommands.changed', ({ commands }) => useCore.setState({ terminalCommands: commands }))
         rpc.on('bookmarks.changed', ({ bookmarks }) => useCore.setState({ bookmarks }))
         rpc.on('browserHistory.changed', () => useCore.setState((s) => ({ browserHistoryVersion: s.browserHistoryVersion + 1 })))
-        rpc.on('chatCommands.changed', ({ commands }) => useCore.setState({ chatCommands: commands }))
+        rpc.on('chatCommands.changed', ({ commands }) => {
+          if (useCore.getState().rpc === rpc) useCore.setState({ chatCommands: commands, chatCommandsStatus: 'ready' })
+        })
         rpc.on('skills.changed', ({ repos }) => useCore.setState({ skillRepos: repos }))
         rpc.on('mcpServers.changed', ({ servers }) => useCore.setState({ mcpServers: servers }))
         rpc.on('modelProviders.changed', ({ providers }) => useCore.setState({ modelProviders: providers }))
@@ -1839,7 +1858,9 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           })
         })
         rpc.on('discussions.posts', ({ discussionId, posts }) => receiveDiscussionPosts(discussionId, posts))
-        rpc.on('todos.changed', ({ conversationId, groups }) => receiveTodos(conversationId, groups))
+        rpc.on('todos.changed', ({ conversationId, groups }) => {
+          if (useCore.getState().rpc === rpc) receiveTodos(conversationId, groups)
+        })
         rpc.on('pullRequests.changed', ({ taskId, links }) => useCore.setState((s) => ({ pullRequests: { ...s.pullRequests, [taskId]: links } })))
         const tasks = await rpc.call('tasks.list', {})
         let conversations: Record<string, Conversation> | null = null
@@ -1860,16 +1881,12 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         if (full && rpc.features.includes('browser')) void rpc.call('browser.status', {}).then((status) => useCore.setState({ browser: status })).catch(() => {})
         if (full && rpc.features.includes('bookmarks')) void rpc.call('bookmarks.list', {}).then((bookmarks) => useCore.setState({ bookmarks })).catch(() => {})
         if (full && rpc.features.includes('keep-awake')) void rpc.call('system.awakeStatus', {}).then((awake) => useCore.setState({ awake })).catch(() => {})
-        // What is left to do everywhere, for the overview; todos.changed keeps it current.
-        if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => open.forEach(({ conversationId, groups }) => receiveTodos(conversationId, groups))).catch(() => {})
-        if (full && rpc.features.includes('prompt-suggestions')) void rpc.call('system.chatSettings', {}).then((chatSettings) => useCore.setState({ chatSettings })).catch(() => {})
         const schedules = full && rpc.features.includes('schedules') ? await rpc.call('schedules.list', {}).catch(() => []) : []
         const routines = full && rpc.features.includes('routines') ? await rpc.call('routines.list', {}).catch(() => []) : []
         const activeSquadRuns = full && rpc.features.includes('squads') ? await rpc.call('squads.activeRuns', {}) : []
         const agentProfiles = full && rpc.features.includes('agent-profiles') ? await rpc.call('agentProfiles.list', {}) : []
         const squads = full && rpc.features.includes('squads') ? await rpc.call('squads.list', {}) : []
         const discussions = full && rpc.features.includes('discussions') ? await rpc.call('discussions.list', {}).catch(() => []) : []
-        if (full && rpc.features.includes('chat-commands')) void rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })).catch(() => {})
         if (full && rpc.features.includes('skills-library')) void rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })).catch(() => {})
         if (full && rpc.features.includes('mcp-servers')) void rpc.call('mcpServers.list', {}).then((mcpServers) => useCore.setState({ mcpServers })).catch(() => {})
         // A list that answers after a change was announced would be the older of the two.
@@ -1905,6 +1922,16 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           ...(s.section === 'plugin' && !rpc.features.includes('plugin-pages') ? { section: 'conversations' as const, pluginPage: null } : {})
         }))
         initialized = true
+        if (full) {
+          if (rpc.features.includes('prompt-suggestions')) {
+            void rpc.call('system.chatSettings', {}).then(chatSettings => {
+              const current = useCore.getState()
+              if (current.rpc === rpc && current.chatSettings === null) useCore.setState({ chatSettings })
+            }).catch(() => {})
+          }
+          void refreshChatCommands()
+          void refreshOpenTodos()
+        }
         taskChanges.clear()
         conversationChanges.clear()
         await rpc.closed
@@ -1912,7 +1939,8 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         // Fall through to retry; the badge already shows we're not connected.
       }
       // A sign-in belongs to the connection that started it; core has dropped it.
-      useCore.setState({ rpc: null, connection: 'connecting', login: null, environment: null })
+      useCore.setState({ rpc: null, connection: 'connecting', login: null, environment: null, chatSettings: null, chatCommands: [], chatCommandsStatus: 'loading' })
+      resetTodos()
       await sleep(RETRY_MS)
     }
   })()

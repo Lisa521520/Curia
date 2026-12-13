@@ -50,8 +50,11 @@ describe.each(platforms)('application shortcuts on %s', (platform) => {
 
   it('drops an action since removed and keeps the rest', () => {
     const binding: ShortcutBinding = { key: 'j', ctrl: true, meta: false, alt: false, shift: true }
-    const saved = ShortcutSettings.parse({ version: 1, [platform]: { 'removed-action': null, 'new-task': binding } })
+    const saved = ShortcutSettings.parse({ version: 1, [platform]: { 'removed-action': null, workbench: binding, 'new-task': binding } })
+    expect(ShortcutAction.safeParse('workbench').success).toBe(false)
+    expect(saved[platform]).toEqual({ 'new-task': binding })
     expect(shortcutBindings(saved, platform, 'new-task')).toEqual([binding])
+    expect(shortcutConflict(saved, platform, 'new-task', [binding])).toBeNull()
   })
 
   it('keeps the three previously saved panel bindings and other platforms', () => {

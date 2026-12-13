@@ -293,6 +293,7 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
   'discussion-summing-up': t('labels.theChairIsWritingASummary'),
   'discussion-done': t('labels.groupChatHasAlreadyBeenSummarized'),
   'discussion-busy': t('labels.membersAreSpeakingPauseOrWaitBeforeChanging'),
+  'discussion-answers-changed': t('Parallel.answersChanged'),
   'no-reply': t('labels.agentReturnedNoTextAnswer'),
   'fork-turn-running': t('labels.thisTurnIsUnfinishedWaitBeforeForking'),
   'chat-item-not-found': t('labels.messageNotFound'),

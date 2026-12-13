@@ -2,6 +2,11 @@
 .collaboration-calls, .squad-work-panel { font-family: var(--ui-font-family, var(--font)); }
 .collaboration-calls .delegation-panel-header { font-size: var(--ui-control-size, 14px); }
 .collaboration-calls .delegation-list { gap: 4px; margin-top: 8px; }
+.delegation-find { display: grid; gap: 8px; min-width: 0; margin: 12px 0; font-size: var(--ui-secondary-size); }
+.delegation-find > .input { min-width: 0; width: 100%; height: 32px; font: inherit; }
+.delegation-find > .task-workspace-view-switch { width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.delegation-find .task-workspace-view-switch button { padding-inline: 8px; font: inherit; }
+.delegation-find .link-button { margin-left: 12px; }
 .collaboration-calls .delegation-record { padding: 8px; font-size: var(--ui-secondary-size, 12px); }
 .collaboration-record-row {
   display: grid;

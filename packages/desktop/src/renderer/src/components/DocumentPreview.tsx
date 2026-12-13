@@ -4,7 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { t, useLocale } from '../i18n'
 import type { PreviewDocumentResult } from '../../../main/document-preview'
 import { columnName, type PreviewCell, type PreviewSheet } from '../document-preview-data'
-import { findPdfMatches, pdfSearchLines, type PdfMatch } from '../document-preview-search'
+import { pdfSearchLines, scanPdfPages, type PdfMatch } from '../document-preview-search'
 import './document-preview.css'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
@@ -65,6 +65,7 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<PdfMatch[]>([])
+  const [scanning, setScanning] = useState(false)
   const [matchAt, setMatchAt] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
@@ -193,28 +194,29 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
   }
   // Search every page once per pause in typing; page text is cached for the document.
   useEffect(() => {
-    if (!doc || !searchOpen) return
+    if (!doc || !searchOpen) { setScanning(false); return }
     const q = query.trim()
-    if (!q) { setMatches([]); setMatchAt(0); return }
+    setMatches([]); setMatchAt(0)
+    setScanning(Boolean(q))
+    if (!q) return
     let live = true
     const timer = setTimeout(() => {
-      void (async () => {
-        const found: PdfMatch[] = []
-        for (let p = 1; p <= doc.numPages; p++) {
-          let lines = pageTexts.current.get(p)
-          if (!lines) {
-            const content = await doc.getPage(p).then((pg) => pg.getTextContent()).catch(() => null)
-            if (!live) return
-            if (!content) continue
-            lines = pdfSearchLines(content.items)
-            pageTexts.current.set(p, lines)
-          }
-          for (const match of findPdfMatches(lines, p, q)) found.push(match)
-        }
-        if (!live) return
-        setMatches(found); setMatchAt(0)
+      void scanPdfPages(doc.numPages, q, async (p) => {
+        const cached = pageTexts.current.get(p)
+        if (cached) return cached
+        const content = await doc.getPage(p).then((pg) => pg.getTextContent()).catch(() => null)
+        if (!live || !content) return null
+        const lines = pdfSearchLines(content.items)
+        pageTexts.current.set(p, lines)
+        return lines
+      }, () => live, (found) => {
+        setMatches(found)
         if (found[0]) setPage(found[0].page)
-      })()
+      }).then((found) => {
+        if (!live || !found) return
+        setMatches(found)
+        setScanning(false)
+      })
     }, 250)
     return () => { live = false; clearTimeout(timer) }
   }, [doc, query, searchOpen])
@@ -300,7 +302,7 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); stepMatch(event.shiftKey ? -1 : 1) }
           else if (event.key === 'Escape') closeSearch()
         }} />
-      <span className="document-search-count">{matches.length > 0 ? `${matchAt + 1}/${matches.length}` : query.trim() ? '0/0' : ''}</span>
+      <span className="document-search-count" aria-busy={scanning}>{scanning ? '…' : matches.length > 0 ? `${matchAt + 1}/${matches.length}` : query.trim() ? '0/0' : ''}</span>
       <button type="button" className="tool-button" aria-label={lab('previousMatch')} disabled={matches.length === 0} onClick={() => stepMatch(-1)}>‹</button>
       <button type="button" className="tool-button" aria-label={lab('nextMatch')} disabled={matches.length === 0} onClick={() => stepMatch(1)}>›</button>
       <button type="button" className="tool-button" aria-label={lab('closeSearch')} onClick={closeSearch}>×</button>

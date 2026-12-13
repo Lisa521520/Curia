@@ -177,7 +177,7 @@ describe('SetupGuide', () => {
 
   it('shows waiting on disconnection rather than recommending configuration from stale data', () => {
     useCore.setState({ connection: 'connecting' })
-    expect(render()).toContain('连接工作台后继续检查')
+    expect(render()).toContain('重新连接后继续检查')
     expect(render()).not.toContain('打开外部智能体')
   })
 

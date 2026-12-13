@@ -67,8 +67,8 @@ export function newDiscussionTopic(id: string, text: string, attachments: { imag
   return perform((rpc) => rpc.call('discussions.newTopic', { id, text, ...attachments }))
 }
 
-export function controlDiscussion(id: string, action: DiscussionAction): Promise<Discussion | null> {
-  return perform((rpc) => rpc.call('discussions.control', { id, action }))
+export function controlDiscussion(id: string, action: DiscussionAction, confirmedAttempts?: string[]): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.control', { id, action, ...(confirmedAttempts ? { confirmedAttempts } : {}) }))
 }
 
 export function renameDiscussion(id: string, title: string): Promise<Discussion | null> {
@@ -105,11 +105,14 @@ export const MEMBER_STATUS_LABEL: Record<DiscussionMemberStatus, string> = local
 
 // Where the discussion stands, in a few words for its header and its row.
 // Rounds count from the topic now discussed.
-export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart'> & { format?: DiscussionFormat }): string {
+export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart' | 'parallel'> & { format?: DiscussionFormat }): string {
   if (discussion.format === 'review') return reviewProgress(discussion)
   if (discussion.format === 'research') return researchProgress(discussion)
   if (discussion.state === 'done') return DISCUSSION_STATE_LABEL.done
   const { round, lastRound, topicStart } = discussion
+  if (discussion.parallel && round === 1 && !topicStart && discussion.step === 'round') {
+    return t(discussion.state === 'paused' ? 'Parallel.review' : 'Parallel.progress')
+  }
   const where = discussion.step === 'summary' ? t('DiscussionView.summary') : round > topicStart ? t('discussions.round', { value1: round - topicStart, value2: Math.max(round, lastRound) - topicStart }) : t('SquadWorkPanel.preparing')
   return discussion.state === 'running' ? where : `${where} · ${DISCUSSION_STATE_LABEL[discussion.state]}`
 }

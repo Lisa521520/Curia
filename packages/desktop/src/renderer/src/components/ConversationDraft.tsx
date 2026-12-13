@@ -10,7 +10,8 @@ import { getLocale, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
 import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
-import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
+import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, temporaryPasteTexts, useComposerFiles } from '../composer-files'
+import { CopyButton } from './CopyButton'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents } from '../installed-agents'
@@ -116,6 +117,7 @@ export function ConversationDraft() {
   // A mode handoff is an explicit new value; seed it once before the input is painted.
   useLayoutEffect(() => { if (carry) saveComposerDraft(composerId, draft) }, [composerId, carry, draft])
   const { value, setText, setValue } = useMentionedText(draft, composerId)
+  const temporaryPastes = temporaryPasteTexts(value)
   const { text } = value
   const busy = useComposerPending(composerId).sending > 0
   // The model provider picked, for whichever agent it serves; null is the agent's own account.
@@ -363,6 +365,13 @@ export function ConversationDraft() {
             >
               {commandMenu.menu}
               {mentionMenu.menu}
+              {temporaryPastes.length > 0 && <div className="temporary-paste-note">
+                <span role="status">{t('composerFiles.onlyInWindow')}</span>
+                {temporaryPastes.map((paste, i) => {
+                  const label = temporaryPastes.length === 1 ? t('composerFiles.copyText') : t('composerFiles.copyPart', { number: i + 1 })
+                  return <CopyButton key={i} text={paste} label={label}>{label}</CopyButton>
+                })}
+              </div>}
               {imagesSupported && <ChatImageStrip images={attached.images} uploading={attached.uploading} onRemove={attached.remove} />}
               <MentionField
                 value={value}

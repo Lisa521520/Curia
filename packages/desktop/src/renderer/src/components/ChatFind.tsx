@@ -2,7 +2,7 @@
 import { hasKeyboardOverlay } from '../overlay-keyboard'
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { chatFindRanges, nextFindIndex } from '../chat-find'
+import { affectsChatFind, chatFindRanges, nextFindIndex } from '../chat-find'
 import { isShortcut, recordingShortcut } from '../keyboard-shortcuts'
 import { paneOwnsShortcuts, useConversationPane } from './conversation-pane'
 import { ArrowDownIcon, CloseIcon, SearchIcon } from './icons'
@@ -133,7 +133,7 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
       if (first && ranges.length) { first = false; scroll() }
     }
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(refresh) }
-    const observer = new MutationObserver(schedule)
+    const observer = new MutationObserver((changes) => { if (changes.some(affectsChatFind)) schedule() })
     observer.observe(list, { childList: true, characterData: true, subtree: true })
     const debounce = setTimeout(schedule, 150)
     return () => { clearTimeout(debounce); cancelAnimationFrame(frame); observer.disconnect() }

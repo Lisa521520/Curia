@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 export type TextMatch = { start: number; end: number }
 
 // Literal, case-insensitive matching preserves UTF-16 offsets even when lowercasing expands a letter.
@@ -9,6 +10,12 @@ export function textMatches(text: string, query: string): TextMatch[] {
 
 const IGNORE = 'script, style, input, textarea, select, [hidden], [aria-hidden="true"], [data-find-ignore], .chat-message-actions, .chat-user-footer, .discussion-msg-actions, .discussion-summary-foot, .discussion-reply-foot, .chat-working, .chat-latest, .chat-older, .chat-skeleton'
 const BLOCK = 'div, p, pre, li, td, th, blockquote, h1, h2, h3, h4, h5, h6, article, section'
+
+// Timers and changing controls don't invalidate the indexed conversation text.
+export function affectsChatFind({ target }: MutationRecord): boolean {
+  const element = target instanceof Element ? target : target.parentElement
+  return !element?.closest(IGNORE)
+}
 
 // Inline Markdown may split a phrase across text nodes; messages and paragraphs never join.
 export function chatFindRanges(container: HTMLElement, query: string): Range[] {

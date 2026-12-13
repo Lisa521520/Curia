@@ -8,11 +8,12 @@ import { servingProviders } from '../model-provider-choice'
 import { ChatPicker, type PickerSize } from './ChatPicker'
 
 // An empty selection preserves the agent's native account or provider configuration.
-export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true }: {
+export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true, manage = true }: {
   agent: AgentKind
   value: string | null
   onChange: (providerId: string | null) => void
   remember?: boolean
+  manage?: boolean
   disabled?: boolean
   hideWhenLocalOnly?: boolean
   placement?: 'above' | 'below'
@@ -48,9 +49,9 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
         if (remember) setPreference('defaultProviders', { ...usePreferences.getState().defaultProviders, [agent]: provider })
         onChange(provider)
       }}
-      footer={(close) => (
+      footer={manage ? (close) => (
         <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setSettingsOpen(true, 'model-providers') }}>{t('ProviderPicker.manage')}</button>
-      )}
+      ) : undefined}
     />
   )
 }

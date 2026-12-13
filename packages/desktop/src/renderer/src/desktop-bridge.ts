@@ -28,6 +28,7 @@ declare global {
       getCoreEndpoint(): Promise<unknown>
       // Absent from a main older than the renderer.
       appVersion?(): Promise<unknown>
+      setTemporaryPastePending?(pending: boolean): void
       devRunnerAvailable?(): Promise<boolean>
       devRunnerRequest?(target: string, method: string, body?: string): Promise<{ status: number; body: string }>
       wallpaperGet?(): Promise<unknown>
@@ -187,9 +188,9 @@ export function putDropped(file: File): Promise<z.infer<typeof Dropped>> | null 
 }
 
 // Saves the choice and restarts the app, so a true answer is seldom seen.
-export async function setBackendLocation(location: BackendLocation): Promise<boolean> {
+export async function setBackendLocation(location: BackendLocation): Promise<boolean | 'cancelled'> {
   const done = await window.antumi?.setBackendLocation?.(location).catch(() => false)
-  return done === true
+  return done === 'cancelled' ? done : done === true
 }
 
 export function canPickFolder(): boolean {

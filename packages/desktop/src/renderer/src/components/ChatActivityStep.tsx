@@ -1,6 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createContext, useContext, type ReactNode } from 'react'
 import type { ChatActivity } from '../chat-activity'
-import { useJustFinished } from '../chat-motion'
+import { useToolCompleted } from '../chat-motion'
 import { t } from '../i18n'
 import { ChatToolIcon } from './ChatToolIcon'
 import { CheckIcon, HelpIcon, ListIcon, SparkIcon } from './icons'
@@ -14,7 +15,7 @@ const STATUS = {
 
 export function ChatActivityStep({ activity, connected, children }: { activity: ChatActivity | null; connected: boolean; children: ReactNode }) {
   const enabled = useContext(ChatTimelineEnabled)
-  const finished = useJustFinished(activity?.kind === 'tool' && activity.status === 'running')
+  const finished = useToolCompleted(activity?.kind === 'tool' ? activity.status : undefined)
   if (!enabled || !activity) return children
   const Icon = activity.kind === 'reasoning' ? SparkIcon : activity.kind === 'todos' ? ListIcon : activity.status === 'done' ? CheckIcon : HelpIcon
   return <div className="chat-activity" data-connected={connected || undefined}>

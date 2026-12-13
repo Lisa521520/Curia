@@ -293,9 +293,17 @@ function editedFile(tool: ToolItem): string | null {
   return only && rest.length === 0 ? only.path : null
 }
 
-// Which turn's fold holds each call, by its key: a call shown from elsewhere opens its fold first.
-export function foldsOfTools(blocks: readonly ChatBlock[]): Map<string, string> {
-  return new Map(blocks.flatMap((block) => block.kind === 'fold' ? block.blocks.flatMap(toolsOf).map((tool) => [itemKey(tool), block.key] as const) : []))
+// Windowing uses the outer index. The card and every enclosing fold have their own disclosures.
+export function locateTool(blocks: readonly ChatBlock[], key: string): { index: number; folds: string[]; block: ChatBlock } | null {
+  for (const [index, block] of blocks.entries()) {
+    if (block.kind === 'fold') {
+      const found = locateTool(block.blocks, key)
+      if (found) return { index, folds: [block.key, ...found.folds], block: found.block }
+    } else if (toolsOf(block).some((tool) => itemKey(tool) === key)) {
+      return { index, folds: [], block }
+    }
+  }
+  return null
 }
 
 function toolsOf(block: ChatBlock): ToolItem[] {

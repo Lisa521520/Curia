@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
 import { SHORTCUTS, SHORTCUT_GROUP_LABELS } from '../../../shared/keyboard-shortcuts'
 import { getLocale, localized, messageSearchText, t, useLocale } from '../i18n'
+import { appVersion } from '../desktop-bridge'
 import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
@@ -242,6 +243,13 @@ const keepDraftSections = new Set(['model-providers', 'agent-proxy'])
 
 export function SettingsPage() {
   const open = useCore((s) => s.settingsOpen)
+  const [version, setVersion] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open || version) return
+    let active = true
+    void appVersion().then((value) => { if (active) setVersion(value) })
+    return () => { active = false }
+  }, [open, version])
   useOccludesBrowser(open)
   const [query, setQuery] = useState('')
   const [visited, setVisited] = useState<string[]>([])
@@ -300,6 +308,11 @@ export function SettingsPage() {
           ))}
         </nav>
         {matches.length === 0 && <p className="settings-note" role="status">{getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}</p>}
+        {version && <footer className="settings-version">
+          <span>{import.meta.env.VITE_CURIA_LOCAL_CANDIDATE === 'true' ? t('SettingsPage.localCandidate') : t('SettingsPage.installed')}</span>
+          <CopyButton text={version} label={t('SettingsPage.copyVersion')}>Curia {version}</CopyButton>
+          <a href="https://github.com/Lisa521520/Curia/releases" target="_blank" rel="noopener noreferrer">{t('SettingsPage.publishedVersions')}</a>
+        </footer>}
       </aside>
 
       <main className="settings-content" ref={content}>

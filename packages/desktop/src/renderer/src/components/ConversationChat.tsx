@@ -12,10 +12,10 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useId, use
 import { agentDescriptor, CODEX_IMAGE_GENERATION, cursorProviderError, isBrowserTool, isPlanApproval, isPreviewTool, chatReferencesIn, parseHandoffMessage, toolImagePath, type AgentKind, type ChatItem, type Conversation, type ConversationStage } from '@antumi/protocol'
 import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTabs } from '../browser-state'
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
-import { chatBlocks, finalReplies, foldsOfTools, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile, type TurnDeliverable } from '../chat-state'
+import { chatBlocks, finalReplies, itemKey, locateTool, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile, type TurnDeliverable } from '../chat-state'
 import { DelegationRequests } from './AgentRequests'
 import { holdChat } from '../chat-watch'
-import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
+import { ChatDisclosureScope, ChatFindExpansion, setChosen, setOpened, useDisclosure } from '../chat-disclosure'
 import { isCompaction, noticeSummary, readableNotice } from '../chat-notices'
 import { parseQuotes, withoutQuoteMarkers } from '../chat-quotes'
 import { formatTokens, isSubagent, thoughtFor, workedFor } from '../chat-tools'
@@ -48,6 +48,7 @@ import { ChatTodosLine, TodoHistory } from './ChatTodos'
 import { ChatUsageLimitEntry } from './ChatUsageLimit'
 import { ChatWorking, type WorkingPhase } from './ChatWorking'
 import { CopyButton } from './CopyButton'
+import { ClipButton } from './ClipCollection'
 import { ChatEditsCard, ChatPaths, ChatToolCard, ChatToolRun, editDisclosures } from './ChatToolCard'
 import { ChatMemoryOwner } from '../agent-memories'
 import { ChatPreviewCard, ChatPreviewRun } from './ChatPreviewCard'
@@ -505,6 +506,7 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
       {!carried && (completedAt !== undefined || (parentId && !item.streaming)) && text && (
         <div className="chat-message-actions" data-completed={completedAt !== undefined || undefined}>
           <CopyButton text={shown} label={shown !== text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />
+          {!compact && !item.streaming && completedAt !== undefined && <ClipButton conversationId={conversationId} block={blockKey} text={shown} />}
           {completedAt !== undefined && <MessageTime at={completedAt} />}
           {ending && endingSummary && <><span className="chat-turn chat-turn-inline" data-state={ending.state}>{endingSummary}</span>{compact && <HelperTurnCost turn={ending} />}</>}
           {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
@@ -720,6 +722,7 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
       </div>}
       <div className="chat-message-actions chat-turn-actions">
         {reply && <CopyButton text={translated.shown} label={translated.shown !== reply.text ? t('ChatContextMenu.copyTranslation') : t('ConversationChat.copyReply')} />}
+        {reply && !compact && <ClipButton conversationId={conversationId} block={reply.key} text={translated.shown} />}
         {reply && <MessageTime at={turn.at} />}
         {(!compact || turn.state !== 'completed' || !folded) && turnSummary && <><span className="chat-turn-summary-static" data-state={turn.state}>{turnSummary}</span>{compact && <HelperTurnCost turn={turn} />}</>}
         {translated.foreign && <TranslateButton translated={translated} what={t('ConversationChat.thisReply')} />}
@@ -1027,36 +1030,59 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     element.scrollTo({ top: Math.max(0, target.top - IN_VIEW_SLACK), behavior: 'smooth' })
   }
 
-  // Brings a call into view from the working line's list of background work: opens the fold that
-  // holds it and the call itself, then marks it for a moment so the eye finds it.
-  const foldOf = useMemo(() => foldsOfTools(blocks), [blocks])
-  const revealTool = useCallback((tool: Extract<ChatItem, { kind: 'tool' }>) => {
-    skipRevealMotion()
+  // Open the same disclosures as the rendered card, including any enclosing turn or run.
+  const [toolTarget, setToolTarget] = useState<{ attribute: string; value: string; forced: boolean } | null>(null)
+  const revealTool = (tool: ToolItem) => {
     const key = itemKey(tool)
-    const fold = foldOf.get(key)
-    if (fold) setOpened(id, fold, true)
-    setOpened(id, `call:${key}`, true)
+    const found = locateTool(blocks, key)
+    if (!found) return
+    const { block, folds, index } = found
+    skipRevealMotion()
     follow.current.pause()
-    if (blockWindow.enabled) {
-      const at = blocks.findIndex((block) => 'tools' in block && block.tools.some((tool) => itemKey(tool) === key))
-      if (at >= 0) {
-        setForceBlock(at)
-        setTimeout(() => {
-          list.current?.querySelector<HTMLElement>(`[data-tool-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'center' })
-          setForceBlock(null)
-        }, 220)
-      }
-      return
+    for (const fold of folds) setOpened(id, fold, true)
+    let attribute = 'data-tool-key'
+    let value = key
+    if (block.kind === 'agents') {
+      setChosen(id, block.tools.map((each) => `agent:${itemKey(each)}`), `agent:${key}`)
+    } else if (block.kind === 'tools' || block.kind === 'browser') {
+      if (block.tools.length > 1 || block.kind === 'browser') setOpened(id, `run:${itemKey(block.tools[0]!)}`, true)
+      setOpened(id, `call:${key}`, true)
+    } else if (block.kind === 'edits') {
+      attribute = 'data-disclosure'
+      value = `edits:${itemKey(block.tools[0]!)}`
+      setOpened(id, value, true)
+    } else {
+      attribute = 'data-entry-key'
+      value = block.key
+      if (block.kind === 'entry') setOpened(id, `card:${key}`, true)
     }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const element = list.current
-      const target = element?.querySelector<HTMLElement>(`[data-tool-key="${CSS.escape(key)}"]`)
-      if (!element || !target) return
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const forced = forceBlock !== null || index < blockWindow.start || index >= blockWindow.end
+    if (forced) setForceBlock(index)
+    setToolTarget({ attribute, value, forced })
+  }
+  useLayoutEffect(() => {
+    if (!toolTarget) return
+    const { attribute, value, forced } = toolTarget
+    const target = list.current?.querySelector<HTMLElement>(`[${attribute}="${CSS.escape(value)}"]`)
+    if (target) {
+      target.scrollIntoView({ block: 'center', behavior: forced ? 'instant' : 'smooth' })
       target.dataset.flash = ''
-      setTimeout(() => delete target.dataset.flash, 1500)
-    }))
-  }, [id, foldOf, skipRevealMotion])
+    }
+    // Let the window observe the measured heights and new scroll position before restoring it.
+    let frame: number | undefined
+    let timer: number | undefined
+    const settled = () => {
+      if (forced) setForceBlock(null)
+      timer = window.setTimeout(() => setToolTarget(null), 1500)
+    }
+    if (forced) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(settled) })
+    else settled()
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      if (target) delete target.dataset.flash
+    }
+  }, [toolTarget])
 
   // Brings one of the user's messages into view, and marks it for a moment so the eye finds it.
   const jump = (key: string) => {

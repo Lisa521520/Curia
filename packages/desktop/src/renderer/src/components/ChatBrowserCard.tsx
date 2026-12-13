@@ -9,7 +9,7 @@ import { useNearView } from '../near-view'
 import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey } from '../chat-state'
 import { toolLabel } from '../chat-tools'
-import { ChatPaths, ChevronRightIcon, ToolStatus, clipped } from './chat-tool-parts'
+import { ChatPaths, ChevronRightIcon, ToolStatus, ToolOutput } from './chat-tool-parts'
 import { previewUrl } from '../file-links'
 import { LocalImageViewer } from './ChatMarkdown'
 import { ImageViewer } from './ImageViewer'
@@ -118,7 +118,7 @@ export function ChatShotCard({ item }: { item: ToolItem }) {
       <LayoutReveal open={open && details} immediate={searching}>
         {path && !drawn && <FileShot path={path} />}
         {item.input && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span><ChatToolInput name={item.name} input={item.input} /></div>}
-        {output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><pre className="chat-tool-io">{searching ? output : clipped(output)}</pre></div>}
+        {output && <ToolOutput text={output} />}
       </LayoutReveal>
       {viewing !== null && images.length > 0 && (
         <ImageViewer

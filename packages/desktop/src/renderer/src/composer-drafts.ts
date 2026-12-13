@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { ChatImage, ChatQueued, ChatReference } from '@antumi/protocol'
 import type { ChatQuote } from './chat-quotes'
 import type { MentionedText } from './chat-mentions'
@@ -29,7 +29,7 @@ export type ComposerDraft = MentionedText & { images: readonly ChatImage[]; quot
 type StoredDraft = ComposerDraft & { queueEdits?: readonly ChatQueued[] }
 const NO_EDITS: readonly ChatQueued[] = []
 const listeners = new Set<() => void>()
-function subscribe(listener: () => void): () => void {
+export function subscribeComposerDrafts(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
@@ -59,13 +59,22 @@ export function composerDraft(conversationId: string | null): ComposerDraft {
   return drafts[keyOf(conversationId)] ?? EMPTY_DRAFT
 }
 
+// The work queue only needs presence for the chats loaded from the current backend.
+export function useHasComposerDraft(): (id: string) => boolean {
+  const current = useSyncExternalStore(subscribeComposerDrafts, () => drafts, () => drafts)
+  return useCallback((id: string) => {
+    const draft = current[keyOf(id)]
+    return Boolean(draft && (draft.text.trim() || draft.images.length || draft.quotes?.length || draft.queueEdits?.length))
+  }, [current])
+}
+
 export function draftReferencesFile(path: string): boolean {
   return Object.values(drafts).some((draft) => draft.mentions.some(({ target }) => target.kind === 'file' && target.path === path))
 }
 
 export function useComposerDraft(conversationId: string | null | undefined): ComposerDraft {
   const snapshot = () => conversationId === undefined ? EMPTY_DRAFT : composerDraft(conversationId)
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
+  return useSyncExternalStore(subscribeComposerDrafts, snapshot, snapshot)
 }
 
 export function queueEditsOf(conversationId: string | null): readonly ChatQueued[] {
@@ -74,7 +83,7 @@ export function queueEditsOf(conversationId: string | null): readonly ChatQueued
 
 export function useQueuedEdits(conversationId: string): readonly ChatQueued[] {
   const snapshot = () => queueEditsOf(conversationId)
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
+  return useSyncExternalStore(subscribeComposerDrafts, snapshot, snapshot)
 }
 
 function storeDraft(conversationId: string | null, value: ComposerDraft, queueEdits: readonly ChatQueued[], durable: boolean): boolean {
@@ -121,7 +130,7 @@ export function composerPending(id: string | null): ComposerPending {
 }
 export function useComposerPending(id: string | null | undefined): ComposerPending {
   const snapshot = () => id === undefined ? EMPTY_PENDING : composerPending(id)
-  return useSyncExternalStore(subscribe, snapshot, snapshot)
+  return useSyncExternalStore(subscribeComposerDrafts, snapshot, snapshot)
 }
 export function beginComposerWork(id: string | null, kind: keyof ComposerPending, count: number): WorkToken {
   const key = keyOf(id)

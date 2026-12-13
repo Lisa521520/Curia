@@ -2,7 +2,7 @@
 import './conversation-workspace.css'
 import { LayoutReveal } from './LayoutReveal'
 import { localized, t, tr } from '../i18n'
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { terminalToolKind, type ChatDiff, type ChatItem, type ChatToolStatus } from '@antumi/protocol'
 import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey } from '../chat-state'
@@ -12,8 +12,7 @@ import { DiffLines } from './DiffLines'
 import { ChatToolIcon } from './ChatToolIcon'
 import { ChatToolInput } from './ChatToolInput'
 import { ChevronRightIcon } from './icons'
-import { Spinner } from './Spinner'
-import { useJustFinished } from '../chat-motion'
+import { useToolCompleted } from '../chat-motion'
 import { ChatCopyRegion } from './ChatCopyRegion'
 import { copyTextForItem } from '../message-copy'
 import { fileReference } from '../file-links'
@@ -39,11 +38,35 @@ function ChatFileIcon({ path }: { path: string }) {
 // Only what did not simply work is said; a finished call needs no word.
 const STATUS_TEXT: Partial<Record<ChatToolStatus, string>> = localized(() => ({ failed: t('ChatToolCard.failed'), denied: t('approvalChoiceText.denied'), interrupted: t('ChatToolCard.interrupted') }))
 
-// A long output is cut here: the call's own card is not where to read a whole log.
 const OUTPUT_LIMIT = 4000
 
-export function clipped(text: string): string {
-  return text.length > OUTPUT_LIMIT ? t('ChatToolCard.moreCharacters', { value1: text.slice(0, OUTPUT_LIMIT), value2: text.length - OUTPUT_LIMIT }) : text
+export function ToolOutput({ text }: { text: string }) {
+  const searching = useContext(ChatFindExpansion)
+  const [view, setView] = useState<'start' | 'end' | 'all'>('start')
+  const log = useRef<HTMLPreElement>(null)
+  const long = text.length > OUTPUT_LIMIT && !searching
+  const end = long && view === 'end'
+  const shown = !long || view === 'all' ? text : end ? text.slice(-OUTPUT_LIMIT)
+    : t('ChatToolCard.moreCharacters', { value1: text.slice(0, OUTPUT_LIMIT), value2: text.length - OUTPUT_LIMIT })
+  // Jump when the user switches views, without dragging them along as output arrives.
+  useLayoutEffect(() => {
+    if (log.current && !searching) log.current.scrollTop = end ? log.current.scrollHeight : 0
+  }, [view, end, searching])
+  return (
+    <div className="chat-tool-field">
+      <div className="chat-tool-field-label" data-find-ignore>
+        <span>{t('ChatToolCard.toolOutput')}</span>
+        {long && <span className="chat-output-views" role="group" aria-label={t('ChatToolCard.outputView')}>
+          {(['start', 'end', 'all'] as const).map((mode) => (
+            <button key={mode} type="button" aria-pressed={view === mode} onClick={() => setView(mode)}>
+              {t(`ChatToolCard.output.${mode}`)}
+            </button>
+          ))}
+        </span>}
+      </div>
+      <ChatCopyRegion text={text}><pre className="chat-tool-io" ref={log}>{shown}</pre></ChatCopyRegion>
+    </div>
+  )
 }
 
 // How long a call has run so far, ticking beside its spinner; gone once it finishes.
@@ -70,11 +93,16 @@ function BackgroundLimit({ at }: { at: number }) {
     return () => clearInterval(timer)
   }, [])
   const limit = limitText(at, now)
-  return <span className="chat-tool-time" data-soon={limit.soon || undefined}>{limit.text}</span>
+  return <span className="chat-tool-time" data-find-ignore data-soon={limit.soon || undefined}>{limit.text}</span>
 }
 
 export function ToolStatus({ status, since }: { status: ChatToolStatus; since?: number }) {
-  if (status === 'running') return <><Spinner label={t('ChatTodos.inProgress')} />{since !== undefined && <ToolTimer since={since} />}</>
+  if (status === 'running') return (
+    <span className="chat-tool-progress" role="img" aria-label={t('ChatTodos.inProgress')}>
+      <span className="chat-tool-bars" aria-hidden="true"><i /><i /><i /></span>
+      {since !== undefined && <ToolTimer since={since} />}
+    </span>
+  )
   const text = STATUS_TEXT[status]
   return text ? <span className="chat-tool-status" data-status={status}>{text}</span> : null
 }
@@ -135,11 +163,12 @@ export function ChatEditsCard({ path, tools }: { path: string; tools: readonly T
   const [open, setOpen] = useDisclosure(`edits:${first ? itemKey(first) : path}`)
   const searching = useContext(ChatFindExpansion)
   const shorten = useContext(ChatPaths)
-  const finished = useJustFinished(tools.some((tool) => tool.status === 'running'))
+  const status = toolRunStatus(tools).status
+  const finished = useToolCompleted(status)
   return (
     <div className="chat-tool" data-diff-path={path} {...editTarget(`edits:${first ? itemKey(first) : path}`, [path])} data-finished={finished || undefined}>
       <button type="button" className="chat-tool-header" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChatToolIcon name="Edit" status={tools.find((tool) => tool.status === 'running')?.status ?? tools.find((tool) => tool.status !== 'done')?.status ?? 'done'} />
+        <ChatToolIcon name="Edit" status={status} />
         <span className="chat-tool-name">{t('ChatToolCard.edit')}</span>
         <ChatFileIcon path={path} />
         <span className="chat-tool-title" data-file-path={path} title={path}>{shorten(path)}<span className="chat-tool-count">{tr('ChatToolCard.times', { value1: tools.length })}</span></span>
@@ -172,7 +201,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
   const notedFor = useCore((state) => (noteProfile ? state.agentProfiles[noteProfile]?.name ?? null : null))
   // A write core held for the user, as it stands now: what the row is called, and what to do about it.
   const held = useHeldMemories([tool]).get(tool) ?? null
-  const finished = useJustFinished(status === 'running')
+  const finished = useToolCompleted(status)
   const background = isBackgroundCommand(tool)
   const limit = status === 'running' ? limitAt(tool) : null
   return (
@@ -212,7 +241,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
       <LayoutReveal open={open && details} immediate={searching}>
         <CommandExit tool={tool} />
         {tool.input && <div className="chat-tool-field">{(!isCommandTool(tool.name) || Boolean(tool.output)) && <span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span>}<ChatToolInput name={tool.name} input={tool.input} /></div>}
-        {tool.output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><ChatCopyRegion text={tool.output}><pre className="chat-tool-io">{searching ? tool.output : clipped(tool.output)}</pre></ChatCopyRegion></div>}
+        {tool.output && <ToolOutput text={tool.output} />}
       </LayoutReveal>
     </div>
     </ChatCopyRegion>
@@ -229,13 +258,13 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
   const shorten = useContext(ChatPaths)
   const running = tools.find((tool) => tool.status === 'running')
   const runningTitle = running ? toolTitle(running) : ''
-  const finished = useJustFinished(Boolean(running))
+  const outcome = toolRunStatus(tools)
+  const finished = useToolCompleted(outcome.status)
   // A turn's many memory calls as one row (gatherMemory): what they came to, by what core answered
   // each and how the ones it held stand now, with how many still wait for the user.
   const memories = summary === undefined && tools.length > 1 && tools.every((tool) => isMemoryTool(tool.name))
   const held = useHeldMemories(memories ? tools : NO_TOOLS)
   if (tools.length === 1 && only && summary === undefined) return <ToolLine tool={only} />
-  const outcome = toolRunStatus(tools)
   const memory = memories ? memoryRunSummary(tools, (tool) => held.get(tool)?.standing ?? null) : null
   const waiting = memory && memory.waiting > 0 ? t('memoryTools.runWaiting', { count: memory.waiting }) : null
   // With nothing to say of them yet (all still running, or refused), as any run of calls reads.
@@ -249,6 +278,7 @@ export function ChatToolRun({ tools, summary }: { tools: readonly ToolItem[]; su
         <span className="chat-tool-summary" title={headline.described ? running?.title : undefined}>{headline.text}{waiting && <>{headline.text && '，'}<span className="chat-memory-waiting">{waiting}</span></>}</span>
         <span className="chat-tool-chevron" aria-hidden="true"><ChevronRightIcon /></span>
         {running && !headline.described && <span className="chat-tool-title mono" title={runningTitle}>{shorten(runningTitle)}</span>}
+        {tools.length - settled > 1 && <span className="chat-tool-status">{t('ChatToolCard.parallel', { count: tools.length - settled })}</span>}
         {running && <ToolStatus status="running" since={running.at} />}
         {outcome.failed > 0 && <span className="chat-tool-status" data-status="failed">{tr('ChatToolCard.errors', { value1: outcome.failed })}</span>}
         {outcome.denied > 0 && <span className="chat-tool-status" data-status="denied">{tr('ChatToolCard.denied', { value1: outcome.denied })}</span>}
@@ -277,7 +307,7 @@ export function ChatToolCard({ item }: { item: ToolItem }) {
   const title = toolTitle(item)
   // A command the agent runs in a terminal of its own: the card opens the panel on it.
   const terminal = terminalToolKind(item.name) === 'run' ? TERMINAL_ID.exec(item.output ?? '')?.[1] ?? null : null
-  const finished = useJustFinished(status === 'running')
+  const finished = useToolCompleted(status)
   return (
     <div className="chat-tool" data-status={status} {...editTarget(`card:${itemKey(item)}`, item.diffs.map((diff) => diff.path))} data-finished={finished || undefined}>
       <button
@@ -300,7 +330,7 @@ export function ChatToolCard({ item }: { item: ToolItem }) {
         <CommandExit tool={item} />
         {item.diffs.length > 0 && <ChatDiffs diffs={item.diffs} />}
         {item.input && <div className="chat-tool-field">{(!isCommandTool(item.name) || Boolean(item.output)) && <span className="chat-tool-field-label">{t('ChatToolCard.toolInput')}</span>}<ChatToolInput name={item.name} input={item.input} /></div>}
-        {item.output && <div className="chat-tool-field"><span className="chat-tool-field-label">{t('ChatToolCard.toolOutput')}</span><ChatCopyRegion text={item.output}><pre className="chat-tool-io">{searching ? item.output : clipped(item.output)}</pre></ChatCopyRegion></div>}
+        {item.output && <ToolOutput text={item.output} />}
       </LayoutReveal>
     </div>
   )

@@ -323,6 +323,19 @@
 }
 
 /* The disclosure keeps the original content/copy regions, but labels their roles. */
+.temporary-paste-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  font-size: var(--chat-font-small, 12px);
+  color: var(--warning-text);
+  background: var(--fill);
+  border-radius: var(--radius-sm);
+}
+.temporary-paste-note > span { flex: 1 1 220px; }
+.temporary-paste-note .copy-button { flex: none; }
 .chat-tool-field {
   min-width: 0;
   padding: 8px 0;
@@ -335,6 +348,11 @@
   color: var(--text-muted);
   font-size: var(--chat-font-small, 12px);
 }
+.chat-tool-field-label:has(.chat-output-views) { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chat-output-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--fill); }
+.chat-output-views button { padding: 2px 8px; font: inherit; color: var(--text-muted); border-radius: var(--radius-sm); }
+.chat-output-views button:hover { color: var(--text); }
+.chat-output-views button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 :root .chat-tool-field .chat-tool-io {
   margin: 0;
   border: 1px solid var(--border);

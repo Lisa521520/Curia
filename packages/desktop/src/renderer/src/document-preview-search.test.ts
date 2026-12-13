@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { findPdfMatches, pdfSearchLines } from './document-preview-search'
+import { findPdfMatches, pdfSearchLines, scanPdfPages } from './document-preview-search'
 
 const text = (str: string, hasEOL = false) => ({
   str, hasEOL, dir: 'ltr', fontName: 'font', width: 10, height: 10, transform: [1, 0, 0, 1, 0, 0]
 })
 
 describe('PDF preview search', () => {
+  it('reveals the first hit before the last page and retains the complete page order', async () => {
+    const scanned: number[] = []
+    const early: number[][] = []
+    const result = await scanPdfPages(4, 'word', async (p) => {
+      scanned.push(p)
+      return p === 1 ? null : pdfSearchLines([text(p === 2 ? 'word word' : 'word')])
+    }, () => true, (first) => {
+      expect(scanned).toEqual([1, 2])
+      early.push(first.map((hit) => hit.page))
+    })
+    expect(early).toEqual([[2, 2]])
+    expect(result?.map((hit) => hit.page)).toEqual([2, 2, 3, 4])
+  })
+
+  it('discards an old query even when its first page arrives after cancellation', async () => {
+    let active = true
+    const result = await scanPdfPages(100, 'word', async () => {
+      active = false
+      return pdfSearchLines([text('word')])
+    }, () => active, () => { throw Error('stale hit') })
+    expect(result).toBeNull()
+  })
+
   it('keeps each occurrence on the page separate and excludes spurious matches across line breaks', () => {
     const lines = pdfSearchLines([text('sample one'), text('', true), text('sample two sample')])
     expect(findPdfMatches(lines, 2, 'SAMPLE')).toEqual([

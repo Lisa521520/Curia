@@ -1,8 +1,9 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { isHelper, shortTaskId, type AgentProfile, type Conversation, type Discussion, type Task } from '@antumi/protocol'
 
 // ⌘K: one box for what the user moves between. "all" shows the best of each kind at once, so a few
 // letters and Enter are enough; a kind on its own shows more of it.
-export const SEARCH_CATEGORIES = ['all', 'conversations', 'tasks', 'agents', 'files'] as const
+export const SEARCH_CATEGORIES = ['all', 'conversations', 'tasks', 'agents', 'files', 'actions'] as const
 export type SearchCategory = (typeof SEARCH_CATEGORIES)[number]
 export type SearchKind = Exclude<SearchCategory, 'all'>
 
@@ -13,7 +14,49 @@ export type SearchSection = { kind: SearchKind; entries: SearchEntry[] }
 const PER_KIND_IN_ALL = 5
 const PER_KIND = 50
 const RECENT = 8
-const KIND_ORDER: readonly SearchKind[] = ['conversations', 'tasks', 'agents', 'files']
+const KIND_ORDER: readonly SearchKind[] = ['conversations', 'tasks', 'agents', 'files', 'actions']
+
+// Keep literal > searches available in the individual file and conversation tabs.
+export function paletteQuery(category: SearchCategory, input: string) {
+  const text = input.trim()
+  const prefixed = (category === 'all' || category === 'actions') && /^[>＞]/.test(text)
+  return { category: prefixed ? 'actions' as const : category, needle: prefixed ? text.slice(1).trimStart() : text, prefixed }
+}
+
+export function searchEntryKey(entry: SearchEntry): string {
+  return `${entry.kind}/${entry.discussion === true}/${entry.id}`
+}
+
+// Only an untouched selection follows the best match. If a chosen row vanishes, Enter must do nothing.
+export function selectedSearchIndex(rows: readonly SearchEntry[], key: string | null): number {
+  if (key === null) return rows.length ? 0 : -1
+  return rows.findIndex((row) => searchEntryKey(row) === key)
+}
+
+export function moveSearchSelection(rows: readonly SearchEntry[], key: string | null, step: -1 | 1): string | null {
+  if (!rows.length) return key
+  const at = selectedSearchIndex(rows, key)
+  const start = at < 0 && step < 0 ? 0 : at
+  return searchEntryKey(rows[(start + step + rows.length) % rows.length]!)
+}
+
+// Each request captures its own query, connection and (for files) roots, even when a query repeats.
+export type SearchReply<T> = { request: () => Promise<T>; value: T | null }
+
+export function searchResult<T>(request: (() => Promise<T>) | null, reply: SearchReply<T> | null) {
+  const value = reply?.request === request ? reply.value : undefined
+  return { value, pending: request !== null && value === undefined, failed: value === null }
+}
+
+export function scheduleSearch<T>(request: () => Promise<T>, delay: number, receive: (reply: SearchReply<T>) => void): () => void {
+  let current = true
+  const timer = setTimeout(async () => {
+    let value: T | null
+    try { value = await request() } catch { value = null }
+    if (current) receive({ request, value })
+  }, delay)
+  return () => { current = false; clearTimeout(timer) }
+}
 
 function escaped(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

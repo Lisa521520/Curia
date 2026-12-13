@@ -21,9 +21,13 @@ import { ConversationDraft } from './components/ConversationDraft'
 import { EnvironmentNotice } from './components/EnvironmentNotice'
 import { BackendLocationNotice } from './components/BackendLocationNotice'
 import { StatusBar } from './components/StatusBar'
+import { ConversationExportProgress } from './components/ConversationExportProgress'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
 import type { UtilityPanelKind } from './utility-panel-order'
 import { SearchPalette } from './components/SearchPalette'
+import { ActionDialog } from './components/ActionDialog'
+import { useActionDialog } from './action-dialog'
+import { pruneClips } from './work-clips'
 import { WorktreeManager } from './components/WorktreeManager'
 import { DiscussionView } from './components/DiscussionView'
 import { DiscussionDraft } from './components/DiscussionDraft'
@@ -86,6 +90,11 @@ export function App() {
   const filesPanelOpen = useCore((s) => s.filesPanelOpen)
   const filesMaximized = useCore((s) => s.filesMaximized)
   const search = useCore((s) => s.search)
+  const action = useActionDialog((s) => s.request)
+  useEffect(() => useCore.subscribe((next, previous) => {
+    if (next.rpc !== previous.rpc) pruneClips({})
+    else if (next.conversations !== previous.conversations || next.discussions !== previous.discussions) pruneClips(next.conversations, next.discussions)
+  }), [])
   const utilityPanelOrder = useCore((s) => s.utilityPanelOrder)
   const maximizedUtility = browserPanelOpen && browserMaximized
     ? 'browser'
@@ -185,8 +194,10 @@ export function App() {
           pane headers under it are drag regions. */}
       {framed && <TitleBar />}
       {framed && <WindowBrand />}
+      <ConversationExportProgress />
       <StatusBar panelsInTitleBar={framed} />
       {search && <SearchPalette initial={search} />}
+      {action && <ActionDialog key={action.kind} request={action} />}
       {newTaskOpen && <NewTaskDialog />}
       {taskLaunchId && <TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} />}
       <ProjectTrustDialog />

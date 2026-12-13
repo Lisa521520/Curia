@@ -5209,6 +5209,19 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-bottom: 1px solid var(--border);
 }
 
+.settings-version {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.settings-version .copy-button { color: var(--text); white-space: normal; text-align: left; }
+.settings-version a { color: var(--accent); }
+
 .settings-nav-item svg {
   width: 16px;
   height: 16px;
@@ -7572,6 +7585,31 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-tool-badge { flex-shrink: 0; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: var(--chat-font-small); line-height: 16px; white-space: nowrap; }
 .chat-tool-badge[data-ended] { border-color: var(--border); background: transparent; }
 .chat-tool-time { flex-shrink: 0; color: var(--text-3); font-size: var(--chat-font-small, 12px); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat-tool-progress {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  background: var(--accent-bg);
+  line-height: 1.25;
+}
+.chat-tool-progress .chat-tool-time { color: var(--text-muted); }
+.chat-tool-bars { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+.chat-tool-bars i { width: 2px; height: 10px; border-radius: 2px; background: currentColor; transform: scaleY(.5); }
+.chat-tool-bars i:nth-child(2) { transform: scaleY(1); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-ui-motion='off']) .chat-tool-bars i { animation: chat-meter 1s ease-in-out infinite; }
+  :root:not([data-ui-motion='off']) .chat-tool-bars i:nth-child(2) { animation-delay: -0.8s; }
+  :root:not([data-ui-motion='off']) .chat-tool-bars i:nth-child(3) { animation-delay: -0.6s; }
+}
+@keyframes chat-meter {
+  0%, 80%, 100% { transform: scaleY(.4); }
+  40% { transform: scaleY(1); }
+}
+.chat-tool-status[data-status='interrupted'] { color: var(--warning-text); }
 .chat-tool-status[data-status='failed'],
 .chat-tool-status[data-status='denied'] { color: var(--danger); }
 .chat-diff-count { display: inline-flex; gap: 8px; font-size: var(--chat-font-small, 12px); white-space: nowrap; }
@@ -7632,27 +7670,21 @@ div.inspector-empty > p { margin: 0 0 8px; }
 @property --chat-rail { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .chat-tool-run[data-live] .chat-tool-run-lines {
   border-left-color: transparent;
-  background: linear-gradient(to bottom, var(--status-done) var(--chat-rail), var(--border-2) 0) 0 0 / 1px 100% no-repeat border-box;
+  background: linear-gradient(to bottom, var(--accent) var(--chat-rail), var(--border-2) 0) 0 0 / 1px 100% no-repeat border-box;
 }
-/* A call that finishes before the user's eyes: a pass of green over its row, and its icon, as it
-   settles. */
-.chat-tool-line[data-finished] > .chat-tool-row,
-.chat-tool-run[data-finished] > .chat-tool-row,
-.chat-tool[data-finished] > .chat-tool-header,
-.chat-subagent-card[data-finished] {
-  background-image: linear-gradient(90deg, transparent, color-mix(in srgb, var(--status-done) 16%, transparent) 50%, transparent);
-  background-size: 60% 100%;
-  background-repeat: no-repeat;
-  animation: chat-sweep 0.9s ease-out both;
+/* Keep confirmation local to the icon and the leading edge, with no residual fill. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-ui-motion='off']) :is(.chat-tool-line, .chat-tool-run, .chat-tool)[data-finished] > :is(.chat-tool-row, .chat-tool-header),
+  :root:not([data-ui-motion='off']) .chat-subagent-card[data-finished] { animation: chat-confirm 640ms ease-out; }
+  :root:not([data-ui-motion='off']) [data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
+  :root:not([data-ui-motion='off']) .chat-activity-node[data-finished] > .chat-tool-icon { animation: chat-confirm-icon 640ms ease-out; }
 }
-[data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
-.chat-activity-node[data-finished] > .chat-tool-icon { animation: chat-settle 1.2s ease-out both; }
-@keyframes chat-sweep {
-  from { background-position: -150% 0; }
-  to { background-position: 250% 0; }
+@keyframes chat-confirm {
+  0%, 24% { box-shadow: inset 2px 0 var(--status-done); }
+  100% { box-shadow: inset 2px 0 transparent; }
 }
-@keyframes chat-settle {
-  0%, 50% { color: var(--status-done); }
+@keyframes chat-confirm-icon {
+  0%, 40% { color: var(--status-done); }
 }
 .chat-tool-line .chat-tool-io { margin: 2px 0 8px 2px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
 /* A call's line reads as its text, then the chevron that opens it: the text takes only its width. */

@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('antumi', {
   },
   getCoreEndpoint: (): Promise<unknown> => ipcRenderer.invoke('antumi:core-endpoint'),
   appVersion: (): Promise<unknown> => ipcRenderer.invoke('antumi:app-version'),
+  setTemporaryPastePending: (pending: boolean): void => ipcRenderer.send('antumi:temporary-paste', pending),
   wallpaperGet: (): Promise<unknown> => ipcRenderer.invoke('antumi:wallpaper-get'),
   wallpaperPick: (): Promise<unknown> => ipcRenderer.invoke('antumi:wallpaper-pick'),
   wallpaperSetFile: (path: string): Promise<unknown> => ipcRenderer.invoke('antumi:wallpaper-set-file', path),

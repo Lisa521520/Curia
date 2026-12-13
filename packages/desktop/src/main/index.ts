@@ -77,6 +77,23 @@ const PRELOAD = join(__dirname, '../preload/index.js')
 
 let tray: Tray | null = null
 let appQuitting = false
+let temporaryPastePending = false
+
+function confirmDiscardPastes(win: BrowserWindow): boolean {
+  if (!win.isVisible()) win.show()
+  return dialog.showMessageBoxSync(win, {
+    type: 'warning', title: 'Curia',
+    message: uiText('Discard unsent pasted text?', '放弃尚未发送的长文本？'),
+    detail: uiText('This text is only in memory. Go back to copy it before leaving.', '长文本仅保存在当前窗口，离开后无法恢复。可以返回草稿复制正文。'),
+    buttons: [uiText('Go back', '返回保留'), uiText('Discard and continue', '放弃并继续')],
+    defaultId: 0, cancelId: 0
+  }) === 1
+}
+
+function canLeaveDrafts(): boolean {
+  return !temporaryPastePending || !mainWindow || mainWindow.isDestroyed() || confirmDiscardPastes(mainWindow)
+}
+
 let mainWindowInitialized = false
 const traySupported = supportsSystemTray(process.platform)
 const isTrayActive = (): boolean => tray !== null && !tray.isDestroyed()
@@ -285,6 +302,11 @@ function createWindow(): void {
   }), process.platform, release())
   mainWindow = win
   mainRendererReady = false
+  temporaryPastePending = false
+  win.webContents.on('will-prevent-unload', (event) => {
+    // Electron's preventDefault here allows the unload requested by the user.
+    if (appQuitting || (temporaryPastePending && confirmDiscardPastes(win))) event.preventDefault()
+  })
   // An editable field's right-click menu keeps only the four edit actions; undo/redo stay on keys.
   win.webContents.on('context-menu', (event, params) => {
     if (!params.isEditable) return
@@ -300,7 +322,7 @@ function createWindow(): void {
   win.on('close', (event) => { void closeController.handleClose(event).catch((error: unknown) => console.error('[antumi] window close failed', error)) })
   win.webContents.on('render-process-gone', (_event, details) => {
     logRenderer(`render-process-gone reason=${details.reason} exitCode=${details.exitCode}`)
-    if (mainWindow === win) { mainRendererReady = false; closeController.cancelPrompt() }
+    if (mainWindow === win) { mainRendererReady = false; temporaryPastePending = false; closeController.cancelPrompt() }
   })
   win.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
     if (mainWindow === win && isMainFrame && !inPlace) {
@@ -573,6 +595,9 @@ ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
 ipcMain.handle('antumi:app-version', () => app.getVersion())
+ipcMain.on('antumi:temporary-paste', (event, pending: unknown) => {
+  if (fromMain(event.sender) && event.senderFrame === event.sender.mainFrame && typeof pending === 'boolean') temporaryPastePending = pending
+})
 ipcMain.handle('antumi:visualization-create', (event, document: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid visualization owner')
   return visualizationPages.create(event.sender.id, document)
@@ -629,8 +654,11 @@ ipcMain.handle('antumi:backend-access', async () => {
 ipcMain.handle('antumi:backend-location-set', async (_event, location: unknown) => {
   const parsed = BackendLocation.safeParse(location)
   if (!parsed.success) return false
+  // Both the saved choice and a scheduled relaunch outlive a cancelled quit.
+  if (!canLeaveDrafts()) return 'cancelled'
   await backend.choose(parsed.data)
   app.relaunch()
+  appQuitting = true
   app.quit()
   return true
 })
@@ -1025,6 +1053,10 @@ void app.whenReady().then(async () => {
 // rather than finding a port nothing answers on.
 let browserShuttingDown = false
 app.on('before-quit', (event) => {
+  if (!appQuitting && !canLeaveDrafts()) {
+    event.preventDefault()
+    return
+  }
   appQuitting = true
   closeController.cancelPrompt()
   // Preferences live in localStorage, which Chromium writes to disk a little later; an update's

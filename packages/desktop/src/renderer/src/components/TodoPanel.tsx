@@ -4,8 +4,8 @@ import { isShortcut } from '../keyboard-shortcuts'
 import { useState } from 'react'
 import { openTodoCount, todoGroupDone, type RpcMethod, type RpcParams, type TodoGroup, type TodoItem, type TodoOwner } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
-import { receiveTodos, useConversationTodos } from '../conversation-todos'
-import { perform } from '../core-store'
+import { receiveTodos, todoSnapshot, useConversationTodos } from '../conversation-todos'
+import { perform, useCore } from '../core-store'
 import { PencilIcon, PlusIcon, QuoteIcon, TrashIcon } from './icons'
 import { TitleEditor } from './TitleEditor'
 import { askConfirm } from '../confirm-dialog'
@@ -16,8 +16,11 @@ type TodoMethod = Extract<RpcMethod, 'todos.add' | 'todos.check' | 'todos.edit' 
 
 // Every change answers with the list as it now stands, shown at once rather than on the notice.
 async function change<M extends TodoMethod>(method: M, params: RpcParams<M>): Promise<boolean> {
+  const owner = useCore.getState().rpc
+  const before = todoSnapshot()[params.id]
   const groups = await perform((rpc) => rpc.call<M>(method, params))
-  if (groups) receiveTodos(params.id, groups)
+  if (owner !== useCore.getState().rpc) return false
+  if (groups && todoSnapshot()[params.id] === before) receiveTodos(params.id, groups)
   return groups !== null
 }
 

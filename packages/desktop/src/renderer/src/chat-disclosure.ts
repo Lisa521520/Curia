@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { createContext, useCallback, useContext } from 'react'
 import { create } from 'zustand'
 
@@ -11,9 +12,17 @@ export const ChatDisclosureScope = createContext('')
 export const ChatFindExpansion = createContext(false)
 
 export function setOpened(conversationId: string, key: string, open: boolean): void {
+  setChosen(conversationId, [key], open ? key : null)
+}
+
+export function setChosen(conversationId: string, keys: readonly string[], next: string | null): void {
   useOpened.setState((s) => {
-    const { [key]: _was, ...rest } = s[conversationId] ?? {}
-    return { [conversationId]: open ? { ...rest, [key]: true } : rest }
+    const opened = { ...s[conversationId] }
+    for (const key of keys) {
+      if (key === next) opened[key] = true
+      else delete opened[key]
+    }
+    return { [conversationId]: opened }
   })
 }
 
@@ -31,8 +40,7 @@ export function useChosen(keys: readonly string[]): [string | null, (key: string
   const searching = useContext(ChatFindExpansion)
   const chosen = useOpened((s) => keys.find((key) => s[id]?.[key]) ?? null)
   const choose = useCallback((next: string | null) => {
-    if (searching) return
-    for (const key of keys) setOpened(id, key, key === next)
+    if (!searching) setChosen(id, keys, next)
   }, [id, keys, searching])
   return [chosen, choose]
 }
