@@ -41,7 +41,6 @@ export function startTooltipLayer(): () => void {
 
   function allowed(target: HTMLElement): boolean {
     if (!target.isConnected || !target.dataset.tooltip?.trim()) return false
-    if (target.closest('.sidebar-navigation-items')) return false // Those entries already have native titles.
     if (target.getAttribute('aria-expanded') === 'true' && !target.closest('.sidebar-navigation-footer')) return false
     if (target.classList.contains('sidebar-search-toggle') && target.getAttribute('aria-pressed') === 'true') return false
     return true

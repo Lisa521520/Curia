@@ -11,11 +11,14 @@ const CLOSING_TAG = /<\/discussion-post/gi
 const HOLDS = /^立场[:：]维持$/
 const PASS = /^结论[:：]通过$/
 
-function rules(discussion: Pick<Discussion, 'requirements'>): string[] {
+function rules(discussion: Pick<Discussion, 'requirements' | 'permissionMode'>): string[] {
   const requirements = (discussion.requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS).trim()
   return [
     '## 规则',
-    '- 这是只读讨论：可以阅读项目代码、运行只读命令来佐证；不要修改任何文件，不要提交计划或请求执行计划，直接用文字回答。',
+    discussion.permissionMode === 'plan'
+      ? '- 当前是规划模式。只读分析，不要修改任何文件，不提交执行计划，直接用文字回答。'
+      : '- 在本群设置的权限范围内讨论并直接用文字回答。未明确要求时不要修改任何文件，不要提交或执行计划。',
+    '- 优先依据题目和明确随附的正文、图片核对。材料足够时不要重复搜索或读取文件。查阅项目时优先使用必要的只读工具；遇到同一权限请求未决时等待答复，不重复提交。运行环境无法启动时说明受阻步骤，不要以扩大权限代替排查。',
     ...(requirements ? ['', '## 用户的讨论要求', requirements] : [])
   ]
 }
@@ -44,17 +47,6 @@ function since(discussion: Members, posts: readonly DiscussionPost[]): string[] 
     : lines
 }
 
-// A parallel answer has no reason to see the other routes, names or instructions.
-export function independentPrompt(discussion: Pick<Discussion, 'topic' | 'requirements'>, member: Pick<DiscussionMember, 'role'>): string {
-  return [
-    '请独立回答以下问题，直接给出结论、依据和必要的限制条件。',
-    '## 问题', discussion.topic,
-    ...(member.role ? ['## 你的角度', member.role] : []),
-    ...rules(discussion)
-  ].join('\n\n')
-}
-
-// background: what members said before the topic now discussed, for one that joins as the group moves on to it.
 export function openingPrompt(discussion: Discussion, member: DiscussionMember, topic: string, userPosts: readonly DiscussionPost[], background: readonly DiscussionPost[] = []): string {
   const others = discussion.members.filter((each) => each.id !== member.id)
   const self = discussion.anonymous ? `你在讨论中的代号是${speakerName(discussion, member.id)}。` : `你在讨论中的名字是「${member.name}」。`

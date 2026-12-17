@@ -1,8 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { localized, t } from './i18n'
 import { create } from 'zustand'
-import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
-import { perform } from './core-store'
+import { researchRound, reviewRound, type AgentKind, type Discussion, type DiscussionAction, type DiscussionCreate, type DiscussionFormat, type DiscussionMemberFields, type DiscussionMemberStatus, type DiscussionPermissionMode, type DiscussionPost, type DiscussionState } from '@antumi/protocol'
+import { perform, useCore } from './core-store'
+import { askConfirm } from './confirm-dialog'
 import { agentLabel } from './labels'
 import { discussionDraftKey, discussionDrafts, type DiscussionMentionPick } from './discussion-drafts'
 import { discussionModelId } from './discussion-model-identity'
@@ -47,8 +48,29 @@ export function createDiscussion(fields: DiscussionCreate): Promise<Discussion |
   return perform((rpc) => rpc.call('discussions.create', fields))
 }
 
-export function addDiscussionMember(id: string, member: DiscussionMemberFields): Promise<Discussion | null> {
-  return perform((rpc) => rpc.call('discussions.addMember', { id, member }))
+export function confirmDiscussionAccess(newMember = false): Promise<boolean> {
+  return askConfirm({
+    message: t(newMember ? 'DiscussionPermission.confirmNewMember' : 'DiscussionPermission.confirmFullAccess'),
+    confirm: t('PermissionPicker.fullAccess'),
+    danger: true,
+    focusCancel: true
+  })
+}
+
+export function setDiscussionPermission(id: string, permissionMode: DiscussionPermissionMode, confirmed = false): Promise<Discussion | null> {
+  if (permissionMode === 'bypass' && !confirmed) return Promise.resolve(null)
+  return perform((rpc) => rpc.call('discussions.setPermission', {
+    id, permissionMode, ...(permissionMode === 'bypass' ? { allowBypass: true } : {})
+  }))
+}
+
+export async function addDiscussionMember(id: string, member: DiscussionMemberFields): Promise<Discussion | null> {
+  const { rpc, discussions } = useCore.getState()
+  const bypass = discussions[id]?.permissionMode === 'bypass'
+  if (bypass && !await confirmDiscussionAccess(true)) return null
+  const latest = useCore.getState()
+  if (latest.rpc !== rpc || (latest.discussions[id]?.permissionMode === 'bypass') !== bypass) return null
+  return perform((rpc) => rpc.call('discussions.addMember', { id, member, ...(bypass ? { allowBypass: true } : {}) }))
 }
 
 export function removeDiscussionMember(id: string, memberId: string): Promise<Discussion | null> {
@@ -67,8 +89,8 @@ export function newDiscussionTopic(id: string, text: string, attachments: { imag
   return perform((rpc) => rpc.call('discussions.newTopic', { id, text, ...attachments }))
 }
 
-export function controlDiscussion(id: string, action: DiscussionAction, confirmedAttempts?: string[]): Promise<Discussion | null> {
-  return perform((rpc) => rpc.call('discussions.control', { id, action, ...(confirmedAttempts ? { confirmedAttempts } : {}) }))
+export function controlDiscussion(id: string, action: DiscussionAction): Promise<Discussion | null> {
+  return perform((rpc) => rpc.call('discussions.control', { id, action }))
 }
 
 export function renameDiscussion(id: string, title: string): Promise<Discussion | null> {
@@ -105,14 +127,11 @@ export const MEMBER_STATUS_LABEL: Record<DiscussionMemberStatus, string> = local
 
 // Where the discussion stands, in a few words for its header and its row.
 // Rounds count from the topic now discussed.
-export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart' | 'parallel'> & { format?: DiscussionFormat }): string {
+export function discussionProgress(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'topicStart'> & { format?: DiscussionFormat }): string {
   if (discussion.format === 'review') return reviewProgress(discussion)
   if (discussion.format === 'research') return researchProgress(discussion)
   if (discussion.state === 'done') return DISCUSSION_STATE_LABEL.done
   const { round, lastRound, topicStart } = discussion
-  if (discussion.parallel && round === 1 && !topicStart && discussion.step === 'round') {
-    return t(discussion.state === 'paused' ? 'Parallel.review' : 'Parallel.progress')
-  }
   const where = discussion.step === 'summary' ? t('DiscussionView.summary') : round > topicStart ? t('discussions.round', { value1: round - topicStart, value2: Math.max(round, lastRound) - topicStart }) : t('SquadWorkPanel.preparing')
   return discussion.state === 'running' ? where : `${where} · ${DISCUSSION_STATE_LABEL[discussion.state]}`
 }

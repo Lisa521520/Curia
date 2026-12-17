@@ -123,6 +123,7 @@ export function FrequentPages() {
           }
         }}
         aria-label={t('BrowserHistory.frequentPages')}
+        placeholder={t('BrowserHistory.searchPages')}
       />
       {entries.length > 0 ? (
         <ul className="browser-site-grid">

@@ -41,7 +41,7 @@ export function SidebarNavigation() {
     <div className="sidebar-navigation-items">
       <SquadsEntry />
       <SidebarTasks />
-      <button type="button" className="inbox-entry" aria-current={open} aria-label={conversationLabel} title={conversationLabel} onClick={openSidebarConversations}>
+      <button type="button" className="inbox-entry" aria-current={open} aria-label={conversationLabel} data-tooltip={conversationLabel} data-tooltip-side="right" onClick={openSidebarConversations}>
         <ChatIcon /><span className="sidebar-navigation-label">{t('sidebar.conversations')}</span>
         <CountBadge count={unread} data-fresh aria-hidden="true" />
       </button>

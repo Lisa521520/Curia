@@ -11,14 +11,17 @@ const RING_REACH = 41
 const FLASH_MS = 700
 
 function summary(calls: readonly AgentCall[]): string {
-  const states = calls.map(lineState)
-  const count = (...wanted: string[]) => states.filter((state) => wanted.includes(state)).length
-  const working = count('running', 'queued'), awaiting = count('awaiting'), done = count('completed'), failed = count('failed')
+  const count = (state: AgentCall['state']) => calls.filter((call) => call.state === state).length
+  const running = count('running'), starting = count('starting'), queued = count('queued'), awaiting = count('awaiting')
+  const done = count('completed'), failed = count('failed'), cancelled = count('cancelled')
   return [
-    working && t('AgentProfiles.summaryWorking', { count: working }),
+    running && t('AgentProfiles.summaryWorking', { count: running }),
+    starting && t('AgentProfiles.summaryStarting', { count: starting }),
+    queued && t('AgentProfiles.summaryQueued', { count: queued }),
     awaiting && t('AgentProfiles.summaryAwaiting', { count: awaiting }),
     done && t('AgentProfiles.summaryDone', { count: done }),
-    failed && t('AgentProfiles.summaryFailed', { count: failed })
+    failed && t('AgentProfiles.summaryFailed', { count: failed }),
+    cancelled && t('AgentProfiles.summaryCancelled', { count: cancelled })
   ].filter(Boolean).join(' · ')
 }
 

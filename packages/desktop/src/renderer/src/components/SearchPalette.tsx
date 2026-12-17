@@ -1,48 +1,56 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ProjectFileMatch } from '@antumi/protocol'
-import { closeSearch, openConversationDraft, openDiscussionDraft, selectConversation, selectDiscussion, selectTask, setNewTaskOpen, useCore, useDiscussionsSupported, useFilesScope } from '../core-store'
-import { openActionDialog } from '../action-dialog'
-import { revealFilesFolder, showResolvedFile } from '../file-actions'
+import { closeSearch, openConversationDraft, openDiscussionDraft, selectConversation, selectDiscussion, selectTask, setNewTaskOpen, useCore, useDiscussionsSupported, useFilesScope, useTaskRowsSupported } from '../core-store'
+import { maskedCredentialText, maskedCredentialTitle } from '../credential-display'
+import { useMessageSearch, useSearchResult } from '../search-requests'
+import { openRecentFile, revealFilesFolder, showResolvedFile } from '../file-actions'
+import { useRecentFiles } from '../recent-files'
+import { chooseSearchFolder } from '../search-folder'
+import { internalWorkspace } from '../project-choices'
+import { canPickFolder, forwardPanelShortcut } from '../desktop-bridge'
+import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { createElement as lucideElement, File, Folder, FolderOpen, MessageCircle, SquarePen, MessagesSquare, type IconNode } from 'lucide'
+import { Spinner } from './Spinner'
 import { useOccludesBrowser } from '../browser-occlusion'
-import { isDarkTheme, onThemeChange } from '../appearance'
+import { timeAgo } from '../conversation-state'
 import { t } from '../i18n'
+import { agentLabel, STATUS_LABEL } from '../labels'
+import { confirmExternalSession, useExternalSearch } from '../external-sessions'
 import {
-  agentEntries, conversationEntries, discussionEntries, matchScore, moveSearchSelection, paletteQuery, recentEntries,
-  scheduleSearch, searchEntryKey, searchResult, searchSections, SEARCH_CATEGORIES, selectedSearchIndex, taskEntries,
-  type SearchCategory, type SearchEntry, type SearchKind, type SearchReply, type SearchSection
+  actionEntries, agentEntries, conversationEntries, discussionEntries, historyEntries, matchScore, moveSearchSelection, paletteQuery, recentEntries,
+  mergeFileResults, searchEntryKey, searchHome, searchSections, SEARCH_CATEGORIES, selectedSearchIndex, shortFolder, taskEntries, textMatches,
+  type SearchCategory, type SearchEntry, type SearchKind, type SearchSection
 } from '../search-palette'
 import { openAgentProfile } from './AgentProfiles'
-import { FileTypeIcon } from './FileTypeIcon'
 import { AgentAvatar } from './AgentAvatar'
-import { AgentIcon, BoardIcon, BoltIcon, BookIcon, BookmarkIcon, ChartIcon, ChatIcon, GroupChatIcon, InboxIcon, SearchIcon } from './icons'
-import { SlidingSegments } from './SlidingSegments'
-import { projectName } from './ProjectPicker'
+import { BoardIcon, GroupChatIcon } from './icons'
+import { projectCaption, projectName } from '../project-names'
 import './search-palette.css'
 
+function SearchGlyph({ icon }: { icon: IconNode }) {
+  const host = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    host.current?.replaceChildren(lucideElement(icon, { 'stroke-width': 1.65 }))
+  }, [icon])
+  return <span className="search-glyph" aria-hidden="true" ref={host} />
+}
+
 const FILE_DELAY_MS = 120
-const MESSAGE_DELAY_MS = 200
 const NO_FILES: readonly ProjectFileMatch[] = []
 const NO_SNIPPETS: ReadonlyMap<string, string> = new Map()
 
 const CATEGORY_LABEL = {
-  all: 'SearchPalette.all', conversations: 'SearchPalette.conversations', tasks: 'SearchPalette.tasks', agents: 'SearchPalette.agents', files: 'SearchPalette.files', actions: 'SearchPalette.actions'
+  all: 'SearchPalette.all', conversations: 'SearchPalette.chats', tasks: 'SearchPalette.tasks', agents: 'SearchPalette.agents',
+  files: 'SearchPalette.files', actions: 'SearchPalette.actions', projects: 'SearchPalette.projects', text: 'SearchPalette.text'
 } as const satisfies Record<SearchCategory, string>
 
 // Only navigate or open an editor. Query text is never an instruction to run.
-function paletteActions(groups: boolean, parallel: boolean) {
+function paletteActions(groups: boolean, folder: boolean) {
   return [
-    { id: 'focus', title: t('WorkQueue.title'), icon: <InboxIcon />, run: () => openActionDialog({ kind: 'focus' }) },
-    ...(parallel ? [{ id: 'parallel ask compare models', title: t('Parallel.title'), icon: <BoltIcon />, run: () => openActionDialog({ kind: 'parallel' }) }] : []),
-    { id: 'clips', title: t('Clips.title'), icon: <BookmarkIcon />, run: () => openActionDialog({ kind: 'clips' }) },
-    { id: 'commands', title: t('CommandLibrary.title'), icon: <BookIcon />, run: () => openActionDialog({ kind: 'commands' }) },
-    { id: 'usage', title: t('UsageInsights.title'), icon: <ChartIcon />, run: () => openActionDialog({ kind: 'usage' }) },
-    ...(['attention', 'running', 'draft', 'unread', 'pending'] as const).map(filter => ({
-      id: filter, title: t(`WorkQueue.${filter}`), detail: t('WorkQueue.title'), icon: <InboxIcon />,
-      run: () => openActionDialog({ kind: 'focus', filter })
-    })),
-    { id: 'new chat', title: t('SearchPalette.startChat'), icon: <ChatIcon />, run: () => openConversationDraft() },
-    ...(groups ? [{ id: 'new group chat', title: t('SearchPalette.startDiscussion'), icon: <GroupChatIcon />, run: () => openDiscussionDraft() }] : []),
+    { id: 'new chat', title: t('SearchPalette.newChat'), keywords: [t('SearchPalette.startChat'), '新建聊天', '新会话'], icon: <SearchGlyph icon={SquarePen} />, run: () => openConversationDraft() },
+    ...(folder ? [{ id: 'open folder', title: t('SearchPalette.openFolder'), keywords: ['打开目录', 'open directory'], icon: <SearchGlyph icon={FolderOpen} />, run: chooseSearchFolder }] : []),
+    ...(groups ? [{ id: 'new group chat', title: t('SearchPalette.startDiscussion'), keywords: ['群聊', '发起群聊', '团队讨论', '讨论', 'discussion', 'group chat'], icon: <GroupChatIcon />, run: () => openDiscussionDraft() }] : []),
     { id: 'new task', title: t('SearchPalette.startTask'), icon: <BoardIcon />, run: () => setNewTaskOpen(true) }
   ]
 }
@@ -52,17 +60,13 @@ function folderOf(relative: string): string {
   return relative.replace(/[\\/]?[^\\/]*$/, '')
 }
 
-function useSearchResult<T>(request: (() => Promise<T>) | null, delay: number) {
-  const [reply, setReply] = useState<SearchReply<T> | null>(null)
-  const result = searchResult(request, reply)
-  useEffect(() => {
-    if (request && result.pending) return scheduleSearch(request, delay, setReply)
-  }, [request, delay, result.pending])
-  return { ...result, retry: () => setReply(null) }
-}
-
-export function SearchPalette({ initial }: { initial: SearchCategory }) {
+export function SearchPalette({ initial, allowSessionImport = false, fileWindow = false }: {
+  initial: SearchCategory; allowSessionImport?: boolean; fileWindow?: boolean
+}) {
+  const categories: readonly SearchCategory[] = fileWindow ? ['files', 'projects'] : SEARCH_CATEGORIES
   useOccludesBrowser()
+  const historyOnly = initial === 'conversations'
+  const label = t(historyOnly ? 'Start.historyButton' : 'SearchPalette.curia')
   const dialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [tab, setCategory] = useState<SearchCategory>(initial)
@@ -75,63 +79,113 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
   const tasks = useCore((s) => s.tasks)
   const profiles = useCore((s) => s.agentProfiles)
   const scope = useFilesScope()
-  const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
+  const recentFiles = useRecentFiles()
+  const canOpen = Boolean(rpc?.features.includes('project-files') && typeof window !== 'undefined' && canPickFolder())
+  const newChatKey = useShortcutLabel('new-chat')
+  const folderKey = useShortcutLabel('open-folder')
+  const taskKey = useShortcutLabel('new-task')
   const rootsKey = scope?.roots.join('\0') ?? ''
   const { category, needle, prefixed } = paletteQuery(tab, query)
   const groups = useDiscussionsSupported()
-  const parallel = useCore(s => s.rpc?.features.includes('discussion-parallel') ?? false)
-  const actions = category === 'actions' ? paletteActions(groups, parallel) : []
+  const actions = useMemo(() => paletteActions(groups, canOpen), [groups, canOpen])
+  const recent = !needle && category === 'all'
+  const textOnly = category === 'text'
+  const wantsProjects = !historyOnly && (category === 'projects' || category === 'all')
+  const fetchProjects = useMemo(() => wantsProjects && rpc?.features.includes('project-files')
+    ? () => rpc.call('projects.recent', {}) : null, [rpc, wantsProjects])
+  const recentProjects = useSearchResult(fetchProjects, 0)
   const wants = (kind: SearchKind) => category === 'all' || category === kind
-  const wantsMessages = wants('conversations') && needle !== ''
+  const taskRowsSupported = useTaskRowsSupported()
+  const taskMessages = taskRowsSupported && (wants('tasks') || textOnly)
+  const wantsMessages = (wants('conversations') || taskMessages || textOnly) && needle !== ''
   const wantsFiles = wants('files') && rootsKey !== '' && (needle !== '' || category === 'files')
-  const searchMessages = useMemo(() => rpc && wantsMessages ? async () => {
-    const hits = await rpc.call('conversations.search', { query: needle.slice(0, 200) })
-    return new Map(hits.map((hit) => [hit.conversationId, hit.snippet]))
-  } : null, [rpc, wantsMessages, needle])
   const searchFiles = useMemo(() => rpc && wantsFiles
     ? () => rpc.call('projects.searchFiles', { roots: rootsKey.split('\0'), query: needle })
     : null, [rpc, wantsFiles, rootsKey, needle])
-  const messages = useSearchResult(searchMessages, MESSAGE_DELAY_MS)
+  const messages = useMessageSearch(wantsMessages ? needle : '', taskMessages)
+  const external = useExternalSearch(allowSessionImport && wants('conversations') ? needle : '')
   const fileMatches = useSearchResult(searchFiles, FILE_DELAY_MS)
   const snippets = messages.value ?? NO_SNIPPETS
   const files = fileMatches.value ?? NO_FILES
-  const pending = messages.pending || fileMatches.pending
-  const disconnected = !rpc && (wantsMessages || wantsFiles)
+  const pending = messages.pending || fileMatches.pending || external.pending || recentProjects.pending
+  const disconnected = messages.disconnected || (!rpc && wantsFiles)
   const failures = ([
     { label: 'SearchPalette.messagesFailed', ...messages },
-    { label: 'SearchPalette.filesFailed', ...fileMatches }
+    { label: 'SearchPalette.externalFailed', ...external },
+    { label: 'SearchPalette.filesFailed', ...fileMatches },
+    { label: 'SearchPalette.projectError', ...recentProjects }
   ] as const).filter((source) => source.failed)
 
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    const node = dialog.current
+    if (!node) return
+    node.showModal()
+    node.querySelector('input')?.focus()
+    return () => node.close()
+  }, [])
 
   const results: SearchSection[] = useMemo(() => {
-    if (category === 'actions') return []
+    const commands = actionEntries(actions, needle)
+    if (category === 'actions') return searchSections(commands, 'actions')
     const conversationProject = (conversation: { projectPaths: readonly string[] }) => {
       const [primary] = conversation.projectPaths
       return primary ? projectName(primary) : null
     }
     const taskProject = (task: { repos: readonly { path: string }[] }) => (task.repos[0] ? projectName(task.repos[0].path) : null)
-    if (!needle && (category === 'all' || category === 'conversations' || category === 'tasks')) {
-      const recent = recentEntries(Object.values(conversations), Object.values(tasks), { conversation: conversationProject, task: taskProject }, Object.values(discussions), category)
-      return recent.length > 0 ? [{ kind: category === 'all' ? 'conversations' : category, entries: recent }] : []
+    const allChats = Object.values(conversations)
+    const allGroups = Object.values(discussions)
+    const allTasks = Object.values(tasks)
+    if (historyOnly || (category === 'conversations' && !needle)) {
+      const entries = historyEntries(allChats, allGroups, conversationProject, needle, snippets, includeArchived, external.entries)
+      return entries.length ? [{ kind: 'conversations', entries }] : []
     }
+    const folders: SearchEntry[] = (recentProjects.value ?? []).flatMap((path, index) => {
+      const title = projectCaption(path)
+      if (!title || internalWorkspace(path)) return []
+      const score = needle ? Math.max(matchScore(title, needle), matchScore(path, needle) - 0.5) : 1
+      if (score <= 0) return []
+      return [{ kind: 'projects' as const, id: path, title, detail: shortFolder(folderOf(path)) || null, at: -index, score }]
+    })
+    const opened: SearchEntry[] = recentFiles.flatMap(file => {
+      const title = file.path.split(/[\\/]/).at(-1) || file.path
+      const score = needle ? Math.max(matchScore(title, needle), matchScore(file.path, needle) - 0.5) : 1
+      if (score <= 0) return []
+      return [{ kind: 'files' as const, id: file.path, title, detail: file.root && !internalWorkspace(file.root)
+          ? shortFolder([projectCaption(file.root), folderOf(file.relative ?? '')].filter(Boolean).join('/')) || null : folderOf(file.relative ?? '') || null,
+        at: file.openedAt, score, recentFile: file }]
+    })
+    if (recent) {
+      const chats = recentEntries(allChats, [], { conversation: conversationProject, task: taskProject }, allGroups, 'conversations')
+      return searchHome(commands, chats, opened, folders)
+    }
+    if (category === 'projects') return searchSections(folders, category)
+    if (!needle && category === 'tasks') return searchSections(taskEntries(allTasks, '', taskProject)
+      .filter(entry => includeArchived || !entry.archived), category)
     const fileEntries: SearchEntry[] = files.map((match, index) => ({
-      kind: 'files', id: match.path, title: `${match.path.split(/[\\/]/).at(-1) ?? match.path}${match.kind === 'directory' ? '/' : ''}`,
+      kind: 'files', id: match.path, title: (match.path.split(/[\\/]/).at(-1) ?? match.path) + (match.kind === 'directory' ? '/' : ''),
       detail: folderOf(match.relative) || null, at: -index, score: needle ? Math.max(1, matchScore(match.path.split(/[\\/]/).at(-1) ?? '', needle)) : 1
     }))
-    const entries = needle
-      ? [...conversationEntries(Object.values(conversations), needle, snippets, conversationProject), ...discussionEntries(Object.values(discussions), needle, conversationProject), ...taskEntries(Object.values(tasks), needle, taskProject), ...agentEntries(Object.values(profiles), needle), ...fileEntries]
-      : category === 'files' ? fileEntries : agentEntries(Object.values(profiles), '')
-    return searchSections(includeArchived ? entries : entries.filter((entry) => !entry.archived), category)
-  }, [needle, category, conversations, discussions, tasks, profiles, snippets, files, includeArchived])
+    const matchingFiles = mergeFileResults(opened, fileEntries)
+    if (category === 'files') return searchSections(matchingFiles, category)
+    if (category === 'agents') return searchSections(agentEntries(Object.values(profiles), needle), category)
+    if (!needle) return []
+    const messageRows = [
+      ...conversationEntries(allChats, needle, snippets, conversationProject),
+      ...discussionEntries(allGroups, needle, conversationProject),
+      ...taskEntries(allTasks, needle, taskProject, snippets)
+    ]
+    const entries = textOnly
+      ? textMatches(messageRows, snippets, NO_SNIPPETS, new Map(allTasks.flatMap(task => {
+          const snippet = task.conversationId ? snippets.get(task.conversationId) : undefined
+          return snippet ? [[task.id, snippet] as const] : []
+        })))
+      : [...messageRows, ...external.entries, ...commands, ...folders, ...agentEntries(Object.values(profiles), needle), ...matchingFiles]
+    return searchSections(includeArchived ? entries : entries.filter(entry => !entry.archived), category)
+  }, [actions, recent, textOnly, recentProjects.value, recentFiles, historyOnly, needle, category, conversations, discussions, tasks, profiles,
+    snippets, files, includeArchived, external.entries])
 
-  const sections = category !== 'actions' ? results : searchSections(actions.flatMap(action => {
-    const detail = 'detail' in action ? action.detail : null
-    const score = needle ? matchScore(action.title + ' ' + action.id, needle) : 1
-    return score ? [{ kind: 'actions' as const, id: action.id, title: action.title, detail, at: 0, score }] : []
-  }), 'actions')
+  const sections = results
   const rows = sections.flatMap((section) => section.entries)
-  const recent = !needle && category === 'all'
   const selected = selectedSearchIndex(rows, selectedKey)
   const active = rows[selected]
   useEffect(() => {
@@ -139,12 +193,20 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
   }, [selected, rows.length, active?.id, active?.kind, active?.discussion, category, failures.length])
 
   const choose = (entry: SearchEntry | undefined) => {
-    if (!entry) return
+    if (!entry || external.importing) return
+    if (entry.external) {
+      void confirmExternalSession(entry.external, () => {
+        if (dialog.current?.open) closeSearch()
+      })
+      return
+    }
     closeSearch()
     if (entry.kind === 'actions') actions.find(action => action.id === entry.id)?.run()
+    else if (entry.kind === 'projects') revealFilesFolder({ conversationId: null, roots: [entry.id] }, entry.id)
+    else if (entry.recentFile) void openRecentFile(entry.recentFile)
     else if (entry.discussion) selectDiscussion(entry.id)
     else if (entry.kind === 'conversations') selectConversation(entry.id)
-    else if (entry.kind === 'tasks') selectTask(entry.id)
+    else if (entry.kind === 'tasks') selectTask(entry.id, entry.taskChat ? 'chat' : undefined)
     else if (entry.kind === 'agents') openAgentProfile(entry.id)
     else if (scope) {
       const match = files.find((each) => each.path === entry.id)
@@ -156,11 +218,11 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
 
   const icon = (entry: SearchEntry): ReactNode => {
     if (entry.kind === 'actions') return actions.find(action => action.id === entry.id)?.icon
-    if (entry.discussion) return <GroupChatIcon />
-    if (entry.kind === 'conversations') return <AgentIcon agent={conversations[entry.id]?.agent ?? null} />
+    if (entry.discussion) return <SearchGlyph icon={MessagesSquare} />
+    if (entry.kind === 'conversations') return <SearchGlyph icon={MessageCircle} />
     if (entry.kind === 'tasks') return <BoardIcon />
     if (entry.kind === 'agents') return <AgentAvatar id={entry.id} />
-    return <FileTypeIcon path={entry.id} directory={entry.title.endsWith('/')} dark={dark} />
+    return <SearchGlyph icon={entry.kind === 'projects' || entry.title.endsWith('/') ? Folder : File} />
   }
 
   const chooseCategory = (next: SearchCategory) => {
@@ -169,76 +231,119 @@ export function SearchPalette({ initial }: { initial: SearchCategory }) {
     setCategory(next)
   }
   const moveCategory = (step: number) => {
-    const at = SEARCH_CATEGORIES.indexOf(category)
-    chooseCategory(SEARCH_CATEGORIES[(at + step + SEARCH_CATEGORIES.length) % SEARCH_CATEGORIES.length]!)
+    const at = categories.indexOf(category)
+    chooseCategory(categories[(at + step + categories.length) % categories.length]!)
   }
 
+  const heading = (kind: SearchKind) => {
+    if (recent && kind === 'actions') return t('SearchPalette.quick')
+    if (recent && kind === 'projects') return t('SearchPalette.recentProjects')
+    if (recent && kind === 'files') return t('SearchPalette.recentFiles')
+    return t(CATEGORY_LABEL[kind])
+  }
+  const hotkey = (entry: SearchEntry) => {
+    if (entry.kind !== 'actions') return null
+    return entry.id === 'new chat' ? newChatKey : entry.id === 'open folder' ? folderKey : entry.id === 'new task' ? taskKey : null
+  }
+  const now = Date.now()
+  const empty = !rows.length && !failures.length && !disconnected && (!textOnly || !!needle)
   let index = -1
-  return <dialog ref={dialog} className="modal search-palette" aria-label={t('SearchPalette.label')} onCancel={(event) => { event.preventDefault(); closeSearch() }}
-    onClick={(event) => { if (event.target === event.currentTarget) closeSearch() }}>
+  return <dialog ref={dialog} className="modal search-palette" aria-label={label} onCancel={(event) => { event.preventDefault(); closeSearch() }}
+    onClick={(event) => {
+      if (event.target !== event.currentTarget || external.importing) return
+      const bounds = event.currentTarget.getBoundingClientRect()
+      if (event.clientX < bounds.left || event.clientY < bounds.top || event.clientX > bounds.right || event.clientY > bounds.bottom) closeSearch()
+    }}>
     <label className="search-palette-field">
-      {category === 'actions' ? <BoltIcon /> : <SearchIcon />}
       <input
         autoFocus
+        readOnly={external.importing}
         value={query}
         spellCheck={false}
         autoComplete="off"
-        placeholder={t(category === 'actions' ? 'SearchPalette.searchActions' : category === 'files' && !rootsKey ? 'FilesPanel.openAConversationWithAProject' : 'SearchPalette.placeholder')}
-        aria-label={t('SearchPalette.label')}
+        placeholder={t(historyOnly ? 'ConversationList.searchConversations' : category === 'actions' ? 'SearchPalette.searchActions'
+          : textOnly ? 'SearchPalette.findText' : category === 'files' && !rootsKey && !recentFiles.length ? 'FilesPanel.openAConversationWithAProject' : 'SearchPalette.curia')}
+        aria-label={label}
         aria-controls="search-palette-list"
         aria-activedescendant={active ? `search-palette-${selected}` : undefined}
         aria-keyshortcuts={failures.length ? 'Alt+Enter' : undefined}
         onChange={(event) => { setQuery(event.target.value); setSelectedKey(null) }}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Tab') {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || external.importing) return
+          if (!historyOnly && (isShortcut('new-chat', event) || (canOpen && isShortcut('open-folder', event)) || isShortcut('new-task', event))) {
+            const command = isShortcut('new-chat', event) ? 'new chat' : isShortcut('open-folder', event) ? 'open folder' : 'new task'
             event.preventDefault()
-            moveCategory(event.shiftKey ? -1 : 1)
+            if (event.repeat) return
+            if (fileWindow && command !== 'open folder') {
+              closeSearch()
+              forwardPanelShortcut({ action: command === 'new chat' ? 'new-chat' : 'new-task', addressFocused: false })
+            } else choose(actionEntries(actions, '').find(entry => entry.id === command))
+          } else if (!historyOnly && !query && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            // The empty field has no caret to move: arrows browse categories while Tab still reaches
+            // the checkbox, retry buttons and bottom tabs.
+            event.preventDefault()
+            moveCategory(event.key === 'ArrowLeft' ? -1 : 1)
           } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             setSelectedKey((key) => moveSearchSelection(rows, key, event.key === 'ArrowDown' ? 1 : -1))
-          } else if (event.key === 'Enter') {
+          } else if (event.key === 'Enter' && !event.repeat) {
             event.preventDefault()
             if (failures.length && (event.altKey || !rows.length)) failures.forEach((source) => source.retry())
             else choose(active)
           }
         }}
       />
+      {pending && <Spinner label={t('SearchPalette.searching')} />}
     </label>
-    <SlidingSegments className="search-palette-tabs" selection={category} role="tablist" aria-label={t('SearchPalette.label')}>
-      {SEARCH_CATEGORIES.map((each) => <button key={each} type="button" role="tab" aria-selected={each === category} className="search-palette-tab"
-        onMouseDown={(event) => event.preventDefault()} onClick={() => chooseCategory(each)}>{t(CATEGORY_LABEL[each])}</button>)}
-    </SlidingSegments>
-    {needle && wants('conversations') && <label className="search-palette-archive">
-      <input type="checkbox" checked={includeArchived} onChange={(event) => {
+    {(historyOnly || category === 'conversations' || category === 'tasks' || (needle && (textOnly || category === 'all'))) && <label className="search-palette-archive">
+      <input type="checkbox" disabled={external.importing} checked={includeArchived} onChange={(event) => {
+        setSelectedKey(null)
         setIncludeArchived(event.target.checked)
         dialog.current?.querySelector('input')?.focus()
-      }} />{t('SearchPalette.includeArchived')}
+      }} />{t(category === 'all' || textOnly ? 'SearchPalette.includeArchivedItems' : category === 'tasks' ? 'SearchPalette.includeClosedTasks' : 'SearchPalette.includeArchived')}
     </label>}
+    {external.importing && <p role="status" className="search-palette-notice">{t('ResumableSessions.resuming')}</p>}
+    {external.importFailed && <p role="alert" className="search-palette-notice">{t('SearchPalette.importFailed')}</p>}
     {disconnected && <p className="search-palette-notice" role="status">{t('coreStore.notConnectedToAntumiCore')}</p>}
     {failures.map(({ label, retry }) => <p className="search-palette-notice" role="status" key={label}>
       <span id={label}>{t(label)}</span>
       <button className="link-button" type="button" aria-describedby={label} title={t('SearchPalette.retryFailed')}
         onClick={() => { retry(); dialog.current?.querySelector('input')?.focus() }}>{t('Common.retry')}</button>
     </p>)}
-    <div ref={list} id="search-palette-list" className="search-palette-list" role="listbox" aria-label={t('SearchPalette.label')} aria-busy={pending}>
+    <div ref={list} id="search-palette-list" className="search-palette-list" role="listbox" aria-label={label} aria-busy={pending}>
       {sections.map((section) => <section key={section.kind} className="search-palette-section">
-        {(recent || category === 'all') && <h3 className="search-palette-heading">{recent ? t('SearchPalette.recent') : t(CATEGORY_LABEL[section.kind])}</h3>}
+        {(recent || sections.length > 1) && <h3 className="search-palette-heading">{heading(section.kind)}</h3>}
         {section.entries.map((entry) => {
           index += 1
           const at = index
           const key = searchEntryKey(entry)
-          return <div key={key} id={`search-palette-${at}`} role="option" aria-selected={at === selected}
+          const title = entry.kind === 'files' ? entry.title : maskedCredentialTitle(entry.title)
+          const primary = entry.kind === 'conversations' && !entry.external
+            ? (entry.discussion ? discussions[entry.id] : conversations[entry.id])?.projectPaths[0] : undefined
+          const caption = primary && entry.detail === projectName(primary) ? projectCaption(primary) : entry.detail
+          const detail = recent && entry.kind === 'conversations' ? null : caption && maskedCredentialText(caption)
+          const shortcut = hotkey(entry)
+          const task = entry.kind === 'tasks' ? tasks[entry.id] : undefined
+          return <div key={key} id={`search-palette-${at}`} role="option" aria-selected={at === selected} aria-haspopup={entry.external ? 'dialog' : undefined}
             className="search-palette-row" onMouseMove={(event) => { if (event.movementX || event.movementY) setSelectedKey(key) }} onClick={() => choose(entry)}>
-            <span className="search-palette-icon">{icon(entry)}</span>
-            <span className="search-palette-title">{entry.title}</span>
-            {entry.archived && <span className="search-palette-badge">{t('ConversationList.archived')}</span>}
-            {entry.detail && <span className="search-palette-detail muted" title={entry.detail}>{entry.detail}</span>}
+            <span className="search-palette-icon" role={entry.external ? 'img' : undefined} aria-label={entry.external ? agentLabel(entry.external.agent) : undefined}>{icon(entry)}</span>
+            <span className="search-palette-title" title={entry.external ? external.choiceTitle(entry.external) : title}>{title}</span>
+            {shortcut && <kbd className="search-palette-shortcut">{shortcut}</kbd>}
+            {entry.archived && <span className="search-palette-badge">{task ? STATUS_LABEL[task.status] : t('ConversationList.archived')}</span>}
+            {detail && detail !== title && <span className="search-palette-detail muted" title={entry.kind === 'files' || entry.kind === 'projects' ? entry.id : detail}>{detail}</span>}
+            {(historyOnly || entry.duplicateTitle) && <span className="search-palette-time muted" title={new Date(entry.at).toLocaleString()}>{entry.external && entry.duplicateTitle ? new Date(entry.at).toLocaleString() : timeAgo(entry.at, now)}</span>}
           </div>
         })}
       </section>)}
     </div>
-    {!rows.length && !failures.length && !disconnected && (needle || category !== 'all') &&
-      <p className="search-palette-empty muted" role="status">{t(pending ? 'SearchPalette.searching' : 'SearchPalette.noMatches')}</p>}
+    {empty && !pending && external.partial &&
+      <p className="search-palette-notice" role="status">{t('SearchPalette.partial', { agents: external.partial })} <button className="link-button" type="button" onClick={() => void external.retry()}>{t('Common.retry')}</button></p>}
+    {empty && !external.partial && !pending &&
+      <p className="search-palette-empty muted" role="status">{t(historyOnly && !needle ? 'ConversationList.noConversationsYetClickAtTheTopRight' : 'SearchPalette.noMatches')}</p>}
+    {!historyOnly && <div className="search-palette-tabs" role="tablist" aria-label={label}>
+      {categories.map(each => <button key={each} type="button" role="tab" disabled={external.importing}
+        aria-selected={each === category} className="search-palette-tab" onMouseDown={event => event.preventDefault()}
+        onClick={() => { chooseCategory(each); dialog.current?.querySelector('input')?.focus() }}>{t(CATEGORY_LABEL[each])}</button>)}
+    </div>}
   </dialog>
 }

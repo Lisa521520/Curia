@@ -1,11 +1,12 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import {
-  agentDescriptor,
-  canRetryOpening,
+  DiscussionPermissionMode,
+  discussionMemberMode,
+  discussionPermissionModes,
   checkAddDiscussionMember,
   checkArchiveDiscussion,
   checkDiscussionAction,
@@ -21,14 +22,13 @@ import {
   DiscussionCreate,
   MAX_CHAT_IMAGES,
   MAX_DISCUSSION_CONCURRENCY,
-  ParallelQuestion,
-  parallelOpenings,
   DiscussionMemberFields,
   DiscussionPost,
   PLAN_TOOLS,
   researchRound,
   reviewRound,
   stepwise,
+  type AgentKind,
   type ChatImage,
   type ChatReference,
   type ChatItem,
@@ -41,17 +41,25 @@ import {
 import type { AttachmentStore } from './attachment-store'
 import type { ConversationService } from './conversation-service'
 import type { PreparedDiscussionFile } from './discussion-attachments'
-import { draftPrompt, holdsPosition, independentPrompt, openingPrompt, replyPrompt, reportPrompt, researchPrompt, reviewPrompt, reviewVerdict, revisePrompt, roundPrompt, splitPrompt, summaryPrompt, topicPrompt } from './discussion-prompt'
+import { draftPrompt, holdsPosition, openingPrompt, replyPrompt, reportPrompt, researchPrompt, reviewPrompt, reviewVerdict, revisePrompt, roundPrompt, splitPrompt, summaryPrompt, topicPrompt } from './discussion-prompt'
 import { nextResearchStep, researchParts } from './discussion-research'
 import { latestReviewDraft, missingReviewDraft, nextReviewStep, reviewLastRound } from './discussion-review'
 import { Rejection } from './rejection'
 
 const REF_PREFIX = 'discussion:'
 const TURN_PREFIX = `turn:${REF_PREFIX}`
-const PLAN_DENIAL = '这是只读讨论，不执行计划。请不要提交计划，直接把你的看法作为文字回答写出来。'
+const PLAN_DENIAL = '讨论不执行计划。请直接以文字回复。'
 
-const DISCUSSION_SELECT = `SELECT id, title, topic, images, files, format, requirements, project_paths AS projectPaths, source_squad_id AS sourceSquadId, chair_id AS chairId, max_rounds AS maxRounds,
-  anonymous, parallel_request IS NOT NULL AS parallel, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
+function checkedPermission(agents: readonly AgentKind[], mode: DiscussionPermissionMode, allowBypass?: boolean) {
+  if (!discussionPermissionModes(agents).includes(mode)) {
+    throw new Rejection('chat-option-invalid', '部分成员不支持此权限')
+  }
+  if (mode === 'bypass' && allowBypass !== true) throw new Rejection('chat-option-invalid', '完全访问需要明确确认')
+  return mode
+}
+
+const DISCUSSION_SELECT = `SELECT id, title, topic, images, files, format, permission_mode AS permissionMode, requirements, project_paths AS projectPaths, source_squad_id AS sourceSquadId, chair_id AS chairId, max_rounds AS maxRounds,
+  anonymous, state, step, round, last_round AS lastRound, topic_start AS topicStart, pinned_at AS pinnedAt, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
   FROM discussions`
 const MEMBER_SELECT = `SELECT id, discussion_id AS discussionId, conversation_id AS conversationId, agent, model_provider AS modelProvider, model, effort, name, role,
   position, removed_at AS removedAt FROM discussion_members`
@@ -63,7 +71,7 @@ type StoredPost = DiscussionPost & { delivered: string[]; queuedRequest: QueuedR
 type PostFields = Pick<DiscussionPost, 'round' | 'memberId' | 'kind' | 'text' | 'mentions' | 'state'> & Partial<Pick<DiscussionPost, 'topic' | 'stage' | 'version' | 'verdict' | 'images' | 'files'>>
 type Ask = Pick<DiscussionPost, 'stage' | 'version'>
 
-// A question asked during a pause goes into the same session as the independent retry.
+// Members receive only the posts visible to their role in the discussion.
 function visibleTo(discussion: Discussion, member: DiscussionMember, post: DiscussionPost): boolean {
   if (post.kind === 'user' || discussion.state === 'done' || member.id === discussion.chairId) return true
   if (discussion.format === 'research') return false
@@ -84,8 +92,9 @@ export type DiscussionEvents = {
 
 export type DiscussionDeps = {
   conversations: Pick<ConversationService,
-    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'agentIdle' | 'awaitingMessage' | 'setAdditionalProjects' | 'discussionModelAcceptsImages' | 'prepareDiscussionFiles'>
+    'create' | 'get' | 'continue' | 'send' | 'messages' | 'chatPage' | 'replyOf' | 'interrupt' | 'respond' | 'delete' | 'stop' | 'validateStartOptions' | 'capacityAvailable' | 'changeDiscussionPermission' | 'agentIdle' | 'awaitingMessage' | 'setAdditionalProjects' | 'discussionModelAcceptsImages' | 'prepareDiscussionFiles'>
   attachments: Pick<AttachmentStore, 'info' | 'pathOf'>
+  terminalRunning?: (conversationId: string) => boolean
   events: DiscussionEvents
 }
 
@@ -149,44 +158,25 @@ export class DiscussionService {
     return this.storedPosts(id).map(({ delivered: _delivered, queuedRequest: _queued, ...post }) => post)
   }
 
-  create(fields: DiscussionCreate): Promise<Discussion> {
-    return this.openDiscussion(fields, randomUUID())
-  }
-
-  async parallel(question: ParallelQuestion): Promise<Discussion> {
-    const { id, topic, chair, members, requirements, summarize } = ParallelQuestion.parse(question)
-    const digest = createHash('sha256').update(JSON.stringify([id, topic, chair, members, requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS, summarize])).digest('hex')
-    // The client keeps this id across retries of the same submission. Losing the
-    // response must not charge for a second group, even after core restarts.
-    return this.serially(id, async () => {
-      const existing = this.db.prepare('SELECT parallel_request FROM discussions WHERE id = ?').get(id)
-      if (existing) {
-        if (existing.parallel_request !== digest) throw new Rejection('invalid-params', 'Question id already used')
-        return this.get(id)
-      }
-      return this.openDiscussion({ topic, chair, members, requirements, maxRounds: 1, projectPaths: [] }, id, { summarize, digest })
-    })
-  }
-
-  private async openDiscussion(fields: DiscussionCreate, id: string, parallel?: { summarize: boolean; digest: string }): Promise<Discussion> {
+  async create(fields: DiscussionCreate): Promise<Discussion> {
     const parsed = DiscussionCreate.parse(fields)
+    const mode = checkedPermission(parsed.members.map(m => m.agent), parsed.permissionMode ?? 'ask', parsed.allowBypass)
     const attachments = await this.resolveAttachments(parsed)
     const topic = parsed.topic || '请讨论附件内容'
     for (const member of parsed.members) {
-      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: agentDescriptor(member.agent).discussionMode, model: member.model, effort: member.effort }, member.modelProvider)
+      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: discussionMemberMode(member.agent, mode), model: member.model, effort: member.effort }, member.modelProvider)
     }
+    const id = randomUUID()
     const at = this.now()
     const title = parsed.title || titleOf(topic)
     const members = parsed.members.map((member) => ({ ...member, id: randomUUID(), conversationId: randomUUID() }))
     const chairId = members[parsed.chair]!.id
     // A review's maxRounds counts revisions; its rounds run to the review of the last one.
     const lastRound = parsed.format === 'review' ? reviewLastRound(parsed.maxRounds) : parsed.maxRounds
-    // Even a requested automatic summary becomes active only with the complete
-    // opening batch. An older core can safely encounter a not-yet-started group.
     this.transaction(() => {
-      this.db.prepare(`INSERT INTO discussions (id, title, topic, images, files, format, requirements, project_paths, source_squad_id, chair_id, max_rounds, anonymous, parallel_request, state, step, round, last_round, pinned_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, NULL, ?, ?)`)
-        .run(id, title, topic, JSON.stringify(attachments.images), JSON.stringify(attachments.files), parsed.format, parsed.requirements, JSON.stringify(parsed.projectPaths), parsed.sourceSquadId ?? null, chairId, parsed.maxRounds, Number(parsed.anonymous), parallel?.digest ?? null, parallel ? 'pausing' : 'running', lastRound, at, at)
+      this.db.prepare(`INSERT INTO discussions (id, title, topic, images, files, format, requirements, project_paths, source_squad_id, chair_id, max_rounds, anonymous, state, step, round, last_round, pinned_at, created_at, updated_at, permission_mode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', NULL, 0, ?, NULL, ?, ?, ?)`)
+        .run(id, title, topic, JSON.stringify(attachments.images), JSON.stringify(attachments.files), parsed.format, parsed.requirements, JSON.stringify(parsed.projectPaths), parsed.sourceSquadId ?? null, chairId, parsed.maxRounds, Number(parsed.anonymous), lastRound, at, at, mode)
       const insert = this.db.prepare(`INSERT INTO discussion_members (id, discussion_id, position, conversation_id, agent, model_provider, model, effort, name, role)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       members.forEach((member, position) => insert.run(member.id, id, position, member.conversationId, member.agent, member.modelProvider ?? null, member.model ?? null, member.effort ?? null, member.name, member.role))
@@ -194,7 +184,9 @@ export class DiscussionService {
     const created: string[] = []
     try {
       for (const member of members) {
-        await this.createMemberConversation(id, title, parsed.projectPaths, member)
+        await this.deps.conversations.create(member.agent, parsed.projectPaths, undefined,
+          { permissionMode: discussionMemberMode(member.agent, mode), modelProvider: member.modelProvider, model: member.model, effort: member.effort, deferStart: true },
+          null, member.conversationId, { id, title: `${title} · ${member.name}` })
         created.push(member.conversationId)
       }
     } catch (error) {
@@ -206,15 +198,8 @@ export class DiscussionService {
       throw error
     }
     const discussion = this.announce(id)
-    void this.serially(id, () => stepwise(discussion.format) ? this.advanceStepwise(id) : this.dispatchRound(id, 1, parallel))
+    void this.serially(id, () => stepwise(discussion.format) ? this.advanceStepwise(id) : this.dispatchRound(id, 1))
     return discussion
-  }
-
-  private createMemberConversation(id: string, title: string, projects: string[], member: Pick<DiscussionMember, 'agent' | 'name' | 'conversationId'> & { model?: string | null; modelProvider?: string | null; effort?: string | null }) {
-    return this.deps.conversations.create(member.agent, projects, undefined, {
-      permissionMode: agentDescriptor(member.agent).discussionMode, modelProvider: member.modelProvider ?? undefined,
-      model: member.model ?? undefined, effort: member.effort ?? undefined, deferStart: true
-    }, null, member.conversationId, { id, title: `${title} · ${member.name}` })
   }
 
   // The user's word: to the members it names, who answer it alone, or to all in the next round.
@@ -298,39 +283,13 @@ export class DiscussionService {
     return this.postOf(id, said.id)
   }
 
-  retryOpening(id: string, postId: string): Promise<Discussion> {
-    return this.serially(id, async () => {
-      const discussion = this.writable(id)
-      const posts = this.storedPosts(id)
-      const post = posts.find(item => item.id === postId)
-      const member = discussion.members.find(item => item.id === post?.memberId)
-      if (!post || !member || !canRetryOpening(discussion, posts, post)) throw new Rejection('discussion-busy')
-      this.enqueueBatch(id, () => {
-        this.write(id, { state: 'pausing' })
-        return [this.ask(discussion, member, 'opening', 1, () => independentPrompt(discussion, member))]
-      })
-      await this.advance(id)
-      return this.announce(id)
-    })
-  }
-
-  async control(id: string, action: DiscussionAction, confirmedAttempts?: readonly string[]): Promise<Discussion> {
+  async control(id: string, action: DiscussionAction): Promise<Discussion> {
     return this.serially(id, async () => {
       const discussion = this.writable(id)
       const blocked = checkDiscussionAction(discussion, action)
       if (blocked) throw new Rejection(`discussion-${blocked}`)
-      const entries = this.storedPosts(id)
-      const pending = entries.filter((post) => post.state === 'pending')
+      const pending = this.storedPosts(id).filter((post) => post.state === 'pending')
       if ((discussion.state === 'paused' || discussion.state === 'done') && pending.length && action !== 'stop') throw new Rejection('discussion-busy')
-      // A whole-round request can arrive after a failure. Only a decision made
-      // on this exact settled batch may summarize fewer answers. A retry gets a new id.
-      const opening = action === 'conclude' ? parallelOpenings(discussion, entries) : null
-      if (opening && !pending.length && !opening.answered.length) throw new Rejection('no-reply')
-      const incomplete = opening && !pending.length && opening.answered.length < opening.attempts.length
-      if (confirmedAttempts) {
-        if (!incomplete || discussion.state !== 'paused' || confirmedAttempts.length !== opening.attempts.length ||
-            !opening.attempts.every(post => confirmedAttempts.includes(post.id))) throw new Rejection('discussion-answers-changed')
-      } else if (incomplete) throw new Rejection('discussion-answers-changed')
       if (stepwise(discussion.format) && action !== 'pause' && action !== 'stop') {
         await this.controlStepwise(id, action, pending.length > 0)
         return this.announce(id)
@@ -340,16 +299,6 @@ export class DiscussionService {
           this.write(id, { state: 'pausing' })
           break
         case 'resume':
-          // Recovery can find the group just before the first batch committed.
-          // An explicit resume starts that batch, without adding a summary.
-          if (discussion.parallel && discussion.step === null) {
-            if (this.storedPosts(id).length) throw new Rejection('discussion-busy')
-            for (const member of discussion.members) {
-              if (!this.conversation(member.conversationId)) await this.createMemberConversation(id, discussion.title, [], member)
-            }
-            await this.dispatchRound(id, 1, { summarize: false })
-            break
-          }
           this.write(id, { state: 'running' })
           if (discussion.state === 'paused') await this.resume(this.get(id))
           break
@@ -376,18 +325,42 @@ export class DiscussionService {
     })
   }
 
+  async setPermission(id: string, permissionMode: DiscussionPermissionMode, allowBypass?: boolean): Promise<Discussion> {
+    const requireIdle = () => {
+      const current = this.writable(id)
+      if (this.closed || this.recovering || !['paused', 'done'].includes(current.state) ||
+        current.members.some(m => m.status !== 'idle' || this.deps.terminalRunning?.(m.conversationId)) ||
+        this.db.prepare("SELECT 1 FROM discussion_posts WHERE discussion_id = ? AND state = 'pending' LIMIT 1").get(id)) {
+        throw new Rejection('discussion-busy')
+      }
+      return current
+    }
+    requireIdle()
+    return this.serially(id, async () => {
+      const current = requireIdle()
+      const mode = checkedPermission(current.members.map(m => m.agent), permissionMode, allowBypass)
+      if (current.permissionMode === mode) return current
+      await this.deps.conversations.changeDiscussionPermission(id, current.members.map(m => m.conversationId), mode, () => {
+        requireIdle()
+        this.write(id, { permission_mode: mode })
+      })
+      return this.announce(id)
+    })
+  }
+
   // A member joins midway: the next round it is given the topic and everything said
   // so far, as what it has not seen; a discussion paused or summed up takes it on when it goes on.
-  async addMember(id: string, fields: DiscussionMemberFields): Promise<Discussion> {
+  async addMember(id: string, fields: DiscussionMemberFields, allowBypass?: boolean): Promise<Discussion> {
     return this.serially(id, async () => {
       const discussion = this.writable(id)
       const blocked = checkAddDiscussionMember(discussion)
       if (blocked) throw new Rejection(`discussion-member-${blocked}`)
       const member = DiscussionMemberFields.parse(fields)
+      const mode = checkedPermission([member.agent], discussion.permissionMode ?? 'ask', allowBypass)
       if (discussion.members.some((each) => each.name.toLowerCase() === member.name.toLowerCase())) {
         throw new Rejection('discussion-member-name-taken', `a member is already called ${member.name}`)
       }
-      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: agentDescriptor(member.agent).discussionMode, model: member.model, effort: member.effort }, member.modelProvider)
+      await this.deps.conversations.validateStartOptions(member.agent, { permissionMode: discussionMemberMode(member.agent, mode), model: member.model, effort: member.effort }, member.modelProvider)
       const memberId = randomUUID()
       const conversationId = randomUUID()
       const last = this.db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM discussion_members WHERE discussion_id = ?').get(id)
@@ -396,7 +369,7 @@ export class DiscussionService {
         .run(memberId, id, Number(last?.next ?? 0), conversationId, member.agent, member.modelProvider ?? null, member.model ?? null, member.effort ?? null, member.name, member.role)
       try {
         await this.deps.conversations.create(member.agent, discussion.projectPaths, undefined,
-          { permissionMode: agentDescriptor(member.agent).discussionMode, modelProvider: member.modelProvider, model: member.model, effort: member.effort, deferStart: true },
+          { permissionMode: discussionMemberMode(member.agent, mode), modelProvider: member.modelProvider, model: member.model, effort: member.effort, deferStart: true },
           null, conversationId, { id, title: `${discussion.title} · ${member.name}` })
       } catch (error) {
         this.db.prepare('DELETE FROM discussion_members WHERE id = ?').run(memberId)
@@ -415,10 +388,12 @@ export class DiscussionService {
       if (!member) throw new Rejection('discussion-member-not-found', `no member ${memberId}`)
       const blocked = checkRemoveDiscussionMember(discussion, memberId)
       if (blocked) throw new Rejection(`discussion-member-${blocked}`)
-      this.db.prepare('UPDATE discussion_members SET removed_at = ? WHERE id = ?').run(this.now(), memberId)
+      // Keep the member subject to the group policy until its process has stopped.
+      // If shutdown fails the member must remain visible and removable on retry.
       await this.deps.conversations.delete(member.conversationId).catch((error: unknown) => {
         if (!(error instanceof Rejection && error.reason === 'conversation-not-found')) throw error
       })
+      this.db.prepare('UPDATE discussion_members SET removed_at = ? WHERE id = ?').run(this.now(), memberId)
       this.statuses.delete(memberId)
       this.notice(id, discussion.round, `${member.name} 离开了讨论。`)
       return this.announce(id)
@@ -627,13 +602,6 @@ export class DiscussionService {
       }
       return
     }
-    // Wait for all independent answers before an automatic summary. Once the
-    // user sees what failed they may still explicitly summarize a partial set.
-    const opening = parallelOpenings(discussion, posts)
-    if (opening && (!opening.answered.length || opening.answered.length < opening.attempts.length)) {
-      this.write(id, { state: 'paused' })
-      return
-    }
     const answers = posts.filter((post) => post.round === discussion.round && (post.kind === 'opening' || post.kind === 'rebuttal'))
     const done = answers.filter((post) => post.state === 'done')
     if (done.length === 0) {
@@ -646,9 +614,9 @@ export class DiscussionService {
     else await this.dispatchRound(id, discussion.round + 1)
   }
 
-  private async dispatchRound(id: string, round: number, parallel?: { summarize: boolean }): Promise<void> {
+  private async dispatchRound(id: string, round: number): Promise<void> {
     this.enqueueBatch(id, () => {
-      this.write(id, { step: 'round', round, ...(parallel ? { state: parallel.summarize ? 'running' : 'pausing' } : {}) })
+      this.write(id, { step: 'round', round })
       const discussion = this.get(id)
       const posts = this.storedPosts(id)
       const opening = round === discussion.topicStart + 1
@@ -658,7 +626,6 @@ export class DiscussionService {
         // A member whose every answer failed may never have had the opening: it is given it again.
         const introduced = posts.some((post) => post.memberId === member.id && post.state === 'done')
         return this.ask(discussion, member, opening ? 'opening' : 'rebuttal', round, (unseen) => {
-          if (parallel) return independentPrompt(discussion, member)
           const others = unseen.filter((post) => post.id !== moved?.id)
           if (!introduced) {
             const said = others.filter((post) => post.memberId !== null)
@@ -1147,7 +1114,7 @@ export class DiscussionService {
     const member = ({ removedAt: _removedAt, ...fields }: Record<string, unknown>) => ({ ...fields, status: this.statusOf(String(fields.id), this.conversation(String(fields.conversationId))) })
     const members = rows.filter((row) => row.removedAt === null).map(member)
     const formerMembers = rows.filter((row) => row.removedAt !== null).map((row) => ({ ...member(row), status: 'idle' }))
-    return Discussion.parse({ ...row, parallel: row.parallel ? true : undefined, requirements: row.requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS,
+    return Discussion.parse({ ...row, requirements: row.requirements ?? DEFAULT_DISCUSSION_REQUIREMENTS,
       projectPaths: JSON.parse(String(row.projectPaths)), ...this.readAttachments(row), anonymous: Boolean(row.anonymous), members, formerMembers })
   }
 

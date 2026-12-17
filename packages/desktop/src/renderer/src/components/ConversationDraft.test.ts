@@ -8,6 +8,7 @@ import { useCore } from '../core-store'
 import { draftModeKey } from '../draft-choices'
 import { usePreferences } from '../preferences'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
+import { DiscussionDraft } from './DiscussionDraft'
 import { ConversationDraft, carryConversationDraft, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
 
 vi.hoisted(() => {
@@ -52,6 +53,18 @@ describe('conversation draft images', () => {
   })
 })
 
+it('uses the shared discussion permission picker with a compatible core', () => {
+  const state = useCore.getState()
+  if (!state.rpc) throw new Error('missing test connection')
+  const render = () => renderToStaticMarkup(createElement(DiscussionDraft, { from: null }))
+  expect(render()).toContain('group-draft-permission')
+  useCore.setState({ rpc: { ...state.rpc, features: [...state.rpc.features, 'discussions', 'squads', 'discussion-permission'] } })
+  const html = render()
+  expect(html).toContain('请求批准')
+  expect(html).not.toContain('group-draft-permission')
+  expect(html).not.toContain('chat-draft-header')
+})
+
 it('opens an agent-specific draft without agent selection or group chat controls', () => {
   const profile = AgentProfile.parse({ id: '11111111-1111-4111-8111-111111111111', name: '代码审查', description: '检查代码并提出建议', agent: 'codex', capability: 'readOnly', archivedAt: null, createdAt: 1, updatedAt: 1 })
   const rpc = useCore.getState().rpc
@@ -73,8 +86,9 @@ it('opens an agent-specific draft without agent selection or group chat controls
   expect(ordinary).not.toContain('团队会话')
   expect(ordinary).toContain('新建会话</h2>')
   expect(ordinary).toContain('单聊')
-  expect(ordinary).toContain('群聊')
-  expect(ordinary.indexOf('单聊')).toBeLessThan(ordinary.indexOf('群聊'))
+  expect(ordinary).toContain('讨论')
+  expect(ordinary).not.toContain('chat-draft-header')
+  expect(ordinary.indexOf('单聊')).toBeLessThan(ordinary.indexOf('讨论'))
   expect(ordinary).not.toContain('chat-draft-invite')
 })
 

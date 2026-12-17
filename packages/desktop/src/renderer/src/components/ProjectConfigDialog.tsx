@@ -21,11 +21,11 @@ const draftOf = (config: ProjectConfig): Draft => ({ copy: (config.copy ?? []).j
 
 // What a config holds, in a few words, for the project's row.
 export function projectConfigSummary(config: ProjectConfig): string | null {
-  const parts = [config.copy?.length ? t('ProjectConfigDialog.copyFiles', { value1: config.copy.length }) : null, config.setup ? 'setup' : null, config.check ? 'check' : null].filter(Boolean)
+  const parts = [config.copy?.length ? t('ProjectConfigDialog.copyFiles', { value1: config.copy.length }) : null, config.setup ? t('ProjectConfigDialog.setupName') : null, config.check ? t('ProjectConfigDialog.checkName') : null].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-const FIELD_NAMES: Record<keyof Draft, string> = localized(() => ({ copy: t('ProjectConfigDialog.filesToCopy'), setup: 'setup', check: 'check' }))
+const FIELD_NAMES: Record<keyof Draft, string> = localized(() => ({ copy: t('ProjectConfigDialog.filesToCopy'), setup: t('ProjectConfigDialog.setupName'), check: t('ProjectConfigDialog.checkName') }))
 
 // Fills the fields left empty from a suggestion, the user's own words kept; and says what it did.
 export function fillFromSuggestion(draft: Draft, suggestion: { config: ProjectConfig; from: string[] }): { draft: Draft; note: string } {
@@ -54,6 +54,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const [saving, setSaving] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [suggestError, setSuggestError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close() }, [])
@@ -94,9 +95,10 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const suggest = async () => {
     if (suggesting || saving || loaded.state === 'loading') return
     setSuggesting(true)
+    setSuggestError(null)
     try {
       const suggestion = await perform((connection) => connection.call('projects.suggestConfig', { path: projectPath }))
-      if (!suggestion) return
+      if (!suggestion) { setSuggestError(useCore.getState().error ?? t('ProjectConfigDialog.suggestFailed')); return }
       const result = fillFromSuggestion(draft, suggestion)
       setDraft(result.draft)
       setNote(result.note)
@@ -122,6 +124,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
           </button>
         </div>
         {note && <p className="project-config-note" role="status">{note}</p>}
+        {suggestError && <p className="modal-error" role="alert">{suggestError}</p>}
         {loaded.state === 'broken' && <p className="modal-error">{tr('ProjectConfigDialog.cannotReadExistingFileSavingOverwritesItWith', { value1: loaded.message })}</p>}
         <label className="modal-field">
           <span className="modal-label">{tr('ProjectConfigDialog.filesToCopyIntoANewWorktree', { value1: <span className="modal-optional">{t('ProjectConfigDialog.onePerLineRelativeToProjectRootE')}</span> })}</span>

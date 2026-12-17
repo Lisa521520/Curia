@@ -36,6 +36,10 @@ function ResumeDialog({ call, conversation, onClose, onAgain }: { call: AgentCal
   const [check, setCheck] = useState<AgentCallResumeCheck | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // The toast is below a modal's top layer: failures this dialog can cause are said inside it.
+  const [checkFailed, setCheckFailed] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
     const element = dialog.current
     element?.showModal()
@@ -44,21 +48,28 @@ function ResumeDialog({ call, conversation, onClose, onAgain }: { call: AgentCal
   useEffect(() => {
     if (!rpc) return
     let current = true
-    void perform((each) => each.call('agentCalls.resumeCheck', { id: conversation.id, callId: call.id })).then((found) => { if (current && found) setCheck(found) })
+    setCheckFailed(false)
+    void perform((each) => each.call('agentCalls.resumeCheck', { id: conversation.id, callId: call.id })).then((found) => {
+      if (!current) return
+      if (found) setCheck(found)
+      else setCheckFailed(true)
+    })
     return () => { current = false }
-  }, [rpc, conversation.id, call.id])
+  }, [rpc, conversation.id, call.id, retry])
   const resume = async () => {
     if (busy || !check || check.blocker) return
     setBusy(true)
+    setActionError(null)
     const resumed = await perform((each) => each.call('agentCalls.resume', { id: conversation.id, callId: call.id, ...(note.trim() ? { note: note.trim() } : {}) }))
     setBusy(false)
     if (resumed) onClose()
+    else setActionError(useCore.getState().error ?? t('AgentCallResume.resumeFailed'))
   }
   return <dialog ref={dialog} className="modal delegation-dialog agent-call-resume" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); void resume() }}>
       <header className="modal-header"><h2 id={titleId}>{t('AgentCallResume.title', { name: call.profile.name })}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} disabled={busy} onClick={onClose}><CloseIcon /></button></header>
       <p className="delegation-hint muted">{t('AgentCallResume.hint')}</p>
-      {!check ? <p className="muted">{t('DashboardPanel.loading')}</p> : check.blocker ? (
+      {!check ? (checkFailed ? <p className="agent-call-resume-warning" role="alert"><WarningIcon />{t('AgentCallResume.checkFailed')} <button type="button" className="link-button" onClick={() => setRetry((value) => value + 1)}>{t('Common.retry')}</button></p> : <p className="muted">{t('DashboardPanel.loading')}</p>) : check.blocker ? (
         <p className="agent-call-resume-warning"><WarningIcon />{BLOCKED[check.blocker]}</p>
       ) : (
         <>
@@ -67,6 +78,7 @@ function ResumeDialog({ call, conversation, onClose, onAgain }: { call: AgentCal
           <label className="delegation-field">{t('AgentCallResume.note')}<textarea className="input" autoFocus rows={3} maxLength={4000} placeholder={t('AgentCallResume.notePlaceholder')} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} /></label>
         </>
       )}
+      {actionError && <p className="modal-error" role="alert">{actionError}</p>}
       <footer className="modal-footer">
         <button type="button" className="link-button delegation-history" disabled={busy} onClick={onAgain}>{t('AgentCallResume.again')}</button>
         <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button>

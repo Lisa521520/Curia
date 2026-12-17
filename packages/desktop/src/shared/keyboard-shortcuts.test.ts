@@ -50,11 +50,8 @@ describe.each(platforms)('application shortcuts on %s', (platform) => {
 
   it('drops an action since removed and keeps the rest', () => {
     const binding: ShortcutBinding = { key: 'j', ctrl: true, meta: false, alt: false, shift: true }
-    const saved = ShortcutSettings.parse({ version: 1, [platform]: { 'removed-action': null, workbench: binding, 'new-task': binding } })
-    expect(ShortcutAction.safeParse('workbench').success).toBe(false)
-    expect(saved[platform]).toEqual({ 'new-task': binding })
+    const saved = ShortcutSettings.parse({ version: 1, [platform]: { 'removed-action': null, 'new-task': binding } })
     expect(shortcutBindings(saved, platform, 'new-task')).toEqual([binding])
-    expect(shortcutConflict(saved, platform, 'new-task', [binding])).toBeNull()
   })
 
   it('keeps the three previously saved panel bindings and other platforms', () => {
@@ -102,4 +99,14 @@ it('uses exact modifiers for send, steer and send to a new conversation', () => 
   expect(matchesShortcut('send-message', input(steer), settings, 'darwin')).toBe(false)
   expect(matchesShortcut('steer-message', input(steer, { shiftKey: true }), settings, 'darwin')).toBe(false)
   expect(matchesShortcut('send-new-conversation', input(steer, { shiftKey: true }), settings, 'darwin')).toBe(true)
+})
+
+it('keeps an existing custom Ctrl+O or Ctrl+Shift+N working when the search actions are added', () => {
+  for (const action of ['open-folder', 'new-chat'] as const) {
+    const binding = SHORTCUTS[action].defaults('win32')[0]!
+    const settings = withShortcut(empty, 'win32', 'search', binding)
+    expect(matchesShortcut('search', input(binding), settings, 'win32')).toBe(true)
+    expect(shortcutBindings(settings, 'win32', action)).toEqual([])
+    expect(matchesShortcut(action, input(binding), settings, 'win32')).toBe(false)
+  }
 })

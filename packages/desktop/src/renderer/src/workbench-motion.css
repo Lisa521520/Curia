@@ -23,9 +23,6 @@
 :root[data-ui-motion='on'] .button.primary:not([aria-haspopup]) {
   transition: var(--workspace-action-hover-transition, background-color 120ms ease-out, scale 100ms var(--work-ease-out));
 }
-:root[data-ui-motion='on'] .button.primary:not([aria-haspopup]):active:enabled {
-  scale: .98;
-}
 @keyframes work-page-in {
   from { opacity: .35; }
   to { opacity: 1; }
@@ -134,4 +131,22 @@
 }
 :is([data-layout-immediate], .chat-view[data-searching]) :is(.chat-user, .chat-approve-command pre, .chat-plan-preview .chat-markdown) {
   transition: none !important;
+}
+
+/* Picker polish: menu rows and controls fade their hover wash in. Presses never move or shrink a
+   button: no scale, translate or other :active transform on any control. */
+:root[data-ui-motion='on'] .context-menu .menu-item {
+  transition: background-color 120ms ease-out, color 100ms ease-out;
+}
+:root[data-ui-motion='on'] .chat-picker-chip {
+  transition: background-color 130ms ease-out, border-color 130ms ease-out, color 100ms ease-out;
+}
+
+/* Pickers, icon buttons and toolbar tools ease their hover/selected wash instead of snapping. */
+:root[data-ui-motion='on'] :is(.chat-picker, .icon-button, .tool-button) {
+  transition: background-color 130ms ease-out, color 100ms ease-out, border-color 130ms ease-out;
+}
+/* Text fields ease their focus border in with the picker wash. */
+:root[data-ui-motion='on'] .input {
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
 }

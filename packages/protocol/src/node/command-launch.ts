@@ -180,11 +180,15 @@ const BRANCHED_NODE_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?${NODE_PATH_BL
 const NPM_DIRECT_SHIM = new RegExp(String.raw`^${ECHO_OFF}(?:${FIND_DP0})?${dp0Path('target')} +%\*$`, 'i')
 const PNPM_DIRECT_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?@?${dp0Path('target')} +%\*$`, 'i')
 
+// DeepSeek Harness desktop is an Electron app that also runs its headless CLI with Node's internals:
+// ELECTRON_RUN_AS_NODE, its own exe four folders above the bin folder, `--expose-internals <cli.js>`.
+const DSH_DESKTOP_SHIM = new RegExp(String.raw`^@echo off\n(?:setlocal(?: DisableDelayedExpansion)?\n)?set "ELECTRON_RUN_AS_NODE=1"\n"%~dp0(?<exe>[^"\r\n]+)" --expose-internals "%~dp0(?<script>[^"\r\n]+)" %\*\nexit /b %errorlevel%$`, 'i')
+
 // `%` is an unexpanded variable and the rest are cmd operators: a path holding one was misread.
 // `:` also rules out `D:x`, which win32.resolve would take outside the shim's folder.
 const UNSAFE_SHIM_PATH = /[%^&|<>":\r\n]/
 
-export type WindowsShim = { kind: 'node'; script: string; nodePath?: string } | { kind: 'direct'; target: string }
+export type WindowsShim = { kind: 'node'; script: string; nodePath?: string } | { kind: 'direct'; target: string } | { kind: 'dsh-desktop'; exe: string; script: string }
 
 const plainRelative = (spelled: string) => !UNSAFE_SHIM_PATH.test(spelled) && !path.win32.isAbsolute(spelled)
 
@@ -205,6 +209,11 @@ export function parseWindowsShim(contents: string): WindowsShim | null {
   for (const pattern of [NPM_DIRECT_SHIM, PNPM_DIRECT_SHIM]) {
     const target = pattern.exec(canonical)?.groups?.target
     if (target) return plainRelative(target) ? { kind: 'direct', target } : null
+  }
+  const desktop = DSH_DESKTOP_SHIM.exec(canonical)?.groups
+  if (desktop?.exe && desktop.script && plainRelative(desktop.exe) && plainRelative(desktop.script)
+      && /\.exe$/i.test(desktop.exe) && /\.m?js$/i.test(desktop.script)) {
+    return { kind: 'dsh-desktop', exe: desktop.exe, script: desktop.script }
   }
   return null
 }
@@ -244,6 +253,13 @@ function resolveWindowsShim(file: string, args: readonly string[], env: NodeJS.P
   if (shim?.kind === 'direct') {
     const target = path.win32.resolve(dir, shim.target)
     return /\.(exe|com)$/i.test(target) && host.isFile(target) ? { file: target, args: [...args], env } : null
+  }
+  if (shim?.kind === 'dsh-desktop') {
+    const exe = path.win32.resolve(dir, shim.exe)
+    const script = path.win32.resolve(dir, shim.script)
+    return /\.exe$/i.test(exe) && host.isFile(exe) && host.isFile(script)
+      ? { file: exe, args: ['--expose-internals', script, ...args], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
+      : null
   }
   if (shim?.kind === 'node') {
     const script = path.win32.resolve(dir, shim.script)

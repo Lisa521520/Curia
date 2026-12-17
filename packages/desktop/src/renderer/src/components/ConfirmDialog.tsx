@@ -15,20 +15,25 @@ function ConfirmForm() {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const submit = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
   const asking = useConfirmDialog((state) => state.asking)
   const [ticked, setTicked] = useState(asking?.option?.checked ?? false)
   const [selected, setSelected] = useState(() => new Set(asking?.choices?.filter((choice) => choice.checked).map((choice) => choice.key)))
   // Enter takes the action only when it loses nothing; otherwise focus stays on Cancel, first.
   useEffect(() => {
     dialog.current?.showModal()
-    if (!useConfirmDialog.getState().asking?.danger) submit.current?.focus()
+    const current = useConfirmDialog.getState().asking
+    if (current?.focusCancel || current?.danger) cancelButton.current?.focus()
+    else submit.current?.focus()
     return () => dialog.current?.close()
   }, [])
   if (!asking) return null
   const { message, confirm, cancel, danger, option, answer } = asking
   const { title, body } = confirmParts(message)
   return <dialog ref={dialog} className="modal confirm-dialog" data-danger={danger || undefined} aria-labelledby="confirm-dialog-title" aria-describedby={body ? 'confirm-dialog-body' : undefined} onCancel={(event) => { event.preventDefault(); answer(false) }}>
-    <form className="confirm-dialog-body" onSubmit={(event) => {
+    <form className="confirm-dialog-body" onKeyDown={event => {
+      if (asking.focusCancel && event.key === 'Enter' && event.repeat) event.preventDefault()
+    }} onSubmit={(event) => {
       event.preventDefault()
       if (!asking.requireChoice || selected.size) answer(true, ticked, [...selected])
     }}>
@@ -49,7 +54,7 @@ function ConfirmForm() {
         </div>}
       </div>
       <footer className="confirm-dialog-footer">
-        <button type="button" className="button" onClick={() => answer(false)}>{cancel ?? t('Common.cancel')}</button>
+        <button ref={cancelButton} type="button" className="button" onClick={() => answer(false)}>{cancel ?? t('Common.cancel')}</button>
         <button ref={submit} disabled={asking.requireChoice && !selected.size} type="submit" className={danger ? 'button danger' : 'button primary'}>{confirm}</button>
       </footer>
     </form>

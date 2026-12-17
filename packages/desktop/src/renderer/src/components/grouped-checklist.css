@@ -10,7 +10,7 @@
 .grouped-checklist-search > svg { position: absolute; top: 50%; left: 8px; width: 14px; height: 14px; color: var(--text-3); transform: translateY(-50%); pointer-events: none; }
 .grouped-checklist-search > .input { width: 100%; padding-left: 28px; }
 /* The list scrolls in place, so a long one does not push the next field out of the form. */
-.grouped-checklist-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.grouped-checklist-list { max-height: 320px; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
 .grouped-checklist-empty { margin: 8px 0; }
 .grouped-checklist-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .grouped-checklist-head > input { flex-shrink: 0; margin: 0; }

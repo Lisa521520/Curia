@@ -65,6 +65,7 @@ function DependencyMenu({
         <input
           className="input menu-search"
           value={query}
+          placeholder={t('DependencyPicker.searchTasks')}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onSearchKey}
           aria-label={t('DependencyPicker.searchTasks')}

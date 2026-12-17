@@ -76,6 +76,9 @@ type Turn = {
   error: string | null
   models: Map<string, Metered>
   calls: number
+  model?: string
+  modelId?: string
+  effort?: string
 }
 type Steer = { text: string; images: ChatImage[]; ref: string | undefined; strict: boolean }
 
@@ -387,7 +390,10 @@ export class PiRpc implements ChatDriver {
 
   private open(ref: string, request: string | null, message: string, images: readonly ChatImage[], at: number): void {
     this.stopping = false
-    this.turn = { ref, began: at, request, mode: this.mode, messages: 0, reply: '', error: null, models: new Map(), calls: 0 }
+    const runModelId = this.model ? piModelId(this.model) : null
+    this.turn = { ref, began: at, request, mode: this.mode, messages: 0, reply: '', error: null, models: new Map(), calls: 0,
+      ...(runModelId ? { modelId: runModelId, model: this.state.current.models.find((each) => each.id === runModelId)?.label ?? runModelId } : {}),
+      ...(this.effort ? { effort: this.effort } : {}) }
     this.state.set({ turnUsage: null })
     this.items.put({ id: `u:${ref}`, kind: 'user', text: message, images: [...images] }, at)
     this.messages.push({ role: 'user', text: messageText(message, images), eventKey: `chat:${ref}:user`, complete: false })
@@ -746,7 +752,7 @@ export class PiRpc implements ChatDriver {
     if (!turn) return
     for (const item of this.items.list()) if ((item.kind === 'assistant' || item.kind === 'reasoning') && item.streaming) this.items.put({ ...item, streaming: false }, at)
     this.items.settleTools(state === 'failed' ? 'failed' : 'interrupted', at)
-    this.items.put({ id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: at - turn.began, ...this.metering(turn) }, at)
+    this.items.put({ id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: at - turn.began, ...this.metering(turn), ...(turn.model ? { model: turn.model } : {}), ...(turn.modelId ? { modelId: turn.modelId } : {}), ...(turn.effort ? { effort: turn.effort } : {}) }, at)
     if (turn.reply) this.messages.push({ role: 'assistant', text: turn.reply, eventKey: `chat:${turn.ref}:assistant`, complete: state === 'completed' })
     this.queue.turnEnded(state)
     this.state.endTurn()

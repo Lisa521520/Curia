@@ -148,39 +148,48 @@ function ProjectMenu({
   }
   const primary = manage?.projects[0]
   const full = manage?.full ?? false
+  const hasRecent = !full && (manage ? sources.length > 0 || copies.length > 0 : recent.length > 0)
+  const hasChoices = Boolean(primary && manage) || hasRecent
   return (
     <Popover label={t(manage ? 'GitPage.project' : 'ProjectPicker.addProject')} onClose={onClose} side={above ? 'above' : 'below'}>
-      {primary && manage && <>
-        <div className="menu-label">{t(manage.primaryLocked ? 'ChatProjects.primaryProjectFixedAfterConversationStarts' : 'BranchStatus.primaryProject')}</div>
-        <ul className="menu-list">{selectedRow(primary, 0)}</ul>
-        {manage.projects.length > 1 && <>
-          <div className="menu-separator" />
-          <div className="menu-label">{t('ChatProjects.additionalProjects')}</div>
-          <ul className="menu-list">{manage.projects.slice(1).map((project, index) => selectedRow(project, index + 1))}</ul>
-        </>}
-        {!full && <div className="menu-separator" />}
-      </>}
-      {!full && (manage ? sources.length > 0 || copies.length > 0 : recent.length > 0) && (
-        <>
-          <div className="menu-label">{t('ProjectPicker.recent')}</div>
-          <ul className="menu-list">{rows(sources)}</ul>
-          {copies.length > 0 && <>
-            <button type="button" className="menu-item project-copies-toggle" aria-expanded={copiesOpen}
-              onClick={() => setCopiesOpen(!copiesOpen)}>
-              <ChevronRightIcon /><span>{t('ProjectChoices.worktree')}</span><span className="project-copies-count">{copies.length}</span>
-            </button>
-            <LayoutReveal open={copiesOpen}><ul className="menu-list">{rows(copies)}</ul></LayoutReveal>
+      {/* The list above scrolls; the folder entries stay pinned at the bottom. */}
+      <div className="project-picker-scroll">
+        {primary && manage && <>
+          <div className="menu-label">{t(manage.primaryLocked ? 'ChatProjects.primaryProjectFixedAfterConversationStarts' : 'BranchStatus.primaryProject')}</div>
+          <ul className="menu-list">{selectedRow(primary, 0)}</ul>
+          {manage.projects.length > 1 && <>
+            <div className="menu-separator" />
+            <div className="menu-label">{t('ChatProjects.additionalProjects')}</div>
+            <ul className="menu-list">{manage.projects.slice(1).map((project, index) => selectedRow(project, index + 1))}</ul>
           </>}
-          <div className="menu-separator" />
-        </>
+        </>}
+        {hasRecent && (
+          <>
+            {primary && manage && <div className="menu-separator" />}
+            <div className="menu-label">{t('ProjectPicker.recent')}</div>
+            <ul className="menu-list">{rows(sources)}</ul>
+            {copies.length > 0 && <>
+              <button type="button" className="menu-item project-copies-toggle" aria-expanded={copiesOpen}
+                onClick={() => setCopiesOpen(!copiesOpen)}>
+                <ChevronRightIcon /><span>{t('ProjectChoices.worktree')}</span><span className="project-copies-count">{copies.length}</span>
+              </button>
+              <LayoutReveal open={copiesOpen}><ul className="menu-list">{rows(copies)}</ul></LayoutReveal>
+            </>}
+          </>
+        )}
+      </div>
+      {!full && (
+        <div className="project-picker-footer">
+          {hasChoices && <div className="menu-separator" />}
+          {canPickFolder() ? (
+            folderOptions.map(({ label, source }) => (
+              <button key={source ?? 'folder'} type="button" className="menu-item" onClick={() => onBrowse(source)}><FolderIcon /><span>{label}</span></button>
+            ))
+          ) : (
+            <PathForm onSubmit={onAdd} />
+          )}
+        </div>
       )}
-      {!full && (canPickFolder() ? (
-        folderOptions.map(({ label, source }) => (
-          <button key={source ?? 'folder'} type="button" className="menu-item" onClick={() => onBrowse(source)}><FolderIcon /><span>{label}</span></button>
-        ))
-      ) : (
-        <PathForm onSubmit={onAdd} />
-      ))}
     </Popover>
   )
 }

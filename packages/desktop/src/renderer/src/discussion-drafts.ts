@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ChatImage, MAX_CHAT_IMAGES, MAX_DISCUSSION_FILES } from '@antumi/protocol'
+import { ChatImage, DiscussionPermissionMode, MAX_CHAT_IMAGES, MAX_DISCUSSION_FILES } from '@antumi/protocol'
 import { z } from 'zod'
 
 // Group drafts are separate from single-chat composer drafts. Persist only text, settings and
@@ -21,6 +21,7 @@ const Draft = z.object({
   asTopic: z.boolean(),
   projects: z.array(z.string()).optional(),
   teamId: z.string().optional(),
+  permissionMode: DiscussionPermissionMode.optional().catch(undefined),
   settings: Settings.optional()
 })
 type Draft = z.infer<typeof Draft>

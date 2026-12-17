@@ -42,6 +42,11 @@ describe('reusable agent roles and delegated work', () => {
   let usage: AgentUsage[]
   // Windows worktree preparation starts several Git processes under the suite's 30-second budget.
   const waitFor = async (check: () => boolean) => { await expect.poll(check, { timeout: process.platform === 'win32' ? 15_000 : 5000 }).toBe(true) }
+  const gateForTest = () => {
+    let resolve = () => {}
+    const promise = new Promise<void>((done) => { resolve = done })
+    return { promise, resolve }
+  }
   const complete = (sessionId: string, text = 'verified the change', failed = false) => {
     daemon.emit(sessionId, { type: 'assistant', uuid: `a-${sessionId}-${daemon.writes.length}`, message: { id: `m-${sessionId}-${daemon.writes.length}`, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
     daemon.emit(sessionId, { type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed, result: text, terminal_reason: failed ? 'error' : 'completed', duration_ms: 5 })
@@ -480,26 +485,25 @@ describe('reusable agent roles and delegated work', () => {
   it('keeps no delegation mode on a read-only profile', () => {
     expect(profiles.save({ name: 'Reader', agent: 'claude', capability: 'readOnly', delegationMode: 'bypass' }).delegationMode).toBeNull()
   })
-  it('runs one developer at a time, holds off what would reach the caller by itself and cancels without deleting files', async () => {
+  it('cancels parallel developers without deleting files and holds off automated caller turns while they work', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
     const first = await profiles.dispatch(parentId, developer.id, 'Implement part one')
     const second = await profiles.dispatch(parentId, developer.id, 'Implement part two')
-    await waitFor(() => store.call(first.id).state === 'running')
-    expect(store.call(second.id).state).toBe('queued')
+    await waitFor(() => [first, second].every((call) => store.call(call.id).state === 'running'))
     // Nothing reaches the caller of itself while the member edits its directories.
     await expect(chats.send(parentId, 'Edit the same files')).rejects.toMatchObject({ reason: 'agent-call-writing' })
     await chats.stop(parentId)
     await expect(chats.continue(parentId)).rejects.toMatchObject({ reason: 'agent-call-writing' })
     await profiles.cancelForParent(parentId)
     expect(profiles.calls(parentId).map((call) => call.state)).toEqual(['cancelled', 'cancelled'])
-    expect(chats.get(first.conversationId).sessionId).toBeNull()
+    for (const call of [first, second]) expect(chats.get(call.conversationId).sessionId).toBeNull()
     expect(profiles.calls(parentId).every((call) => call.delivered)).toBe(true)
   })
   it('lets the user go on talking to the caller while a member edits, telling its agent to keep its hands off', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
     const first = await profiles.dispatch(parentId, developer.id, 'Implement part one')
     const second = await profiles.dispatch(parentId, developer.id, 'Implement part two')
-    await waitFor(() => store.call(first.id).state === 'running')
+    await waitFor(() => [first, second].every((call) => store.call(call.id).state === 'running'))
     // Stopped or not, the user readies the caller and writes to it.
     await chats.stop(parentId)
     const repo = chats.get(parentId).projectPaths[0]!
@@ -507,21 +511,24 @@ describe('reusable agent roles and delegated work', () => {
     await chats.send(parentId, 'Why split it in two?', [], false, false, 'asked', undefined, true)
     const session = chats.get(parentId).sessionId!
     const told = sent(session).at(-1) ?? ''
-    expect(told).toBe(delegationWritingMessage([`Developer 在 ${repo}`], 'Why split it in two?'))
+    expect(told).toBe(delegationWritingMessage([first, second].map(() => `Developer 在 ${repo}`), 'Why split it in two?'))
     expect(withoutDelegationWritingNote(told)).toBe('Why split it in two?')
     expect(chats.get(parentId).chat?.turn).toBe('running')
-    // Members still take turns, and a result waits for the caller's turn as it always did.
-    expect(store.call(second.id).state).toBe('queued')
+    // New developers wait for the caller's turn; already-running ones keep going.
+    const third = await profiles.dispatch(parentId, developer.id, 'Implement part three')
+    await waitFor(() => store.call(third.id).waiting === 'parent')
     complete(chats.get(first.conversationId).sessionId!, 'Part one built')
     await waitFor(() => store.call(first.id).state === 'completed')
     expect(store.call(first.id).delivered).toBe(false)
-    expect(store.call(second.id)).toMatchObject({ state: 'queued', waiting: 'parent' })
+    expect(store.call(second.id).state).toBe('running')
+    expect(store.call(third.id)).toMatchObject({ state: 'queued', waiting: 'parent' })
     complete(session, 'Because the halves ship apart')
-    await waitFor(() => store.call(second.id).state === 'running')
-    // The first result still waits: the second member edits the caller's directories now.
+    await waitFor(() => store.call(third.id).state === 'running')
+    // Results wait for the remaining delegates to finish editing the shared project.
     expect(store.call(first.id).delivered).toBe(false)
     complete(chats.get(second.conversationId).sessionId!, 'Part two built')
-    await waitFor(() => [first, second].every((call) => store.call(call.id).delivered))
+    complete(chats.get(third.conversationId).sessionId!, 'Part three built')
+    await waitFor(() => [first, second, third].every((call) => store.call(call.id).delivered))
     const back = chats.messages(parentId).filter((message) => message.eventKey.includes('agent-result:'))
     expect(back).toHaveLength(1)
     expect(back[0]?.text).toContain('Part one built')
@@ -594,34 +601,124 @@ describe('reusable agent roles and delegated work', () => {
     expect(chats.messages(parent.id).some((message) => message.text.includes('API analysis complete'))).toBe(true)
   })
 
-  it('runs developers whose scopes keep apart at once, and queues one that would meet another', async () => {
+  it('starts five writable team members in the same project and retains their roles and permissions', async () => {
+    const team = teamSeat()
+    const members = Array.from({ length: 5 }, (_, i) => ({
+      ...team.members[0]!, id: teamRef.memberId.slice(0, -1) + i, name: 'Member ' + i, role: 'Task ' + i
+    }))
+    profiles.setSquads(() => [{ ...team, members }])
+    const calls = await Promise.all(members.map((member) => profiles.dispatch(parentId,
+      { squadId: team.id, memberId: member.id }, 'Give your assessment', member.id)))
+    await waitFor(() => calls.every((call) => store.call(call.id).state === 'running'))
+    for (const [i, call] of calls.entries()) {
+      expect(store.call(call.id)).toMatchObject({ readOnly: false, scope: null, waiting: null,
+        teamMember: { memberId: members[i]!.id, role: members[i]!.role } })
+      const child = chats.get(call.conversationId)
+      expect(child).toMatchObject({ workspaceReadOnly: false, projectPaths: chats.get(parentId).projectPaths })
+      expect(sent(child.sessionId!).at(-1)).toContain('你的团队成员职责')
+    }
+    const results = members.map((member) => 'Assessment from ' + member.name)
+    const completeCall = (call: typeof calls[number], index: number) => complete(chats.get(call.conversationId).sessionId!, results[index])
+    completeCall(calls[0]!, 0)
+    await waitFor(() => store.call(calls[0]!.id).state === 'completed')
+    expect(store.call(calls[0]!.id).delivered).toBe(false)
+    expect(calls.slice(1).every((call) => store.call(call.id).state === 'running')).toBe(true)
+    calls.slice(1).forEach((call, index) => completeCall(call, index + 1))
+    await waitFor(() => calls.every((call) => store.call(call.id).delivered))
+    expect(calls.map((call) => store.call(call.id).state)).toEqual(Array(5).fill('completed'))
+    const deliveries = chats.messages(parentId).filter((message) => message.eventKey.includes('agent-result:'))
+    expect(deliveries).toHaveLength(1)
+    for (const result of results) expect(deliveries[0]!.text).toContain(result)
+  })
+  it('dispatches and starts four other members while the first cold start is blocked', async () => {
+    const team = teamSeat()
+    const members = Array.from({ length: 5 }, (_, i) => ({
+      ...team.members[0]!, id: teamRef.memberId.slice(0, -1) + i, name: 'Member ' + i
+    }))
+    profiles.setSquads(() => [{ ...team, members }])
+    const firstRef = { squadId: team.id, memberId: members[0]!.id }
+    const first = await profiles.dispatch(parentId, firstRef, 'First assessment', 'first')
+    const gate = gateForTest()
+    let entered = false
+    const proceed = chats.continue.bind(chats)
+    vi.spyOn(chats, 'continue').mockImplementation(async (...args) => {
+      if (args[0] === first.conversationId) { entered = true; await gate.promise }
+      return proceed(...args)
+    })
+    try {
+      await waitFor(() => entered)
+      const retry = profiles.dispatch(parentId, firstRef, 'First assessment', 'first')
+      const dispatched = Promise.all(members.slice(1).map((member) => profiles.dispatch(parentId,
+        { squadId: team.id, memberId: member.id }, 'Other assessment', member.id)))
+      await waitFor(() => {
+        const calls = profiles.calls(parentId)
+        return calls.length === 5 && calls.filter((call) => call.state === 'running').length === 4
+      })
+      expect(await retry).toMatchObject({ id: first.id })
+      expect(await dispatched).toHaveLength(4)
+      expect(store.call(first.id).state).toBe('starting')
+      expect(chats.get(first.conversationId).sessionId).toBeNull()
+      expect(profiles.calls(parentId)).toHaveLength(5)
+    } finally {
+      gate.resolve()
+    }
+    await waitFor(() => store.call(first.id).state === 'running')
+    await profiles.cancelForParent(parentId)
+  })
+  it('requeues a deferred launch that loses capacity and does not send if that launch is cancelled', async () => {
+    const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+    chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 2 } }, () => profiles.tick())
+    const first = await profiles.dispatch(parentId, developer.id, 'Prepare one')
+    const gate = gateForTest()
+    const entered = gateForTest()
+    const again = gateForTest()
+    const releaseRetry = gateForTest()
+    let starts = 0
+    const proceed = chats.continue.bind(chats)
+    vi.spyOn(chats, 'continue').mockImplementation(async (...args) => {
+      if (args[0] === first.conversationId) {
+        if (++starts === 1) { entered.resolve(); await gate.promise }
+        else { again.resolve(); await releaseRetry.promise }
+      }
+      return proceed(...args)
+    })
+    try {
+      await entered.promise
+      const second = await profiles.dispatch(parentId, developer.id, 'Prepare two')
+      await waitFor(() => store.call(second.id).state === 'running')
+      gate.resolve()
+      await waitFor(() => store.call(first.id).waiting === 'capacity')
+      expect(store.call(first.id).state).toBe('queued')
+      await profiles.cancel(parentId, second.id)
+      await again.promise
+      const cancelling = profiles.cancel(parentId, first.id)
+      // Let cancellation claim the launch before the in-flight continue returns.
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      releaseRetry.resolve()
+      expect(await cancelling).toMatchObject({ state: 'cancelled' })
+      expect(chats.get(first.conversationId).sessionId).toBeNull()
+      expect(chats.messages(first.conversationId)).toEqual([])
+    } finally {
+      gate.resolve()
+      releaseRetry.resolve()
+    }
+  })
+  it('keeps scoped edits within their assigned directories when scopes overlap', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
     const repo = chats.get(parentId).projectPaths[0]!
     for (const dir of ['sim', 'host', 'docs']) mkdirSync(path.join(repo, dir))
     const simulation = await profiles.dispatch(parentId, developer.id, 'Run the simulation', undefined, 'shared', ['sim'])
     const host = await profiles.dispatch(parentId, developer.id, 'Change the host tool', undefined, 'shared', [path.join(repo, 'host')])
     const bench = await profiles.dispatch(parentId, developer.id, 'Extend the test bench', undefined, 'shared', ['sim/tb'])
-    const whole = await profiles.dispatch(parentId, developer.id, 'Tidy the project')
+    await waitFor(() => [simulation, host, bench].every((call) => store.call(call.id).state === 'running'))
     expect(simulation.scope).toEqual([path.join(repo, 'sim')])
-    await waitFor(() => store.call(simulation.id).state === 'running' && store.call(host.id).state === 'running')
-    await waitFor(() => store.call(bench.id).waiting === 'writer' && store.call(whole.id).waiting === 'writer')
-    expect([store.call(bench.id).state, store.call(whole.id).state]).toEqual(['queued', 'queued'])
-    // Each member is told where it may edit.
     expect(sent(chats.get(simulation.conversationId).sessionId!).at(-1)).toContain('你只能修改这些目录里的文件：sim。')
-    // Another conversation is told of the members only where it meets them, and nothing of its own goes.
+    expect(sent(chats.get(bench.conversationId).sessionId!).at(-1)).toContain('你只能修改这些目录里的文件：sim/tb。')
     const elsewhere = await chats.create('claude', [path.join(repo, 'docs')], false, { permissionMode: 'ask' })
     await chats.send(elsewhere.id, 'Write the guide', [], false, false, undefined, undefined, true)
     expect(sent(chats.get(elsewhere.id).sessionId!).at(-1)).toBe('Write the guide')
     const above = await chats.create('claude', [repo], false, { permissionMode: 'ask', deferStart: true })
-    await expect(chats.send(above.id, 'Edit by itself')).rejects.toMatchObject({ reason: 'agent-call-writing', message: expect.stringContaining(`Developer 在 ${path.join(repo, 'sim')}`) })
-    await chats.continue(above.id, undefined, undefined, false, true)
-    await chats.send(above.id, 'Where is the old project?', [], false, false, undefined, undefined, true)
-    expect(sent(chats.get(above.id).sessionId!).at(-1)).toBe(delegationWritingMessage([`Developer 在 ${path.join(repo, 'sim')}`, `Developer 在 ${path.join(repo, 'host')}`], 'Where is the old project?'))
-    complete(chats.get(above.id).sessionId!, 'In the parent folder')
-    complete(chats.get(elsewhere.id).sessionId!, 'Written')
-    complete(chats.get(simulation.conversationId).sessionId!, 'Simulation passed')
-    await waitFor(() => store.call(bench.id).state === 'running')
-    expect(store.call(whole.id).state).toBe('queued')
+    await expect(chats.send(above.id, 'Edit by itself')).rejects.toMatchObject({ reason: 'agent-call-writing', message: expect.stringContaining(path.join(repo, 'sim')) })
     await profiles.cancelForParent(parentId)
   })
   it('hands a result back while only members in the caller\'s scopes still edit, telling it where they are', async () => {
@@ -640,14 +737,13 @@ describe('reusable agent roles and delegated work', () => {
     complete(chats.get(parentId).sessionId!, 'Merged the host change')
     const reader = await profiles.dispatch(parentId, reviewer.id, 'Review the host change')
     const whole = await profiles.dispatch(parentId, developer.id, 'Tidy the project')
+    await waitFor(() => store.call(whole.id).state === 'running' && store.call(reader.id).state === 'running')
     complete(chats.get(simulation.conversationId).sessionId!, 'Simulation passed')
-    await waitFor(() => store.call(simulation.id).delivered && store.call(whole.id).state === 'running' && store.call(reader.id).state === 'running')
-    complete(chats.get(parentId).sessionId!, 'Noted')
     complete(chats.get(reader.conversationId).sessionId!, 'Looks right')
-    await waitFor(() => store.call(reader.id).state === 'completed')
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(store.call(reader.id).delivered).toBe(false)
-    await profiles.cancelForParent(parentId)
+    await waitFor(() => [simulation, reader].every((call) => store.call(call.id).state === 'completed'))
+    expect([simulation, reader].every((call) => !store.call(call.id).delivered)).toBe(true)
+    complete(chats.get(whole.conversationId).sessionId!, 'Project tidied')
+    await waitFor(() => [whole, simulation, reader].every((call) => store.call(call.id).delivered))
   })
   it('takes a scope only for a shared developer, inside what the caller may edit', async () => {
     const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })

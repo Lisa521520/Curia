@@ -64,6 +64,33 @@ describe('models before an imported session resumes', () => {
     expect(html).not.toContain('GLM Flash')
     expect(useAgentCatalog).toHaveBeenCalledWith('zcode', false, null, undefined)
   })
+
+  it('keeps DSH model and permission pickers usable while a turn runs, loading its catalog', () => {
+    vi.mocked(useAgentCatalog).mockReturnValue({ models: [{ ...model, id: 'm1', label: 'Qwen4 Max', efforts: ['high'] }] })
+    const live: Conversation = { ...conversation, agent: 'dsh', sessionId: 'running', chatOptions: { permissionMode: 'bypass', model: 'm1', effort: 'high', account: null } }
+    const runningState: Extract<ChatItem, { kind: 'state' }> = {
+      ...state, permissionMode: 'bypass', permissionModes: ['ask', 'acceptEdits', 'bypass'], model: 'm1', effort: 'high',
+      models: [{ ...model, id: 'm1', label: 'Qwen4 Max', efforts: ['high'] }]
+    }
+    const html = renderToStaticMarkup(createElement(ChatOptionsBar, { conversation: live, state: runningState }))
+    expect(useAgentCatalog).toHaveBeenCalledWith('dsh', true, null, null)
+    const buttons = [...html.matchAll(/<button[^>]*class="chat-picker"[^>]*>/g)].map((each) => each[0])
+    expect(buttons).toHaveLength(2) // permission + model
+    expect(buttons.every((button) => !button.includes('disabled'))).toBe(true)
+    expect(html).toContain('Qwen4 Max')
+  })
+
+  it('still keeps a non-DSH model picker disabled mid-turn while its permission picker stays usable', () => {
+    const live: Conversation = { ...conversation, agent: 'codex', sessionId: 'running', chatOptions: { permissionMode: 'ask', model: 'zai/flash', effort: null, account: null } }
+    const runningState: Extract<ChatItem, { kind: 'state' }> = {
+      ...state, permissionMode: 'ask', permissionModes: ['ask', 'acceptEdits', 'bypass'], model: 'zai/flash', models: [{ ...model, label: 'GPT Live', efforts: [] }]
+    }
+    const html = renderToStaticMarkup(createElement(ChatOptionsBar, { conversation: live, state: runningState }))
+    const buttons = [...html.matchAll(/<button[^>]*class="chat-picker"[^>]*>/g)].map((each) => each[0])
+    expect(buttons).toHaveLength(2)
+    expect(buttons[0]?.includes('disabled')).toBe(false) // permission: Codex allows it mid-turn
+    expect(buttons[1]?.includes('disabled')).toBe(true) // model: still between turns for non-DSH
+  })
 })
 
 describe('switchesProvider', () => {

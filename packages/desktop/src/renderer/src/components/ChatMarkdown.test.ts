@@ -144,3 +144,27 @@ describe('chat link presentation', () => {
     }
   })
 })
+
+describe('plain-text fences', () => {
+  it('marks text-like fences so they use the reading face, while real code keeps the mono stack', () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: '```text\n酶活力(U) = 实际反应时间(min)\n```\n\n```plaintext\n注\n```\n\n```txt\n说明\n```\n\n```Text\n大小写\n```\n\n```python\nprint(1)\n```\n\n```\nraw\n```', highlight: false }))
+    expect(html.match(/data-language="text"/g)?.length).toBe(2)
+    expect(html.match(/data-language="plaintext"/g)?.length).toBe(1)
+    expect(html.match(/data-language="txt"/g)?.length).toBe(1)
+    expect(html.match(/data-language="python"/g)?.length).toBe(1)
+    expect(html.match(/class="chat-code"/g)?.length).toBe(6)
+  })
+})
+
+describe('plain-text formulas', () => {
+  it('draws caret exponents as superscripts only in text-like fences and keeps the raw caret text', () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: '```text\n0.714 × 10^6 ÷ 78,000 ≈ 9.15 pmol；消光系数[(mg/mL)^(-1)·cm^(-1)]；^{14}C 与 x^n。\n```\n\n```python\nx = 10**6\n```', highlight: false }))
+    expect(html.match(/<sup>/g)?.length).toBe(5)
+    expect(html).toContain('<sup>6</sup>')
+    expect(html).toContain('<sup>−1</sup>')
+    expect(html).toContain('<sup>14</sup>')
+    expect(html).toContain('<sup>n</sup>')
+    expect(html).toContain('x = 10**6')
+    expect(html).not.toContain('x = 10<sup>')
+  })
+})

@@ -67,11 +67,12 @@ const TAB_LABEL: Record<InspectorTab, string> = localized(() => ({ changes: t('I
 const TAB_ICON: Record<InspectorTab, () => ReactNode> = { changes: FileChangesIcon, branch: BranchIcon, pullRequest: MergeIcon, source: InboxIcon, plan: DocumentIcon, todos: CheckIcon, wire: CodeIcon, squad: SquadIcon, helper: SparkIcon, delegation: HandoffIcon }
 export const GIT_TABS: readonly InspectorTab[] = ['changes', 'branch']
 
-export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, children }: {
+export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, headerTitle, children }: {
   shown?: boolean
   maximized?: boolean
   // Above the tabs, whose it is where that is not plain: a split's column.
   owner?: ReactNode
+  headerTitle?: string
   label: string
   ratio: number
   onRatioChange: (ratio: number) => void
@@ -88,6 +89,11 @@ export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, t
   onClose: () => void
   children: ReactNode
 }) {
+  const tabsRef = useRef<HTMLDivElement>(null)
+  // Programmatic switches (plan, source, todos…) may pick a tab scrolled out of the strip.
+  useEffect(() => {
+    tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab, tabs.length, shown])
   return (
     <InspectorMotionPane shown={shown} maximized={maximized} ratio={ratio} onRatioChange={onRatioChange} label={t('ConversationView.inspector')}>
       <aside
@@ -97,7 +103,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, t
       >
         {owner && <div className="inspector-owner">{owner}</div>}
         <header className="inspector-header">
-          <div className="inspector-tabs" role="tablist" aria-label={t('ConversationView.inspector')}>
+          <div className="inspector-tabs" role="tablist" aria-label={t('ConversationView.inspector')} ref={tabsRef}>
             {tabs.map((each) => {
               const Icon = TAB_ICON[each]
               return (
@@ -112,6 +118,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, tabs = GIT_TABS, t
               )
             })}
           </div>
+          {headerTitle && <span className="inspector-inline-title" title={headerTitle}>{headerTitle}</span>}
           {tab !== 'helper' && tab !== 'delegation' && tab !== 'plan' && tab !== 'wire' && tab !== 'todos' && tab !== 'source' && (
             <button type="button" className="tool-button inspector-refresh" aria-label={t('BrowserPanel.reload')} data-tooltip={t('BrowserPanel.reload')} onClick={onRefresh}>
               <RefreshIcon />

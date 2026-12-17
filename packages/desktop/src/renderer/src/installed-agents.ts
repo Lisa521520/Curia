@@ -15,6 +15,15 @@ export function detectedAgents(environment: Environment | null): readonly AgentK
   return found.length > 0 ? found : AGENT_KINDS
 }
 
+// Just what the scan found (less those turned off): nothing before the scan answers, and nothing
+// invented when it finds none. The new-conversation page uses this rather than the install list.
+export function scannedAgents(environment: Environment | null, disabled: readonly AgentKind[] = []): readonly AgentKind[] {
+  if (!environment) return []
+  const found = AGENT_KINDS.filter((kind) => environment.checks.some((check) => check.tool === kind && check.status !== 'missing'))
+  const enabled = found.filter((kind) => !disabled.includes(kind))
+  return enabled.length > 0 ? enabled : found
+}
+
 // The agents Curia offers here: those found, less the ones the user turned off. Turning off every
 // one is not allowed, but should it happen the found ones stand, so there is always a choice.
 export function installedAgents(environment: Environment | null, disabled: readonly AgentKind[] = []): readonly AgentKind[] {
@@ -102,4 +111,10 @@ export function useInstalledAgents(): readonly AgentKind[] {
   const environment = useCore((s) => s.environment)
   const disabled = usePreferences((s) => s.disabledAgents)
   return useMemo(() => installedAgents(environment, disabled), [environment, disabled, getLocale()])
+}
+
+export function useScannedAgents(): readonly AgentKind[] {
+  const environment = useCore((s) => s.environment)
+  const disabled = usePreferences((s) => s.disabledAgents)
+  return useMemo(() => scannedAgents(environment, disabled), [environment, disabled, getLocale()])
 }

@@ -16,6 +16,25 @@
 }
 
 /* Shared task/conversation project chooser: keep a project's name legible and its path secondary. */
+.menu:has(> .project-picker-scroll) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.project-picker-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.project-picker-footer {
+  flex: 0 0 auto;
+}
+/* The folder entries line up with the recent rows' icon and name columns. */
+.project-picker-footer .menu-item { gap: 10px; }
+.project-picker-footer .menu-item > svg { margin-left: 2px; }
 .menu:has(.project-picker-choice-row) {
   width: 400px;
   min-width: min(280px, calc(100vw - 16px));

@@ -140,27 +140,15 @@ describe('island preference defaults', () => {
   })
 })
 
-describe('group chats joining the conversation list', () => {
-  it.each([
-    [{}, 'all', false],
-    [{ sidebarDiscussions: false }, 'conversations', false],
-    [{ showArchivedDiscussions: true }, 'all', true],
-    [{ showArchivedConversations: true, sidebarDiscussions: true }, 'all', true]
-  ])('carries %j over once', async (saved, kinds, archived) => {
-    storage.set('antumi.preferences', JSON.stringify(saved))
-    const { usePreferences } = await import('./preferences')
-    expect(usePreferences.getState().conversationKinds).toBe(kinds)
-    expect(usePreferences.getState().showArchivedConversations).toBe(archived)
-  })
-
-  it('leaves a choice made since alone', async () => {
-    storage.set('antumi.preferences', JSON.stringify({ conversationKinds: 'discussions', sidebarDiscussions: false, showArchivedDiscussions: true }))
-    const { usePreferences } = await import('./preferences')
-    expect(usePreferences.getState().conversationKinds).toBe('discussions')
-    expect(usePreferences.getState().showArchivedConversations).toBe(false)
-  })
+it('removes obsolete sidebar preferences on disk while preserving project folds', async () => {
+  const retired = { sidebarDiscussions: false, showArchivedDiscussions: true, conversationKinds: 'tasks',
+    showArchivedConversations: true, conversationGroup: 'agent', conversationSort: 'title', conversationDensity: 'compact' }
+  const kept = { conversationListWidth: 315, foldedConversationGroups: ['project:path:/old'], liteAppearanceVersion: 2 }
+  storage.set('antumi.preferences', JSON.stringify({ ...retired, ...kept }))
+  const { usePreferences } = await import('./preferences')
+  expect(usePreferences.getState()).toMatchObject({ conversationListWidth: kept.conversationListWidth, foldedConversationGroups: kept.foldedConversationGroups })
+  expect(JSON.parse(storage.get('antumi.preferences') ?? '{}')).toEqual(kept)
 })
-
 describe('the sidebar splitting into a menu and a list', () => {
   it.each([
     [{}, 264],
@@ -223,14 +211,7 @@ describe('windows sharing preferences', () => {
     expect(usePreferences.getState().appearanceColors).toEqual({ light: { accent: '#aabbcc' }, dark: { surface: '#222222' } })
   })
 
-  it('stores what was carried over, so a later change is not undone', async () => {
-    storage.set('antumi.preferences', JSON.stringify({ showArchivedDiscussions: true }))
-    const { setPreference } = await import('./preferences')
-    setPreference('showArchivedConversations', false)
-    vi.resetModules()
-    const { usePreferences } = await import('./preferences')
-    expect(usePreferences.getState().showArchivedConversations).toBe(false)
-  })
+
 })
 
 describe('backdrop preferences', () => {
@@ -254,7 +235,7 @@ describe('backdrop preferences', () => {
     ['none', 'none', 'aurora'], ['sea-glass', 'preset', 'sea-glass'], ['funky-fresh', 'preset', 'funky-fresh'], ['invalid', 'none', 'aurora']
   ])('migrates legacy backdrop %s once, removing the obsolete key', async (backdrop, mode, preset) => {
     const { migratePreferencesRecord, parsePreferences } = await import('./preferences')
-    const original = { backdrop, theme: 'dark', conversationKinds: 'all' }
+    const original = { backdrop, theme: 'dark' }
     const migrated = migratePreferencesRecord(original)
     expect(migrated).not.toBe(original)
     expect(migrated).not.toHaveProperty('backdrop')
@@ -264,7 +245,7 @@ describe('backdrop preferences', () => {
   })
   it('does not overwrite an already-migrated mode or its preset', async () => {
     const { migratePreferencesRecord, parsePreferences } = await import('./preferences')
-    const saved = { backdrop: 'sea-glass', backdropMode: 'image', backdropPreset: 'nebula', conversationKinds: 'all', conversationListWidth: 300 }
+    const saved = { backdrop: 'sea-glass', backdropMode: 'image', backdropPreset: 'nebula', conversationListWidth: 300 }
     expect(migratePreferencesRecord(saved)).toBe(saved)
     expect(parsePreferences(saved)).toMatchObject({ backdropMode: 'image', backdropPreset: 'nebula' })
     expect(parsePreferences(saved)).not.toHaveProperty('backdrop')
@@ -281,7 +262,7 @@ describe('backdrop preferences', () => {
   })
   it('retains the existing migrations alongside backdrop migration', async () => {
     const { parsePreferences } = await import('./preferences')
-    expect(parsePreferences({ backdrop: 'funky-fresh', translateModels: { codex: 'small' }, requestPopup: false, sidebarDiscussions: false, showArchivedDiscussions: true, sidebarHidden: true, sidebarWidth: 400 })).toMatchObject({ backdropMode: 'preset', backdropPreset: 'funky-fresh', quickModels: { codex: 'small' }, island: 'off', conversationKinds: 'conversations', showArchivedConversations: true, sidebarHidden: true, conversationListWidth: 344 })
+    expect(parsePreferences({ backdrop: 'funky-fresh', translateModels: { codex: 'small' }, requestPopup: false, sidebarDiscussions: false, showArchivedDiscussions: true, sidebarHidden: true, sidebarWidth: 400 })).toMatchObject({ backdropMode: 'preset', backdropPreset: 'funky-fresh', quickModels: { codex: 'small' }, island: 'off', sidebarHidden: true, conversationListWidth: 344 })
   })
 })
 

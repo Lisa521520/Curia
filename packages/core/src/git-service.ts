@@ -77,6 +77,8 @@ export class GitService {
   }
 
   async openProject(project: string): Promise<GitProject> {
+    // Git for Windows cannot work inside a WSL share; say so instead of failing as an internal error.
+    if (/^\\\\wsl(?:\$|\.localhost)\\/i.test(project)) throw new Rejection('git-wsl-folder', 'Git 面板暂不支持 WSL 文件夹。可把「运行位置」切到该发行版，或改用本机项目。')
     const directory = await checkoutKey(this.directory({ kind: 'project', project }))
     if (!directory) throw new Rejection('repo-not-git', '这个目录不是 Git 工作区。')
     const [workspaces, tasks, conversations] = await Promise.all([gitWorkspaces(directory), this.taskCheckouts(), this.conversationCheckouts()])

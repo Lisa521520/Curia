@@ -75,6 +75,13 @@ function find(tree: Row[], check: (row: Row) => boolean): Row {
   if (!row) throw new Error('missing menu row')
   return row
 }
+function containsText(node: ReactNode, text: string): boolean {
+  return Children.toArray(node).some((child) => {
+    if (typeof child === 'string') return child === text
+    return isValidElement<{ children?: ReactNode }>(child) ? containsText(child.props.children, text) : false
+  })
+}
+const hasText = (row: Row, text: string) => containsText(row.children, text)
 beforeEach(() => {
   for (const effect of hooks.effects.values()) effect.cleanup?.()
   hooks.effects.clear()
@@ -125,8 +132,8 @@ it('opens the WSL native picker and applies the selected path to an existing pro
   button.ref.current = { getBoundingClientRect: () => ({ left: 0, top: 100 }) }
   button.onClick?.()
   const menu = render()
-  expect(menu.some((row) => row.role === 'menuitem' && row.children === 'Windows 文件夹')).toBe(true)
-  find(menu, (row) => row.role === 'menuitem' && row.children === 'WSL 文件夹').onClick?.()
+  expect(menu.some((row) => row.role === 'menuitem' && hasText(row, 'Windows 文件夹'))).toBe(true)
+  find(menu, (row) => row.role === 'menuitem' && hasText(row, 'WSL 文件夹')).onClick?.()
   await vi.waitFor(() => expect(sent.find((request) => request.method === 'conversations.setAdditionalProjects')).toMatchObject({
     params: { id: conversation.id, projectPaths: [wsl] }
   }))

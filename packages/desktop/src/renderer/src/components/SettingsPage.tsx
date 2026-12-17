@@ -1,14 +1,14 @@
+import { HistoryAccessSetting } from './HistoryConsent'
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
 import type { BrowserSite } from '@antumi/protocol'
 import { SHORTCUTS, SHORTCUT_GROUP_LABELS } from '../../../shared/keyboard-shortcuts'
 import { getLocale, localized, messageSearchText, t, useLocale } from '../i18n'
-import { appVersion } from '../desktop-bridge'
 import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
-import { BellIcon, CloudIcon, PhoneIcon, LaptopIcon, ContrastIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon } from './icons'
+import { CloudIcon, PhoneIcon, LaptopIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon, GearIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -16,11 +16,12 @@ import { AgentProxySettings } from './AgentProxySettings'
 import { CopyButton } from './CopyButton'
 import { checkStatusText, GIT_INSTALL_HINT } from '../environment-text'
 import { SettingsEmptyState } from './SettingsEmptyState'
-import { SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
+import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
 import { appearanceSearchText, LiteAppearanceSettings } from './LiteAppearanceSettings'
 import { SessionBellSettings } from './SessionBellSettings'
+import { AutostartSettings } from './AutostartSettings'
 import { HistorySessionsSettings } from './ResumableSessions'
 import { ShortcutsSettings } from './ShortcutsDialog'
 import { ComposerPredictionSetting } from './ComposerPredictionSetting'
@@ -77,6 +78,7 @@ function PerAgentLimits() {
 
 // What the agents may reach of the user's resources.
 function PermissionSettings() {
+  const consent = useCore(s => s.rpc?.features.includes('history-consent'))
   const chatSettings = useCore((s) => s.chatSettings)
   const environment = useCore((s) => s.environment)
   const disabled = usePreferences((s) => s.disabledAgents)
@@ -92,10 +94,10 @@ function PermissionSettings() {
           )}
         />
       )}
-      {chatSettings?.readHistory !== undefined && (
+      {consent && chatSettings?.historyAccess ? <HistoryAccessSetting value={chatSettings.historyAccess} /> : !consent && chatSettings?.readHistory !== undefined && (
         <SettingsRow
           label={t('SettingsPage.letAgentsReadYourAntumiRecords')}
-          description={t('SettingsPage.agentsCanListAndReadYourConversationsTasks')}
+          description={t('History.legacy')}
           control={(labelId) => (
             <Toggle labelId={labelId} checked={chatSettings.readHistory ?? true} onChange={(next) => void setChatSettings({ readHistory: next })} />
           )}
@@ -189,9 +191,36 @@ type Section = {
   Body: () => ReactElement
 }
 
+// The small app preferences used to be separate sidebar entries; they live as tabs inside 常规 now.
+const GENERAL_TABS = [
+  { value: 'appearance', label: 'SettingsPage.appearance' },
+  { value: 'session-bell', label: 'SessionBell.title' },
+  { value: 'autostart', label: 'SettingsPage.launchAtStartup' }
+] as const
+type GeneralTab = typeof GENERAL_TABS[number]['value']
+function generalTabOf(id: string | null): GeneralTab | null {
+  return id === 'appearance' || id === 'session-bell' || id === 'autostart' ? id : null
+}
+
+function GeneralSettings() {
+  const requestedId = useCore((state) => state.settingsSection)
+  const [tab, setTab] = useState<GeneralTab>(() => generalTabOf(requestedId) ?? 'appearance')
+  useEffect(() => { const next = generalTabOf(requestedId); if (next) setTab(next) }, [requestedId])
+  const labelId = useId()
+  return <>
+    <span id={labelId} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('SettingsPage.general')}</span>
+    <div className="general-settings-tabs">
+      <Segmented labelId={labelId} value={tab} sliding options={GENERAL_TABS.map((entry) => ({ value: entry.value, label: t(entry.label) }))}
+        onChange={(next) => { setTab(next); setSettingsOpen(true, next) }} />
+    </div>
+    {tab === 'appearance' && <LiteAppearanceSettings />}
+    {tab === 'session-bell' && <SessionBellSettings />}
+    {tab === 'autostart' && <AutostartSettings />}
+  </>
+}
+
 const SECTIONS: readonly Section[] = localized(() => ([
-  { id: 'appearance', title: t('SettingsPage.appearance'), group: 'app', Icon: ContrastIcon, Body: LiteAppearanceSettings },
-  { id: 'session-bell', title: t('SessionBell.title'), group: 'app', Icon: BellIcon, Body: SessionBellSettings },
+  { id: 'general', title: t('SettingsPage.general'), group: 'app', Icon: GearIcon, Body: GeneralSettings },
   { id: 'agents', title: t('SettingsPage.localAgents'), group: 'integrations', Icon: RobotIcon, Body: AgentSettings },
   { id: 'model-providers', title: t('SettingsPage.modelProviders'), group: 'integrations', Icon: CloudIcon, Body: ModelProviderSettings },
   { id: 'accounts', title: t('AgentAccounts.title'), group: 'integrations', Icon: PersonIcon, Body: AgentAccountSettings },
@@ -206,9 +235,9 @@ const SECTIONS: readonly Section[] = localized(() => ([
 // Search the labels of unmounted sections without starting their effects or fetching their data.
 const terms = (...labels: string[]) => labels.map(messageSearchText).join(' ')
 const SEARCH_TERMS: Record<string, string> = {
-  appearance: terms('侧栏 透明 transparency colour appearance', appearanceSearchText, t('SettingsPage.theme')),
-  'session-bell': terms('通知 铃声 回合 提问 审批 后台 notification bell approval question 桌面通知 普通会话提醒事件 通知测试 Desktop notifications Session events Notification test',
-    t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval')),
+  general: terms('常规 外观 视觉 主题 颜色 字体 字号 界面 透明 侧栏 通知 铃声 回合 提问 审批 后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 桌面通知 普通会话提醒事件 General appearance theme typography color colour font sidebar transparency notification bell approval question Desktop notifications Session events startup launch at login autostart boot warm',
+    appearanceSearchText, t('SettingsPage.theme'), t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'),
+    t('SettingsPage.launchAtStartup'), t('SettingsPage.appearance'), t('SessionBell.title')),
   'model-providers': terms('服务商 模型 接口 导入 API Key providers models endpoint',
     t('ModelProviderSettings.plan'), t('ModelProviderSettings.addresses'), t('ModelProviderSettings.smallJobs'), t('SettingsPage.providerAdvanced')),
   agents: terms('安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
@@ -243,13 +272,6 @@ const keepDraftSections = new Set(['model-providers', 'agent-proxy'])
 
 export function SettingsPage() {
   const open = useCore((s) => s.settingsOpen)
-  const [version, setVersion] = useState<string | null>(null)
-  useEffect(() => {
-    if (!open || version) return
-    let active = true
-    void appVersion().then((value) => { if (active) setVersion(value) })
-    return () => { active = false }
-  }, [open, version])
   useOccludesBrowser(open)
   const [query, setQuery] = useState('')
   const [visited, setVisited] = useState<string[]>([])
@@ -258,7 +280,8 @@ export function SettingsPage() {
   const sidebarWidth = usePreferences((p) => p.sidebarWidth)
   const content = useRef<HTMLElement>(null)
   const requestedId = useCore((state) => state.settingsSection)
-  const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : requestedId
+  // Old links (appearance / session-bell / autostart) open the matching tab inside 常规.
+  const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : generalTabOf(requestedId) ? 'general' : requestedId
   const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS[0]!
   const matches = matchingSettingsSections(query)
   useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
@@ -308,11 +331,6 @@ export function SettingsPage() {
           ))}
         </nav>
         {matches.length === 0 && <p className="settings-note" role="status">{getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}</p>}
-        {version && <footer className="settings-version">
-          <span>{import.meta.env.VITE_CURIA_LOCAL_CANDIDATE === 'true' ? t('SettingsPage.localCandidate') : t('SettingsPage.installed')}</span>
-          <CopyButton text={version} label={t('SettingsPage.copyVersion')}>Curia {version}</CopyButton>
-          <a href="https://github.com/Lisa521520/Curia/releases" target="_blank" rel="noopener noreferrer">{t('SettingsPage.publishedVersions')}</a>
-        </footer>}
       </aside>
 
       <main className="settings-content" ref={content}>

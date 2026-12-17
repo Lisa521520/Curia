@@ -519,7 +519,7 @@ export class CodexAppServer implements ChatDriver {
   private startError: string | null = null
   private exited = false
   // steerable: started by a message; a review or a compaction takes none into it.
-  private turn: { ref: string; turnId: string | null; assistant: string | null; steerable?: boolean; failureReason?: WorkFailureReason | undefined } | null = null
+  private turn: { ref: string; turnId: string | null; assistant: string | null; steerable?: boolean; failureReason?: WorkFailureReason | undefined; model?: string; modelId?: string; effort?: string } | null = null
   private readonly endedTurns = new Set<string>()
   // Messages sent into the running turn, by request, until Codex takes or refuses them: one taken
   // shows as sent then; one refused waits in the queue for the turn to end instead.
@@ -1678,7 +1678,11 @@ export class CodexAppServer implements ChatDriver {
     const id = ref ?? `turn-${this.turns}`
     this.items.put({ id: `u:${id}`, kind: 'user', text, images: [...images] }, at)
     this.queue.sent(ref)
-    this.turn = { ref: id, turnId: null, assistant: null, steerable: frame.method === 'turn/start' }
+    // What this turn runs with, recorded before a later pick for the next turn can change it.
+    const run = this.state.current
+    this.turn = { ref: id, turnId: null, assistant: null, steerable: frame.method === 'turn/start',
+      ...(run.model ? { model: run.models.find((each) => each.id === run.model)?.label ?? run.model, modelId: run.model } : {}),
+      ...(run.effort ? { effort: run.effort } : {}) }
     this.messages.push({ role: 'user', text: messageText(text, images), eventKey: `chat:${id}:user`, complete: false })
   }
 
@@ -1765,7 +1769,13 @@ export class CodexAppServer implements ChatDriver {
     const turn = this.turn
     if (turn?.turnId) this.endedTurns.add(turn.turnId)
     const id = turn ? `turn:${turn.ref}` : `turn:result-${++this.results}`
-    this.items.put({ id, kind: 'turn', state, error, durationMs, usage: this.turnUsage, ...(failureReason && { failureReason }), ...(this.meteredRequests.length ? { metering: { models: this.meteredRequests, calls: this.meteredRequests.length, callsEstimated: true, reportedCostUsd: null } } : {}), providerRef: turn?.turnId ?? null }, at)
+    // A turn the CLI started itself (a background subagent reported back) has no local turn record:
+    // its settings are still the current ones (Codex refuses model changes while a turn runs).
+    const fallback = turn ? undefined : this.state.current
+    const stampModel = turn?.model ?? (fallback?.model ? fallback.models.find((each) => each.id === fallback.model)?.label ?? fallback.model : undefined)
+    const stampModelId = turn?.modelId ?? fallback?.model ?? undefined
+    const stampEffort = turn?.effort ?? fallback?.effort ?? undefined
+    this.items.put({ id, kind: 'turn', state, error, durationMs, usage: this.turnUsage, ...(failureReason && { failureReason }), ...(this.meteredRequests.length ? { metering: { models: this.meteredRequests, calls: this.meteredRequests.length, callsEstimated: true, reportedCostUsd: null } } : {}), providerRef: turn?.turnId ?? null, ...(stampModel ? { model: stampModel } : {}), ...(stampModelId ? { modelId: stampModelId } : {}), ...(stampEffort ? { effort: stampEffort } : {}) }, at)
     if (limit) this.items.usageLimit(id, limit, at)
     this.limited = null
     this.turnUsage = null

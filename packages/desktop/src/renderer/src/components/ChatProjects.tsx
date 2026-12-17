@@ -7,7 +7,7 @@ import { askConfirm } from '../confirm-dialog'
 import { canPickFolder, type ProjectFolderSource } from '../desktop-bridge'
 import { reasonText } from '../labels'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, LockIcon } from './icons'
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, FolderIcon, LockIcon } from './icons'
 import { ProjectIcon } from './ProjectIcon'
 import { parentDir, pickProjectFolder, ProjectPicker, projectName, useProjectFolderOptions, useProjectLocation } from './ProjectPicker'
 import { availableProjects, plainProject, useRecentProjectChoices, useProjectDescriptions } from '../project-choices'
@@ -171,7 +171,7 @@ export function ChatProjects({ conversation }: { conversation: Conversation }) {
             <>
               <div className="menu-separator" role="separator" />
               {folderOptions.map(({ label, source }) => (
-                <button key={source ?? 'folder'} type="button" role="menuitem" className="menu-item" disabled={full || busy} onClick={() => void browse(source)}>{label}</button>
+                <button key={source ?? 'folder'} type="button" role="menuitem" className="menu-item" disabled={full || busy} onClick={() => void browse(source)}><FolderIcon /><span>{label}</span></button>
               ))}
             </>
           )}

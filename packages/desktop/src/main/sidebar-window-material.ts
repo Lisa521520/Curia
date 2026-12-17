@@ -1,21 +1,23 @@
 // Electron's background material is supported by DWM on Windows 11 22H2 and newer.
-// It is not the BrowserWindow transparency flag (which would change the native frame).
+// The supported constructor pairs it with a transparent, custom-caption frameless window.
 export function supportsSidebarWindowMaterial(platform: string, release: string): boolean {
   const [major, , build] = release.split('.').map(Number)
   return platform === 'win32' && major === 10 && Number.isInteger(build) && build! >= 22621
 }
 
 type SidebarWindowMaterialOptions = {
-  backgroundMaterial?: 'mica'
+  backgroundMaterial?: 'mica' | 'acrylic' | 'none'
   backgroundColor?: string
+  transparent?: boolean
+  frame?: boolean
+  thickFrame?: boolean
 }
 
 const initialized = new WeakSet<object>()
 
-// Set up the system backdrop once, while the main window is still hidden. Keep it
-// resident for the life of this BrowserWindow: switching DWM material or native
-// background colour at runtime can invalidate the whole HWND and flash the desktop.
-// Disabling translucent sidebar is a renderer-only opaque cover; DWM stays Mica.
+// Acrylic and Mica are focus-dependent system materials: Windows replaces them with a solid
+// fallback when another app takes focus. Use a focus-independent transparent surface instead;
+// the renderer supplies the adjustable tint, backdrop blur and rounded outer clipping.
 export function createSidebarWindow<T extends object>(
   create: (materialOptions: SidebarWindowMaterialOptions) => T,
   platform: string,
@@ -23,7 +25,7 @@ export function createSidebarWindow<T extends object>(
 ): T {
   if (supportsSidebarWindowMaterial(platform, release)) {
     try {
-      const win = create({ backgroundMaterial: 'mica', backgroundColor: '#00000000' })
+      const win = create({ backgroundMaterial: 'none', backgroundColor: '#00000000', transparent: true, frame: false, thickFrame: true })
       initialized.add(win)
       return win
     } catch {

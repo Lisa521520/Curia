@@ -20,3 +20,11 @@ it('moves under the passage when the window has no room above', () => {
   const high: Bounds = { left: 420, top: 20, right: 700, bottom: 60 }
   expect(placeCommentBox({ passage: high, anchorX: 560, panel, viewport }).top).toBe(high.bottom + 8)
 })
+
+it('places the selection buttons inside a narrow panel with its own width', () => {
+  const place = placeCommentBox({
+    passage, anchorX: 405, panel: { left: 390, right: 646 }, viewport,
+    box: { width: 240, height: 32 }
+  })
+  expect(place).toEqual({ left: 518, top: 160 })
+})

@@ -34,7 +34,7 @@ if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version) || pkg.pro
   throw new Error('The desktop package must identify the Curia release and version')
 }
 
-const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', VITE_CURIA_LOCAL_CANDIDATE: String(local) }
+const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
 const run = (script, scriptArgs = [], cwd = repo) => {
   execFileSync(process.execPath, [script, ...scriptArgs], { cwd, env, stdio: 'inherit' })
 }

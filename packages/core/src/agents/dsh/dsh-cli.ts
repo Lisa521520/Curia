@@ -68,19 +68,42 @@ function isNpmDsh(candidate: string, host: LaunchHost): boolean {
   }
 }
 
+function isDesktopCli(candidate: string, host: LaunchHost): boolean {
+  return probeRead(host, candidate)?.toLowerCase().includes('\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js') ?? false
+}
+function probeRead(host: LaunchHost, file: string): string | null { return host.read(file) }
+// From 0.3 on the desktop's bundled CLI boots a profile headlessly, as the standalone one does.
+function versionAtLeast(version: string | null, major: number, minor: number): boolean {
+  const found = version === null ? null : /^(\d+)\.(\d+)/.exec(version)
+  if (!found) return false
+  const a = Number(found[1]); const b = Number(found[2])
+  return a > major || (a === major && b >= minor)
+}
+
 async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<AgentDetection> {
   const dirs = pathEnv.split(';').map((dir) => dir.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean)
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')),
     PATH: dirs.join(';')
   }
-  const command = resolveCommand('dsh', process.cwd(), { PATH: env.PATH, PATHEXT: '.EXE;.CMD;.BAT;.PS1' }, probe.host)
-  if (!command) return { status: 'missing', version: null, path: null, signedIn: null }
-  const desktop = command.toLowerCase().endsWith('\\resources\\runtime\\cli\\bin\\dsh.cmd')
-    && probe.host.read(command)?.toLowerCase().includes('\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js')
-  if (!desktop) return checkedDsh(command, await versionOf(command, env, probe))
+  // The DSH desktop app from 0.3 ships a full CLI in its resources (never on PATH). It runs the same
+  // Harness the user updated, with their settings and accounts, so prefer it when it can host our profile.
+  const local = env.LOCALAPPDATA?.trim() || (env.USERPROFILE?.trim() ? path.win32.join(env.USERPROFILE.trim(), 'AppData', 'Local') : '')
+  const installed = [
+    local ? path.win32.join(local, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin') : '',
+    path.win32.join(env.ProgramFiles?.trim() || 'C:\\Program Files', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
+  ]
+  const seen = new Set<string>()
+  for (const dir of [...installed, ...dirs]) {
+    if (!dir || !path.win32.isAbsolute(dir) || seen.has(dir.toLowerCase())) continue
+    seen.add(dir.toLowerCase())
+    const candidate = path.win32.join(dir, 'dsh.cmd')
+    if (!isDesktopCli(candidate, probe.host)) continue
+    const version = await versionOf(candidate, env, probe)
+    if (versionAtLeast(version, 0, 3)) return checkedDsh(candidate, version)
+  }
 
-  // A registered Desktop launcher can hide a global npm install further down PATH.
+  // Standalone npm CLIs on PATH, as before.
   let failed: AgentDetection | undefined
   for (const dir of dirs) {
     if (!path.win32.isAbsolute(dir)) continue
@@ -90,6 +113,12 @@ async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<Agent
     if (check.status === 'ok') return check
     failed ??= check
   }
+  const command = resolveCommand('dsh', process.cwd(), { PATH: env.PATH, PATHEXT: '.EXE;.CMD;.BAT;.PS1' }, probe.host)
+  if (!command) return failed ?? { status: 'missing', version: null, path: null, signedIn: null }
+  const desktop = isDesktopCli(command, probe.host)
+  if (!desktop) return failed ?? checkedDsh(command, await versionOf(command, env, probe))
+  // A registered Desktop launcher can hide a global npm install further down PATH. Before 0.3 it
+  // could only open the app.
   return failed ?? { ...checkedDsh(command, null), requiresStandaloneCli: true }
 }
 
@@ -128,7 +157,7 @@ export async function prepareDshProfile(command: string, bundle = bundledDsh(), 
     const profile = path.join(home, 'profiles', 'antumi-lite')
     const marker = path.join(profile, '.antumi-runtime')
     const installed = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime', 'package.json')
-    if ((await readFile(marker, 'utf8').catch(() => '')) === hash && existsSync(installed)) return
+    if ((await readFile(marker, 'utf8').catch(() => '')) === hash && existsSync(installed)) { await inheritDshChatBundles(home); return }
     const run = async (...args: string[]) => {
       await refreshActiveAgentProxy()
       return launchOutput(launchFile(command, ['plugin', '--profile', 'antumi-lite', ...args], buildActiveAgentChildEnv('dsh', { DSH_HOME: home })), 180_000)
@@ -143,6 +172,7 @@ export async function prepareDshProfile(command: string, bundle = bundledDsh(), 
     const manifest = z.looseObject({ name: z.literal('@antumi/dsh-runtime') }).safeParse(JSON.parse(await readFile(installed, 'utf8')))
     if (!manifest.success) throw new Rejection('dsh-runtime-install-failed', 'DeepSeek Harness 未能安装 Curia 运行时插件，请重试')
     await writeFile(marker, hash, { mode: 0o600 })
+    await inheritDshChatBundles(home)
   })()
   prepares.set(key, preparation)
   try { await preparation } finally { prepares.delete(key) }
@@ -157,24 +187,104 @@ const DSH_PROVIDER_OVERLAY = `- id: llm-pi-ai
     providers: !!js "(() => { const providers = JSON.parse(process.env.${DSH_PROVIDER_ENV} || '{}'); for (const provider of Object.values(providers)) { if (provider.headers?.authorization) provider.headers.authorization = 'Bearer ' + (process.env.ANTUMI_MODEL_PROVIDER_KEY || ''); } return providers; })()"
 `
 
-export function dshOverlay(useAntumiProvider: boolean): string {
+// Curia's runtime drives permission modes through its own presets (antumi-auto …). A patch replaces
+// a row's whole config, so restate them after the user's own layer, which may prefer other presets.
+const DSH_PERMISSION_OVERLAY = `- id: permission
+  config:
+    defaultPreset: workspace-write
+    presets:
+      read-only: { sandbox: read-only, approval: never }
+      workspace-write: { sandbox: workspace-write, approval: ask }
+      antumi-auto: { sandbox: workspace-write, approval: never }
+      danger-full-access: { sandbox: danger-full-access, approval: never }
+`
+
+// The inherited terminal bundle also inserts a panel that only the DSH window can host (its
+// terminalController service lives there). In Curia's headless chat it would never activate and DSH
+// prints a warning on every start; the terminal tools themselves stay. Only patched when present.
+const DSH_TERMINAL_PANEL_OVERLAY = `- id: optional-terminal-panel
+  disabled: true
+`
+
+export function dshOverlay(useAntumiProvider: boolean, inheritedTerminal = false): string {
   // A DSH patch replaces the whole config, so native sessions must not patch llm-pi-ai.
-  return useAntumiProvider ? DSH_SKILLS_OVERLAY + DSH_PROVIDER_OVERLAY : DSH_SKILLS_OVERLAY
+  return (inheritedTerminal ? DSH_TERMINAL_PANEL_OVERLAY : '') + DSH_PERMISSION_OVERLAY + (useAntumiProvider ? DSH_SKILLS_OVERLAY + DSH_PROVIDER_OVERLAY : DSH_SKILLS_OVERLAY)
+}
+
+// The user's own DSH desktop profile config: default model, their providers (Kimi, Qwen …), web
+// tools and so on. Rows that only exist in their desktop profile are ignored by DSH for this profile.
+export function personalDshPatch(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): string | null {
+  const file = path.join(home, 'profiles', 'desktop', 'cordis.patch.yml')
+  return existsSync(file) ? file : null
+}
+
+// The DSH desktop profile's feature bundles that also make sense inside a Curia chat: tools and
+// skills (auto review, session search, persistent terminals, worktrees, ralph, the badge skill).
+// Window-only bundles (web app, desktop host, palette, notifications …) stay out: they belong to
+// the DSH window, not to an ACP host. Bundles the user removed from their desktop profile are not
+// added, and ones we added before are taken back out.
+const DSH_CHAT_BUNDLES = [
+  '@deepseek-ai/dsh-experimental-auto-review',
+  '@deepseek-ai/dsh-experimental-session-search',
+  '@deepseek-ai/dsh-experimental-terminal-bundle',
+  '@deepseek-ai/dsh-experimental-tool-worktree',
+  '@deepseek-ai/dsh-experimental-ralph-bundle',
+  '@deepseek-ai/dsh-experimental-badge-skill-bundle'
+]
+
+type DshProfileManifest = { dsh?: { profile?: { bundles?: string[] } }; [key: string]: unknown }
+
+export async function inheritDshChatBundles(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): Promise<void> {
+  const manifestPath = path.join(home, 'profiles', 'antumi-lite', 'package.json')
+  let manifest: DshProfileManifest
+  let text: string
+  try { text = await readFile(manifestPath, 'utf8'); manifest = JSON.parse(text) } catch { return }
+  const bundles = manifest.dsh?.profile?.bundles
+  if (!Array.isArray(bundles)) return
+  const desktop = await readFile(path.join(home, 'profiles', 'desktop', 'package.json'), 'utf8').catch(() => null)
+  // Their manifest is theirs: without a readable one, leave our profile as it is.
+  if (desktop === null) return
+  let theirs: unknown
+  try { theirs = (JSON.parse(desktop) as DshProfileManifest).dsh?.profile?.bundles } catch { return }
+  if (!Array.isArray(theirs)) return
+  const wanted = DSH_CHAT_BUNDLES.filter((name) => theirs.includes(name))
+  const next = bundles.filter((name) => !DSH_CHAT_BUNDLES.includes(name) || wanted.includes(name))
+  for (const name of wanted) if (!next.includes(name)) next.push(name)
+  if (next.length === bundles.length && next.every((name, index) => name === bundles[index])) return
+  manifest.dsh!.profile!.bundles = next
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
 
 export async function prepareDsh(stage: AgentStage, useAntumiProvider: boolean): Promise<{ command: string; args: string[] }> {
   const command = await requireDsh()
   await prepareDshProfile(command)
+  const home = process.env.DSH_HOME || path.join(homedir(), '.dsh')
+  await inheritDshChatBundles(home)
+  let inheritedTerminal = false
+  try {
+    const manifest = JSON.parse(await readFile(path.join(home, 'profiles', 'antumi-lite', 'package.json'), 'utf8')) as DshProfileManifest
+    inheritedTerminal = manifest.dsh?.profile?.bundles?.includes('@deepseek-ai/dsh-experimental-terminal-bundle') ?? false
+  } catch { /* no manifest, no inherited terminal panel */ }
   const directory = path.join(stage.sessionsRoot, stage.conversationId, 'dsh')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const overlay = path.join(directory, `overlay-${stage.stageId}.yml`)
-  await writeFile(overlay, dshOverlay(useAntumiProvider), { mode: 0o600 })
-  return { command, args: ['--patch', overlay] }
+  await writeFile(overlay, dshOverlay(useAntumiProvider, inheritedTerminal), { mode: 0o600 })
+  // The user's DSH config comes first; Curia's overlay is applied after it and keeps what Curia needs.
+  const personal = personalDshPatch(home)
+  return { command, args: [...(personal ? ['--patch', personal] : []), '--patch', overlay] }
 }
 
 export async function dshCatalog(cwd: string): Promise<ChatCatalog | null> {
   const command = await requireDsh()
   await prepareDshProfile(command)
   const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] })
-  return probeChatCatalog(new AcpDriver(dshDialect, 'catalog', { cwd, extraDirs: [], resume: null }, true), { ...launch, command }, cwd, undefined, 'dsh')
+  // Read the catalog from session/new's configOptions (the native models the user's DSH offers,
+  // with their groups), not from the runtime's _antumi/models listing: that listing stopped
+  // answering within the probe timeout after the DSH runtime/plugin changed. Pass the user's own
+  // DSH desktop patch so its personal providers (Kimi, Qwen ...) appear too.
+  const home = process.env.DSH_HOME || path.join(homedir(), '.dsh')
+  const personal = personalDshPatch(home)
+  const { models: _listing, ...dialect } = dshDialect
+  return probeChatCatalog(new AcpDriver(dialect, 'catalog', { cwd, extraDirs: [], resume: null }, true),
+    { ...launch, command, args: [...launch.args, ...(personal ? ['--patch', personal] : [])] }, cwd, 30_000, 'dsh')
 }

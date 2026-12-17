@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { conversationDraftKey, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
+import { HistoryConsent, LegacyHistoryNotice } from './components/HistoryConsent'
 import { ProjectTrustDialog } from './components/ProjectTrustDialog'
 import { TaskDetail } from './components/TaskDetail'
 import { TaskBoard } from './components/TaskBoard'
@@ -21,13 +22,9 @@ import { ConversationDraft } from './components/ConversationDraft'
 import { EnvironmentNotice } from './components/EnvironmentNotice'
 import { BackendLocationNotice } from './components/BackendLocationNotice'
 import { StatusBar } from './components/StatusBar'
-import { ConversationExportProgress } from './components/ConversationExportProgress'
 import { UtilityPanelDock } from './components/UtilityPanelDock'
 import type { UtilityPanelKind } from './utility-panel-order'
 import { SearchPalette } from './components/SearchPalette'
-import { ActionDialog } from './components/ActionDialog'
-import { useActionDialog } from './action-dialog'
-import { pruneClips } from './work-clips'
 import { WorktreeManager } from './components/WorktreeManager'
 import { DiscussionView } from './components/DiscussionView'
 import { DiscussionDraft } from './components/DiscussionDraft'
@@ -41,6 +38,7 @@ import { usePortPolling } from './port-state'
 import { useMaintenancePolling } from './maintenance-updates'
 import { useBackendLocationFeed } from './backend-location-state'
 import { recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
+import { useExternalSessionsWhen } from './external-sessions'
 
 // Esc goes from a task back to the board, unless it is meant for what has the focus:
 // typing (the composer interrupts the agent with it), a terminal, or a menu or dialog, which close first.
@@ -60,6 +58,8 @@ export function App() {
   usePortPolling()
   useMaintenancePolling()
   useBackendLocationFeed()
+  // Buffer the history list in the background so the draft page and Settings open it instantly.
+  useExternalSessionsWhen(true)
   const selectedId = useCore((s) => s.selectedId)
   const section = useCore((s) => s.section)
   const selectedConversationId = useCore((s) => s.selectedConversationId)
@@ -90,11 +90,6 @@ export function App() {
   const filesPanelOpen = useCore((s) => s.filesPanelOpen)
   const filesMaximized = useCore((s) => s.filesMaximized)
   const search = useCore((s) => s.search)
-  const action = useActionDialog((s) => s.request)
-  useEffect(() => useCore.subscribe((next, previous) => {
-    if (next.rpc !== previous.rpc) pruneClips({})
-    else if (next.conversations !== previous.conversations || next.discussions !== previous.discussions) pruneClips(next.conversations, next.discussions)
-  }), [])
   const utilityPanelOrder = useCore((s) => s.utilityPanelOrder)
   const maximizedUtility = browserPanelOpen && browserMaximized
     ? 'browser'
@@ -160,6 +155,7 @@ export function App() {
         <Sidebar>
           <EnvironmentNotice />
           <BackendLocationNotice />
+          <LegacyHistoryNotice />
           <ConversationList />
         </Sidebar>
         {worktreesOpen ? (
@@ -173,8 +169,7 @@ export function App() {
           splitPanes && selectedConversationId ? <ConversationSplit panes={splitPanes} active={selectedConversationId} /> :
           selectedConversationId ? <ConversationView key={selectedConversationId} id={selectedConversationId} /> :
             conversationDraft && draftMode === 'group' ? <DiscussionDraft key={discussionDraftFrom?.discussion.id ?? 'blank'} from={discussionDraftFrom?.discussion ?? null} /> :
-            conversationDraft ? <ConversationDraft key={conversationDraftKey(draftProfileId, conversationDraftFrom)} /> :
-            <section className="detail-empty"><div className="detail-empty-body">{t('App.chooseOrCreateAConversation')}</div></section>
+            <ConversationDraft key={conversationDraft ? conversationDraftKey(draftProfileId, conversationDraftFrom) : 'home'} home={!conversationDraft} />
         ) : selectedId && view === 'chat' ? (
           <TaskChat key={selectedId} taskId={selectedId} />
         ) : selectedId ? (
@@ -194,13 +189,12 @@ export function App() {
           pane headers under it are drag regions. */}
       {framed && <TitleBar />}
       {framed && <WindowBrand />}
-      <ConversationExportProgress />
       <StatusBar panelsInTitleBar={framed} />
-      {search && <SearchPalette initial={search} />}
-      {action && <ActionDialog key={action.kind} request={action} />}
+      {search && <SearchPalette initial={search} allowSessionImport />}
       {newTaskOpen && <NewTaskDialog />}
       {taskLaunchId && <TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} />}
       <ProjectTrustDialog />
+      <HistoryConsent />
       {error && !newTaskOpen && !taskLaunchId && <ErrorToast message={error} />}
     </div>
   )

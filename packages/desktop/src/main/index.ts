@@ -10,9 +10,12 @@ import { AgentPreviewRef, connectRpc, coreUrl, resolveUiLocale, UiLocale } from 
 import { AGENT_PREVIEW_SCHEME } from '../shared/agent-preview'
 import { CloseBehavior, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR, supportsSystemTray } from '../shared/close-behavior'
 import { readCloseBehavior, writeCloseBehavior } from './close-behavior-store'
+import { autostartState, setAutostart } from './autostart'
+import { isAutostartLaunch } from '../shared/autostart'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
+import { applyNativeWindowGlass, controlNativeWindow } from './native-window-glass'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
 import { ShortcutAction, ShortcutSettings } from '../shared/keyboard-shortcuts'
 import { AppBackend } from './app-backend'
@@ -77,23 +80,8 @@ const PRELOAD = join(__dirname, '../preload/index.js')
 
 let tray: Tray | null = null
 let appQuitting = false
-let temporaryPastePending = false
-
-function confirmDiscardPastes(win: BrowserWindow): boolean {
-  if (!win.isVisible()) win.show()
-  return dialog.showMessageBoxSync(win, {
-    type: 'warning', title: 'Curia',
-    message: uiText('Discard unsent pasted text?', '放弃尚未发送的长文本？'),
-    detail: uiText('This text is only in memory. Go back to copy it before leaving.', '长文本仅保存在当前窗口，离开后无法恢复。可以返回草稿复制正文。'),
-    buttons: [uiText('Go back', '返回保留'), uiText('Discard and continue', '放弃并继续')],
-    defaultId: 0, cancelId: 0
-  }) === 1
-}
-
-function canLeaveDrafts(): boolean {
-  return !temporaryPastePending || !mainWindow || mainWindow.isDestroyed() || confirmDiscardPastes(mainWindow)
-}
-
+// Signed in: warm the whole app in the tray, so the first click on Curia only has to show it.
+const autostartLaunch = isAutostartLaunch(process.argv)
 let mainWindowInitialized = false
 const traySupported = supportsSystemTray(process.platform)
 const isTrayActive = (): boolean => tray !== null && !tray.isDestroyed()
@@ -189,6 +177,12 @@ ipcMain.handle('antumi:close-confirm-response', async (event, response: unknown)
   if (!fromMain(event.sender)) return
   const parsed = CloseConfirmResponse.safeParse(response)
   if (parsed.success) await closeController.resolveConfirm(parsed.data)
+})
+
+ipcMain.handle('antumi:autostart-get', (event) => fromMain(event.sender) ? autostartState() : { supported: false, enabled: false })
+ipcMain.handle('antumi:autostart-set', (event, enabled: unknown) => {
+  if (!fromMain(event.sender) || typeof enabled !== 'boolean') return autostartState()
+  return setAutostart(enabled)
 })
 
 // Files an agent wrote, served to the preview frames in the chat: antumi-preview://file/<path>.
@@ -290,7 +284,7 @@ function createWindow(): void {
     trafficLightPosition: insetTitleBar ? TRAFFIC_LIGHTS : undefined,
     // Preserve the system frame's resize behavior; Windows draws an app-local caption with larger controls.
     autoHideMenuBar: !insetTitleBar,
-    // Mica is a resident native substrate; the renderer exposes or masks it.
+    // Real transparency is a resident window property; the renderer exposes or masks it.
     ...materialOptions,
     show: false,
     webPreferences: {
@@ -302,11 +296,11 @@ function createWindow(): void {
   }), process.platform, release())
   mainWindow = win
   mainRendererReady = false
-  temporaryPastePending = false
-  win.webContents.on('will-prevent-unload', (event) => {
-    // Electron's preventDefault here allows the unload requested by the user.
-    if (appQuitting || (temporaryPastePending && confirmDiscardPastes(win))) event.preventDefault()
-  })
+  // DWM composes the acrylic accent behind the transparent custom-caption surface. Applying it
+  // as soon as the HWND exists (and again before the first show) keeps startup free of a flash.
+  if (hasSidebarWindowMaterial(win)) {
+    applyNativeWindowGlass(win, { onError: (error) => console.warn('[antumi] native window glass unavailable', error) })
+  }
   // An editable field's right-click menu keeps only the four edit actions; undo/redo stay on keys.
   win.webContents.on('context-menu', (event, params) => {
     if (!params.isEditable) return
@@ -320,9 +314,38 @@ function createWindow(): void {
     ]).popup({ window: win })
   })
   win.on('close', (event) => { void closeController.handleClose(event).catch((error: unknown) => console.error('[antumi] window close failed', error)) })
+  // A renderer that dies leaves a transparent, blurred window with nothing in it. Bring a fresh one
+  // back; the backend and running agents are untouched. After a few crashes in a row, ask first.
+  let rendererCrashes: number[] = []
   win.webContents.on('render-process-gone', (_event, details) => {
     logRenderer(`render-process-gone reason=${details.reason} exitCode=${details.exitCode}`)
-    if (mainWindow === win) { mainRendererReady = false; temporaryPastePending = false; closeController.cancelPrompt() }
+    if (mainWindow === win) { mainRendererReady = false; closeController.cancelPrompt() }
+    if (appQuitting || details.reason === 'clean-exit' || win.isDestroyed()) return
+    const now = Date.now()
+    rendererCrashes = rendererCrashes.filter((at) => now - at < 120_000).concat(now)
+    if (rendererCrashes.length > 3) {
+      logRenderer(`renderer crashed ${rendererCrashes.length} times in 2 minutes; asking before reloading`)
+      void dialog.showMessageBox(win, {
+        type: 'error',
+        title: 'Curia',
+        message: uiText('Curia’s window stopped unexpectedly', 'Curia 界面意外退出了'),
+        detail: uiText('The backend and running conversations are still alive. Reload the window to continue.', '后台和正在运行的会话都还在，重新加载界面即可继续。'),
+        buttons: [uiText('Reload window', '重新加载界面'), uiText('Quit Curia', '退出 Curia')],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true
+      }).then(({ response }) => {
+        if (response === 0) { rendererCrashes = []; if (!win.isDestroyed()) win.webContents.reload() }
+        else app.quit()
+      }).catch((error: unknown) => console.error('[antumi] crash recovery prompt failed', error))
+      return
+    }
+    logRenderer(`renderer crashed; reloading window (attempt ${rendererCrashes.length})`)
+    const delay = rendererCrashes.length === 1 ? 250 : 1000
+    setTimeout(() => {
+      if (appQuitting || win.isDestroyed() || win.webContents.isDestroyed()) return
+      win.webContents.reload()
+    }, delay)
   })
   win.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
     if (mainWindow === win && isMainFrame && !inPlace) {
@@ -330,7 +353,14 @@ function createWindow(): void {
       closeController.cancelPrompt()
     }
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    if (hasSidebarWindowMaterial(win)) {
+      applyNativeWindowGlass(win, { onError: (error) => console.warn('[antumi] native window glass unavailable', error) })
+    }
+    // A login launch warms the app in the tray; the tray icon or a second launch shows this window.
+    if (autostartLaunch && isTrayActive()) return
+    win.show()
+  })
   if (insetTitleBar) {
     // Fullscreen hides the traffic lights, so the renderer drops the space kept for them.
     // Resent on every load so a reload while fullscreen keeps the right layout.
@@ -347,6 +377,10 @@ function createWindow(): void {
     }
     win.on('maximize', sendCaptionState)
     win.on('unmaximize', sendCaptionState)
+    // Transparent frameless windows do not consistently emit maximize/unmaximize on every
+    // Windows build; resize/restore also covers Snap and keeps the caption's restore icon true.
+    win.on('resize', sendCaptionState)
+    win.on('restore', sendCaptionState)
     win.on('enter-full-screen', sendCaptionState)
     win.on('leave-full-screen', sendCaptionState)
     win.webContents.on('did-finish-load', sendCaptionState)
@@ -483,8 +517,17 @@ ipcMain.on('antumi:caption-action', (event, action: unknown) => {
   if (!win || !fromMain(event.sender) || process.platform !== 'win32') return
   if (action === 'minimize') win.minimize()
   else if (action === 'maximize') {
-    if (win.isMaximized()) win.unmaximize()
-    else win.maximize()
+    // A frameless transparent window does not enter WS_MAXIMIZE through win.maximize(): Electron
+    // only stretches it over the work area, isMaximized() stays false and the caption never
+    // changes to "restore" (so clicking again does nothing). Use the real Win32 state instead;
+    // the helper call is asynchronous so this thread keeps pumping while Windows responds.
+    const command = win.isMaximized() ? 'restore' : 'maximize'
+    const fallback = () => { if (!win.isDestroyed()) { if (command === 'restore') win.unmaximize(); else win.maximize() } }
+    if (!hasSidebarWindowMaterial(win)) {
+      fallback()
+      return
+    }
+    void controlNativeWindow(win, command, { onError: (error) => console.warn('[antumi] caption command failed', error) }).then((ok) => { if (!ok) fallback() })
   } else if (action === 'close') win.close()
 })
 
@@ -518,6 +561,23 @@ ipcMain.on('antumi:browser-bounds', (event, bounds: unknown) => {
 ipcMain.handle('antumi:browser-occluded', (event, occluded: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
   if (owner) slot.setOccluded(owner, occluded === true)
+})
+// While a menu or dialog covers the panel, the native browser view is taken down. Capture its
+// last frame first so the renderer can keep painting the page frozen behind the overlay instead
+// of the browser area going blank.
+ipcMain.handle('antumi:browser-snapshot', async (event) => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  if (!owner || !slot.isHost(owner)) return null
+  const tabId = slot.shownTabId()
+  const view = tabId ? browserHost?.viewOf(tabId) ?? null : null
+  if (!view || view.webContents.isDestroyed()) return null
+  try {
+    const image = await view.webContents.capturePage()
+    if (image.isEmpty()) return null
+    return `data:image/jpeg;base64,${image.toJPEG(84).toString('base64')}`
+  } catch {
+    return null
+  }
 })
 
 const PanelShortcut = z.object({ action: ShortcutAction, addressFocused: z.boolean() })
@@ -595,9 +655,6 @@ ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
 ipcMain.handle('antumi:app-version', () => app.getVersion())
-ipcMain.on('antumi:temporary-paste', (event, pending: unknown) => {
-  if (fromMain(event.sender) && event.senderFrame === event.sender.mainFrame && typeof pending === 'boolean') temporaryPastePending = pending
-})
 ipcMain.handle('antumi:visualization-create', (event, document: unknown) => {
   if (event.senderFrame !== event.sender.mainFrame) throw new Error('Invalid visualization owner')
   return visualizationPages.create(event.sender.id, document)
@@ -654,11 +711,8 @@ ipcMain.handle('antumi:backend-access', async () => {
 ipcMain.handle('antumi:backend-location-set', async (_event, location: unknown) => {
   const parsed = BackendLocation.safeParse(location)
   if (!parsed.success) return false
-  // Both the saved choice and a scheduled relaunch outlive a cancelled quit.
-  if (!canLeaveDrafts()) return 'cancelled'
   await backend.choose(parsed.data)
   app.relaunch()
-  appQuitting = true
   app.quit()
   return true
 })
@@ -1053,10 +1107,6 @@ void app.whenReady().then(async () => {
 // rather than finding a port nothing answers on.
 let browserShuttingDown = false
 app.on('before-quit', (event) => {
-  if (!appQuitting && !canLeaveDrafts()) {
-    event.preventDefault()
-    return
-  }
   appQuitting = true
   closeController.cancelPrompt()
   // Preferences live in localStorage, which Chromium writes to disk a little later; an update's

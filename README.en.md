@@ -32,17 +32,7 @@ Curia is a lightweight edition based on [Antumi](https://github.com/flyhero/antu
 
 ## Models from multiple providers in one chat
 
-Give each model a different job, such as implementing a change and checking edge cases. Open a delegation card’s details to see its instructions, reported model and permissions. Filter by status or search for a member, model, instruction or result.
-
-## Ask several models independently
-
-Right-click selected text in a chat to ask in parallel, or press **Ctrl+K**, type `> parallel` and press Enter to start a new question. Choose 2 to 5 respondents. Set each provider, model, reasoning effort and perspective. Reusing a recent group copies only the member settings. Its topic, projects and shared instructions stay behind.
-
-Each respondent answers once by default. **Then summarize** requests an additional turn in which the summarizer sees the replies. Charges may apply. You can replace recognizable credentials before sending. Check the question, shared instructions and roles yourself as well. Only share information with providers authorized to receive it.
-
-If a respondent fails, automatic summarization pauses. Retry an individual answer or explicitly summarize the replies you have. With at least two successful replies, choose **Blind review** to shuffle the answers and hide the labels until you pick one. The wording can still reveal an author.
-
-Clip two replies, press **Ctrl+K**, type `> clips` and select both replies to compare them line by line. Clips stay in this window until you disconnect or quit. The **Actions** tab in search also opens the work queue, command library and usage insights directly.
+You can call multiple models at once and give each one a different task. The example above uses GPT, DeepSeek, Kimi and Qwen. Choose a mix that suits your task and the models available to your accounts.
 
 ## Team workflows
 

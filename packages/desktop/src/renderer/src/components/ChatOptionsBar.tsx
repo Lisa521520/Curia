@@ -1,16 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useState } from 'react'
 import { getLocale, localized, t } from '../i18n'
-import { agentDescriptor, agentModeText, helperAllowsMode, isHelper, startModes, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type Conversation } from '@antumi/protocol'
-import { perform, setConversationAccount, useCore } from '../core-store'
+import { agentDescriptor, agentModeText, discussionMemberMode, helperAllowsMode, isHelper, startModes, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type Conversation } from '@antumi/protocol'
+import { perform, useCore } from '../core-store'
 import { useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { beginPermissionSwitch, endPermissionSwitch, usePermissionSwitching } from '../permission-switching'
-import { ProviderPicker } from './ProviderPicker'
-import { askConfirm } from '../confirm-dialog'
-import { AccountPicker } from './AccountPicker'
 import { ChatModelPicker, ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
-import { ContextUsage } from './ContextUsage'
 
 type StateItem = Extract<ChatItem, { kind: 'state' }>
 
@@ -41,7 +36,8 @@ export function permissionOptions(agent: AgentKind, modes: readonly string[], of
       case 'readOnly': return { ...option, description: t('PermissionPicker.readOnlyDescription') }
       default: return option
     }
-  }).map((option) => ({ ...option, tone: modeTone(option.value) }))
+  // The permission menu is deliberately terse: just the mode names, no small print, in a narrower box.
+  }).map((option) => ({ ...option, tone: modeTone(option.value), compact: true, description: null }))
 }
 
 export function permissionLabel(agent: AgentKind, mode: string): string {
@@ -91,6 +87,9 @@ export function nextStartModes(agent: AgentKind, stateModes: readonly string[], 
 }
 
 const EFFORT_LABEL: Record<string, string> = localized(() => ({
+  // DSH lists an empty value as the provider's default, and 'off' next to the scaled levels.
+  '': t('ChatOptionsBar.providerDefault'),
+  off: t('ChatOptionsBar.off'),
   none: t('ChatOptionsBar.none'),
   minimal: t('ChatOptionsBar.minimal'),
   low: t('ChatOptionsBar.low'),
@@ -119,22 +118,37 @@ export function switchesProvider(conversation: Pick<Conversation, 'agent' | 'squ
 
 // The composer's toolbar, inside its box after the ＋: how freely the agent may act on the left; on
 // the right, the model and effort it runs beside how full its context is. A click switches each;
-// the model and effort change between turns, the mode at any time. With no agent running, the
+// the model and effort change between turns, the mode at any time; DSH also takes model/effort
+// changes from its next model step. With no agent running, the
 // choices are for the next start, from what the last stage offered: as chosen since, or as that
 // stage left them. Imported histories get their choices from the agent until first resumed.
-export function ChatOptionsBar({ conversation, state, compact = false }: { conversation: Conversation; state: StateItem | null; compact?: boolean }) {
+export function ChatOptionsBar({ conversation, state }: { conversation: Conversation; state: StateItem | null; compact?: boolean }) {
   const { id, agent, chatOptions: next } = conversation
+  const groupMode = useCore((s) => conversation.discussionId ? s.discussions[conversation.discussionId]?.permissionMode : undefined)
+  const memberMode = groupMode ? discussionMemberMode(agent, groupMode) : undefined
   const managed = Boolean(conversation.squadRunId || conversation.parentConversationId || conversation.workspaceReadOnly)
   const running = conversation.sessionId !== null
   const switchingPermission = usePermissionSwitching(id) !== null
-  const providerSwitchable = useCore((s) => switchesProvider(conversation, s.rpc?.features ?? []))
-  const [switchingProvider, setSwitchingProvider] = useState(false)
   const providers = useCore((s) => s.modelProviders)
   const activeBackend = useAgentBackend(agent)
-  const catalog = useAgentCatalog(agent, !running && (!state?.models.length || Boolean(conversation.providerChangePending)), providerFor(providers, conversation.modelProvider, agent), conversation.modelProvider)
-  const availableModels = conversation.providerChangePending ? catalog?.models ?? [] : state?.models.length ? state.models : running ? [] : catalog?.models ?? []
+  // DeepSeek Harness runs on its own configuration (its providers live in the user's DSH home):
+  // its model menu lists every model DSH itself offers, whatever provider an older Curia setting
+  // recorded for the conversation. Other agents keep their provider route.
+  const nativeHarness = agent === 'dsh'
+  // DSH takes model/effort pickers mid-turn (from the next model step) and its permission presets
+  // can be switched mid-turn; other agents keep their capability's rule (mode at any time only where
+  // optionsWhileBusy is on, model/effort between turns).
+  const optionsWhileBusy = agentDescriptor(agent).capabilities.optionsWhileBusy
+  const modelWhileBusy = nativeHarness
+  // DSH's own catalog is loaded even when an older stage left only a few models in state.models:
+  // those came from a Curia provider DSH no longer uses. It also stays loaded while a turn runs so
+  // the model menu is complete when the user changes it mid-turn.
+  const catalog = useAgentCatalog(agent, nativeHarness || (!running && (!state?.models.length || Boolean(conversation.providerChangePending))),
+    nativeHarness ? null : providerFor(providers, conversation.modelProvider, agent), nativeHarness ? null : conversation.modelProvider)
+  const nativeModels = catalog?.models.length ? catalog.models : state?.models.length ? state.models : running ? [] : catalog?.models ?? []
+  const availableModels = nativeHarness ? nativeModels : conversation.providerChangePending ? catalog?.models ?? [] : state?.models.length ? state.models : running ? [] : catalog?.models ?? []
   // An older core takes options only from a running agent.
-  if (!running && !next) return null
+  if (!running && !next && !memberMode) return null
   // Work the agent left in the background runs on between turns, which take a new model as well.
   const idle = !running || conversation.chat?.turn === 'idle' || Boolean(conversation.chat?.betweenTurns)
   const set = (option: ChatOption, value: string) => {
@@ -146,17 +160,21 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
     void perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
       .finally(() => { if (running) endPermissionSwitch(id) })
   }
-  const permissionMode = (running ? state?.permissionMode : next?.permissionMode ?? state?.permissionMode) ?? null
-  const modelId = (conversation.providerChangePending ? next?.model : running ? state?.model : next?.model ?? state?.model) ?? null
+  const permissionMode = memberMode ?? ((running ? state?.permissionMode : next?.permissionMode ?? state?.permissionMode) ?? null)
+  const rememberedModel = (conversation.providerChangePending ? next?.model : running ? state?.model : next?.model ?? state?.model) ?? null
+  // Older DSH conversations saved a Curia-provider model id (["antumi-…","…"]); under DSH's own
+  // configuration that id means nothing, so fall back to the native default until one is picked.
+  const legacyDshModel = nativeHarness && rememberedModel !== null && rememberedModel.startsWith('["antumi-')
+  const modelId = legacyDshModel ? (availableModels.find((each) => each.isDefault)?.id ?? availableModels[0]?.id ?? null) : rememberedModel
   // A model picked since takes its own default effort unless one was picked for it too.
-  const effort = (conversation.providerChangePending ? next?.effort : running ? state?.effort : next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort)) ?? null
+  const effort = (nativeHarness && legacyDshModel ? null : (conversation.providerChangePending ? next?.effort : running ? state?.effort : next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort))) ?? null
   // Running stages offer exactly what the runtime reported; stopped ones follow the active backend.
   const offered = (running
     ? (state?.permissionModes ?? [])
     : nextStartModes(agent, state?.permissionModes ?? [], availableModels.find((each) => each.isDefault), activeBackend, Boolean(conversation.planOnly))
   ).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))
   const model = availableModels.find((each) => each.id === modelId)
-  const modes = withCurrent(offered, permissionMode)
+  const modes = memberMode ? [memberMode] : withCurrent(offered, permissionMode)
   const models = model || !modelId
     ? availableModels
     : [{ id: modelId, label: modelId, description: null, efforts: [], isDefault: false }, ...availableModels]
@@ -166,32 +184,15 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
       {modes.length > 0 && (
         <PermissionPicker
           value={permissionMode}
-          options={(conversation.workspaceReadOnly ? modeOptions(agent, modes, offered) : permissionOptions(agent, modes, offered)).map((option) => conversation.workspaceReadOnly ? { ...option, label: conversation.squadRunId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
+          options={(conversation.workspaceReadOnly && !memberMode ? modeOptions(agent, modes, offered) : permissionOptions(agent, modes, offered)).map((option) => conversation.workspaceReadOnly && !memberMode ? { ...option, label: conversation.squadRunId || conversation.discussionId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
           tone={modeTone(permissionMode)}
-          disabled={managed || switchingPermission || (!agentDescriptor(agent).capabilities.optionsWhileBusy && !idle)}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : switchingPermission ? t('ChatOptionsBar.switchingPermission') : later ?? undefined}
-          onChange={(mode) => set('permissionMode', mode)}
+          disabled={Boolean(conversation.discussionId) || managed || switchingPermission || (!optionsWhileBusy && !idle)}
+          title={conversation.discussionId ? t('DiscussionPermission.groupSetting') : managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : switchingPermission ? t('ChatOptionsBar.switchingPermission') : later ?? undefined}
+          onChange={(mode) => { if (!conversation.discussionId) set('permissionMode', mode) }}
         />
       )}
       {switchingPermission && (
         <span className="chat-suggestion-hint" role="status">{t('ChatOptionsBar.switchingPermission')}</span>
-      )}
-      {providerSwitchable && <ProviderPicker agent={agent} value={conversation.modelProvider ?? null} hideWhenLocalOnly remember={false}
-        disabled={switchingProvider || switchingPermission || !idle || Boolean(conversation.starting)}
-        onChange={(modelProvider) => { void (async () => {
-          if (!await askConfirm({ message: t('ProviderPicker.switchConfirm'), confirm: t('ProviderPicker.switch') })) return
-          setSwitchingProvider(true)
-          try { await perform((rpc) => rpc.call('conversations.setModelProvider', { id, modelProvider })) }
-          finally { setSwitchingProvider(false) }
-        })() }} />}
-      {!conversation.modelProvider && !isHelper(conversation) && (
-        <AccountPicker
-          agent={agent}
-          value={next?.account ?? null}
-          disabled={managed || switchingProvider || switchingPermission || !idle}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : idle ? (running ? t('AccountPicker.restarts') : undefined) : t('AccountPicker.afterTurn')}
-          onChange={(account) => void setConversationAccount(id, account)}
-        />
       )}
       <span className="chat-dock-spacer" />
       {models.length > 0 && (
@@ -199,13 +200,12 @@ export function ChatOptionsBar({ conversation, state, compact = false }: { conve
           models={models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
           model={modelId}
           effort={effort}
-          disabled={managed || switchingProvider || switchingPermission || !idle}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : later ?? (idle ? undefined : t('ChatOptionsBar.changeModelAndReasoningEffortAfterThisTurn'))}
+          disabled={managed || switchingPermission || (!modelWhileBusy && !idle)}
+          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : (!modelWhileBusy && !idle ? t('ChatOptionsBar.changeModelAndReasoningEffortAfterThisTurn') : later ?? undefined)}
           onModel={(value) => set('model', value)}
           onEffort={(value) => set('effort', value)}
         />
       )}
-      {!compact && state?.context && <ContextUsage context={state.context} />}
     </>
   )
 }

@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { z } from 'zod'
 import { Rejection } from './rejection'
-import { SourceSnapshot, Task, TaskAttempt, TaskChannelSource, TaskImage, TaskLaunchOptions, TaskPlan, TaskSource, TaskStart, type TaskStatus } from '@antumi/protocol'
+import { HistoryRecord, SourceSnapshot, Task, TaskAttempt, TaskChannelSource, TaskImage, TaskLaunchOptions, TaskPlan, TaskSource, TaskStart, type TaskStatus } from '@antumi/protocol'
+import type { HistoryReadTarget } from './history-reader'
 
 const TASK_AUTO_RUN_MIGRATION = 'ALTER TABLE tasks ADD COLUMN auto_run INTEGER NOT NULL DEFAULT 0;'
 
@@ -588,7 +589,22 @@ export const MIGRATIONS = [
   `UPDATE mobile_settings SET data = json_set(data, '$.enabled', json('false'))
      WHERE json_valid(data);
    UPDATE wechat_remote_binding SET enabled = 0;`,
-  // A digest keyed by the original question's random id. Existing groups stay ordinary.
+  `ALTER TABLE discussions ADD COLUMN parallel_request TEXT;`,
+  `ALTER TABLE discussion_posts ADD COLUMN model_identity TEXT;`,
+  // Retire obsolete metadata without deleting any user's discussions on upgrade.
+  `ALTER TABLE discussion_posts DROP COLUMN model_identity;
+   ALTER TABLE discussions DROP COLUMN parallel_request;`,
+  // 110. The group is the authority for member launches, including pre-picker
+  // discussions. Retire only the blanket lock .87 put on its own member rows.
+  `ALTER TABLE discussions ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'ask'
+      CHECK(permission_mode IN ('ask','plan','acceptEdits','bypass'));
+   UPDATE conversations SET workspace_read_only = 0
+    WHERE workspace_read_only = 1 AND discussion_id IS NOT NULL
+      AND task_id IS NULL AND squad_run_id IS NULL AND agent_profile IS NULL
+      AND parent_conversation_id IS NULL AND helper_of IS NULL AND channel IS NULL
+      AND EXISTS (SELECT 1 FROM discussion_members m JOIN discussions d ON d.id = m.discussion_id
+                  WHERE m.conversation_id = conversations.id AND m.discussion_id = conversations.discussion_id);`,
+  // Keep the unused nullable column at version 111 for database compatibility.
   `ALTER TABLE discussions ADD COLUMN parallel_request TEXT;`
 ]
 
@@ -817,6 +833,28 @@ export class TaskStore {
       })),
       dependsOn: (dependencies.get(row.id) ?? []).map((edge) => edge.dependsOn)
     }))
+  }
+
+  // The consent prompt needs titles without loading task details, discussion topics or messages.
+  historyRecord(id: string): HistoryReadTarget | null {
+    const matches = this.db.prepare(
+      `WITH candidates AS (
+        SELECT id, title, 'conversation' AS kind, NULL AS linked FROM conversations
+        WHERE task_id IS NULL AND helper_of IS NULL AND discussion_id IS NULL AND channel IS NULL
+          AND squad_run_id IS NULL AND parent_conversation_id IS NULL
+        UNION ALL
+        SELECT id, title, 'task', (SELECT id FROM conversations WHERE task_id = tasks.id ORDER BY created_at DESC LIMIT 1)
+        FROM tasks
+        UNION ALL
+        SELECT id, title, 'discussion', NULL FROM discussions
+      )
+      SELECT id AS recordId, title AS recordTitle, kind AS recordKind, linked
+      FROM candidates WHERE substr(id, 1, length(?)) = ? ORDER BY id = ? DESC LIMIT 2`
+    ).all(id, id, id)
+    const row = matches[0]
+    if (!row || (matches.length > 1 && (row.recordId !== id || matches[1]?.recordId === id))) return null
+    const record = HistoryRecord.parse(row)
+    return { ...record, linkedConversationId: typeof row.linked === 'string' ? row.linked : null }
   }
 
   list(status?: TaskStatus): Task[] {

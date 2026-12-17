@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ChangeSet } from '@codemirror/state'
 import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { placeTargets, writeMentionedText } from './chat-mentions'
-import { expandedPastes, hasHeldPastes, holdPaste, keepHeldPastes, lostPastes, mapPasteRange, pastedLines, releaseHeldPastes, temporaryPasteTexts, watchTemporaryPastes } from './composer-files'
+import { expandedPastes, hasHeldPastes, holdPaste, keepHeldPastes, lostPastes, mapPasteRange, pastedLines, releaseHeldPastes } from './composer-files'
 import { EMPTY_DRAFT, saveComposerDraft } from './composer-drafts'
 import { useCore } from './core-store'
 
@@ -53,31 +53,6 @@ describe('an upload in progress', () => {
 
 describe("a draft's long paste", () => {
   const long = 'line\n'.repeat(1000)
-
-  it('guards only unsent long pastes still referenced by drafts, even when switching views', () => {
-    const changes: boolean[] = []
-    const stop = watchTemporaryPastes((present) => changes.push(present))
-    const draft = { ...placeTargets(EMPTY_DRAFT, 0, 0, [holdPaste(long), holdPaste('second')]).value, images: [] }
-    try {
-      expect(temporaryPasteTexts(draft)).toEqual([long, 'second'])
-      expect(draft.text).not.toContain(long)
-      saveComposerDraft(null, draft)
-      saveComposerDraft('handoff', draft)
-      saveComposerDraft(null, EMPTY_DRAFT)
-      expect(changes).toEqual([false, true])
-      saveComposerDraft('handoff', EMPTY_DRAFT)
-      releaseHeldPastes(draft)
-      expect(temporaryPasteTexts(draft)).toEqual([])
-      saveComposerDraft(null, draft)
-      expect(lostPastes(draft)).toBe(true)
-      expect(changes).toEqual([false, true, false])
-    } finally {
-      stop()
-      saveComposerDraft(null, EMPTY_DRAFT)
-      saveComposerDraft('handoff', EMPTY_DRAFT)
-      releaseHeldPastes(draft)
-    }
-  })
 
   it('is held until the conversation is made, then kept for it where its mention was', async () => {
     const methods = connect('keep')

@@ -11,6 +11,7 @@ import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, Custom
 import { Spinner } from './Spinner'
 import { BrowserCaptureButton, BrowserDeveloperButton, BrowserShareButton } from './BrowserActions'
 import { BrowserDownloadsButton, useBrowserDownloads } from './BrowserDownloads'
+import { useFrozenBrowserFrame } from '../browser-occlusion'
 import { ADDRESS_SUGGESTIONS, AddressSuggestions, FrequentPages, useBrowserHistory } from './BrowserHistory'
 
 // The hostname a tab shows in its strip, or what it has while it has no page.
@@ -105,6 +106,8 @@ const WAKE_EVENTS = ['resize', 'scroll', 'pointerdown', 'pointerup', 'transition
 function NativeStage({ tab }: { tab: BrowserTab }) {
   const stage = useRef<HTMLDivElement>(null)
   const [frame, setFrame] = useState<{ width: number; height: number } | null>(null)
+  // While a popover or dialog takes the native view down, this is the page's frozen last frame.
+  const frozen = useFrozenBrowserFrame()
   const held = tab.viewport
   useLayoutEffect(() => {
     const element = stage.current
@@ -168,6 +171,7 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
   }, [tab.id, held])
   return (
     <div ref={stage} className="browser-stage" data-held={held ? '' : undefined}>
+      {frozen && <img className="browser-stage-snapshot" src={frozen} alt="" aria-hidden="true" draggable={false} style={held && frame ? { width: frame.width, height: frame.height } : undefined} />}
       {!canShowNativeBrowser() && <span className="browser-stage-note">{t('BrowserPanel.pagesAreDisplayedInTheAntumiApp')}</span>}
       {held && frame && <div className="browser-stage-frame" style={{ width: frame.width, height: frame.height }} />}
     </div>

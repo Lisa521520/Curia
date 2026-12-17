@@ -34,6 +34,7 @@
   gap: 2px 4px;
   max-height: 68px;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 .server-folder-steps button { min-height: 26px; overflow-wrap: anywhere; }
 .server-folder-list {
@@ -72,6 +73,7 @@
   gap: 16px;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 0 4px 4px 0;
 }
 .project-trust-dialog .project-trust-path {

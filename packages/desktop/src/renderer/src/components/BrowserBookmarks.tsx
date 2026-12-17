@@ -163,6 +163,7 @@ function BookmarksMenu({ tab, onClose }: { tab: BrowserTab; onClose: () => void 
               }
             }}
             aria-label={t('BrowserBookmarks.bookmarks')}
+            placeholder={t('BrowserBookmarks.searchBookmarks')}
             autoFocus
           />
           {found.length > 0 && (

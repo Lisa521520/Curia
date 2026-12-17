@@ -1,6 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { z } from 'zod'
 import { AgentKind } from './agent'
+import { startModes } from './unattended-permission'
 import { ModelProviderId } from './model-provider-id'
 import { MAX_TASK_REPOS } from './task'
 import { AttachmentId, MAX_CHAT_IMAGES } from './attachments'
@@ -9,6 +10,20 @@ import { ChatImage } from './chat'
 // A group chat: several agents, each in a conversation of its own that the list does not show,
 // discuss a topic in rounds. The first round they answer alone; in each after it every member reads
 // what the others said since and answers it; then the chair sums up. They read and never change.
+
+export const DiscussionPermissionMode = z.enum(['plan', 'ask', 'acceptEdits', 'bypass'])
+export type DiscussionPermissionMode = z.infer<typeof DiscussionPermissionMode>
+
+// TRAE has no prompt-before-action mode. Its planning mode is the conservative
+// fallback, never workspace editing or an automatic reviewer.
+export function discussionMemberMode(agent: AgentKind, mode: DiscussionPermissionMode): DiscussionPermissionMode {
+  return mode === 'ask' && agent === 'trae' ? 'plan' : mode
+}
+
+export function discussionPermissionModes(agents: readonly AgentKind[]): DiscussionPermissionMode[] {
+  return DiscussionPermissionMode.options.filter(mode =>
+    agents.every(agent => startModes(agent, undefined).includes(discussionMemberMode(agent, mode))))
+}
 
 export const MIN_DISCUSSION_MEMBERS = 2
 // The roster can grow freely; only actual member turns are limited concurrently.
@@ -114,13 +129,12 @@ export const DiscussionState = z.enum(['running', 'pausing', 'paused', 'done'])
 export type DiscussionState = z.infer<typeof DiscussionState>
 
 export const Discussion = z.object({
+  permissionMode: DiscussionPermissionMode.optional(),
   id: z.string().uuid(),
   title: z.string(),
   topic: z.string(),
   ...storedAttachments,
   format: DiscussionFormat.default('roundtable'),
-  // Origin only. A parallel question remains a regular group for later topics.
-  parallel: z.boolean().optional(),
   // Shared instructions for every turn; omitted by older cores, empty for no extra requirements.
   requirements: z.string().optional(),
   projectPaths: z.array(z.string()),
@@ -186,6 +200,8 @@ export const DiscussionPost = z.object({
 export type DiscussionPost = z.infer<typeof DiscussionPost>
 
 export const DiscussionCreate = z.object({
+  permissionMode: DiscussionPermissionMode.optional(),
+  allowBypass: z.boolean().optional(),
   title: z.string().trim().max(200).optional(),
   topic: z.string().trim().max(20000),
   ...DiscussionAttachmentFields.shape,
@@ -201,49 +217,6 @@ export const DiscussionCreate = z.object({
 }).refine((fields) => fields.chair < fields.members.length, { message: 'the chair must be one of the members' })
   .refine((fields) => Boolean(fields.topic || hasDiscussionAttachments(fields)), { message: 'a topic or attachment is required' })
 export type DiscussionCreate = z.input<typeof DiscussionCreate>
-
-// A separate method lets older cores reject a one-round question rather than
-// silently scheduling the regular automatic summary. No projects or attachments.
-export const ParallelQuestion = z.object({
-  id: z.string().uuid(),
-  topic: z.string().trim().min(1).max(20000),
-  members: z.array(DiscussionMemberFields).min(MIN_DISCUSSION_MEMBERS).max(MAX_DISCUSSION_CONCURRENCY),
-  chair: z.number().int().nonnegative(),
-  summarize: z.boolean(),
-  requirements: z.string().trim().max(MAX_DISCUSSION_REQUIREMENTS).optional()
-}).refine(({ members, chair }) => chair < members.length &&
-  new Set(members.map(member => member.name.toLowerCase())).size === members.length)
-export type ParallelQuestion = z.input<typeof ParallelQuestion>
-
-// Each opening batch writes one post per respondent in a single transaction.
-// The posts retain the original roster even after someone joins or leaves.
-export function parallelOpenings(discussion: Discussion, posts: readonly DiscussionPost[]) {
-  if (!discussion.parallel || discussion.topicStart || discussion.round !== 1 || discussion.step !== 'round') return null
-  const latest = new Map<string, DiscussionPost>()
-  for (const post of posts) {
-    if (post.discussionId !== discussion.id) continue
-    if (post.kind === 'user' || post.kind === 'summary') return null
-    if (post.kind === 'opening' && post.round === 1 && post.memberId) {
-      const previous = latest.get(post.memberId)
-      if (!previous || previous.sequence < post.sequence) latest.set(post.memberId, post)
-    }
-  }
-  const attempts = [...latest.values()]
-  const answered = attempts.filter(post => post.state === 'done' && post.text.trim())
-  return { attempts, answered, pending: attempts.some(post => post.state === 'pending') }
-}
-
-// Only the latest failed attempt is actionable. A later user message, topic
-// change or summary would make repeating the original question ambiguous.
-export function canRetryOpening(discussion: Discussion, posts: readonly DiscussionPost[], post: DiscussionPost): boolean {
-  return discussion.parallel === true && discussion.archivedAt === null && discussion.format === 'roundtable' && discussion.state === 'paused'
-    && !discussion.projectPaths.length && !discussion.files?.length && !discussion.images?.length
-    && discussion.round === 1 && discussion.topicStart === 0 && discussion.step === 'round'
-    && post.discussionId === discussion.id && post.round === 1 && post.kind === 'opening' && post.state === 'failed'
-    && discussion.members.some(member => member.id === post.memberId && member.status === 'idle')
-    && !posts.some(item => item.state === 'pending' || item.kind === 'user' || item.kind === 'summary')
-    && posts.findLast(item => item.memberId === post.memberId)?.id === post.id
-}
 
 // pause: no new round after the turns out now; resume: go on from where it paused; nextRound: one
 // more round, then the summary again; conclude: the summary once the turns out now are in; stop:
@@ -263,14 +236,9 @@ function namedRepliesActive(discussion: Pick<Discussion, 'state'> & DiscussionMe
 
 // A review's nextRound is one more revision, and conclude takes the latest draft as it stands.
 // Research has no round to add: its conclude asks for the report with the findings in.
-export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & Partial<Pick<Discussion, 'format' | 'parallel' | 'round' | 'topicStart'>> & DiscussionMemberActivity, action: DiscussionAction): DiscussionActionBlocker | null {
+export function checkDiscussionAction(discussion: Pick<Discussion, 'state' | 'step'> & { format?: DiscussionFormat } & DiscussionMemberActivity, action: DiscussionAction): DiscussionActionBlocker | null {
   if (discussion.format === 'research' && action === 'nextRound') return 'format'
   const { state, step } = discussion
-  if (discussion.parallel && !discussion.topicStart) {
-    // Resume would otherwise re-run every failed answer or silently request a summary.
-    if (step === 'round' && discussion.round === 1 && action === 'resume') return 'format'
-    if (!step && action !== 'stop' && !(state === 'paused' && action === 'resume')) return 'busy'
-  }
   const summing = step === 'summary' && (state === 'running' || state === 'pausing')
   const replies = namedRepliesActive(discussion)
   if (replies && (action === 'resume' || action === 'nextRound' || action === 'conclude')) return 'busy'
@@ -333,16 +301,14 @@ export type DiscussionFormatAsk = z.input<typeof DiscussionFormatAsk>
 
 // Whether the user may name members to answer now. A reviewer or researcher answering midway would
 // see what the others wrote on their own, so names wait until nothing is out.
-export function checkDiscussionMention(discussion: Pick<Discussion, 'state' | 'members' | 'parallel'> & Partial<Pick<Discussion, 'format' | 'step' | 'round'>>): 'busy' | null {
-  if (discussion.parallel && (!discussion.step || (discussion.round === 1 && busy(discussion)))) return 'busy'
+export function checkDiscussionMention(discussion: Pick<Discussion, 'state' | 'members'> & { format?: DiscussionFormat }): 'busy' | null {
   return stepwise(discussion.format) && busy(discussion) ? 'busy' : null
 }
 
 // Ordinary follow-ups must have another step that can deliver them. Named replies and new
 // topics have their own checks and don't take this path.
-export function checkDiscussionPost(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'format' | 'parallel'> & DiscussionMemberActivity): 'discussion-done' | 'discussion-summing-up' | 'discussion-busy' | null {
+export function checkDiscussionPost(discussion: Pick<Discussion, 'state' | 'step' | 'round' | 'lastRound' | 'format'> & DiscussionMemberActivity): 'discussion-done' | 'discussion-summing-up' | 'discussion-busy' | null {
   if (namedRepliesActive(discussion)) return 'discussion-busy'
-  if (discussion.parallel && (!discussion.step || (discussion.round === 1 && (discussion.state === 'running' || discussion.state === 'pausing')))) return 'discussion-busy'
   if (!stepwise(discussion.format)) return null
   if (discussion.format === 'research' && discussion.state === 'done') return 'discussion-done'
   const active = discussion.state === 'running' || discussion.state === 'pausing'

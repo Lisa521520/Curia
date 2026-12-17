@@ -1,6 +1,6 @@
 .lite-appearance {
   color: var(--text);
-  --appearance-control-height: 30px;
+  --appearance-control-height: var(--settings-control-height, 32px);
 }
 .lite-appearance-theme-actions, .lite-appearance-color-actions {
   display: flex;
@@ -10,6 +10,10 @@
   gap: 8px;
 }
 .lite-palette-wrap { position: relative; display: inline-flex; align-items: center; }
+.lite-opacity-control { display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-width: 220px; }
+.lite-opacity-control input { width: 160px; accent-color: var(--accent); cursor: pointer; }
+.lite-opacity-control input:disabled { cursor: default; opacity: .45; }
+.lite-opacity-control output { min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
 .settings .lite-palette-wrap .chat-picker { min-width: min(var(--settings-picker-width), 50vw); }
 .lite-appearance-color-control {
   display: flex;

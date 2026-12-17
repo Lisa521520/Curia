@@ -232,11 +232,11 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
       </div>
       <div className="git-toolbar">
         <button className="button" disabled={!can({ kind: 'create', ref: 'HEAD', name: 'new', checkout: false }) || !status.head} onClick={() => setDialog({ kind: 'create', branch })}><PlusIcon />{t('ConversationChat.new')}</button>
-        <button className="button" disabled={disabled || Boolean(status.operation) || !status.remotes.length} onClick={() => void run({ kind: 'fetch' })}><FetchIcon />Fetch</button>
+        <button className="button" disabled={disabled || Boolean(status.operation) || !status.remotes.length} onClick={() => void run({ kind: 'fetch' })}><FetchIcon />{t('GitInspector.fetch')}</button>
         {updateSupported
-          ? <button className="button" disabled={!currentBranch?.upstream || !can({ kind: 'update', ref: currentBranch.ref })} onClick={() => { if (currentBranch) update(currentBranch) }}><UpdateIcon />Update</button>
-          : <button className="button" disabled={!can({ kind: 'pull' }) || !status.branch || !status.upstream || status.changes > 0} onClick={() => void run({ kind: 'pull' })}><UpdateIcon />Pull</button>}
-        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />Push</button>
+          ? <button className="button" disabled={!currentBranch?.upstream || !can({ kind: 'update', ref: currentBranch.ref })} onClick={() => { if (currentBranch) update(currentBranch) }}><UpdateIcon />{t('GitInspector.update')}</button>
+          : <button className="button" disabled={!can({ kind: 'pull' }) || !status.branch || !status.upstream || status.changes > 0} onClick={() => void run({ kind: 'pull' })}><UpdateIcon />{t('GitInspector.pull')}</button>}
+        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />{t('GitInspector.push')}</button>
         {target.kind !== 'project' && rpc?.features.includes('git-projects') && <button className="button ghost" onClick={() => openGit(status.directory)}>{t('GitPage.openInGit')}</button>}
         <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />{t('GitInspector.commit')}</button>
         {status.readOnly && <span className="git-toolbar-note muted" role="status">{t('GitPage.planningReadOnly')}</span>}

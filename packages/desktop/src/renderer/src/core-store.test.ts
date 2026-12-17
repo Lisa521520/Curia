@@ -266,6 +266,25 @@ describe('home navigation', () => {
     expect(useCore.getState()).toMatchObject({ conversationDraftMode: 'single', conversationDraftCarry: null })
   })
 
+  it('starts a discussion draft from the new-chat home without reusing stale draft settings', () => {
+    openConversationDraft(['/previous'])
+    useCore.setState({ draftProfileId: 'previous' })
+    openOverview()
+    expect(useCore.getState().conversationDraft).toBe(false)
+
+    const carry = { text: '要讨论的', projects: ['/current'], agent: 'codex' as const, model: null }
+    switchDraftMode('group', carry)
+    expect(useCore.getState()).toMatchObject({
+      conversationDraft: true, conversationDraftMode: 'group', conversationDraftCarry: carry,
+      conversationDraftProjects: null, draftProfileId: null
+    })
+
+    switchDraftMode('single', carry)
+    expect(useCore.getState()).toMatchObject({
+      conversationDraft: true, conversationDraftMode: 'single', conversationDraftCarry: carry
+    })
+  })
+
   it("opens a group chat member's notice on the group chat's page, a delegated agent's in its parent, and any other conversation on its own", () => {
     useCore.setState({
       conversations: { chat, member: { ...chat, id: 'member', discussionId: 'group' } },

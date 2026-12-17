@@ -1,9 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, Conversation, Discussion, Task } from '@antumi/protocol'
+import { AgentProfile, Conversation, Discussion, type ExternalSession, Task } from '@antumi/protocol'
 import {
-  agentEntries, conversationEntries, discussionEntries, matchScore, moveSearchSelection, recentEntries,
-  scheduleSearch, searchEntryKey, searchResult, searchSections, selectedSearchIndex, taskEntries, type SearchEntry, type SearchReply
+  actionEntries, agentEntries, conversationEntries, discussionEntries, externalSessionEntries, historyEntries, matchScore, mergeFileResults, moveSearchSelection, paletteQuery, recentEntries, shortFolder,
+  scheduleSearch, searchEntryKey, searchHome, searchResult, searchSections, selectedSearchIndex, taskEntries, textMatches, titleMatchScore, type SearchEntry, type SearchReply
 } from './search-palette'
 
 let next = 0
@@ -22,11 +22,36 @@ const group = (id: string, title: string, patch: object = {}): Discussion => ({
 })
 
 describe('search palette', () => {
+  it('matches the chat action by title and keywords', () => {
+    const palette = [
+      { id: 'new chat', title: '新聊天', keywords: ['新会话'] }
+    ]
+    expect(actionEntries(palette, '').map(row => row.id)).toEqual(['new chat'])
+    expect(actionEntries(palette, '新会话')).toMatchObject([{ id: 'new chat' }])
+  })
+
   it('ranks a title that starts with the query over one with a word that does, over one that only contains it', () => {
     expect(matchScore('Settings redesign', 'set')).toBe(3)
     expect(matchScore('Fix the settings page', 'set')).toBe(2)
     expect(matchScore('Reset quotas', 'set')).toBe(1)
     expect(matchScore('Reset quotas', 'set page')).toBe(0)
+  })
+
+  it('finds a title with one mistyped letter after literal and history matches', () => {
+    const chats = [conversation('fuzzy', 'Terminal settings'), conversation('literal', 'Termnal old', { archivedAt: 1 }),
+      conversation('history', 'Earlier chat')]
+    const entries = conversationEntries(chats, 'termnal', new Map([['history', 'termnal example']]), project)
+    expect(searchSections(entries, 'conversations')[0]?.entries.map(row => row.id)).toEqual(['literal', 'history', 'fuzzy'])
+    expect(titleMatchScore('打开 Terminal settings', 'termnal settings')).toBeGreaterThan(0)
+    expect(titleMatchScore('Terminal settings', 'termnal setings')).toBe(0)
+  })
+
+  it('keeps identifiers and paths literal and requires at least four letters', () => {
+    expect(titleMatchScore('codex-123', 'codex-124')).toBe(0)
+    expect(titleMatchScore('2026.12', '2026.13')).toBe(0)
+    expect(titleMatchScore('work/terminal', 'work/termnal')).toBe(0)
+    expect(titleMatchScore('work/terminal', 'termnal')).toBe(0)
+    expect(titleMatchScore('Tool', 'tol')).toBe(0)
   })
 
   it('finds conversations by title, then project, then what was said; archived ones and others never lead', () => {
@@ -45,6 +70,146 @@ describe('search palette', () => {
     ]
     expect(taskEntries([task('3f9a2c1d-0000-4000-8000-000000000000', 'Untitled')], '3f9a', () => null)).toHaveLength(1)
     expect(searchSections(entries, 'all').map((section) => [section.kind, section.entries.map((entry) => entry.id)])).toEqual([['agents', ['p', 'q']], ['tasks', ['t']]])
+  })
+
+  it('finds a task by its chat, keeps one row when its title also matches and marks ended tasks', () => {
+    const bodyId = uuid()
+    const bothId = uuid()
+    const endedId = uuid()
+    const missingId = uuid()
+    const tasks = [
+      task('body', 'Deploy', { conversationId: bodyId }),
+      task('both', 'Quota warning', { conversationId: bothId }),
+      task('ended', 'Prepare release', { conversationId: endedId, status: 'done' }),
+      task('title', 'Quotas', { conversationId: missingId }),
+      task('untitled', 'New task')
+    ]
+    const snippets = new Map([
+      [bodyId, 'The quota ran out.'],
+      [bothId, 'Quota improves after restart.'],
+      [endedId, 'Quota verification completed.'],
+      [uuid(), 'Matched a conversation outside these tasks.']
+    ])
+    const found = taskEntries(tasks, 'quota', project, snippets)
+    expect(found.map(({ id, detail, taskChat, archived }) => [id, detail, taskChat, archived])).toEqual([
+      ['body', 'The quota ran out.', true, false],
+      ['both', 'Quota improves after restart.', true, false],
+      ['ended', 'Quota verification completed.', true, true],
+      ['title', 'antumi', undefined, false]
+    ])
+    expect(searchSections(found, 'tasks')[0]?.entries.map(({ id }) => id)).toEqual(['both', 'title', 'body', 'ended'])
+    const taskChats = tasks.map(task => conversation(task.conversationId ?? 'none', task.title, { taskId: task.id }))
+    expect(conversationEntries(taskChats, 'quota', snippets, project)).toEqual([])
+  })
+
+  it('hides direct work filters before typing and keeps both the current and prior names searchable', () => {
+    const actions = [
+      { id: 'focus', title: '工作进度' },
+      { id: 'attention', title: '需响应', detail: '工作进度', keywords: ['待处理', 'needs you'], queryOnly: true },
+      { id: 'new group chat', title: '新建讨论', keywords: ['群聊', '团队讨论'] }
+    ]
+    expect(actionEntries(actions, '   ').map(({ id }) => id)).toEqual(['focus', 'new group chat'])
+    expect(actionEntries(actions, '工作进度').map(({ id }) => id)).toEqual(['focus'])
+    expect(actionEntries(actions, '待处理')).toMatchObject([{ id: 'attention', title: '需响应', detail: '工作进度' }])
+    expect(actionEntries(actions, '需响应')).toMatchObject([{ id: 'attention' }])
+    expect(actionEntries(actions, '团队讨论')).toMatchObject([{ id: 'new group chat' }])
+    expect(actionEntries(actions, '群聊')).toMatchObject([{ id: 'new group chat' }])
+  })
+
+  it('finds external titles without importing or duplicating a local conversation', () => {
+    const source: ExternalSession = {
+      agent: 'codex', sessionId: uuid(), cwd: '/work/notes', title: '规划周末徒步路线', firstPrompt: '先查一下日落时间',
+      startedAt: 2, updatedAt: 3, status: 'new', conversationId: null, problem: null, continuation: 'native'
+    }
+    const sessions: ExternalSession[] = [
+      source, { ...source, agent: 'claude' },
+      { ...source, sessionId: uuid(), status: 'imported', conversationId: 'local' },
+      { ...source, sessionId: uuid(), status: 'updated', conversationId: 'local' },
+      { ...source, sessionId: uuid(), problem: 'missing-cwd' }
+    ]
+    const find = (q: string) => externalSessionEntries(sessions, q, [], session => session.agent, () => 'notes')
+    const hits = find('规划周末徒步路线')
+    expect(hits.map(hit => hit.external.agent)).toEqual(['codex', 'claude'])
+    expect(hits[0]?.id).toBe(source.sessionId)
+    expect(hits[0]?.kind).toBe('conversations')
+    expect(hits.every(entry => entry.detail === null)).toBe(true)
+    const autoFolder = { ...source, cwd: 'C:/Work/new-chat' }
+    expect(externalSessionEntries([autoFolder], 'new-chat', [], s => s.agent, () => 'new-chat'))
+      .toMatchObject([{ title: source.title, detail: null, external: autoFolder }])
+    expect(new Set(hits.map(searchEntryKey))).toHaveLength(2)
+    expect(find('周末 路线')).toHaveLength(2)
+    expect(find('日落时间')).toHaveLength(2)
+    expect(find('NOTES')).toHaveLength(2)
+    expect(find('codex')).toHaveLength(1)
+    expect(find('')).toEqual([])
+    expect(find('unrelated')).toEqual([])
+    expect(externalSessionEntries(sessions, '周末', ['codex'], s => s.agent, () => 'notes')).toHaveLength(1)
+    const local = [conversation(source.sessionId, '本地会话', { updatedAt: 20 })]
+    const mixed = historyEntries(local, [], project, '周末', new Map([[source.sessionId, '周末']]), false, hits)
+    expect(mixed).toHaveLength(3)
+    expect(mixed[0]?.external).toEqual(source)
+    expect(mixed[2]?.external).toBeUndefined()
+    expect(new Set(mixed.map(searchEntryKey))).toHaveLength(3)
+    expect(selectedSearchIndex(mixed, searchEntryKey(mixed[2]!))).toBe(2)
+    expect(searchSections(mixed, 'all')[0]?.entries[0]?.external).toEqual(source)
+    expect(searchSections(mixed, 'tasks')).toEqual([])
+    expect(source.status).toBe('new')
+  })
+
+  it('finds an external session by its ID and marks same-titled results only', () => {
+    const external: ExternalSession = {
+      agent: 'dsh', sessionId: 'session-253975e4-89e2-4510-9909-e3516b7b93b8',
+      cwd: 'C:/Work/new-chat', title: 'Shared title', firstPrompt: '',
+      startedAt: 1, updatedAt: 4, status: 'new', conversationId: null, problem: null, continuation: 'native'
+    }
+    const other = { ...external, sessionId: 'session-18b85f3c-60c2-4510-9909-e3516b7b93b8', updatedAt: 2 }
+    const unique = { ...other, sessionId: 'f3789bc0-60c2-4510-9909-e3516b7b93b8', title: 'Other title' }
+    const find = (query: string) => externalSessionEntries([external, other, unique], query, [], session => session.agent, () => 'new-chat')
+    for (const q of [external.sessionId.toUpperCase(), '253975e4', 'session-253975e4-89e2']) {
+      expect(find(q)).toMatchObject([{ id: external.sessionId, detail: null }])
+    }
+    expect(find('session')).toEqual([])
+    expect(find('253975e')).toEqual([])
+    expect(find('Shared title').map(item => [item.id, item.duplicateTitle])).toEqual([[external.sessionId, true], [other.sessionId, true]])
+    expect(find('Other title')).toMatchObject([{ id: unique.sessionId, duplicateTitle: false }])
+  })
+
+  it('opens a group result when only its published post matches and honours archive selection', () => {
+    const found = new Map([['g', 'The report confirms QL583']])
+    const item = group('g', 'Analysis', { archivedAt: 1 })
+    expect(discussionEntries([item], 'QL583', project, found)).toMatchObject([{ id: 'g', discussion: true, detail: 'The report confirms QL583' }])
+    expect(historyEntries([], [item], project, 'QL583', new Map(), false, [], found)).toEqual([])
+    expect(historyEntries([], [item], project, 'QL583', new Map(), true, [], found)).toMatchObject([{ id: 'g', discussion: true }])
+  })
+
+  it('browses older chats and discussions without exposing internal sessions or truncating history', () => {
+    const chats = Array.from({ length: 57 }, (_, i) => conversation('c' + i, 'Chat ' + i, { updatedAt: i + 1 }))
+    chats.push(conversation('task', 'Chat task', { taskId: 't' }), conversation('child', 'Chat child', { parentConversationId: uuid() }),
+      conversation('member', 'Chat member', { discussionId: uuid() }), conversation('a', 'Chat archived', { updatedAt: 61, archivedAt: 61 }))
+    const groups = [group('g', 'Review', { updatedAt: 58 }), group('ga', 'Previous', { updatedAt: 60, archivedAt: 60 })]
+    const all = historyEntries(chats, groups, project, '', new Map(), true)
+    expect(all).toHaveLength(60)
+    expect(all.slice(0, 4).map(entry => entry.id)).toEqual(['a', 'ga', 'g', 'c56'])
+    expect(all.at(-1)?.id).toBe('c0')
+    expect(all[1]).toMatchObject({ discussion: true, archived: true })
+    const visible = historyEntries(chats, groups, project, '', new Map(), false)
+    expect(visible).toHaveLength(58)
+    expect(visible[0]).toMatchObject({ id: 'g', discussion: true })
+    expect(historyEntries(chats, groups, project, 'Chat', new Map(), false)).toHaveLength(57)
+    expect(recentEntries(chats, [], { conversation: project, task: () => null }, groups)).toHaveLength(8)
+  })
+
+  it('finds history by title, project or chat text and keeps archived content optional', () => {
+    const chats = [conversation('a', 'Old', { archivedAt: 1 }), conversation('b', 'Existing'), conversation('c', 'Quota')]
+    const groups = [group('g', 'Quota review')]
+    const snippets = new Map([['a', 'old quota'], ['b', 'chat quota']])
+    const entries = historyEntries(chats, groups, project, 'quota', snippets, true)
+    expect(entries.map(entry => entry.id)).toEqual(['c', 'g', 'b', 'a'])
+    expect(entries[2]?.detail).toBe('chat quota')
+    expect(historyEntries(chats, groups, project, 'quota', snippets, false).map(e => e.id)).toEqual(['c', 'g', 'b'])
+    expect(historyEntries(chats, groups, project, 'antumi', new Map(), true)).toHaveLength(4)
+    expect(historyEntries(chats, groups, project, 'missing', new Map(), true)).toEqual([])
+    expect(historyEntries([], [], project, '', new Map(), true)).toEqual([])
   })
 
   it('offers the conversations and tasks touched last when nothing is typed', () => {
@@ -136,6 +301,26 @@ describe('search requests', () => {
     expect(receive).not.toHaveBeenCalled()
   })
 
+  it('uses the same query against a new connection without showing the disconnected reply', async () => {
+    vi.useFakeTimers()
+    const old = Promise.withResolvers<string[]>()
+    const oldRequest = () => old.promise
+    const currentRequest = async () => ['current backend']
+    const replies: SearchReply<string[]>[] = []
+    const receive = (reply: SearchReply<string[]>) => replies.push(reply)
+    const cancelOld = scheduleSearch(oldRequest, 200, receive)
+    await vi.advanceTimersByTimeAsync(200)
+    cancelOld()
+    expect(searchResult(null, { request: oldRequest, value: ['old'] }).value).toBeUndefined()
+    expect(searchResult(currentRequest, { request: oldRequest, value: ['old'] }).pending).toBe(true)
+
+    scheduleSearch(currentRequest, 200, receive)
+    await vi.advanceTimersByTimeAsync(200)
+    old.resolve(['old'])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(replies).toEqual([{ request: currentRequest, value: ['current backend'] }])
+  })
+
   it('distinguishes failure from no matches and retries the failed source without losing the other result', async () => {
     vi.useFakeTimers()
     const files = vi.fn(async () => ['quota.ts'])
@@ -151,5 +336,44 @@ describe('search requests', () => {
     await vi.advanceTimersByTimeAsync(200)
     expect(searchResult(messages, replies[2]!)).toEqual({ pending: false, failed: false, value: [] })
     expect(files).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('shared search dialog', () => {
+  const actions = actionEntries([{id: 'new chat', title: '新聊天'}, {id: 'open folder', title: '打开文件夹'}, {id: 'new task', title: '新建任务'}], '')
+  const row = (kind: SearchEntry['kind'], id: string): SearchEntry => ({ kind, id, title: id, detail: null, score: 1, at: 0 })
+  it('keeps the home list concise, showing real files before recent folders', () => {
+    const chats = Array.from({length: 7}, (_, index) => row('conversations', String(index)))
+    const folders = [row('projects', 'folder')]
+    const files = [row('files', 'memo.txt')]
+    const result = searchHome(actions, [{ ...chats[0]!, archived: true }, ...chats], files, folders)
+    expect(result.map(s => s.entries.map(e => e.id))).toEqual([['new chat', 'open folder'], ['0', '1', '2', '3', '4'], ['memo.txt']])
+    expect(searchHome([], [], [], folders)).toEqual([{kind: 'projects', entries: folders}])
+    expect(searchHome(actions.slice(0, 1), [], [], [])).toEqual([{ kind: 'actions', entries: actions.slice(0, 1) }])
+  })
+
+  it('shows the last directory names and keeps a new live file target ahead of old scopes', () => {
+    expect(shortFolder('C:\\Users\\me\\Codex\\2026-12-15\\outputs')).toBe('Codex/2026-12-15/outputs')
+    const old = { ...row('files','notes.txt'), at: 4, detail: 'old' }
+    const live = { ...row('files','notes.txt'), at: -1, detail: 'current' }
+    expect(mergeFileResults([old],[live])).toEqual([{ ...live, at: 4 }])
+    expect(mergeFileResults([old],[])).toEqual([old])
+  })
+
+  it('lists active and closed tasks on the empty task tab before filtering by status', () => {
+    const entries = taskEntries([task('active', 'Review'), task('closed', 'Done', { status: 'done' })], '', () => null)
+    expect(searchSections(entries, 'tasks')[0]?.entries.map(e => e.id)).toEqual(['active', 'closed'])
+    expect(entries.filter(e => !e.archived).map(e => e.id)).toEqual(['active'])
+  })
+
+  it('searches message contents independently from titles, preserving discussion and task targets', () => {
+    const group = { ...row('conversations', 'round'), discussion: true as const }
+    const rows = [row('conversations', 'title only'), row('conversations', 'a'), group, row('tasks', 'b'), row('projects','folder')]
+    const hits = textMatches(rows, new Map([['a', 'Body 1']]), new Map([['round', 'Body 2']]), new Map([['b', 'Body 3']]))
+    expect(hits.map(e => e.detail)).toEqual(['Body 1', 'Body 2', 'Body 3'])
+    expect(hits[1]).toMatchObject({ id: 'round', discussion: true })
+    expect(searchSections(hits, 'text').map(s => s.kind)).toEqual(['conversations', 'tasks'])
+    expect(searchSections(rows, 'projects')[0]?.entries.map(e => e.id)).toEqual(['folder'])
+    expect(paletteQuery('text', '>正文')).toMatchObject({category:'text', needle:'>正文', prefixed:false})
   })
 })

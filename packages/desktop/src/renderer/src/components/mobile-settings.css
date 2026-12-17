@@ -14,7 +14,7 @@
 .mobile-state-failed { color: var(--danger); font-size: var(--ui-secondary-size); }
 .mobile-empty { padding: 12px 0; }
 .mobile-connection-tabs { --segment-pill-fill: var(--accent-bg); --segment-selected-text: var(--accent); display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.mobile-connection-tabs button { padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-size); cursor: pointer; }
+.mobile-connection-tabs button { padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-control-size); cursor: pointer; }
 .mobile-connection-tabs button:hover { background: var(--fill); color: var(--text); }
 .mobile-connection-tabs button[aria-selected='true'] { background: var(--accent-bg); color: var(--accent); }
 .mobile-app-settings { margin-top: var(--settings-section-gap); }

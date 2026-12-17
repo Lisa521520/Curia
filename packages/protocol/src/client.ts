@@ -106,9 +106,18 @@ export type RpcConnection = RpcClient & {
 }
 
 // client: what the connection is to be held to from its first call on (see system.hello).
-export function connectRpc(url: string, client?: RpcParams<'system.hello'>['client']): Promise<RpcConnection> {
+export function connectRpc(
+  url: string, client?: RpcParams<'system.hello'>['client'], options?: Pick<RpcParams<'system.hello'>, 'historyDesktop'> & { signal?: AbortSignal }
+): Promise<RpcConnection> {
   return new Promise((resolve, reject) => {
+    const signal = options?.signal
+    signal?.throwIfAborted()
     const socket = new WebSocket(url)
+    const abort = () => {
+      socket.close()
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     const rpc = createRpcClient((frame) => socket.send(frame))
     let markClosed: () => void = () => {}
     const closed = new Promise<void>((r) => (markClosed = r))
@@ -116,6 +125,7 @@ export function connectRpc(url: string, client?: RpcParams<'system.hello'>['clie
 
     socket.onmessage = (event) => rpc.receive(String(event.data))
     socket.onclose = () => {
+      signal?.removeEventListener('abort', abort)
       rpc.failAll(new Error('connection closed'))
       markClosed()
       if (!opened) {
@@ -125,7 +135,7 @@ export function connectRpc(url: string, client?: RpcParams<'system.hello'>['clie
     socket.onopen = async () => {
       opened = true
       try {
-        const hello = await rpc.call('system.hello', { protocolVersion: PROTOCOL_VERSION, ...(client ? { client } : {}) })
+        const hello = await rpc.call('system.hello', { protocolVersion: PROTOCOL_VERSION, ...(client ? { client } : {}), ...(options?.historyDesktop ? { historyDesktop: options.historyDesktop } : {}) })
         if (hello.protocolVersion !== PROTOCOL_VERSION) {
           throw new Error(
             `protocol mismatch: client ${PROTOCOL_VERSION}, core ${hello.protocolVersion}`

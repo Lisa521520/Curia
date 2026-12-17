@@ -3,9 +3,7 @@ import { t, tr } from '../i18n'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import { canHaveHelper, LANGUAGE_NAMES, MAX_DETAILS_LENGTH, type Conversation, type ResolvedFile } from '@antumi/protocol'
 import { handToHelper } from '../helper-conversations'
-import { setNewTaskOpen, showError, useCore, useTranslateSupported } from '../core-store'
-import { addClip, clipSource } from '../work-clips'
-import { openActionDialog } from '../action-dialog'
+import { setNewTaskOpen, useCore, useTranslateSupported } from '../core-store'
 import { usePreferences } from '../preferences'
 import { translate, translationKey, useTranslations } from '../translation'
 import { canRevealFile } from '../desktop-bridge'
@@ -14,7 +12,7 @@ import { linkTarget, type FileReference } from '../file-links'
 import { copyRegionText } from './ChatCopyRegion'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { FileMenuItems } from './FileMenu'
-import { BoardIcon, BoltIcon, BookIcon, BookmarkIcon, CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, TranslateIcon } from './icons'
+import { BoardIcon, CodeIcon, CopyIcon, DocumentIcon, FolderIcon, LinkIcon, RefreshIcon, SparkIcon, TranslateIcon } from './icons'
 import { Spinner } from './Spinner'
 
 export const ChatFilesContext = createContext<ChatFileScope | null>(null)
@@ -29,13 +27,19 @@ export function selectedChatText(root: HTMLElement): string {
   return selection.toString()
 }
 
+// A plain-text formula shows caret exponents as <sup>; a code copy turns them back into `^6` / `^-1`.
+function rawCodeText(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? ''
+  if (node.nodeType !== 1) return ''
+  const element = node as Element
+  if (element.tagName === 'SUP') return '^' + (element.textContent ?? '')
+  return Array.from(element.childNodes).map(rawCodeText).join('')
+}
+
 export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope: ChatFileScope) {
   const parent = useCore((state) => state.conversations[scope.conversationId])
   const [menu, setMenu] = useState<Menu | null>(null)
   const translateSupported = useTranslateSupported()
-  const commands = useCore(s => s.rpc?.features.includes('chat-commands'))
-  const parallel = useCore(s => s.rpc?.features.includes('discussion-parallel'))
-  const connected = useCore(s => s.connection === 'connected')
   const sequence = useRef(0)
   const close = useCallback(() => { sequence.current++; setMenu(null) }, [])
   useEffect(() => { close(); return () => { sequence.current++ } }, [scope.conversationId, close])
@@ -44,10 +48,10 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     const path = target.closest<HTMLElement>('[data-file-path]')?.dataset.filePath
     const reference = path ? { path, line: Number(target.closest<HTMLElement>('[data-file-line]')?.dataset.fileLine) || null } : null
     const href = target.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href') ?? null
-    const code = target.closest('.chat-code pre')
+    const pre = target.closest('.chat-code pre')
     const state: Menu = {
       at, selection: selectedChatText(list.current), text: copyRegionText(target, list.current) ?? '',
-      code: code?.textContent?.replace(/\n$/, '') ?? null,
+      code: pre ? rawCodeText(pre).replace(/\n$/, '') : null,
       href: href && ['web', 'app'].includes(linkTarget(href)?.kind ?? '') ? href : null,
       reference, file: null, resolving: reference !== null && filePreviewSupported(), error: null
     }
@@ -82,21 +86,6 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     <HandToHelperItem parent={parent} selection={menu.selection} inspector={scope.inspector} onClose={close} />
     {menu.selection.trim() && translateSupported && <MenuItem label={t('ChatContextMenu.translate')} icon={<TranslateIcon />} onSelect={() => setMenu({ ...menu, translating: menu.selection.trim() })} />}
     {menu.selection && <MenuItem label={t('ChatContextMenu.copySelection')} icon={<CopyIcon />} onSelect={() => copy(menu.selection)} />}
-    {connected && menu.selection.trim() && clipSource(parent) && <>
-      {parallel && <MenuItem label={t('Parallel.selection')} icon={<BoltIcon />} onSelect={() => {
-        close()
-        openActionDialog({ kind: 'parallel', prompt: menu.selection.trim() })
-      }} />}
-      <MenuItem label={t('Clips.clipSelection')} icon={<BookmarkIcon />} onSelect={() => {
-        close()
-        if (addClip(parent, null, menu.selection)) openActionDialog({ kind: 'clips' })
-        else showError(t('Clips.clipLimit'))
-      }} />
-      {commands && <MenuItem label={t('CommandLibrary.saveSelection')} icon={<BookIcon />} onSelect={() => {
-        close()
-        openActionDialog({ kind: 'commands', prompt: menu.selection.trim() })
-      }} />}
-    </>}
     {menu.text && <MenuItem label={t('ChatContextMenu.copyContent')} icon={<DocumentIcon />} onSelect={() => copy(menu.text)} />}
     {parent && !parent.taskId && !parent.discussionId && !parent.parentConversationId && !parent.squadRunId && !parent.helperOf
       && (menu.selection.trim() || menu.text.trim()) && (

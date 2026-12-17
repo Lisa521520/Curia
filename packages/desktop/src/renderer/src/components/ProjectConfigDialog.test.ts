@@ -14,8 +14,8 @@ describe('the project config form', () => {
   })
 
   it("sums a config up for the project's row", () => {
-    expect(projectConfigSummary({ copy: ['.env'], setup: 'uv sync', check: 'uv run pytest' })).toBe('复制 1 个文件 · setup · check')
-    expect(projectConfigSummary({ check: 'cargo test' })).toBe('check')
+    expect(projectConfigSummary({ copy: ['.env'], setup: 'uv sync', check: 'uv run pytest' })).toBe('复制 1 个文件 · 准备命令 · 验收命令')
+    expect(projectConfigSummary({ check: 'cargo test' })).toBe('验收命令')
     expect(projectConfigSummary({})).toBeNull()
   })
 
@@ -23,7 +23,7 @@ describe('the project config form', () => {
     const suggestion = { config: { copy: ['.env'], setup: 'pnpm install', check: 'pnpm test' }, from: ['pnpm'] }
     const result = fillFromSuggestion({ copy: '', setup: 'make deps', check: '' }, suggestion)
     expect(result.draft).toEqual({ copy: '.env', setup: 'make deps', check: 'pnpm test' })
-    expect(result.note).toBe('按 pnpm 填入复制的文件、check。保存前请检查命令。')
+    expect(result.note).toBe('按 pnpm 填入复制的文件、验收命令。保存前请检查命令。')
   })
 
   it('changes nothing it has no word for, and says why', () => {

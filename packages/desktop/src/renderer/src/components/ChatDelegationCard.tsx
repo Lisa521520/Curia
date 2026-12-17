@@ -1,10 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useState } from 'react'
 import { agentCallOpen, checkResumeAgentCall, type AgentCall } from '@antumi/protocol'
-import { CredentialText } from './CredentialText'
-import { maskedCredentialText } from '../credential-display'
-import { failureDetail } from '../call-failure'
-import { openAgentCall, QUEUED_HINT, showAgentCalls } from '../agent-calls'
+import { openAgentCall, showAgentCalls } from '../agent-calls'
 import { useJustFinished } from '../chat-motion'
 import { workedFor } from '../chat-tools'
 import { perform, useCore } from '../core-store'
@@ -21,6 +18,14 @@ import { AgentCallResume } from './AgentCallResume'
 import { DelegationDelivery } from './DelegationDelivery'
 import { AgentCallMemoryCount, AgentCallMemoryNote } from './AgentCallMemory'
 import './chat-delegation.css'
+
+// What a queued call waits for; one from a core that does not say is simply queued.
+const QUEUED_HINT = {
+  parent: 'AgentProfiles.waitingForParent',
+  writer: 'AgentProfiles.waitingForWriter',
+  capacity: 'AgentProfiles.waitingForCapacity',
+  unknown: 'AgentProfiles.waitingToStart'
+} as const
 
 function DelegationTime({ call }: { call: AgentCall }) {
   const open = agentCallOpen(call)
@@ -60,16 +65,14 @@ export function ChatDelegationCard({ call, fresh = false }: { call: AgentCall; f
     await perform((rpc) => rpc.call('agentCalls.cancel', { id: call.parentId, callId: call.id }))
     setCancelling(false)
   }
-  const instruction = maskedCredentialText(call.instruction)
-  const error = call.error && failureDetail(call.error)
-  return <ChatCopyRegion text={[model.title, model.detail, call.instruction, call.result, error].filter(Boolean).join('\n\n')}>
+  return <ChatCopyRegion text={[model.title, model.detail, call.instruction, call.result, call.error].filter(Boolean).join('\n\n')}>
     <article className="chat-delegation" data-state={call.state} data-returned={call.delivered || undefined} data-active={active || undefined} data-fresh={fresh || undefined} data-finished={finished || undefined} data-focused={focused || undefined} data-call-id={call.id} aria-label={t('AgentProfiles.cardLabel', { name: call.profile.name })}>
       <header className="chat-delegation-header"><span className="chat-delegation-heading" title={t('AgentProfiles.delegatedAgent')} aria-hidden="true"><ForkIcon /></span><span className="chat-delegation-state" role="status">{active ? <Spinner label={status} /> : call.state === 'completed' ? <CheckIcon /> : call.state === 'awaiting' || call.state === 'failed' ? <WarningIcon /> : call.state === 'cancelled' ? <CloseIcon /> : <ClockIcon />}<span>{status}</span></span></header>
       <div className="chat-delegation-recipient"><span className="chat-delegation-avatar" data-line-end=""><ProfileAvatar profile={call.profile} reportedModel={call.reportedModel} /></span><div className="chat-delegation-identity"><strong>{model.title}</strong><span className="chat-delegation-model">{model.detail}</span></div></div>
-      <p className="chat-delegation-goal" title={instruction}>{instruction.split('\n').filter((line) => line.trim()).slice(0, 2).join(' · ')}</p>
+      <p className="chat-delegation-goal" title={call.instruction}>{call.instruction.split('\n').filter((line) => line.trim()).slice(0, 2).join(' · ')}</p>
       {worktree && <p className="chat-delegation-worktree" data-warn={worktree.warn || undefined}><span className="chat-delegation-badge">{t('AgentProfiles.worktreeBadge')}</span>{call.worktree && <span className="mono" title={call.worktree.dir}>{call.worktree.branch}</span>}{worktree.text && <span>{worktree.text}</span>}</p>}
       {scope && <p className="chat-delegation-worktree"><span className="chat-delegation-badge">{t('AgentProfiles.scopeBadge')}</span><span className="mono" title={call.scope?.join('\n')}>{scope.join(' · ')}</span></p>}
-      {error ? <p className="chat-delegation-error">{error}</p> : call.result ? <div className="chat-delegation-preview">{call.state === 'completed' ? <CheckIcon /> : <ChatIcon />}<p><CredentialText text={call.result} interactive={false} /></p></div> : call.state === 'queued' ? <p className="chat-delegation-hint">{t(QUEUED_HINT[call.waiting ?? 'unknown'])}</p> : call.state === 'failed' ? <p className="chat-delegation-hint">{t('AgentProfiles.noResult')}</p> : null}
+      {call.error ? <p className="chat-delegation-error">{call.error}</p> : call.result ? <div className="chat-delegation-preview">{call.state === 'completed' ? <CheckIcon /> : <ChatIcon />}<p>{call.result}</p></div> : call.state === 'queued' ? <p className="chat-delegation-hint">{t(QUEUED_HINT[call.waiting ?? 'unknown'])}</p> : call.state === 'failed' ? <p className="chat-delegation-hint">{t('AgentProfiles.noResult')}</p> : null}
       <DelegationDelivery id={call.parentId} callId={call.id} />
       <footer className="chat-delegation-footer"><span className="chat-delegation-meta"><DelegationTime call={call} />{call.attempt > 0 && <span className="chat-delegation-attempt">{t('AgentCallResume.attempt', { count: call.attempt + 1 })}</span>}<AgentCallMemoryCount call={call} /></span><div className="chat-delegation-actions"><button type="button" className="link-button chat-delegation-details-link" aria-pressed={focused} onClick={inspect}>{t('AgentProfiles.details')}</button>{call.state === 'awaiting' && <button type="button" className="link-button" onClick={() => void openAgentCall(call)}>{t('AgentProfiles.handleRequest')}</button>}{resumable && <AgentCallResume call={call} inspector={surface.inspector} />}<AgentCallMemoryNote call={call} />{open && <button type="button" className="link-button" disabled={cancelling} onClick={() => void cancel()}>{t('AgentProfiles.cancelCall')}</button>}</div></footer>
     </article>

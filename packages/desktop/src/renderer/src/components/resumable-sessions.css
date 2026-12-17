@@ -22,3 +22,25 @@
 .settings .history-sessions-settings > p { margin: 0 0 12px; font-size: var(--settings-muted-size); color: var(--text-muted); }
 .settings .history-sessions-settings .resumable-session { padding: 12px 0; }
 .settings .history-sessions-settings .resumable-session .button { height: auto; min-height: var(--settings-control-height); }
+
+/* New-conversation page: recent history in the app's own row style; the full list is a real
+   dropdown in the menu surface (paddings, radius, hover and scrollbar as pickers use it). */
+:root .conversation-draft-page .chat-draft-history { display: grid; min-width: 0; }
+:root .conversation-draft-page .chat-draft-history-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--conversation-form-line); }
+:root .conversation-draft-page .chat-draft-history-heading .chat-draft-section-title { padding: 0; border: 0; }
+:root .conversation-draft-page .chat-draft-history-actions { flex: none; }
+:root .conversation-draft-page .chat-draft-history-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+:root .conversation-draft-page .chat-draft-history-toggle svg { transition: transform 120ms ease; }
+:root .conversation-draft-page .chat-draft-history-rows { display: grid; gap: 2px; padding-top: 4px; }
+:root .conversation-draft-page .chat-draft-history-item { align-items: center; gap: 10px; padding: 8px 10px; }
+:root .conversation-draft-page .chat-draft-history-icon { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; }
+:root .conversation-draft-page .chat-draft-history-icon .agent-mark { width: 18px; height: 18px; }
+:root .conversation-draft-page .chat-draft-history-text { display: grid; gap: 1px; flex: 1; min-width: 0; text-align: left; }
+:root .conversation-draft-page .chat-draft-history-title { overflow: hidden; color: var(--text); font-size: var(--ui-control-size); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+:root .conversation-draft-page .chat-draft-history-meta { overflow: hidden; color: var(--text-muted); font-size: var(--ui-secondary-size); text-overflow: ellipsis; white-space: nowrap; }
+:root .conversation-draft-page .chat-draft-history-side { flex: none; color: var(--text-muted); font-size: var(--ui-secondary-size); white-space: nowrap; }
+:root .conversation-draft-page .chat-draft-history-note { margin: 10px 0 0; font-size: var(--ui-secondary-size); color: var(--text-muted); }
+:root .menu:has(.chat-draft-history-search) { width: min(460px, calc(100vw - 16px)); max-width: min(460px, calc(100vw - 16px)); max-height: min(400px, calc(100dvh - 16px)); }
+:root .menu .chat-draft-history-search { position: sticky; top: -4px; z-index: 1; background: var(--surface); }
+:root .menu .chat-draft-history-item { padding: 8px 8px; }
+:root .menu .chat-draft-history-item:disabled { cursor: default; }

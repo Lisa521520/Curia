@@ -199,6 +199,7 @@ function TerminalCommandsMenu({ terminal, onClose }: { terminal: Terminal; onClo
             }
           }}
           aria-label={t('TerminalCommandsMenu.searchSavedCommands')}
+          placeholder={t('TerminalCommandsMenu.searchSavedCommands')}
         />
         {offered.project.length > 0 && (
           <>

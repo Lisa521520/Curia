@@ -8,12 +8,11 @@ import { servingProviders } from '../model-provider-choice'
 import { ChatPicker, type PickerSize } from './ChatPicker'
 
 // An empty selection preserves the agent's native account or provider configuration.
-export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true, manage = true }: {
+export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true }: {
   agent: AgentKind
   value: string | null
   onChange: (providerId: string | null) => void
   remember?: boolean
-  manage?: boolean
   disabled?: boolean
   hideWhenLocalOnly?: boolean
   placement?: 'above' | 'below'
@@ -21,6 +20,9 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
 }) {
   const providers = servingProviders(useCore((s) => s.modelProviders), agent)
   if (agentDescriptor(agent).capabilities.modelProviders.length === 0) return null
+  // DeepSeek Harness runs only on its own configuration (its own providers and accounts):
+  // there is no Curia model provider to choose for it anywhere.
+  if (agent === 'dsh') return null
   if (hideWhenLocalOnly && !value && providers.length === 0) return null
   const picked = value
   const missing = Boolean(value && !providers.some((provider) => provider.id === value))
@@ -49,9 +51,9 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
         if (remember) setPreference('defaultProviders', { ...usePreferences.getState().defaultProviders, [agent]: provider })
         onChange(provider)
       }}
-      footer={manage ? (close) => (
+      footer={(close) => (
         <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setSettingsOpen(true, 'model-providers') }}>{t('ProviderPicker.manage')}</button>
-      ) : undefined}
+      )}
     />
   )
 }

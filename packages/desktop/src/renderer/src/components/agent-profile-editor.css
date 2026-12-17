@@ -38,6 +38,10 @@
 .profile-editor-section > .squad-field > label { padding-top: 7px; }
 .profile-editor-section .squad-field { font-family: var(--ui-font-family, var(--font)); font-size: var(--ui-control-size); font-weight: 400; color: var(--text); }
 .profile-editor-section .squad-field :is(.chat-picker, .input) { font-family: inherit; font-size: var(--ui-control-size); font-weight: 400; min-width: 0; max-width: 100%; }
+/* One control height for the inputs and pickers on this page, as the team editor keeps for its members. */
+.profile-editor-section { --profile-field-height: max(34px, calc(var(--ui-font-size, 16px) * 1.5 + 8px)); }
+.profile-editor-section .squad-field input.input { min-height: var(--profile-field-height); padding-block: 4px; line-height: 1.5; }
+.profile-editor-section .squad-field .chat-picker { min-height: var(--profile-field-height); height: auto; }
 .profile-editor-section .input { background: var(--surface); }
 .profile-editor-section textarea { resize: vertical; min-height: 64px; line-height: 1.6; }
 .profile-editor-section textarea[rows='6'] { min-height: 120px; }

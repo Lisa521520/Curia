@@ -873,7 +873,7 @@ loader.load({
       },
       body: { display: 'flex', flex: '1 1 auto', minHeight: 0 },
       list: {
-        width: '228px', minWidth: '160px', maxWidth: '45%', overflowY: 'auto',
+        width: '228px', minWidth: '160px', maxWidth: '45%', overflowY: 'auto', scrollbarGutter: 'stable',
         padding: '8px', gap: '4px', display: 'flex', flexDirection: 'column',
         flex: '0 0 auto', background: surfaceSunken,
         borderRight: `1px solid ${hairline}`,
@@ -956,7 +956,7 @@ loader.load({
       // The log is a sunken terminal well: a recessed surface plus an inset
       // shadow, so it reads as a place where text accumulates.
       log: {
-        flex: '1 1 auto', minHeight: 0, overflowY: 'auto',
+        flex: '1 1 auto', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable',
         padding: '12px 14px', margin: '0 16px 14px', borderRadius: '10px',
         fontFamily: fontMono, fontSize: `calc(${sizeBase} - 1px)`,
         lineHeight: 1.65, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
@@ -1062,7 +1062,7 @@ loader.load({
       // The sheet body is a quiet canvas; the form fields sit on cards so a long
       // form does not read as one undifferentiated wall of inputs.
       sheet: {
-        flex: '1 1 auto', minHeight: 0, minWidth: 0, overflowY: 'auto', padding: '14px 16px',
+        flex: '1 1 auto', minHeight: 0, minWidth: 0, overflowY: 'auto', scrollbarGutter: 'stable', padding: '14px 16px',
         display: 'flex', flexDirection: 'column', gap: '12px',
         background: surfaceSunken,
       },

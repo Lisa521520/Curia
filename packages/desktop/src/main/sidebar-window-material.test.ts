@@ -16,7 +16,7 @@ describe('resident native sidebar background material', () => {
     const win = { setBackgroundMaterial: vi.fn(), setBackgroundColor: vi.fn() }
     const create = vi.fn(() => win)
     expect(createSidebarWindow(create, 'win32', '10.0.26200')).toBe(win)
-    expect(create.mock.calls).toEqual([[{ backgroundMaterial: 'mica', backgroundColor: '#00000000' }]])
+    expect(create.mock.calls).toEqual([[{ backgroundMaterial: 'none', backgroundColor: '#00000000', transparent: true, frame: false, thickFrame: true }]])
     // Each preference toggle only queries the initialized window; no native mutation.
     for (let i = 0; i < 10; i++) expect(hasSidebarWindowMaterial(win)).toBe(true)
     expect(hasSidebarWindowMaterial({})).toBe(false)
@@ -35,7 +35,7 @@ describe('resident native sidebar background material', () => {
     const win = {}
     const create = vi.fn(() => win).mockImplementationOnce(() => { throw Error('unavailable') })
     expect(createSidebarWindow(create, 'win32', '10.0.26200')).toBe(win)
-    expect(create.mock.calls).toEqual([[{ backgroundMaterial: 'mica', backgroundColor: '#00000000' }], [{}]])
+    expect(create.mock.calls).toEqual([[{ backgroundMaterial: 'none', backgroundColor: '#00000000', transparent: true, frame: false, thickFrame: true }], [{}]])
     expect(hasSidebarWindowMaterial(win)).toBe(false)
   })
 })

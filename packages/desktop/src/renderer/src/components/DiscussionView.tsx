@@ -1,9 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SlidingSegments } from './SlidingSegments'
-import { AnswerClipButton } from './ClipCollection'
-import { BlindChoice } from './BlindChoice'
-import { failureDetail, failureHint } from '../call-failure'
-import { parallelOpenings } from '@antumi/protocol'
 import './conversation-workspace.css'
 import './discussion-copy.css'
 import { CredentialText } from './CredentialText'
@@ -17,9 +13,9 @@ import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { canRetryOpening, checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
+import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPermissionMode, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, controlDiscussion, discussionMentionParts, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, confirmDiscussionAccess, controlDiscussion, discussionMentionParts, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, setDiscussionPermission, useDiscussionPosts } from '../discussions'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -27,9 +23,10 @@ import { sendsMessage } from './ChatComposer'
 import { ChatAddMenu } from './ChatImages'
 import { DiscussionAttachmentStrip, discussionAttachmentPayload, useDiscussionAttachments } from './DiscussionAttachments'
 import { DiscussionDot } from './DiscussionActions'
+import { DiscussionPermissionPicker } from './DiscussionPermissionPicker'
 import { DiscussionRequests, openMember } from './AgentRequests'
 import { ArrowRightIcon, CloseIcon, InspectorIcon, MoreIcon, SendIcon, PlayIcon, StopIcon } from './icons'
-import { InspectorMotionPane } from './InspectorMotionPane'
+import { InspectorMotionPane, useInspectorPresence } from './InspectorMotionPane'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { ContextMenu, MenuItem } from './ContextMenu'
 import { Spinner } from './Spinner'
@@ -200,10 +197,10 @@ function MentionedText({ text, names }: { text: string; names: readonly string[]
 
 function UserPost({ text, names = [], markdown = false, fresh, images, files }: { text: string; names?: readonly string[]; markdown?: boolean; fresh?: boolean; images?: readonly ChatImage[]; files?: readonly string[] }) {
   return (
-    <div className="discussion-msg" data-mine="" data-fresh={fresh || undefined}>
-      <span className="discussion-face discussion-face-me" aria-hidden="true">{t('DiscussionView.me')}</span>
+    <div className="discussion-msg discussion-user-message" data-mine="" data-fresh={fresh || undefined}>
       <div className="discussion-msg-body">
-        <div className="discussion-bubble"><DiscussionAttachmentStrip images={images} files={files} />{markdown && !credentialParts(text).some((part) => part.kind === 'credential') ? <ChatMarkdown text={text} /> : <CredentialText text={text} plain={(part) => <MentionedText text={part} names={names} />} />}</div>
+        {/* Exactly the single-chat user surface: no separate pink bubble, tail or orange "我" face. */}
+        <div className="chat-user"><DiscussionAttachmentStrip images={images} files={files} />{markdown && !credentialParts(text).some((part) => part.kind === 'credential') ? <ChatMarkdown text={text} /> : <CredentialText text={text} plain={(part) => <MentionedText text={part} names={names} />} />}</div>
         <PostActions text={text} />
       </div>
     </div>
@@ -212,15 +209,12 @@ function UserPost({ text, names = [], markdown = false, fresh, images, files }: 
 
 // A post that failed: the reason as the app words it, and what the agent said, where core kept it.
 function FailedPost({ error }: { error: string | null }) {
-  const safe = failureDetail(error ?? '')
-  const hint = failureHint(safe)
-  const [reason = '', ...said] = safe.split('\n')
+  const [reason = '', ...said] = (error ?? '').split('\n')
   const detail = said.join('\n').trim()
   return (
     <div className="discussion-post-failed">
       <p>{tr('DiscussionView.couldNotPostThisTime', { value1: reasonText(reason, reason || t('DiscussionView.unknownReason')) })}</p>
       {detail && <p className="discussion-post-failed-detail">{detail}</p>}
-      {hint && <p className="muted">{t(hint)}</p>}
     </div>
   )
 }
@@ -235,23 +229,9 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
   return <span className="discussion-typing" role="status">{tr('DiscussionView.thinking', { value1: <i />, value2: <i />, value3: <i /> })}</span>
 }
 
-function RetryOpening({ post, member }: { post: DiscussionPost; member: DiscussionMember }) {
-  const [busy, setBusy] = useState(false)
-  const retry = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      await perform(rpc => rpc.call('discussions.retryOpening', { id: post.discussionId, postId: post.id }))
-    } finally { setBusy(false) }
-  }
-  return <button className="link-button" type="button" disabled={busy} title={t('Parallel.retryHint', { name: member.name })} onClick={() => void retry()}>
-    {t(busy ? 'Parallel.retrying' : 'Parallel.retry')}
-  </button>
-}
-
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
 // its name; the user's on the right; Curia's own notes in the middle; the summary as a card.
-function Post({ post, discussion, topic, question, fresh, phaseCovered = false, retry = false }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean; phaseCovered?: boolean; retry?: boolean }) {
+function Post({ post, discussion, topic, question, fresh, phaseCovered = false }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean; phaseCovered?: boolean }) {
   if (post.kind === 'notice') return <p className="discussion-system" data-fresh={fresh || undefined}>{post.text}</p>
   if (post.kind === 'user') {
     return <UserPost text={post.text} names={discussion.members.map((member) => member.name)} fresh={fresh} images={post.images} files={post.files} />
@@ -284,7 +264,6 @@ function Post({ post, discussion, topic, question, fresh, phaseCovered = false, 
               <>
                 {post.text && <ChatMarkdown text={post.text} />}
                 {post.state === 'failed' && <FailedPost error={post.error} />}
-                {retry && current && <RetryOpening post={post} member={current} />}
                 {post.stage === 'review' && post.verdict && <ReviewVerdict verdict={post.verdict} />}
               </>
             )}
@@ -295,7 +274,7 @@ function Post({ post, discussion, topic, question, fresh, phaseCovered = false, 
             )}
           </div>
         )}
-        {post.state !== 'pending' && <PostActions text={post.text} post={post} />}
+        {post.state !== 'pending' && <PostActions text={post.text} />}
       </div>
     </article>
   )
@@ -336,7 +315,7 @@ function FinalDraft({ post, discussion, member, topic, fresh }: { post: Discussi
             <button type="button" className="link-button" onClick={() => void taskFromSummary(discussion, topic.text, post)} aria-label={t('DiscussionView.createTaskFromDraftHint')} title={t('DiscussionView.createTaskFromDraftHint')}>{t('DiscussionView.createTaskFromDraft')}</button>
           </div>
         </div>
-        <PostActions text={post.text} post={post} />
+        <PostActions text={post.text} />
       </div>
     </article>
   )
@@ -458,12 +437,9 @@ function ReviewRounds({ discussion, posts, fresh }: { discussion: Discussion; po
 }
 
 // Under a post, on hover as under a chat reply: copying what was said, as Markdown for a member's.
-function PostActions({ text, post }: { text: string; post?: DiscussionPost }) {
+function PostActions({ text }: { text: string }) {
   if (!text.trim()) return null
-  return <div className="discussion-msg-actions">
-    <CopyButton text={text} label={t('DiscussionView.copyPost')} />
-    {post && <AnswerClipButton post={post} />}
-  </div>
+  return <div className="discussion-msg-actions"><CopyButton text={text} label={t('DiscussionView.copyPost')} /></div>
 }
 
 // What a member's reply answers: the user's latest post before it that named the member.
@@ -476,13 +452,8 @@ function askedOf(posts: readonly DiscussionPost[], reply: DiscussionPost): Discu
 // topic the user moved the group on to opens its first round, and its rounds count from there.
 function Rounds({ discussion, posts, fresh }: { discussion: Discussion; posts: readonly DiscussionPost[]; fresh: ReadonlySet<string> }) {
   const sideBySide = usePreferences((p) => p.discussionSideBySide)
-  const retrySupported = useCore(s => s.rpc?.features.includes('discussion-parallel'))
   const rounds = new Map<number, DiscussionPost[]>()
-  for (const post of posts) {
-    const list = rounds.get(post.round)
-    if (list) list.push(post)
-    else rounds.set(post.round, [post])
-  }
+  for (const post of posts) rounds.set(post.round, [...(rounds.get(post.round) ?? []), post])
   const moves = posts.filter((post) => post.topic)
   return (
     <>
@@ -491,10 +462,7 @@ function Rounds({ discussion, posts, fresh }: { discussion: Discussion; posts: r
         const since = moves.findLast((post) => post.round <= round)
         const shown = round - (since ? since.round - 1 : 0)
         const topic = { text: currentTopic(discussion, since ? [since] : []), rounds: shown }
-        const attempts = list.filter(post => post.kind === 'opening')
-        const latest = new Map(attempts.map(post => [post.memberId, post]))
-        const earlier = discussion.parallel && round === 1 ? attempts.filter(post => post.state === 'failed' && latest.get(post.memberId) !== post) : []
-        const openings = earlier.length ? [...latest.values()] : attempts
+        const openings = list.filter((post) => post.kind === 'opening')
         const rest = list.filter((post) => post.kind !== 'opening' && !post.topic)
         const what = openings.length > 0 ? t('DiscussionView.independentAnswersHiddenFromEachOther') : list.some((post) => post.kind === 'rebuttal') ? t('DiscussionView.mutualResponses') : null
         return (
@@ -508,20 +476,13 @@ function Rounds({ discussion, posts, fresh }: { discussion: Discussion; posts: r
                   <button type="button" className="link-button" aria-pressed={sideBySide} onClick={() => setPreference('discussionSideBySide', !sideBySide)}>
                     {sideBySide ? t('DiscussionView.viewSequentially') : t('DiscussionView.compareSideBySide')}
                   </button>
-                ) })}
-                {round === 1 && discussion.parallel && <BlindChoice discussion={discussion} posts={posts} />}
-              </div>
+                ) })}</div>
             )}
             {openings.length > 0 && (
               <div className="discussion-openings" data-side-by-side={(sideBySide && openings.length > 1) || undefined}>
-                {openings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)}
-                  retry={retrySupported && post.state === 'failed' && canRetryOpening(discussion, posts, post)} phaseCovered={round > 0} />)}
+                {openings.map((post) => <Post key={post.id} post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={round > 0} />)}
               </div>
             )}
-            {earlier.length > 0 && <details>
-              <summary className="muted">{t('Parallel.retried')}</summary>
-              {earlier.map(post => <Post key={post.id} post={post} discussion={discussion} topic={topic} phaseCovered />)}
-            </details>}
             {rest.map((post) => (
               <Fragment key={post.id}>
                 <Post post={post} discussion={discussion} topic={topic} fresh={fresh.has(post.id)} phaseCovered={round > 0 && !openings.length && post.kind === 'rebuttal'} question={post.kind === 'reply' ? askedOf(posts, post) : undefined} />
@@ -537,6 +498,9 @@ function Rounds({ discussion, posts, fresh }: { discussion: Discussion; posts: r
 export function DiscussionView({ id }: { id: string }) {
   const sendLabel = useShortcutHint('send-message', t('ChatComposer.send'))
   const discussion = useCore((s) => s.discussions[id])
+  const permissionSupported = useCore((s) => s.rpc?.features.includes('discussion-permission') ?? false)
+  const [switchingPermission, setSwitchingPermission] = useState(false)
+  const switching = useRef(false)
   const posts = useDiscussionPosts((all) => all[id])
   // The pending post is just a typing indicator; only the answer itself is new content.
   const fresh = useFreshEntries(id, (posts ?? []).filter((post) => post.state !== 'pending').map((post) => post.id), posts !== undefined)
@@ -561,6 +525,7 @@ export function DiscussionView({ id }: { id: string }) {
   // Archived before it loaded is not archived just now.
   const membersEditable = useDiscussionMembersSupported() && !archived && !stepwise(discussion?.format)
   const [membersOpen, setMembersOpen] = useState(true)
+  const membersPresent = useInspectorPresence(membersOpen)
   const [membersRatio, setMembersRatio] = useState(DEFAULT_SIDE_PANEL_RATIO)
   const list = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLDivElement>(null)
@@ -587,15 +552,31 @@ export function DiscussionView({ id }: { id: string }) {
   // In a review names wait until nothing is out, so no reviewer sees another's review.
   const mentionBlocked = mentions.length > 0 && checkDiscussionMention(discussion) !== null
   const postBlocker = asTopic || mentions.length ? null : checkDiscussionPost(discussion)
-  const canSend = !busy && !uploading && !attachments.invalid && !archived && (text.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && busyNamed.length === 0 && !ambiguous && !mentionBlocked && !postBlocker && !(asTopic && topicBlocked)
+  const canSend = !switchingPermission && !busy && !uploading && !attachments.invalid && !archived && (text.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && busyNamed.length === 0 && !ambiguous && !mentionBlocked && !postBlocker && !(asTopic && topicBlocked)
   const chairId = discussion.chairId
+  const canChangePermission = (group: Discussion) => group.archivedAt == null && (group.state === 'done' || group.state === 'paused')
+    && group.members.every((member) => member.status === 'idle') && group.formerMembers.every((member) => member.status === 'idle')
+    && !useDiscussionPosts.getState()[group.id]?.some((post) => post.state === 'pending')
+  const changePermission = async (mode: DiscussionPermissionMode) => {
+    if (!canChangePermission(discussion) || busy || switching.current) return
+    switching.current = true
+    setSwitchingPermission(true)
+    try {
+      const rpc = useCore.getState().rpc
+      if (mode === 'bypass' && !await confirmDiscussionAccess()) return
+      const current = useCore.getState().discussions[id]
+      if (current && rpc === useCore.getState().rpc && rpc?.features.includes('discussion-permission') && canChangePermission(current) && !discussionDrafts.get(draftKey).busy) {
+        await setDiscussionPermission(id, mode, mode === 'bypass')
+      }
+    } finally {
+      switching.current = false
+      setSwitchingPermission(false)
+    }
+  }
 
-  const opening = posts ? parallelOpenings(discussion, posts) : null
-  const partial = opening && !opening.pending && discussion.state === 'paused' && opening.answered.length < opening.attempts.length ? opening : null
-  const confirmedAttempts = partial?.attempts.map(post => post.id)
   const act = async (action: DiscussionAction) => {
     setBusy(true)
-    await controlDiscussion(id, action, action === 'conclude' ? confirmedAttempts : undefined)
+    await controlDiscussion(id, action)
     setBusy(false)
   }
   // Pending sends and uploads belong to this discussion even if another page is opened.
@@ -627,7 +608,7 @@ export function DiscussionView({ id }: { id: string }) {
     input.current?.focus()
   }
 
-  return (
+  const transcript = (
     <section className="detail terminal-view discussion-view" aria-label={t('DiscussionView.groupChat', { value1: maskedCredentialTitle(discussion.title) })}>
       <header className="detail-header conversation-header">
         <div className="header-meta">
@@ -639,16 +620,11 @@ export function DiscussionView({ id }: { id: string }) {
           </div>
         </div>
         <div className="toolbar">
-          {ACTIONS.filter(({ action }) => !archived && !(action === 'nextRound' && discussion.state === 'done') &&
-            !(action === 'conclude' && partial?.answered.length === 0) && checkDiscussionAction(discussion, action) === null).map((each) => ({ ...each, ...(review ? REVIEW_ACTIONS[each.action] : research ? RESEARCH_ACTIONS[each.action] : {}) })).map(({ action, label, hint }) => (
-            <button key={action === 'conclude' && confirmedAttempts ? confirmedAttempts.join(':') : action}
-              type="button" className="button discussion-action" disabled={busy} onClick={() => void act(action)}
-              data-tooltip={action === 'conclude' && partial ? t('Parallel.sumAvailableHint') :
-                action === 'resume' && discussion.parallel && !discussion.step ? t('Parallel.resumeHint') : hint}>
+          {ACTIONS.filter(({ action }) => !archived && !(action === 'nextRound' && discussion.state === 'done') && checkDiscussionAction(discussion, action) === null).map((each) => ({ ...each, ...(review ? REVIEW_ACTIONS[each.action] : research ? RESEARCH_ACTIONS[each.action] : {}) })).map(({ action, label, hint }) => (
+            <button key={action} type="button" className="button discussion-action" data-tooltip={hint} disabled={busy} onClick={() => void act(action)}>
               {action === 'resume' && <PlayIcon />}
               {action === 'stop' && <StopIcon />}
-              {action === 'resume' && discussion.parallel && !discussion.step ? t('Parallel.resume') :
-                action === 'conclude' && partial ? t('Parallel.sumAvailable', { count: partial.answered.length }) : label}
+              {label}
             </button>
           ))}
           <button type="button" className="tool-button" aria-label={t('DiscussionDraft.members')} aria-pressed={membersOpen}
@@ -676,10 +652,6 @@ export function DiscussionView({ id }: { id: string }) {
             onScroll={(event) => follow.current.observe(event.currentTarget, find.open)}
           >
             <UserPost text={discussion.topic} markdown images={discussion.images} files={discussion.files} />
-            {discussion.parallel && !discussion.step && discussion.state === 'paused' && !archived && <p className="discussion-system">{t('Parallel.resumeHint')}</p>}
-            {partial && !archived && <p className="discussion-system" role="status">{t('Parallel.incomplete', {
-              count: partial.answered.length, total: partial.attempts.length
-            })}</p>}
             {posts ? review ? <ReviewRounds discussion={discussion} posts={posts} fresh={fresh} /> : research ? <ResearchRounds discussion={discussion} posts={posts} fresh={fresh} /> : <Rounds discussion={discussion} posts={posts} fresh={fresh} /> : <p className="muted">{tr('DiscussionView.loadingPosts', { value1: <Spinner /> })}</p>}
           </div>
           <div className="chat-dock">
@@ -718,6 +690,9 @@ export function DiscussionView({ id }: { id: string }) {
               />
               <div className="chat-options">
                 {attachmentsSupported && <ChatAddMenu disabled={busy} onAdd={attachments.add} onFiles={attachments.fileSupport ? attachments.add : undefined} />}
+                {permissionSupported && <DiscussionPermissionPicker agents={discussion.members.map((member) => member.agent)}
+                  value={discussion.permissionMode ?? 'ask'} disabled={busy || switchingPermission || !canChangePermission(discussion)}
+                  onChange={(mode) => void changePermission(mode)} />}
                 {topicsSupported && !steps && (
                   <SlidingSegments className="segmented discussion-send-mode" selection={asTopic} role="radiogroup" aria-label={t('DiscussionView.sentMessages')}>
                     {SEND_MODES.map(({ topic, label, hint }) => {
@@ -755,31 +730,38 @@ export function DiscussionView({ id }: { id: string }) {
             </div>
           </div>
         </div>
-        <InspectorMotionPane shown={membersOpen} ratio={membersRatio} onRatioChange={setMembersRatio} onReset={() => setMembersRatio(DEFAULT_SIDE_PANEL_RATIO)} label={t('DiscussionDraft.members')}>
-          <aside className="discussion-roster-panel" aria-label={t('DiscussionDraft.members')}>
-            <header className="discussion-roster-header">
-              <span>{t('DiscussionDraft.members')}</span>
-              {membersEditable && <AddMemberButton discussion={discussion} />}
-            </header>
-            <ul className="discussion-members" aria-label={t('DiscussionDraft.members')}>
-              {discussion.members.map((member) => {
-                const blocked = checkRemoveDiscussionMember(discussion, member.id)
-                return (
-                  <MemberChip
-                    key={member.id}
-                    member={member}
-                    chair={member.id === chairId}
-                    seat={review ? (member.id === chairId ? t('DiscussionView.author') : t('DiscussionView.reviewer')) : research ? (member.id === chairId ? t('DiscussionView.chair') : t('DiscussionView.researcher')) : null}
-                    onMention={archived ? null : () => mention(member)}
-                    leaveBlocker={blocked === null ? null : LEAVE_BLOCKER[blocked]}
-                    onLeave={membersEditable ? () => void leave(discussion, member) : null}
-                  />
-                )
-              })}
-            </ul>
-          </aside>
-        </InspectorMotionPane>
       </div>
     </section>
+  )
+  return (
+    <div className="conversation-split">
+      <div className="inspector-motion-primary">{transcript}</div>
+      {membersPresent && <InspectorMotionPane shown={membersOpen} ratio={membersRatio} onRatioChange={setMembersRatio} onReset={() => setMembersRatio(DEFAULT_SIDE_PANEL_RATIO)} label={t('DiscussionDraft.members')}>
+        <aside className="side-panel inspector-panel discussion-roster-panel" aria-label={t('DiscussionDraft.members')}>
+          <header className="inspector-header">
+            <span className="discussion-roster-title">{t('DiscussionDraft.members')}</span>
+            {membersEditable && <AddMemberButton discussion={discussion} />}
+            <button type="button" className="tool-button" aria-label={t('ConversationView.collapseInspector')}
+              data-tooltip={t('ChatPlan.collapse')} onClick={() => setMembersOpen(false)}><CloseIcon /></button>
+          </header>
+          <ul className="inspector-body discussion-members" aria-label={t('DiscussionDraft.members')}>
+            {discussion.members.map((member) => {
+              const blocked = checkRemoveDiscussionMember(discussion, member.id)
+              return (
+                <MemberChip
+                  key={member.id}
+                  member={member}
+                  chair={member.id === chairId}
+                  seat={review ? (member.id === chairId ? t('DiscussionView.author') : t('DiscussionView.reviewer')) : research ? (member.id === chairId ? t('DiscussionView.chair') : t('DiscussionView.researcher')) : null}
+                  onMention={archived ? null : () => mention(member)}
+                  leaveBlocker={blocked === null ? null : LEAVE_BLOCKER[blocked]}
+                  onLeave={membersEditable ? () => void leave(discussion, member) : null}
+                />
+              )
+            })}
+          </ul>
+        </aside>
+      </InspectorMotionPane>}
+    </div>
   )
 }

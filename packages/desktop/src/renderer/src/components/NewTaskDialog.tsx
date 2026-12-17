@@ -57,7 +57,8 @@ export function NewTaskDialog() {
   const defaultProvider = agent ? defaults[agent] ?? null : null
   const draftProvider = proposal && agent === proposal.agent ? proposal.modelProvider ?? null : defaultProvider
   const providerOverride = agent ? providerOverrides[agent] : undefined
-  const providerId = providerOverride === undefined ? draftProvider : providerOverride
+  // DSH runs on its own configuration: an old default provider / proposal for it is ignored.
+  const providerId = agent === 'dsh' ? null : providerOverride === undefined ? draftProvider : providerOverride
   const installed = useInstalledAgents()
   const recommended = useRecommendation(installed)?.agent ?? null
   const squads = useCore((state) => state.squads)
@@ -139,7 +140,7 @@ export function NewTaskDialog() {
       repos,
       dependsOn,
       agent,
-      ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, modelProvider: providerId } } : {}),
+      ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, ...(agent === 'dsh' ? {} : { modelProvider: providerId }) } } : {}),
       images: images.map(({ id, name }) => ({ id, name }))
     }
     const task = await perform((rpc) => sourceDraft
@@ -306,7 +307,7 @@ export function NewTaskDialog() {
                 />
               </div>
             </div>
-            {providersSupported && agent && !squadId && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (providerId !== null || servingProviders(providers, agent).length > 0) && (
+            {providersSupported && agent !== 'dsh' && agent && !squadId && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (providerId !== null || servingProviders(providers, agent).length > 0) && (
               <div className="task-form-row">
                 <span className="task-form-label">{t('ProviderPicker.provider')}</span>
                 <div className="task-form-control">

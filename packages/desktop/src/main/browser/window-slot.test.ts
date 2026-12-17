@@ -144,6 +144,25 @@ describe('window slot', () => {
     expect(browser.focused()).toBe(1)
   })
 
+  it('lets only the window showing a page freeze it, and not while it is already covered', () => {
+    const slot = new WindowSlot()
+    const main = fakeWindow()
+    const browser = fakeWindow()
+    const view = page()
+    slot.attachWindow(main)
+    slot.setBounds(browser, { x: 0, y: 0, width: 800, height: 600 })
+    expect(slot.isHost(browser)).toBe(false)
+    slot.show(browser, 'tab', view, null)
+    expect(slot.isHost(browser)).toBe(true)
+    expect(slot.isHost(main)).toBe(false)
+    slot.setOccluded(browser, true)
+    expect(slot.isHost(browser)).toBe(false)
+    slot.setOccluded(browser, false)
+    expect(slot.isHost(browser)).toBe(true)
+    slot.show(browser, null, null, null)
+    expect(slot.isHost(browser)).toBe(false)
+  })
+
   it('drops the page when its window closes, not when the main window does', () => {
     const slot = new WindowSlot()
     const main = fakeWindow()

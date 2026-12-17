@@ -1,7 +1,7 @@
 /* Conversation setup adopts the management pages' flat selection and form rhythm,
  * without changing the familiar transcript and bottom composer ergonomics. */
 :root .conversation-draft-page {
-  --conversation-form-line: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --conversation-form-line: var(--border);
   --conversation-form-text: var(--ui-font-size, 16px);
 }
 :root .conversation-draft-page .chat-list.chat-draft {
@@ -206,13 +206,13 @@
 :root .conversation-draft-page .chat-draft-projects { min-height: 34px; }
 :root .conversation-draft-page .chat-input-card { box-shadow: none; }
 /* Keep general conversation navigation distinct from the transcript. */
-:root :is(.conversation-view, .discussion-view) > .conversation-header:not(.chat-draft-header) {
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+:root :is(.conversation-view, .discussion-view) > .conversation-header {
+  border-bottom: 1px solid var(--border);
   padding-bottom: 8px;
 }
 :root .discussion-roster-panel .discussion-members { padding: 6px 12px; gap: 0; }
 :root .discussion-roster-panel .discussion-member:not(:last-child) {
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-bottom: 1px solid var(--border);
 }
 :root .discussion-roster-panel .discussion-member { min-height: 44px; }
 :root .discussion-roster-panel .discussion-member-open { min-width: 0; }
@@ -236,7 +236,7 @@
 }
 :root .discussion-member-form .menu-note {
   padding: 0 0 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-bottom: 1px solid var(--border);
   line-height: 1.45;
 }
 :root .discussion-member-form-pickers {
@@ -253,7 +253,7 @@
 :root .discussion-member-form .note-form-actions {
   margin-top: 4px;
   padding-top: 12px;
-  border-top: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-top: 1px solid var(--border);
 }
 
 /* Member forms have five real fields and a footer; the default short menu cap hid them. */
@@ -269,7 +269,7 @@
   position: absolute;
   inset: auto 8px 0;
   height: 1px;
-  background: color-mix(in srgb, var(--text) 9%, var(--surface));
+  background: var(--border);
   pointer-events: none;
 }
 :root :is(.conversation-view, .discussion-view) .chat-input-card {
@@ -277,10 +277,14 @@
 }
 :root .inspector-panel .inspector-header {
   gap: 4px;
-  border-color: color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-color: var(--border);
 }
 :root .inspector-panel .inspector-tabs [role='tab'] {
+  box-sizing: border-box;
+  height: 32px;
   min-height: 32px;
+  padding: 4px 8px;
+  justify-content: center;
   font-size: var(--ui-secondary-size);
   font-weight: 400;
 }
@@ -307,6 +311,9 @@
   min-width: min(250px, calc(100vw - 16px));
   max-width: min(440px, calc(100vw - 16px));
 }
+:root .context-menu:has(.chat-picker-item[data-compact='true']) {
+  min-width: min(132px, calc(100vw - 16px));
+}
 :root .context-menu .chat-picker-item { min-height: 34px; padding-block: 8px; }
 :root .context-menu .chat-picker-item-text { gap: 3px; }
 :root .context-menu .chat-picker-item-label { line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
@@ -323,23 +330,10 @@
 }
 
 /* The disclosure keeps the original content/copy regions, but labels their roles. */
-.temporary-paste-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 6px 10px;
-  font-size: var(--chat-font-small, 12px);
-  color: var(--warning-text);
-  background: var(--fill);
-  border-radius: var(--radius-sm);
-}
-.temporary-paste-note > span { flex: 1 1 220px; }
-.temporary-paste-note .copy-button { flex: none; }
 .chat-tool-field {
   min-width: 0;
   padding: 8px 0;
-  border-top: 1px solid color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-top: 1px solid var(--border);
 }
 .chat-tool-line .chat-tool-field { border-top: none; padding: 6px 0; }
 .chat-tool-field-label {
@@ -348,11 +342,6 @@
   color: var(--text-muted);
   font-size: var(--chat-font-small, 12px);
 }
-.chat-tool-field-label:has(.chat-output-views) { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.chat-output-views { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--fill); }
-.chat-output-views button { padding: 2px 8px; font: inherit; color: var(--text-muted); border-radius: var(--radius-sm); }
-.chat-output-views button:hover { color: var(--text); }
-.chat-output-views button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 :root .chat-tool-field .chat-tool-io {
   margin: 0;
   border: 1px solid var(--border);
@@ -378,3 +367,6 @@
 .chat-subagents-root-name svg { width: 18px; height: 18px; }
 /* A completed reply still exposes its date when the optional totals are absent. */
 .chat-message-actions[data-completed] { opacity: 1; }
+
+:root .conversation-draft-page .chat-draft-agents-scanning { margin: 0; padding: 12px 2px 4px; font-size: var(--ui-secondary-size); color: var(--text-muted); }
+:root .conversation-draft-page .chat-draft-agents-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 2px 4px; font-size: var(--ui-secondary-size); color: var(--text-muted); }

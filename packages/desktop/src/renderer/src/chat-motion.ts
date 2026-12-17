@@ -1,6 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChatToolStatus } from '@antumi/protocol'
 
 // How long a "just finished" mark stays, long enough for its animation to play out.
 const FINISHED_MS = 1200
@@ -22,11 +21,6 @@ export function useJustFinished(running: boolean, ms: number | null = FINISHED_M
     return () => clearTimeout(timer)
   }, [running, ms])
   return finished
-}
-
-// A completed run may include failed calls. Only the aggregate success gets a confirmation.
-export function useToolCompleted(status: ChatToolStatus | undefined): boolean {
-  return useJustFinished(status === 'running', 640) && status === 'done'
 }
 
 // A number that changes while mounted, marked each time it does, so a counter can tick as it

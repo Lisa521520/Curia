@@ -1,8 +1,8 @@
 /* Primary navigation and toolbar controls use one visible state ladder in every palette. */
 :root {
-  --primary-control-hover: color-mix(in srgb, var(--text) 8%, transparent);
-  --primary-control-selected: color-mix(in srgb, var(--text) 10%, transparent);
-  --primary-control-selected-hover: color-mix(in srgb, var(--text) 14%, transparent);
+  --primary-control-hover: var(--fill);
+  --primary-control-selected: var(--fill-2);
+  --primary-control-selected-hover: var(--fill-2);
 }
 
 :root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open),
@@ -54,4 +54,29 @@
 
 :root[data-ui-motion='on'] :is(.sidebar-navigation, .conversation-list-toolbar, .title-bar, .statusbar, .settings-nav) :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open, .sidebar-tool, .sidebar-add, .utility-panel-button, .settings-nav-item) {
   transition: background-color 150ms ease-out, color 120ms ease-out;
+}
+
+
+/* Shared hover format for common controls. Keep semantic/danger variants independent. */
+:root :is(.tool-button, .icon-button, .chat-picker, .menu-item, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, .menu-item-danger, [data-tone]):hover {
+  background: var(--fill);
+  color: var(--text);
+}
+:root :is(.tool-button, .icon-button, .chat-picker, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, [data-tone]):is([aria-expanded='true'], [aria-pressed='true']) {
+  background: var(--fill-2);
+  color: var(--text);
+}
+:root .menu-item[aria-expanded='true']:not(:disabled, [aria-disabled='true'], .menu-item-danger) {
+  background: var(--fill-2);
+  color: var(--text);
+}
+:root .sidebar-pinned-agent[data-menu-open] .sidebar-pinned-agent-open {
+  background: var(--fill-2);
+  color: var(--text);
+}
+:root :is(.tool-button, .icon-button, .chat-picker, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+}
+:root[data-ui-motion='on'] :is(.tool-button, .icon-button, .chat-picker, .menu-item, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees) {
+  transition: background-color 130ms ease-out, color 100ms ease-out, border-color 130ms ease-out;
 }

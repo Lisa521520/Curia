@@ -10,6 +10,7 @@ import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quot
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { promoteOpenedFile, recordOpenedFile } from '../recent-files'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
 import { FileImage } from './FileImage'
 import { FileTree } from './FileTree'
@@ -132,12 +133,25 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
     if (editor && active) updateFileTabs(key, (state) => revealedFile(state, roots, active.file.path))
   }, [editor, key, active?.file.path, active?.reveal, roots.join('\0')])
 
+  const tabStrip = useRef<HTMLDivElement>(null)
+  // Keep the active tab in sight when the open files overflow the bar.
+  useEffect(() => {
+    tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [state.active, state.tabs.length])
+
   const close = async (tab: FileTab) => {
     if (tab.dirty && !await askConfirm({ message: t('FileEditor.hasUnsavedChangesCloseAndDiscardThem', { value1: tab.file.path.split(/[\\/]/).at(-1) }), confirm: t('ConfirmDialog.discardAndClose'), danger: true })) return
     updateFileTabs(key, (state) => closedFile(state, tab.file.path))
     dropFileDraft(key, tab.file.path)
   }
-  const open = (file: ResolvedFile) => updateFileTabs(key, (state) => openedFile(state, file, null))
+  const open = (file: ResolvedFile) => {
+    recordOpenedFile(scope, file)
+    updateFileTabs(key, (state) => openedFile(state, file, null))
+  }
+  const selectTab = (tab: FileTab) => {
+    promoteOpenedFile(scope, tab.file)
+    updateFileTabs(key, (state) => ({ ...state, active: tab.file.path }))
+  }
   const showFolder = (folder: string) => updateFileTabs(key, (state) => revealedFolder({ ...state, tree: true }, roots, folder))
   // With a tree to browse, the bar stays even with the tree folded away, so it can be opened again.
   if (!active && !browsable) return <p className="inspector-empty muted">{t('FileEditor.clickAFileInTheChatToPreview')}</p>
@@ -153,10 +167,10 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   }}>
     <div className="file-editor-bar">
       {browsable && <button type="button" className="tool-button" aria-label={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} aria-pressed={state.tree} title={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} onClick={() => updateFileTabs(key, (state) => ({ ...state, tree: !state.tree }))}><SidebarIcon /></button>}
-      <div className="file-editor-tabs" role="tablist" aria-label={t('FileEditor.openFiles')}>
+      <div className="file-editor-tabs" role="tablist" aria-label={t('FileEditor.openFiles')} ref={tabStrip}>
         {state.tabs.map((tab) => <div className="file-editor-tab" key={tab.file.path} data-active={tab.file.path === state.active || undefined} data-dirty={tab.dirty || undefined}>
           <FileMenu scope={scope} file={tab.file} inPanel>
-            <button type="button" role="tab" aria-selected={tab.file.path === state.active} title={tab.dirty ? t('FileEditor.unsaved', { value1: tab.file.path }) : tab.file.path} onClick={() => updateFileTabs(key, (state) => ({ ...state, active: tab.file.path }))}>
+            <button type="button" role="tab" aria-selected={tab.file.path === state.active} title={tab.dirty ? t('FileEditor.unsaved', { value1: tab.file.path }) : tab.file.path} onClick={() => selectTab(tab)}>
               {name(tab)}
               {state.tabs.some((other) => other.file.path !== tab.file.path && name(other) === name(tab)) && <span className="muted"> · {tab.file.relative ?? tab.file.path}</span>}
             </button>

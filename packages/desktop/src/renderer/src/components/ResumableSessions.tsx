@@ -7,9 +7,10 @@ import { loadExternalSessions, resumeSession, useExternalSessions } from '../ext
 import { useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { useProviderProbes } from '../provider-probes'
-import { canResume, resumableSessions } from '../resumable-sessions'
-import { AgentIcon } from './icons'
+import { canResume, RESUMABLE_SHOWN, resumableSessions } from '../resumable-sessions'
+import { AgentIcon, ChevronDownIcon } from './icons'
 import { projectName } from './ProjectPicker'
+import { Popover } from './Popover'
 import './resumable-sessions.css'
 
 export function resumableSummary(count: number, agents: readonly AgentKind[]): string {
@@ -36,7 +37,7 @@ export function ResumableSessionList({ sessions, onResumed }: { sessions: readon
         <li key={`${session.agent}:${session.sessionId}`} className="resumable-session">
           <span className="overview-avatar" title={agentLabel(session.agent)}><AgentIcon agent={session.agent} /></span>
           <span className="resumable-session-main">
-            <span className="resumable-session-title" title={session.firstPrompt}>{session.title}</span>
+            <span className="resumable-session-title" title={session.title}>{session.title}</span>
             <span className="resumable-session-meta"><span>{agentLabel(session.agent)}</span><span className="resumable-session-project" title={session.cwd}>{projectName(session.cwd)}</span><span>{agoText(session.updatedAt)}</span>{session.source === 'desktop' && <span>{t('ResumableSessions.desktop')}</span>}{session.continuation === 'handoff' && <span title={t('ResumableSessions.handoffHint')}>{t('ResumableSessions.handoff')}</span>}</span>
           </span>
           <button type="button" className="button" disabled={busy !== null} aria-label={t('ResumableSessions.resumeLabel', { title: session.title })} onClick={() => void resume(session)}>
@@ -48,16 +49,97 @@ export function ResumableSessionList({ sessions, onResumed }: { sessions: readon
   )
 }
 
-export function HistorySessionsSettings() {
-  const open = useCore((state) => state.settingsOpen)
-  const connected = useCore((state) => state.connection === 'connected')
+export function useResumableSessions() {
   const environment = useCore((state) => state.environment)
   const providers = useCore((state) => state.modelProviders)
   const disabled = usePreferences((state) => state.disabledAgents)
   const probes = useProviderProbes((state) => state.probes)
-  const { sessions, loading } = useExternalSessions()
-  const [query, setQuery] = useState('')
+  const sessions = useExternalSessions((state) => state.sessions)
+  const loading = useExternalSessions((state) => state.loading)
   const history = resumableSessions(sessions ?? [], (agent) => canResume(agent, environment, disabled, providers, probes))
+  return { sessions, loading, history, environment }
+}
+
+// A history row as the rest of Curia lists one: a menu item, the whole row is the action.
+function DraftHistoryRow({ session, busy, onResume }: { session: ExternalSession; busy: string | null; onResume: (session: ExternalSession) => void }) {
+  return (
+    <button type="button" className="menu-item chat-draft-history-item" disabled={busy !== null} title={t('ResumableSessions.resume')}
+      aria-label={t('ResumableSessions.resumeLabel', { title: session.title })} onClick={() => onResume(session)}>
+      <span className="chat-draft-history-icon" aria-hidden="true"><AgentIcon agent={session.agent} /></span>
+      <span className="chat-draft-history-text">
+        <span className="chat-draft-history-title">{session.title}</span>
+        <span className="chat-draft-history-meta">{projectName(session.cwd)}</span>
+      </span>
+      <span className="chat-draft-history-side">{busy === session.sessionId ? t('ResumableSessions.resuming') : agoText(session.updatedAt)}</span>
+    </button>
+  )
+}
+
+// The new-conversation page offers the same history, from the list preloaded when the app connected.
+// The full list drops down in the app's own menu surface, with a search field first; three recent
+// chats sit flat on the page meanwhile, in the same row style as the sidebar.
+export function DraftHistorySessions() {
+  const connected = useCore((state) => state.connection === 'connected')
+  const { sessions, loading, history, environment } = useResumableSessions()
+  const coreRpc = useCore((state) => state.rpc)
+  const scansEnvironment = coreRpc ? coreRpc.features.includes('environment') : true
+  // Still looking (no cache yet, or the agent scan/refresh has not answered): don't say "none".
+  const pendingScan = loading || (scansEnvironment && environment === null)
+  const [expanded, setExpanded] = useState(false)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  // Refresh in the background when the page opens; the cached list stays visible meanwhile.
+  useEffect(() => { if (connected) void loadExternalSessions() }, [connected])
+  const all = history.all
+  const needle = query.trim().toLowerCase()
+  const matches = needle ? all.filter((session) => [session.title, session.firstPrompt, session.cwd, projectName(session.cwd), agentLabel(session.agent)]
+    .some((value) => value.toLowerCase().includes(needle))) : all
+  const close = () => { setExpanded(false); setQuery('') }
+  const resume = async (session: ExternalSession) => {
+    if (busy !== null) return
+    setBusy(session.sessionId)
+    try { if (await resumeSession(session)) close() } finally { setBusy(null) }
+  }
+  const rows = (list: readonly ExternalSession[]) => list.map((session) =>
+    <DraftHistoryRow key={`${session.agent}:${session.sessionId}`} session={session} busy={busy} onResume={(picked) => void resume(picked)} />)
+  return (
+    <section className="chat-draft-history" aria-label={t('Start.historyButton')}>
+      <div className="chat-draft-history-heading">
+        <h3 className="chat-draft-section-title">{t('Start.historyButton')}</h3>
+        {all.length > 0 && <div className="menu-anchor chat-draft-history-actions">
+          <button type="button" className="chat-picker chat-draft-history-toggle" aria-haspopup="menu" aria-expanded={expanded} onClick={() => expanded ? close() : setExpanded(true)}>
+            <span className="chat-picker-value">{getLocale() === 'en' ? `All ${all.length}` : `全部 ${all.length}`}</span>
+            <ChevronDownIcon />
+          </button>
+          {expanded && <Popover label={t('Start.historyButton')} align="end" side="below" onClose={close}>
+            <input className="input menu-search chat-draft-history-search" data-menu-search autoComplete="off"
+              aria-label={t('ResumableSessions.search')} placeholder={t('ResumableSessions.search')} value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                const first = matches[0]
+                if (first) void resume(first)
+              }} />
+            <div className="chat-draft-history-rows">{rows(matches)}</div>
+            {matches.length === 0 && <p className="menu-note">{t('ResumableSessions.noMatches')}</p>}
+          </Popover>}
+        </div>}
+      </div>
+      {all.length > 0
+        ? (!expanded && <div className="chat-draft-history-rows">{rows(all.slice(0, RESUMABLE_SHOWN))}</div>)
+        : sessions !== null && !pendingScan
+          ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
+          : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
+    </section>
+  )
+}
+
+export function HistorySessionsSettings() {
+  const open = useCore((state) => state.settingsOpen)
+  const connected = useCore((state) => state.connection === 'connected')
+  const { sessions, loading, history } = useResumableSessions()
+  const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const matches = history.all.filter((session) => [
     session.title, session.firstPrompt, session.cwd, projectName(session.cwd), agentLabel(session.agent)
@@ -66,13 +148,12 @@ export function HistorySessionsSettings() {
     if (open && connected) void loadExternalSessions()
   }, [open, connected])
   return (
-    <div className="history-sessions-settings">
+    <div className="history-sessions-settings" aria-busy={loading || undefined}>
       <div className="history-sessions-toolbar">
         <input type="search" className="input" value={query} placeholder={t('ResumableSessions.search')}
           aria-label={t('ResumableSessions.search')} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {!connected ? <p role="status">{t('SetupGuide.disconnected')}</p>
-        : loading || sessions === null ? <p role="status">{t('SetupGuide.findingSessions')}</p>
+      {sessions === null ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'SetupGuide.disconnected')}</p>
         : history.count === 0 ? <p role="status">{t('ResumableSessions.empty')}</p>
         : matches.length === 0 ? <p role="status">{t('ResumableSessions.noMatches')}</p>
         : <>

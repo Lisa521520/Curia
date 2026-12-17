@@ -7,10 +7,10 @@ import {
   resetVisualAppearance, setAppearanceColor, setAppearancePalette
 } from '../appearance-preferences'
 import { useAppearanceMode } from '../appearance'
-import { CopyButton } from './CopyButton'
 import { DownloadIcon, FolderIcon } from './icons'
 import { handleRadioKeys, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { ChatPicker } from './ChatPicker'
+import { cssFontFamily, systemFontFamilies } from '../system-fonts'
 import './lite-appearance-settings.css'
 
 const messages = {
@@ -20,7 +20,6 @@ const messages = {
   surface: ['背景', 'Background'],
   ink: ['前景', 'Foreground'],
   font: ['字体', 'Font'],
-  copy: ['复制主题配置', 'Copy theme settings'],
   import: ['导入 JSON 主题', 'Import JSON theme'],
   export: ['导出主题', 'Export theme'],
   invalidImport: ['无法读取有效的主题 JSON 文件。', 'Could not read a valid JSON theme file.'],
@@ -33,13 +32,14 @@ const messages = {
   language: ['语言', 'Language'],
   translucentSidebar: ['半透明侧边栏', 'Translucent sidebar'],
   translucentSidebarDescription: ['让背景透过侧边栏显示', 'Let the background show through the sidebar'],
+  translucentOpacity: ['侧边栏不透明度', 'Sidebar opacity'],
+  translucentOpacityDescription: ['拖动实时调整玻璃透明程度', 'Drag to adjust the glass opacity live'],
   motion: ['界面动效', 'Interface motion'],
   motionOn: ['开启', 'On'],
   motionOff: ['关闭', 'Off'],
   interfaceSize: ['界面字号', 'Interface font size'],
   readingSize: ['阅读字号', 'Reading font size'],
   codeSize: ['代码字号', 'Code font size'],
-  codeFont: ['等宽字体', 'Monospace font'],
   fontSerif: ['衬线', 'Serif'],
   fontSans: ['系统', 'System'],
   fontMono: ['等宽', 'Monospace']
@@ -87,13 +87,18 @@ export function LiteAppearanceSettings() {
   const palette = usePreferences((s) => s.palette)
   const colors = usePreferences((s) => s.appearanceColors)
   const uiFont = usePreferences((s) => s.uiFont)
+  const uiFontFamily = usePreferences((s) => s.uiFontFamily)
   const uiFontSize = usePreferences((s) => s.uiFontSize)
   const uiMotion = usePreferences((s) => s.uiMotion)
   const translucentSidebar = usePreferences((s) => s.translucentSidebar)
+  const translucentSidebarOpacity = usePreferences((s) => s.translucentSidebarOpacity)
   const language = usePreferences((s) => s.language)
   const chatFontSize = usePreferences((s) => s.chatFontSize)
   const terminalFontSize = usePreferences((s) => s.terminalFontSize)
-  const codeFontFamily = usePreferences((s) => s.codeFontFamily)
+  const [fonts, setFonts] = useState<string[]>([])
+  const loadFonts = () => void systemFontFamilies().then((found) => {
+    if (found) setFonts(found.filter((name) => name.length <= 200))
+  })
   const activeMode = useAppearanceMode()
   const activeColors = appearanceStyle(palette, colors, activeMode)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -123,6 +128,8 @@ export function LiteAppearanceSettings() {
       {colors[activeMode][key] && <button type="button" className="button ghost" aria-label={`${text(key)}：${text('restoreColor')}`} onClick={() => setAppearanceColor(activeMode, key, '')}>{text('restoreColor')}</button>}
       <ColorField labelId={labelId} color={activeColors[key]} onChange={(color) => setAppearanceColor(activeMode, key, color)} />
     </div>
+  const fontOptions = (names: string[], selected: string) => [...new Set([...names, ...(selected ? [selected] : [])])]
+    .map((name) => ({ value: 'family:' + name, label: name, fontFamily: cssFontFamily(name) }))
   return <div className="lite-appearance">
     <SettingsGroup title={text('style')}>
       <SettingsRow label={text('mode')} control={(labelId) =>
@@ -149,19 +156,33 @@ export function LiteAppearanceSettings() {
         <div className="lite-appearance-theme-actions">
           <button type="button" className="button" onClick={() => fileInput.current?.click()}><FolderIcon />{text('import')}</button>
           <button type="button" className="button" onClick={exportTheme}><DownloadIcon />{text('export')}</button>
-          <CopyButton label={text('copy')} text={exportVisualAppearance(activeMode)} />
         </div>
       } />
       {notice && <p className="lite-theme-notice" data-error={!notice.ok} role="status">{text(notice.ok ? 'imported' : 'invalidImport')}</p>}
       <SettingsRow label={text('translucentSidebar')} description={text('translucentSidebarDescription')} control={(labelId) =>
         <Toggle labelId={labelId} checked={translucentSidebar} onChange={(next) => setPreference('translucentSidebar', next)} />
       } />
+      <SettingsRow label={text('translucentOpacity')} description={text('translucentOpacityDescription')} control={(labelId) =>
+        <div className="lite-opacity-control">
+          <input type="range" min={20} max={95} step={1} value={translucentSidebarOpacity} disabled={!translucentSidebar}
+            aria-labelledby={labelId} onChange={(event) => setPreference('translucentSidebarOpacity', Number(event.target.value))} />
+          <output aria-live="polite">{translucentSidebarOpacity}%</output>
+        </div>
+      } />
     </SettingsGroup>
     <SettingsGroup title={text('typography')}>
       <SettingsRow label={text('font')} control={() =>
-        <ChatPicker label={text('font')} value={uiFont} placeholder="" placement="below" hideHeading
-          options={[{ value: 'serif', label: text('fontSerif') }, { value: 'sans', label: text('fontSans') }, { value: 'mono', label: text('fontMono') }]}
-          onChange={(next) => { if (next === 'serif' || next === 'sans' || next === 'mono') setPreference('uiFont', next) }} />
+        <ChatPicker label={text('font')} value={uiFontFamily ? 'family:' + uiFontFamily : uiFont} placeholder="" align="end" hideHeading onOpen={loadFonts}
+          options={[
+            { value: 'sans', label: text('fontSans') },
+            { value: 'serif', label: text('fontSerif'), fontFamily: 'ui-serif, Georgia, serif' },
+            { value: 'mono', label: text('fontMono'), fontFamily: 'monospace' },
+            ...fontOptions(fonts, uiFontFamily)
+          ]}
+          onChange={(next) => {
+            if (next.startsWith('family:')) setPreference('uiFontFamily', next.slice(7))
+            else if (next === 'serif' || next === 'sans' || next === 'mono') usePreferences.setState({ uiFont: next, uiFontFamily: '' })
+          }} />
       } />
       <SettingsRow label={text('interfaceSize')} control={(labelId) =>
         <Stepper labelId={labelId} value={uiFontSize} min={10} max={22} unit="px" onChange={(next) => setPreference('uiFontSize', next)} />
@@ -171,10 +192,6 @@ export function LiteAppearanceSettings() {
       } />
       <SettingsRow label={text('codeSize')} control={(labelId) =>
         <Stepper labelId={labelId} value={terminalFontSize} min={10} max={20} unit="px" onChange={(next) => setPreference('terminalFontSize', next)} />
-      } />
-      <SettingsRow label={text('codeFont')} control={(labelId) =>
-        <input className="input lite-appearance-font-input" aria-labelledby={labelId} value={codeFontFamily}
-          onChange={(event) => setPreference('codeFontFamily', event.target.value.slice(0, 200))} />
       } />
     </SettingsGroup>
     <SettingsGroup title={text('interface')}>

@@ -95,7 +95,7 @@
 .agent-template-dialog .modal-header, .agent-template-dialog-description { flex-shrink: 0; }
 .agent-template-dialog .modal-header h2 { font-size: calc(var(--ui-font-size, 16px) * 1.25); font-weight: 600; }
 .agent-template-dialog-description { margin: 0; font-size: var(--ui-secondary-size); line-height: 1.6; }
-.agent-template-dialog .agent-profile-templates { min-height: 0; overflow-y: auto; padding: 2px; }
+.agent-template-dialog .agent-profile-templates { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 2px; }
 .agent-template-list { list-style: none; margin: 0; padding: 0; }
 .agent-template-list > li { border-top: 1px solid var(--border); }
 .agent-template-list > li:last-child { border-bottom: 1px solid var(--border); }

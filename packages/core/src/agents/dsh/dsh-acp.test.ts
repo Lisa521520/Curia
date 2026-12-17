@@ -72,6 +72,32 @@ describe('DeepSeek Harness ACP', () => {
     expect(driver.ready()).toBe(true)
   })
 
+  it('treats a session held by another writer as lost so Curia can hand off', () => {
+    const driver = new AcpDriver(dshDialect, 'stage', { cwd: '/project', extraDirs: [], resume: 'session-65f209e7-8bb0-4f9d-8900-f5557857109b' })
+    const send = (frame: unknown) => driver.apply({ dir: 'out', at: 0, frame })
+    for (const frame of driver.due()) send(frame)
+    driver.apply({ dir: 'in', at: 1, frame: { id: 'dsh-init', result: initialized } })
+    const opening = driver.due().map((frame) => { send(frame); return Request.parse(frame) })
+    const open = opening[0]
+    if (!open) throw new Error('no opening frame')
+    expect(open.method).toBe('session/resume')
+    driver.apply({ dir: 'in', at: 2, frame: { id: open.id, error: { code: -32602, message: 'session/resume: session "session-65f209e7-8bb0-4f9d-8900-f5557857109b" is already owned by an active write handle' } } })
+    expect(driver.sessionLost()).toBe(true)
+    expect(driver.failure()).toContain('already owned by an active write handle')
+  })
+
+  it('does not treat an ordinary resume failure as a lost session', () => {
+    const driver = new AcpDriver(dshDialect, 'stage', { cwd: '/project', extraDirs: [], resume: 'persisted' })
+    const send = (frame: unknown) => driver.apply({ dir: 'out', at: 0, frame })
+    for (const frame of driver.due()) send(frame)
+    driver.apply({ dir: 'in', at: 1, frame: { id: 'dsh-init', result: initialized } })
+    const opening = driver.due().map((frame) => { send(frame); return Request.parse(frame) })
+    const open = opening[0]
+    if (!open) throw new Error('no opening frame')
+    driver.apply({ dir: 'in', at: 2, frame: { id: open.id, error: { code: -32603, message: 'session/resume: internal error' } } })
+    expect(driver.sessionLost()).toBe(false)
+  })
+
   it('refuses an official ACP without the Curia extension before opening a session', () => {
     const driver = new AcpDriver(dshDialect, 'stage', { cwd: '/project', extraDirs: [], resume: null })
     for (const frame of driver.due()) driver.apply({ dir: 'out', at: 0, frame })

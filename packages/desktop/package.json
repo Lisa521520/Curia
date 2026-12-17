@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Curia",
-  "version": "0.22.3-lite.85",
+  "version": "0.22.3-lite.214",
   "private": true,
   "description": "Curia desktop client",
   "repository": {
@@ -21,8 +21,11 @@
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.0",
+    "katex": "0.16.47",
     "playwright-core": "catalog:",
-    "qrcode": "1.5.4"
+    "qrcode": "1.5.4",
+    "rehype-katex": "7.0.1",
+    "remark-math": "6.0.0"
   },
   "devDependencies": {
     "@antumi/protocol": "workspace:*",
@@ -39,6 +42,7 @@
     "@types/css-tree": "3.2.0",
     "@types/node": "catalog:",
     "@types/papaparse": "5.3.16",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/ws": "catalog:",
@@ -71,7 +75,6 @@
     "vite": "^7.3.0",
     "ws": "catalog:",
     "zod": "catalog:",
-    "zustand": "5.0.15",
-    "@types/qrcode": "^1.5.6"
+    "zustand": "5.0.15"
   }
 }

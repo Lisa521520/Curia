@@ -12,12 +12,12 @@ import { perform, useChatImagesSupported, useChatOptionsSupported, useCore, useF
 import { hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
 import { agentEntries, antumiEntries, commandQuery, expandPrompt, isAgentCommand, takesArguments } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
-import { composeMessage, parseQuotes, readQuotes, removeQuote, replaceQuotes, setQuoteNote, setQuotes, useQuotes, type ChatQuote } from '../chat-quotes'
+import { composeMessage, parseQuotes, readQuotes, removeQuote, replaceQuotes, setQuoteNote, setQuoteText, setQuotes, useQuotes, type ChatQuote } from '../chat-quotes'
 import { takeDraft } from '../chat-drafts'
 import { endMessageEdit, messageEditOf, setMessageEditSubmitting, setRestoreFiles, useMessageEdit, type MessageEdit } from '../message-edits'
 import { messageReferences, shiftMentions, readMentionedText, writeMentionedText } from '../chat-mentions'
 import { saidText, useChat } from '../chat-state'
-import { QuoteCards } from './ChatQuoteCards'
+import { QuotePreview } from './ChatQuoteCards'
 import { agentLabel } from '../labels'
 import { currentShortcutLabel, isShortcut, recordingShortcut } from '../keyboard-shortcuts'
 import { usePreferences } from '../preferences'
@@ -31,7 +31,7 @@ import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar, switchesProvider } from './ChatOptionsBar'
 import { RouteBadge } from './RouteBadge'
 import { ConversationHeaderContext } from './conversation-header-context'
-import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, HandoffProviderPicker, useComposerHandoff } from './ChatHandoff'
+import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, CloseIcon, EnterIcon, PencilIcon, SendIcon, StopIcon } from './icons'
 import { beginComposerWork, composerDraft, composerPending, EMPTY_DRAFT, finishComposerWork, invalidateComposerWork, saveComposerDraft, updateComposerDraft, useComposerPending, useQueuedEdits } from '../composer-drafts'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -237,6 +237,8 @@ type ComposerInput = ReturnType<typeof useMentionedText> & {
   attached: ReturnType<typeof useComposerImages>
   quotes: readonly ChatQuote[]
   onQuoteNote: (id: string, note: string) => void
+  onQuoteText: (id: string, text: string) => void
+  onClearQuotes: () => void
   onRemoveQuote: (id: string) => void
 }
 
@@ -287,6 +289,8 @@ function ConversationComposer(props: ComposerProps) {
     <ComposerBody {...props} hidden={Boolean(editing)} input={{
       ...input, attached, quotes,
       onQuoteNote: (quoteId, note) => setQuoteNote(id, quoteId, note),
+      onQuoteText: (quoteId, text) => setQuoteText(id, quoteId, text),
+      onClearQuotes: () => replaceQuotes(id, []),
       onRemoveQuote: (quoteId) => removeQuote(id, quoteId)
     }} />
   </>
@@ -306,6 +310,8 @@ function HistoryComposer({ editing, ...props }: ComposerProps & { editing: Messa
   return <ComposerBody {...props} editing={editing} input={{
     ...input, attached, quotes,
     onQuoteNote: (id, note) => setHistoryQuotes((current) => current.map((quote) => quote.id === id ? { ...quote, note } : quote)),
+    onClearQuotes: () => setHistoryQuotes([]),
+    onQuoteText: (id, text) => { if (text.trim()) setHistoryQuotes((current) => current.map((quote) => quote.id === id ? { ...quote, text: text.trim() } : quote)) },
     onRemoveQuote: (id) => setHistoryQuotes((current) => current.filter((quote) => quote.id !== id))
   }} />
 }
@@ -384,7 +390,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const handoff = useComposerHandoff(conversation, attached.images)
   const handingOff = editing || hidden ? null : handoff.target?.agent ?? null
   // The toolbar shows for a running agent's state, or for the next start's saved choices.
-  const optionsBar = optionsSupported && (conversation.sessionId !== null ? Boolean(state) : Boolean(conversation.chatOptions))
+  const optionsBar = optionsSupported && (Boolean(conversation.discussionId) || (conversation.sessionId !== null ? Boolean(state) : Boolean(conversation.chatOptions)))
   const suggestion = !editing && !handingOff && offered && offered !== dismissed && text === '' && attached.images.length === 0 && quotes.length === 0 && !surface.sendBlocker ? offered : null
   const canSteer = !editing && !handingOff && queueable && steerable && canSend
   // An agent that takes nothing into its turn is stopped instead, and the message goes as the next.
@@ -665,8 +671,8 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
       ))}
       {!hidden && commandMenu.menu}
       {!hidden && mentionMenu.menu}
-      {!hidden && quotes.length > 0 && <QuoteCards
-        quotes={quotes} onNote={input.onQuoteNote} onRemove={input.onRemoveQuote}
+      {!hidden && quotes.length > 0 && <QuotePreview
+        quotes={quotes} onNote={input.onQuoteNote} onText={input.onQuoteText} onRemove={input.onRemoveQuote} onClear={input.onClearQuotes}
         onDone={() => mentionMenu.inputProps.input.current?.focus()}
       />}
       {!hidden && imagesSupported && <ChatImageStrip images={attached.images} uploading={attached.uploading} onRemove={attached.remove} />}
@@ -724,7 +730,6 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
         {handingOff ? (
           <>
             <HandoffModePicker conversationId={id} handoff={handoff} />
-            <HandoffProviderPicker conversationId={id} agent={handingOff} />
             <span className="chat-dock-spacer" />
             <HandoffModelPicker conversationId={id} agent={handingOff} />
           </>

@@ -15,6 +15,8 @@ export type TaskProviderSelection = {
 // agent has its own launch selection. An explicitly missing provider stays visible as unavailable.
 export function taskLaunchProvider(task: TaskRoute, conversation: ConversationRoute | undefined, providers: readonly ModelProvider[], agent: AgentKind | null = task.agent, picked?: string | null): TaskProviderSelection {
   const routeReady = !task.conversationId || conversation !== undefined
+  // DSH always runs on its own configuration: an old Curia provider left in a task's launch is ignored.
+  if (agent === 'dsh') return { providerId: null, providerFixed: false, routeReady, onProvider: false }
   const providerFixed = Boolean(task.conversationId && (!conversation || conversation.agent === agent))
   const providerId = providerFixed ? (conversation ? conversation.modelProvider ?? null : task.launch.modelProvider ?? null)
     : (picked === undefined ? task.launch.modelProvider ?? null : picked)

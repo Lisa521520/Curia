@@ -21,7 +21,7 @@ export function FileMenuItems({ scope, file, line = null, inPanel = false, onClo
     <MenuItem label={t('FileMenu.copyAbsolutePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.path))} />
     {file.relative !== null && <MenuItem label={t('FileMenu.copyProjectRelativePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.relative ?? file.path))} />}
     {canRevealFile() && <MenuItem label={t('FileMenu.showIn', { FILE_MANAGER: FILE_MANAGER() })} icon={<FolderIcon />} onSelect={() => act(() => revealResolvedFile(file))} />}
-    {canOpenFile() && <MenuItem label={t('FileMenu.openWithSystemDefaultApp')} icon={<ExternalIcon />} onSelect={() => act(() => openResolvedFile(file))} />}
+    {canOpenFile() && <MenuItem label={t('FileMenu.openWithSystemDefaultApp')} icon={<ExternalIcon />} onSelect={() => act(() => openResolvedFile(file, scope))} />}
   </>
 }
 

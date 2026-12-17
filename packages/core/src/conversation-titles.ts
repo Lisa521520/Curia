@@ -1,4 +1,4 @@
-import { isHelper, type ChatItem, type Conversation, type ConversationMessage, type TitleNaming } from '@antumi/protocol'
+import { isHelper, plainTeamMentions, type ChatItem, type Conversation, type ConversationMessage, type TitleNaming } from '@antumi/protocol'
 import type { ConversationStore } from './conversation-store'
 
 export type TitleGenerator = (conversation: Conversation, prompt: string) => Promise<string>
@@ -6,7 +6,9 @@ export type TitleGenerator = (conversation: Conversation, prompt: string) => Pro
 export function cleanConversationTitle(text: string): string | null {
   const lines = text.trim().split(/\r?\n/).filter((line) => line.trim())
   if (lines.length !== 1) return null
-  const title = lines[0]?.replace(/^\s*(?:#+\s*|标题[：:]\s*)/, '').replace(/^["“「『`]+|["”」』`]+$/g, '')
+  // User messages contain serialized mentions. Keep their readable labels, including legacy
+  // titles whose antumi://squad URL was already clipped at 40 characters; never expose the URI.
+  const title = plainTeamMentions(lines[0] ?? '').replace(/^\s*(?:#+\s*|标题[：:]\s*)/, '').replace(/^["“「『`]+|["”」』`]+$/g, '')
     .replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim() ?? ''
   return title ? [...title].slice(0, 40).join('') : null
 }

@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Launch, LaunchHost } from '@antumi/protocol/node'
-import { detectDsh, dshOverlay, prepareDshProfile } from './dsh-cli'
+import { detectDsh, dshOverlay, inheritDshChatBundles, prepareDshProfile } from './dsh-cli'
 
 const desktopBin = 'D:\\DeepSeek Harness\\resources\\runtime\\cli\\bin'
 const npmBin = 'C:\\Users\\user\\AppData\\Roaming\\npm'
@@ -28,49 +28,63 @@ const npmShim = [
   'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\' + npmEntry + '" %*'
 ].join('\r\n')
 
-function windowsProbe(shim = npmShim, extraFiles: [string, string][] = []) {
-  const files = new Map([
-    [desktopDsh, desktopShim], [npmDsh, shim], [cliScript, ''], [manifestPath(npmBin), manifest()],
+const desktopExe = path.win32.join('D:\\DeepSeek Harness', 'DeepSeek Harness.exe')
+const desktopScript = path.win32.join('D:\\DeepSeek Harness', 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
+function windowsProbe(shim = npmShim, extraFiles: [string, string][] = [], desktopVersion = '0.3.0-rc.2\r\n', withDesktop = true) {
+  const files = new Map<string, string>([
+    [npmDsh, shim], [cliScript, ''], [manifestPath(npmBin), manifest()],
     [path.win32.join(npmBin, 'dsh'), '#!/bin/sh'], [path.win32.join(nodeBin, 'node.exe'), ''],
+    ...(withDesktop ? [[desktopDsh, desktopShim], [desktopExe, ''], [desktopScript, '']] as [string, string][] : []),
     ...extraFiles
   ])
   const host: LaunchHost = { platform: 'win32', isFile: (file) => files.has(file), isExecutable: (file) => files.has(file), read: (file) => files.get(file) ?? null }
-  const output = vi.fn(async (_launch: Launch) => '0.2.2-rc.5\r\n')
+  const output = vi.fn(async (launch: Launch) => launch.file === desktopExe ? desktopVersion : '0.2.2-rc.5\r\n')
   return { host, output }
 }
 
 describe('Windows DSH detection', () => {
   it.each([[desktopBin, npmBin, nodeBin], [npmBin, desktopBin, nodeBin]].map((dirs) => dirs.join(';')))(
-    'selects the standalone npm CLI on %s',
+    'prefers the DeepSeek Harness desktop CLI from 0.3 on %s',
     async (searchPath) => {
       const probe = windowsProbe()
-      expect(await detectDsh(searchPath, 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
-      expect(probe.output).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        file: path.win32.join(nodeBin, 'node.exe'),
-        args: [cliScript, '--version']
+      expect(await detectDsh(searchPath, 'win32', probe)).toMatchObject({ status: 'ok', path: desktopDsh, version: '0.3.0-rc.2' })
+      expect(probe.output).toHaveBeenCalledWith(expect.objectContaining({
+        file: desktopExe,
+        args: ['--expose-internals', desktopScript, '--version'],
+        env: expect.objectContaining({ ELECTRON_RUN_AS_NODE: '1' })
       }))
     }
   )
 
-  it('offers the standalone CLI when only the desktop launcher is available', async () => {
-    const probe = windowsProbe(npmShim.replace('@deepseek-ai\\dsh', 'other-package'))
+  it.each(['0.3.0-rc.2', '0.3.1', 'v1.0.0+build.7'])('accepts the desktop CLI reporting %s', async (version) => {
+    const probe = windowsProbe(npmShim, [], version + '\n')
+    expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe))
+      .toEqual({ status: 'ok', path: desktopDsh, version: version.replace(/^v/, ''), signedIn: null })
+  })
+
+  it('uses the standalone npm CLI when the desktop CLI is older than 0.3', async () => {
+    const probe = windowsProbe(npmShim, [], '0.2.2-rc.5\r\n')
+    expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
+  })
+
+  it('offers the standalone CLI when only an old desktop launcher is available', async () => {
+    const probe = windowsProbe(npmShim.replace('@deepseek-ai\\dsh', 'other-package'), [], '0.2.2-rc.5\r\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({
       status: 'unknown', path: desktopDsh, problem: 'probe-failed', requiresStandaloneCli: true
     })
-    expect(probe.output).not.toHaveBeenCalled()
   })
 
-  it.each(['0.2.2-rc.2', '0.2.3-alpha.2', 'v1.0.0+build.7'])('accepts the reported DSH version %s', async (version) => {
-    const probe = windowsProbe()
+  it.each(['0.2.2-rc.2', '0.2.3-alpha.2', 'v0.9.0+build.7'])('accepts the npm CLI reporting version %s', async (version) => {
+    const probe = windowsProbe(npmShim, [], '0.3.0-rc.2\r\n', false)
     probe.output.mockResolvedValueOnce(version + '\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe))
       .toEqual({ status: 'ok', path: npmDsh, version: version.replace(/^v/, ''), signedIn: null })
   })
 
   it('reports a probe failure when the standalone CLI cannot start', async () => {
-    const probe = windowsProbe()
+    const probe = windowsProbe(npmShim, [], '0.3.0-rc.2\r\n', false)
     const searchPath = [desktopBin, npmBin, nodeBin].join(';')
-    probe.output.mockRejectedValueOnce(new Error('could not start'))
+    probe.output.mockRejectedValue(new Error('could not start'))
     expect(await detectDsh(searchPath, 'win32', probe)).toEqual({
       status: 'unknown', path: npmDsh, version: null, problem: 'probe-failed', signedIn: null
     })
@@ -83,14 +97,13 @@ describe('Windows DSH detection', () => {
     const otherScript = path.win32.join(otherBin, otherEntry)
     const probe = windowsProbe(npmShim, [
       [otherDsh, npmShim.replace(npmEntry, otherEntry)], [otherScript, ''], [manifestPath(otherBin), manifest('dist/cli.mjs')]
-    ])
+    ], '0.3.0-rc.2\r\n', false)
     probe.output.mockResolvedValueOnce('').mockResolvedValueOnce('1.0.0\n')
     expect(await detectDsh([desktopBin, npmBin, '"' + otherBin + '"', nodeBin].join(';'), 'win32', probe))
       .toMatchObject({ status: 'ok', path: otherDsh, version: '1.0.0' })
     expect(probe.output).toHaveBeenLastCalledWith(expect.objectContaining({ args: [otherScript, '--version'] }))
   })
 })
-
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))) })
 
@@ -173,5 +186,42 @@ describe('DSH stage overlay', () => {
     expect(dshOverlay(false)).not.toContain('llm-pi-ai')
     expect(dshOverlay(true)).toContain('- id: skill-filesystem')
     expect(dshOverlay(true)).toContain('- id: llm-pi-ai')
+    expect(dshOverlay(false)).toContain('- id: permission')
+    expect(dshOverlay(true)).toContain('antumi-auto')
+    expect(dshOverlay(false)).not.toContain('optional-terminal-panel')
+    expect(dshOverlay(false, true)).toContain('- id: optional-terminal-panel\n  disabled: true')
+  })
+})
+
+describe('inheriting the desktop profile’s chat bundles', () => {
+  async function homeWith(desktop: string[] | null, ours: string[] = ['@deepseek-ai/dsh-base', '@antumi/dsh-runtime']) {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-bundles-'))
+    roots.push(root)
+    const write = async (name: string, manifest: unknown) => {
+      await mkdir(path.join(root, 'profiles', name), { recursive: true })
+      await writeFile(path.join(root, 'profiles', name, 'package.json'), JSON.stringify(manifest))
+    }
+    await write('antumi-lite', { name: 'dsh-profile-antumi-lite', dsh: { profile: { bundles: ours } } })
+    if (desktop !== null) await write('desktop', { dsh: { profile: { bundles: desktop } } })
+    return root
+  }
+  const bundlesOf = async (root: string) => JSON.parse(await readFile(path.join(root, 'profiles', 'antumi-lite', 'package.json'), 'utf8')).dsh.profile.bundles as string[]
+
+  it('adds only the chat bundles the user has in their desktop profile', async () => {
+    const root = await homeWith(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-experimental-ralph-bundle', '@deepseek-ai/dsh-experimental-tool-worktree'])
+    await inheritDshChatBundles(root)
+    expect(await bundlesOf(root)).toEqual(['@deepseek-ai/dsh-base', '@antumi/dsh-runtime', '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-experimental-ralph-bundle'])
+  })
+
+  it('takes back a chat bundle the user removed from their desktop profile', async () => {
+    const root = await homeWith(['@deepseek-ai/dsh-base'], ['@deepseek-ai/dsh-base', '@antumi/dsh-runtime', '@deepseek-ai/dsh-experimental-ralph-bundle'])
+    await inheritDshChatBundles(root)
+    expect(await bundlesOf(root)).toEqual(['@deepseek-ai/dsh-base', '@antumi/dsh-runtime'])
+  })
+
+  it('leaves our profile alone when there is no desktop profile', async () => {
+    const root = await homeWith(null, ['@deepseek-ai/dsh-base', '@antumi/dsh-runtime', '@deepseek-ai/dsh-experimental-ralph-bundle'])
+    await inheritDshChatBundles(root)
+    expect(await bundlesOf(root)).toEqual(['@deepseek-ai/dsh-base', '@antumi/dsh-runtime', '@deepseek-ai/dsh-experimental-ralph-bundle'])
   })
 })

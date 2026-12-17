@@ -63,7 +63,7 @@ afterEach(() => {
 })
 
 describe('new conversation from current settings', () => {
-  it.each(['develop', 'readOnly'] as const)('opens a %s profile draft with its avatar, controls and selected account', async (capability) => {
+  it.each(['develop', 'readOnly'] as const)('opens a %s profile draft with its avatar and controls', async (capability) => {
     const { rpc, sent } = connect(['conversation-configuration', 'chat-options', 'conversation-accounts'])
     useCore.setState({ agentProfiles: { [profile.id]: { ...profile, capability } }, accounts })
     const opening = newConversationFrom(source)
@@ -74,7 +74,7 @@ describe('new conversation from current settings', () => {
     expect(html).toContain('代码审查</h2>')
     expect(html).toContain('class="agent-avatar"')
     expect(html).not.toContain('role="radiogroup"')
-    expect(html).toContain('aria-label="账号：work"')
+    expect(html).not.toContain('aria-label="账号：')
     const permission = html.match(/<button[^>]*aria-label="权限模式：[^"]*"[^>]*>/)?.[0]
     expect(permission).toBeDefined()
     if (capability === 'readOnly') {
@@ -83,7 +83,7 @@ describe('new conversation from current settings', () => {
     } else expect(permission).not.toContain('disabled=""')
   })
 
-  it.each(['provider', 'profile-provider', 'removed-account'] as const)('drops the copied account for %s', async (change) => {
+  it.each(['provider', 'profile-provider', 'removed-account'] as const)('keeps the bar free of the copied account and provider for %s', async (change) => {
     const { rpc, sent } = connect(['conversation-configuration', 'chat-options', 'conversation-accounts'])
     const provider = '44444444-4444-4444-8444-444444444444'
     useCore.setState({ accounts, agentProfiles: { [profile.id]: { ...profile, modelProvider: change === 'profile-provider' ? provider : null } } })
@@ -93,10 +93,8 @@ describe('new conversation from current settings', () => {
     } }))
     await opening
     const html = renderToStaticMarkup(createElement(ConversationDraft))
-    expect(html).not.toContain('aria-label="账号：work"')
-    if (change === 'removed-account') expect(html).toContain('aria-label="账号：当前账号"')
-    else expect(html).not.toContain('aria-label="账号：')
-    if (change === 'profile-provider') expect(html).toMatch(/<button[^>]*aria-label="服务商：[^"]*"[^>]*disabled=""/)
+    expect(html).not.toContain('aria-label="账号：')
+    expect(html).not.toContain('aria-label="服务商：')
   })
 
   it.each(['missing', 'archived', 'channels', 'agent-changed'] as const)('opens an ordinary draft when its local profile is %s', async (change) => {
@@ -110,7 +108,7 @@ describe('new conversation from current settings', () => {
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('role="radiogroup"')
     expect(html).toContain('aria-label="权限模式：计划模式"')
-    expect(html).toContain('aria-label="账号：work"')
+    expect(html).not.toContain('aria-label="账号：')
   })
 
   it('uses distinct component and composer keys for reused configurations sharing a profile', async () => {
@@ -136,7 +134,7 @@ describe('new conversation from current settings', () => {
     expect(composerDraft(previous.key)).toEqual(EMPTY_DRAFT)
     expect(composerDraft(current.key)).toEqual(EMPTY_DRAFT)
     const html = renderToStaticMarkup(createElement(ConversationDraft))
-    expect(html).toContain('aria-label="账号：personal"')
+    expect(html).not.toContain('aria-label="账号：')
     expect(html).toContain('aria-label="权限模式：自动批准"')
     expect(html).not.toContain('old composer')
   })

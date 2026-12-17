@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { completedDeliveries } from './conversation-export'
 import { channelPlatform, branchSwitchMessage, withoutBranchSwitchNote, delegationWritingMessage, withoutDelegationWritingNote, chatReferencesFor, chatReferencesIn, validChatReferences, canHaveHelper, helperAllowsMode, isHelper, agentDescriptor, agentSupportsReadOnly, modelPrice, providerEndpoint, type CostBaseline, canAddConversationProject, checkEditAdditionalProjects, checkSwitchBranch, handoffMessage, isPlanApproval, parseHandoffMessage, MAX_TASK_REPOS, type AgentKind, type ChatCatalog, type ChatImage, type ChatItem, type ChatModel, type ChatOption, type ChatSettings, type CommitPushResult, type CommitResult, type PushResult, type Conversation, type ConversationMessage, type ConversationSearchHit, type ConversationStage, type FileDiff, type FolderChanges, type ProjectBranches, type ProjectHead, type ChatDecision, type KnowledgeBase, type TaskSource, type UnattendedMode, type ChatPermissionMode, CHAT_PERMISSION_MODES, startModes, unattendedPermission, isAntumiRequest , PROCESS_OWNER_ENV, processOwner, parseProcessOwner } from '@antumi/protocol'
 import type { DaemonEvent, SessionInfo } from '@antumi/protocol/node'
-import { ALLOW_SITE_ALWAYS, MEMORY_NOTE_TOOL, canReuseConversation, forChannels, DEFAULT_ACCOUNT, plainTeamMentions, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
+import { discussionMemberMode, type DiscussionPermissionMode, ALLOW_SITE_ALWAYS, MEMORY_NOTE_TOOL, canReuseConversation, forChannels, DEFAULT_ACCOUNT, plainTeamMentions, type ConversationChannel, type ConversationConfiguration, type TaskLaunchOptions } from '@antumi/protocol'
 import { channelPrompt } from './channel-prompt'
 import type { RunMeasure } from './agent-run-store'
 import type { AttachmentStore } from './attachment-store'
@@ -39,6 +39,7 @@ import { resolveStart } from './task-start'
 import { commitAll, commitAndPush, pushBranch } from './project-commit'
 import type { ProjectRegistry } from './project-registry'
 import { Rejection } from './rejection'
+import { historyUnattended, type HistorySubject } from './history-consent'
 import type { UsageReport } from './usage-source'
 import { normalizeRepoPath, prepareConversationWorktrees, projectHead, restoreWorktree } from './workspace'
 import { worktreeRoots, type WorktreeRoots, type WorktreeRootsInput } from './worktree-roots'
@@ -434,6 +435,9 @@ export class ConversationService {
   // the provider for it, which wins over the route it last ran on here. previous: the agent's last
   // stage, given where it is not the conversation's (a fork yet to be made keeps only some).
   private routeFor(conversation: Pick<Conversation, 'id' | 'modelProvider'>, agent: AgentKind, rerouted = false, previous = this.store.latestStage(conversation.id, agent)): RouteDecision {
+    // DSH chats always run on DSH's own configuration; whatever provider an older Curia setting
+    // recorded for them is ignored (see decideRoute).
+    if (agent === 'dsh') return { kind: 'own', unsupported: false }
     const chosen = conversation.modelProvider ?? null
     const resolved = chosen === null ? null : this.providers?.resolve(chosen) ?? null
     const explicit = this.store.chatOptions(conversation.id).providerExplicit
@@ -516,6 +520,57 @@ export class ConversationService {
       [...active.values()].filter((kind) => kind === agent).length < (this.agentConcurrency[agent] ?? DEFAULT_AGENT_CONCURRENCY)
   }
 
+  // A mode change must not run alongside a member launch or outstanding approval.
+  // Keep every member reserved until the discussion row has been committed.
+  async changeDiscussionPermission(
+    discussionId: string, ids: string[], mode: DiscussionPermissionMode, commit: () => void
+  ): Promise<void> {
+    const members = ids.map(id => {
+      const member = this.get(id)
+      if (member.discussionId !== discussionId || member.workspaceReadOnly || member.planOnly || member.channel ||
+        this.configurationChanges.has(id) || this.launching.has(id) || this.retiring.has(id) ||
+        this.gitSending.has(id) || this.serialActions.has(id) || this.deferredOpenings.has(id) ||
+        this.store.pendingLaunch(id) || this.chats.request(id) || member.starting ||
+        (member.sessionId && (this.stopping.has(member.sessionId) || this.awaitingMessage(id) || !this.agentIdle(id)))) {
+        throw new Rejection('discussion-member-busy')
+      }
+      return member
+    })
+    for (const id of ids) this.configurationChanges.add(id)
+    try {
+      for (const member of members) {
+        const adapter = adapterOf(member.agent)
+        const previous = this.store.latestStage(member.id, member.agent)
+        const backend = (previous ? previous.backend ?? agentDescriptor(member.agent).legacyBackend : null)
+          ?? (await adapter.resolveBackend?.()) ?? null
+        const wanted = discussionMemberMode(member.agent, mode)
+        const supported = adapter.permissionModesFor?.(backend) ?? adapter.permissionModes
+        if (!supported.includes(wanted) && !(wanted === 'bypass' && agentDescriptor(member.agent).capabilities.bypass)) {
+          throw new Rejection('chat-option-invalid', '成员当前的运行环境不支持此权限')
+        }
+      }
+      // A fresh stage picks up the new policy. Existing messages and provider
+      // session IDs remain intact; a failed stop leaves the old group setting.
+      for (const member of members) {
+        if (!member.sessionId) continue
+        const id = member.id
+        if (this.store.get(id)?.sessionId !== member.sessionId || !this.agentIdle(id) || this.chats.request(id)) {
+          throw new Rejection('discussion-member-busy')
+        }
+        await this.stop(id)
+      }
+      if (ids.some(id => {
+        const member = this.store.get(id)
+        return !member || member.discussionId !== discussionId || member.sessionId ||
+          this.launching.has(id) || this.store.pendingLaunch(id) || this.chats.request(id)
+      })) throw new Rejection('discussion-member-busy')
+      commit()
+    } finally {
+      for (const id of ids) this.configurationChanges.delete(id)
+    }
+    for (const id of ids) this.changed(this.get(id))
+  }
+
   // Task summaries are opt-in; older clients expect only free conversations. A group chat's members
   // are never listed: a client that does not know group chats would show them as its own. Nor is
   // one opened for a chat platform's asker, which is not the user's to speak in.
@@ -562,6 +617,43 @@ export class ConversationService {
     if (!(await lstat(directory)).isDirectory()) throw new Rejection('visualization-path-invalid')
     return directory
   }
+  private readonly historyStartedAt = Date.now()
+  private cancelHistory: ((id: string) => void) | undefined
+
+  setHistoryCanceller(cancel: (id: string) => void): void {
+    this.cancelHistory = cancel
+  }
+
+  historySubject(id: string, ancestry: {
+    squadLeader(runId: string): string | null
+    teamCaller(taskId: string): string | null
+  }): HistorySubject | null {
+    const conversation = this.store.get(id)
+    if (!conversation?.sessionId || conversation.channel) return null
+    const stage = this.store.activeStage(id)
+    const turnRef = this.chats.activeTurnRef(id)
+    if (!turnRef || !stage || stage.sessionId !== conversation.sessionId) return null
+    const selected = this.store.chatOptions(id)[stage.agent]?.model
+    return {
+      conversationId: id, conversationTitle: conversation.title, sessionId: conversation.sessionId,
+      stageId: stage.id, turnRef, agent: stage.agent, providerName: stage.route?.name || null,
+      model: selected || stage.route?.defaultModel || null,
+      unattended: historyUnattended(conversation, {
+        ...ancestry,
+        get: (parent) => this.store.get(parent),
+        unattended: (parent) => this.isUnattended(parent) || this.unverifiedHistoryTurn(parent)
+      })
+    }
+  }
+
+  private unverifiedHistoryTurn(id: string): boolean {
+    if (!this.chats.activeTurnRef(id)) return false
+    // Unattended state is in memory. A turn recovered after a core restart is not known to have
+    // been started interactively. A new turn in the same session can still ask.
+    const startedAt = this.chats.turnStartedAt(id)
+    return startedAt === null || startedAt < this.historyStartedAt
+  }
+
   messages(id: string): ConversationMessage[] { this.get(id); return this.store.messages(id) }
 
   // An explicit desktop export takes the whole normalized chat history, not just the
@@ -780,6 +872,11 @@ export class ConversationService {
     discussion: { id: string; title: string } | null = null,
     squad: { runId: string; readOnly: boolean; referencePaths?: readonly string[] } | null = null
   ): Promise<Conversation> {
+    // DSH always runs on its own configuration: an older caller (task / squad / profile editor)
+    // may still pass a Curia provider or a provider-encoded model for a DSH conversation. Ignore both.
+    if (agent === 'dsh' && (start.modelProvider || start.model?.startsWith('["antumi-'))) {
+      start = { ...start, ...(start.modelProvider ? { modelProvider: undefined } : {}), ...(start.model?.startsWith('["antumi-') ? { model: undefined, effort: undefined } : {}) }
+    }
     if (start.helperOf) {
       const parent = this.get(start.helperOf)
       if (this.retiring.has(parent.id) || !canHaveHelper(parent) || routine || discussion || squad || start.worktree || start.branch) throw new Rejection('invalid-params', '这个会话不能创建小助手')
@@ -1229,7 +1326,7 @@ export class ConversationService {
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (this.launching.has(id)) throw new Rejection('conversation-running')
     if (current.sessionId && this.chats.activity(id) !== null) return this.ready(current)
-    if (allowBypass !== undefined) this.store.setChatOptions(id, { allowBypass })
+    if (allowBypass !== undefined && !current.discussionId) this.store.setChatOptions(id, { allowBypass })
     if (current.sessionId) await this.stop(id)
     // Marked before anything reads the launch's end: those that react to it run on a later tick.
     return this.ready(await this.start(id, current.agent, '', false, { readable, skipProjectSetup, byUser, beforeStart }))
@@ -1488,7 +1585,12 @@ export class ConversationService {
     const created = this.store.create(agent, source.workspacePath, source.projectPaths, id, this.store.projectStarts(sourceId))
     this.store.setForkedFrom(id, sourceId)
     this.store.setModelProvider(id, source.modelProvider ?? null)
-    this.store.setChatOptions(id, this.store.chatOptions(sourceId))
+    const inherited = this.store.chatOptions(sourceId)
+    // A branch is a new single conversation. A grant confirmed for a group
+    // must not follow a member out of that group.
+    this.store.setChatOptions(id, source.discussionId
+      ? { ...inherited, permissionMode: discussionMemberMode(agent, 'ask'), allowBypass: false }
+      : inherited)
     // The same agent as the source, held to the same role, folders and limits.
     if (source.profile) this.store.setProfile(id, source.profile)
     if (source.workspaceReadOnly) this.store.setWorkspaceReadOnly(id, true)
@@ -1754,11 +1856,30 @@ export class ConversationService {
       try {
         return await this.startStage(current, agent, note, handoff, launch, null)
       } catch (error) {
-        // The session it resumed has gone (Cursor keeps one only once a turn got somewhere): it
-        // starts afresh from a handoff instead.
-        const lost = this.store.latestStage(id, agent)?.providerSessionId
-        if (!(error instanceof Rejection && error.reason === 'chat-session-lost') || !lost || this.store.pendingLaunch(id)) throw error
-        return await this.startStage(current, agent, note, handoff, launch, lost)
+        // The session it resumed has gone (Cursor keeps one only once a turn got somewhere), or is
+        // held by another writer (DSH Desktop): it starts afresh from a handoff instead. The failed
+        // launch is torn down asynchronously, so wait out its pendingLaunch (bounded) first.
+        if (error instanceof Rejection && error.reason === 'chat-session-lost') {
+          // DSH's failed resume teardown can take seconds: keep recovering the pending launch until
+          // it clears (up to 15s) rather than giving up after a few short polls.
+          const deadline = Date.now() + 15_000
+          while (this.store.pendingLaunch(id) && Date.now() < deadline) {
+            const pending = this.store.pendingLaunch(id)
+            const releasing = pending ? this.pendingLaunchReleases.get(pending.stage.id) : undefined
+            if (releasing) {
+              await Promise.race([releasing.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 250))])
+            } else {
+              try {
+                const { sessions } = await this.daemon.request('list', {})
+                await this.recoverPendingLaunch(id, sessions, Date.now(), true)
+              } catch { /* the loop below still checks pendingLaunch */ }
+            }
+            if (this.store.pendingLaunch(id)) await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+          const lost = this.store.latestStage(id, agent)?.providerSessionId
+          if (lost && !this.store.pendingLaunch(id)) return await this.startStage(current, agent, note, handoff, launch, lost)
+        }
+        throw error
       }
     } finally {
       this.launching.delete(id)
@@ -1809,6 +1930,7 @@ export class ConversationService {
       note = note ? `${backendNote}\n\n${note}` : backendNote
     }
     const needsHandoff = handoff || (missingNativeSession && messages.length > 0)
+    if (lost !== null) note = [note, '原会话已无法原生续接（可能正被另一个客户端占用），以下为交接记录，请在当前会话继续。'].filter(Boolean).join('\n\n')
     let handoffPath: string | null = null
     this.openedInHandoff.delete(id)
     if (needsHandoff && launch.opening) {
@@ -2217,6 +2339,7 @@ export class ConversationService {
         planOnly: Boolean(stage.planOnly),
         readOnly: !stage.planOnly && Boolean(conversation.workspaceReadOnly),
         allowBypass,
+        optionsWhileBusy: agentDescriptor(stage.agent).capabilities.optionsWhileBusy,
         promptSuggestions: this.promptSuggestions,
         preferred: { permissionMode, ...remembered.preferred },
         keepImage: (data) => this.keepImage(data),
@@ -2252,6 +2375,7 @@ export class ConversationService {
   async setOption(id: string, option: ChatOption, value: string): Promise<void> {
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     const conversation = this.get(id)
+    if (conversation.discussionId && option === 'permissionMode') throw new Rejection('chat-option-invalid', '请在群聊中调整权限')
     if (conversation.squadRunId || conversation.parentConversationId || conversation.workspaceReadOnly) throw new Rejection(conversation.profile ? 'profile-managed' : 'squad-managed', conversation.profile ? '本次运行沿用智能体配置' : '本次运行沿用团队配置')
     if (isHelper(conversation) && option === 'permissionMode' && !helperAllowsMode(value)) throw new Rejection('chat-option-invalid', '小助手不能只做规划')
     const { agent } = conversation
@@ -2353,8 +2477,12 @@ export class ConversationService {
     const state = stage?.agent === agent
       ? this.chats.items(this.chatStage(conversation, stage)).findLast((item) => item.kind === 'state')
       : undefined
+    // DSH chats now run on DSH's own configuration: model ids left by an old Curia provider
+    // (["antumi-…","…"]) and the model list that came with them are stale, so ask DSH's catalog.
+    const legacyDsh = (id: string | null | undefined) => agent === 'dsh' && Boolean(id?.startsWith('["antumi-'))
+    const staleModels = agent === 'dsh' && Boolean(state?.models.some((each) => legacyDsh(each.id)))
     // Imported transcripts have messages but no model catalog until their first resume.
-    const models = state?.models.length ? state.models : (await this.chatCatalog(agent, this.catalogProvider(conversation, agent)))?.models ?? []
+    const models = state?.models.length && !staleModels ? state.models : (await this.chatCatalog(agent, this.catalogProvider(conversation, agent)))?.models ?? []
     const latest = this.get(id)
     if (latest.agent !== agent || latest.sessionId !== conversation.sessionId || this.store.stages(id).at(-1)?.id !== stage?.id) return this.setOption(id, option, value)
     const adapter = adapterOf(agent)
@@ -2380,7 +2508,9 @@ export class ConversationService {
       const effort = current.effort && picked.efforts.includes(current.effort) ? current.effort : undefined
       this.store.setChatOptions(id, { [agent]: { ...current, model: value, effort } })
     } else {
-      if (!model(current.model ?? state?.model ?? models.find((each) => each.isDefault)?.id)?.efforts.includes(value)) throw new Rejection('chat-option-invalid', `the model takes no effort ${value}`)
+      const effortModel = legacyDsh(current.model) ? undefined : current.model
+      const stateModel = legacyDsh(state?.model) ? undefined : state?.model
+      if (!model(effortModel ?? stateModel ?? models.find((each) => each.isDefault)?.id)?.efforts.includes(value)) throw new Rejection('chat-option-invalid', `the model takes no effort ${value}`)
       this.store.setChatOptions(id, { [agent]: { ...current, effort: value } })
     }
     this.changed(conversation)
@@ -2617,7 +2747,7 @@ export class ConversationService {
     const conversation = this.store.get(conversationId)
     if (!conversation || mode?.kind !== 'state' || !mode.permissionMode || (isHelper(conversation) && !helperAllowsMode(mode.permissionMode))) return
     if (!(CHAT_PERMISSION_MODES as readonly string[]).includes(mode.permissionMode)) return
-    if (this.store.chatOptions(conversationId).permissionMode !== mode.permissionMode) {
+    if (!this.store.get(conversationId)?.discussionId && this.store.chatOptions(conversationId).permissionMode !== mode.permissionMode) {
       this.store.setChatOptions(conversationId, { permissionMode: mode.permissionMode })
     }
   }
@@ -2903,6 +3033,10 @@ export class ConversationService {
     // itself (a form's redirect), which the gate is not there to stop; and there is no chat to ask
     // in, so asking would refuse it and leave the tab on a blank error page.
     if (!this.store.get(id)?.sessionId && !this.launching.has(id)) return Promise.resolve('allow')
+    // Full access is the user's explicit no-approval choice for this conversation, delegates
+    // included. Website navigation uses the same session-scoped allow cache; ask/acceptEdits keep
+    // their separate host prompt and persistent always-allow list.
+    if (this.store.chatOptions(id).permissionMode === 'bypass') return Promise.resolve('allowForSession')
     const requestId = this.chats.ask(id, { kind: 'browser-host', host, url })
     return new Promise((resolve, reject) => this.asks.set(requestId, {
       resolve: (answer) => resolve(answer.choice === ALLOW_SITE_ALWAYS && answer.decision !== 'deny' ? ALLOW_SITE_ALWAYS : answer.decision),
@@ -2936,6 +3070,7 @@ export class ConversationService {
 
   // A run nobody watches starting here, or going on (see unattended).
   markUnattended(id: string, mode: UnattendedMode, permission: ChatPermissionMode): void {
+    this.cancelHistory?.(id)
     this.unattended.set(id, { mode, permission })
   }
 
@@ -3107,6 +3242,7 @@ export class ConversationService {
   }
 
   async interrupt(id: string): Promise<void> {
+    this.cancelHistory?.(id)
     if (this.launching.get(id)?.opening) {
       await this.stop(id)
       return
@@ -3239,6 +3375,7 @@ export class ConversationService {
   }
 
   async stop(id: string): Promise<Conversation> {
+    this.cancelHistory?.(id)
     this.deferredOpenings.delete(id)
     const pending = this.launching.get(id)
     if (pending) {
@@ -3599,9 +3736,11 @@ export class ConversationService {
     const doing = turn === 'running' ? this.chats.doing(conversation.id) : null
     const betweenTurns = turn === 'running' && this.chats.betweenTurns(conversation.id)
     const providerId = conversation.modelProvider ?? null
-    const route = providerId === null ? null : conversationRoute(providerId, this.routeFor(conversation, conversation.agent), this.providers?.get(providerId)?.name ?? this.store.latestStage(conversation.id, conversation.agent)?.route?.name ?? null)
+    // DSH runs on its own configuration; a provider id left on an old DSH conversation describes
+    // no route and is not a pending provider change either.
+    const route = providerId === null || conversation.agent === 'dsh' ? null : conversationRoute(providerId, this.routeFor(conversation, conversation.agent), this.providers?.get(providerId)?.name ?? this.store.latestStage(conversation.id, conversation.agent)?.route?.name ?? null)
     const preparing = this.preparingOf(conversation)
-    const providerChangePending = Boolean(chosen.providerExplicit && (this.store.latestStage(conversation.id, conversation.agent)?.route?.providerId ?? null) !== providerId)
+    const providerChangePending = conversation.agent !== 'dsh' && Boolean(chosen.providerExplicit && (this.store.latestStage(conversation.id, conversation.agent)?.route?.providerId ?? null) !== providerId)
     return {
       ...conversation, providerChangePending,
       ...(this.delegationStatus ? { delegation: this.delegationStatus(conversation.id) } : {}),

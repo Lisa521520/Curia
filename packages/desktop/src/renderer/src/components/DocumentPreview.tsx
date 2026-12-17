@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationMode, getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { t, useLocale } from '../i18n'
 import type { PreviewDocumentResult } from '../../../main/document-preview'
 import { columnName, type PreviewCell, type PreviewSheet } from '../document-preview-data'
-import { pdfSearchLines, scanPdfPages, type PdfMatch } from '../document-preview-search'
+import { findPdfMatches, pdfSearchLines, type PdfMatch } from '../document-preview-search'
 import './document-preview.css'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
@@ -29,13 +29,10 @@ function useLabels() {
 type OutlineNode = { title: string; dest: string | any[] | null; items: OutlineNode[] }
 
 type RenderedPdfPage = {
-  doc: PDFDocumentProxy
   page: number
   canvas: HTMLCanvasElement
   textDivs: HTMLElement[]
 }
-type PdfTarget = { doc: PDFDocumentProxy; page: number; zoom: number; width: number }
-
 
 function Status({ label, busy = false }: { label: string; busy?: boolean }) {
   return <p className="inspector-empty muted" role="status" aria-busy={busy}>{label}</p>
@@ -52,192 +49,246 @@ function scrollToMatch(frame: HTMLDivElement | null, range: Range | null) {
   frame.scrollTo({ top, left, behavior: 'instant' })
 }
 
+// A document scrolls as one column of pages: every page has its place and paper size up front, and
+// only the pages around the one in view are rasterised. Moving between pages by wheel, the toolbar
+// arrows, an outline entry or a search hit all scroll this one container; the render window follows
+// the current page, so a long PDF never keeps more canvases on screen than the reader is near.
 function PdfPreview({ bytes }: { bytes: Uint8Array }) {
   const lab = useLabels()
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [failed, setFailed] = useState(false)
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(100)
-  const [ready, setReady] = useState(false)
   const [width, setWidth] = useState(600)
+  const [sizes, setSizes] = useState<Array<{ width: number; height: number }> | null>(null)
+  const [ready, setReady] = useState(false)
+  const [renderVersion, setRenderVersion] = useState(0)
   const [outline, setOutline] = useState<OutlineNode[] | null>(null)
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<PdfMatch[]>([])
-  const [scanning, setScanning] = useState(false)
   const [matchAt, setMatchAt] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
-  const paper = useRef<HTMLDivElement>(null)
-  const rendered = useRef<RenderedPdfPage | null>(null)
-  const target = useRef<PdfTarget | null>(null)
+  const pageEls = useRef(new Map<number, HTMLDivElement>())
+  const rendered = useRef(new Map<number, RenderedPdfPage>())
+  const tasks = useRef(new Map<number, { task?: RenderTask; textLayer?: TextLayer }>())
+  const generation = useRef(0)
+  const currentPage = useRef(1)
+  const zoomAnchor = useRef<number | null>(null)
+  const scrollPending = useRef<number | null>(null)
   const searchToggle = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
   const pageTexts = useRef(new Map<number, ReturnType<typeof pdfSearchLines>>())
   const currentMatch = useRef<Range | null>(null)
-  const restore = useRef<{ page: number; top: number; left: number } | null>(null)
+
+  // One document at a time: drop every canvas, text layer and pending paint when the file changes.
   useEffect(() => {
     let live = true
-    const scroll = frame.current
-    restore.current = scroll && rendered.current
-      ? { page: rendered.current.page, top: scroll.scrollTop, left: scroll.scrollLeft } : null
-    rendered.current = null
-    target.current = null
+    generation.current += 1
+    for (const entry of tasks.current.values()) { entry.task?.cancel(); entry.textLayer?.cancel() }
+    tasks.current.clear()
+    rendered.current.clear()
     setFailed(false)
     setReady(false)
     setDoc(null)
+    setSizes(null)
+    setPage(1)
+    currentPage.current = 1
+    zoomAnchor.current = null
+    scrollPending.current = null
+    setOutline(null); setOutlineOpen(false)
+    setMatches([]); setMatchAt(0); setQuery('')
+    pageTexts.current = new Map()
     const base = new URL('./pdf-assets/', document.baseURI)
     const loading = getDocument({ data: bytes.slice(), cMapUrl: new URL('cmaps/', base).href, cMapPacked: true,
       standardFontDataUrl: new URL('standard_fonts/', base).href, isEvalSupported: false, useWasm: false,
       enableXfa: false, disableFontFace: false, isOffscreenCanvasSupported: false })
-    void loading.promise.then((document) => {
+    void loading.promise.then(async (document) => {
       if (!live) return
-      setPage((p) => Math.max(1, Math.min(p, document.numPages)))
+      const next = await Promise.all(Array.from({ length: document.numPages }, (_, index) =>
+        document.getPage(index + 1).then((sheet) => { const viewport = sheet.getViewport({ scale: 1 }); return { width: viewport.width, height: viewport.height } })))
+      if (!live) return
+      setSizes(next)
       setDoc(document)
+      frame.current?.scrollTo(0, 0)
     }, () => { if (live) setFailed(true) })
     return () => { live = false; void loading.destroy().catch(() => {}) }
   }, [bytes])
-  // Outline and search belong to one document; a new file starts them over.
+
   useEffect(() => {
-    pageTexts.current = new Map()
-    setMatches([]); setMatchAt(0); setOutline(null); setOutlineOpen(false)
     if (!doc) return
     let live = true
     void doc.getOutline().then((found) => { if (live) setOutline(found as OutlineNode[] | null) }, () => {})
     return () => { live = false }
   }, [doc])
+
   useEffect(() => {
     const element = frame.current
-    if (!element) return
-    const observer = new ResizeObserver(() => setWidth(Math.max(80, element.clientWidth - 24)))
+    if (!element || !doc) return
+    const measure = () => setWidth(Math.max(80, element.clientWidth - 24))
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [doc])
-  useEffect(() => {
-    if (!doc || !paper.current) return
-    const holder = paper.current
-    const prior = target.current
-    target.current = { doc, page, zoom, width }
-    const samePage = rendered.current?.doc === doc && rendered.current.page === page ? rendered.current : null
-    // Retain the already rendered page for a zoom or resize. A different page is never shown under
-    // the new page number. Only the off-screen buffer receives PDF.js's incremental paint.
-    if (!samePage) {
-      rendered.current = null
-      holder.replaceChildren()
+
+  const renderPage = useCallback(async (n: number, token: number) => {
+    if (!doc || !sizes || n < 1 || n > sizes.length) return
+    if (rendered.current.has(n) || tasks.current.has(n)) return
+    const host = pageEls.current.get(n)
+    const size = sizes[n - 1]
+    if (!host || !size) return
+    const entry: { task?: RenderTask; textLayer?: TextLayer } = {}
+    tasks.current.set(n, entry)
+    try {
+      const sheet = await doc.getPage(n)
+      if (token !== generation.current) return
+      const scale = Math.min(2, width / size.width) * zoom / 100
+      const viewport = sheet.getViewport({ scale })
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(10_000_000 / (viewport.width * viewport.height)))
+      const surface = document.createElement('canvas')
+      surface.setAttribute('aria-label', t('DocumentPreview.page', { page: n }))
+      surface.width = Math.max(1, Math.floor(viewport.width * ratio))
+      surface.height = Math.max(1, Math.floor(viewport.height * ratio))
+      entry.task = sheet.render({ viewport, canvas: surface, transform: [ratio, 0, 0, ratio, 0, 0], annotationMode: AnnotationMode.DISABLE })
+      await entry.task.promise
+      if (token !== generation.current) return
+      const content = document.createElement('div')
+      content.className = 'document-pdf-content'
+      content.style.width = `${viewport.width}px`
+      content.style.height = `${viewport.height}px`
+      content.style.setProperty('--total-scale-factor', String(viewport.scale))
+      content.style.setProperty('--document-pdf-render-scale', String(viewport.scale))
+      const layer = document.createElement('div')
+      layer.className = 'document-pdf-text'
+      content.append(surface, layer)
+      const textLayer = new TextLayer({ textContentSource: sheet.streamTextContent(), container: layer, viewport })
+      entry.textLayer = textLayer
+      await textLayer.render().catch(() => {}) // Missing text layer does not erase a rendered page.
+      if (token !== generation.current) return
+      host.replaceChildren(content)
+      rendered.current.set(n, { page: n, canvas: surface, textDivs: textLayer.textDivs })
+      setReady(true)
+      setRenderVersion((value) => value + 1)
+    } catch {
+      // A render cancelled by a new zoom, width or page window is simply dropped.
+    } finally {
+      if (tasks.current.get(n) === entry) tasks.current.delete(n)
     }
-    let live = true
-    let task: RenderTask | undefined
-    let textLayer: TextLayer | undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
+  }, [doc, sizes, width, zoom])
+
+  // Paper sizes and the window of rendered pages follow the zoom, the panel width and the page in
+  // view. A zoom re-anchors at the top of the page the reader is on; a resize keeps the scroll.
+  useLayoutEffect(() => {
+    if (!doc || !sizes) return
+    generation.current += 1
+    const token = generation.current
+    for (const entry of tasks.current.values()) { entry.task?.cancel(); entry.textLayer?.cancel() }
+    tasks.current.clear()
+    rendered.current.clear()
+    for (const element of pageEls.current.values()) element.replaceChildren()
+    for (let index = 0; index < sizes.length; index++) {
+      const element = pageEls.current.get(index + 1)
+      if (!element) continue
+      const size = sizes[index]!
+      const scale = Math.min(2, width / size.width) * zoom / 100
+      element.style.width = `${Math.round(size.width * scale)}px`
+      element.style.height = `${Math.round(size.height * scale)}px`
+      element.style.setProperty('--document-pdf-scale', String(scale))
+    }
     setReady(false)
-    void (async () => {
-      const current = await doc.getPage(page)
-      if (!live) return
-      const original = current.getViewport({ scale: 1 })
-      const viewport = current.getViewport({ scale: Math.min(2, width / original.width) * zoom / 100 })
-      // One animated scalar controls the paper's layout and the transform of both the old raster
-      // and its selectable text. Resizes from a live splitter remain immediate.
-      holder.dataset.zoomMotion = String(Boolean(samePage && prior && prior.doc === doc && prior.page === page && prior.zoom !== zoom && prior.width === width))
-      holder.style.width = `calc(${original.width}px * var(--document-pdf-scale))`
-      holder.style.height = `calc(${original.height}px * var(--document-pdf-scale))`
-      holder.style.setProperty('--document-pdf-scale', String(viewport.scale))
-      const render = async () => {
-        // Bound canvas pixels, but keep the visual size responsive. The detached canvas is
-        // installed atomically once PDF.js has finished drawing it.
-        const surface = document.createElement('canvas')
-        surface.setAttribute('aria-label', t('DocumentPreview.page', { page }))
-        const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(10_000_000 / (viewport.width * viewport.height)))
-        surface.width = Math.max(1, Math.floor(viewport.width * ratio))
-        surface.height = Math.max(1, Math.floor(viewport.height * ratio))
-        task = current.render({ viewport, canvas: surface, transform: [ratio, 0, 0, ratio, 0, 0], annotationMode: AnnotationMode.DISABLE })
-        await task.promise
-        if (!live) return
-        if (samePage) {
-          // Reuse the text layer itself (including selection and search marks); its containing
-          // transform continues to match the sharper raster, even during the zoom animation.
-          samePage.canvas.replaceWith(surface)
-          rendered.current = { ...samePage, canvas: surface }
-        } else {
-          const content = document.createElement('div')
-          const layer = document.createElement('div')
-          content.className = 'document-pdf-content'
-          layer.className = 'document-pdf-text'
-          content.style.width = `${viewport.width}px`
-          content.style.height = `${viewport.height}px`
-          content.style.setProperty('--total-scale-factor', String(viewport.scale))
-          content.style.setProperty('--document-pdf-render-scale', String(viewport.scale))
-          content.append(surface, layer)
-          textLayer = new TextLayer({ textContentSource: current.streamTextContent(), container: layer, viewport })
-          await textLayer.render().catch(() => {}) // Missing text layer does not erase a rendered page.
-          if (!live) return
-          holder.replaceChildren(content)
-          rendered.current = { doc, page, canvas: surface, textDivs: textLayer.textDivs }
-          if (restore.current?.page === page) frame.current?.scrollTo(restore.current.left, restore.current.top)
-          restore.current = null
-        }
-        setReady(true)
+    const anchor = zoomAnchor.current
+    zoomAnchor.current = null
+    const at = Math.min(Math.max(1, anchor ?? currentPage.current), sizes.length)
+    const timer = setTimeout(() => {
+      for (let n = Math.max(1, at - 2); n <= Math.min(sizes.length, at + 2); n++) void renderPage(n, token)
+      if (anchor !== null) {
+        const element = pageEls.current.get(at)
+        if (element && frame.current) frame.current.scrollTop = Math.max(0, element.getBoundingClientRect().top - frame.current.getBoundingClientRect().top + frame.current.scrollTop - 12)
       }
-      // A dragged or animating containing panel can report a new width each frame. Keep scaling
-      // the current page continuously, then draw the sharp buffer when the width settles.
-      if (samePage && prior?.zoom === zoom && prior.width !== width) {
-        timer = setTimeout(() => { void render().catch(() => { if (live) setFailed(true) }) }, 100)
-      } else await render()
-    })().catch(() => { if (live) setFailed(true) })
-    return () => { live = false; clearTimeout(timer); task?.cancel(); textLayer?.cancel() }
-  }, [doc, page, zoom, width])
+    }, 55)
+    return () => clearTimeout(timer)
+  }, [doc, sizes, zoom, width, renderPage])
+
+  // Scrolling the page column changes which page is current, and that page's neighbours are
+  // rendered ahead of it. A page keeps its canvas once drawn, so scrolling back is instant.
   useEffect(() => {
-    if (searchOpen) searchInput.current?.focus({ preventScroll: true })
-  }, [searchOpen])
+    currentPage.current = page
+    if (!doc || !sizes) return
+    const token = generation.current
+    for (let n = Math.max(1, page - 2); n <= Math.min(sizes.length, page + 2); n++) void renderPage(n, token)
+  }, [page, doc, sizes, renderPage])
+
+  useEffect(() => {
+    const element = frame.current
+    if (!element || !doc || !sizes) return
+    let raf = 0
+    const update = () => {
+      raf = 0
+      const marker = element.getBoundingClientRect().top + Math.min(160, element.clientHeight * 0.35)
+      let current = 1
+      for (let n = 1; n <= sizes.length; n++) {
+        const paper = pageEls.current.get(n)
+        if (!paper) continue
+        if (paper.getBoundingClientRect().top <= marker) current = n
+        else break
+      }
+      currentPage.current = current
+      setPage((was) => was === current ? was : current)
+    }
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update) }
+    element.addEventListener('scroll', onScroll, { passive: true })
+    update()
+    return () => { element.removeEventListener('scroll', onScroll); if (raf) cancelAnimationFrame(raf) }
+  }, [doc, sizes])
+
+  const scrollToPage = useCallback((next: number) => {
+    const element = frame.current
+    if (!element || !sizes) return
+    const target = Math.max(1, Math.min(sizes.length, next))
+    currentPage.current = target
+    setPage(target)
+    const paper = pageEls.current.get(target)
+    if (paper) element.scrollTo({ top: Math.max(0, paper.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - 12), behavior: 'instant' })
+  }, [sizes])
+
+  useEffect(() => { if (searchOpen) searchInput.current?.focus({ preventScroll: true }) }, [searchOpen])
   const closeSearch = () => {
     searchToggle.current?.focus({ preventScroll: true })
     setSearchOpen(false)
   }
-  // Search every page once per pause in typing; page text is cached for the document.
+  // Every page's text is read once, on a pause in typing, to find every hit in the document.
   useEffect(() => {
-    if (!doc || !searchOpen) { setScanning(false); return }
+    if (!doc || !searchOpen) return
     const q = query.trim()
-    setMatches([]); setMatchAt(0)
-    setScanning(Boolean(q))
-    if (!q) return
+    if (!q) { setMatches([]); setMatchAt(0); return }
     let live = true
     const timer = setTimeout(() => {
-      void scanPdfPages(doc.numPages, q, async (p) => {
-        const cached = pageTexts.current.get(p)
-        if (cached) return cached
-        const content = await doc.getPage(p).then((pg) => pg.getTextContent()).catch(() => null)
-        if (!live || !content) return null
-        const lines = pdfSearchLines(content.items)
-        pageTexts.current.set(p, lines)
-        return lines
-      }, () => live, (found) => {
-        setMatches(found)
-        if (found[0]) setPage(found[0].page)
-      }).then((found) => {
-        if (!live || !found) return
-        setMatches(found)
-        setScanning(false)
-      })
+      void (async () => {
+        const found: PdfMatch[] = []
+        for (let p = 1; p <= doc.numPages; p++) {
+          let lines = pageTexts.current.get(p)
+          if (!lines) {
+            const content = await doc.getPage(p).then((pg) => pg.getTextContent()).catch(() => null)
+            if (!live) return
+            if (!content) continue
+            lines = pdfSearchLines(content.items)
+            pageTexts.current.set(p, lines)
+          }
+          for (const match of findPdfMatches(lines, p, q)) found.push(match)
+        }
+        if (!live) return
+        setMatches(found); setMatchAt(0)
+        if (found[0]) { scrollPending.current = 0; scrollToPage(found[0].page) }
+      })()
     }, 250)
     return () => { live = false; clearTimeout(timer) }
-  }, [doc, query, searchOpen])
-  // Paint the exact text ranges without changing PDF.js's selectable text layer.
+  }, [doc, query, searchOpen, scrollToPage])
+  // Highlight every hit already on screen; only a search step moves the viewport to its hit, so
+  // scrolling by hand never snaps back to the active match.
   useEffect(() => {
-    const renderedPage = rendered.current
-    if (!ready || !searchOpen || renderedPage?.doc !== doc || renderedPage?.page !== page || !matches.length) return
-    const ranges: Range[] = []
-    const activeRanges: Range[] = []
-    for (const [index, match] of matches.entries()) {
-      if (match.page !== page) continue
-      for (const run of match.runs) {
-        const text = renderedPage.textDivs[run.item]?.firstChild
-        if (!(text instanceof Text) || run.end > text.length) continue
-        const range = new Range()
-        range.setStart(text, run.start)
-        range.setEnd(text, run.end)
-        ranges.push(range)
-        if (index === matchAt) activeRanges.push(range)
-      }
-    }
+    if (!searchOpen || !matches.length) return
     const names = ['curia-pdf-match', 'curia-pdf-current'] as const
     const layers = names.map((name, index) => {
       const highlight = CSS.highlights.get(name) ?? new Highlight()
@@ -245,29 +296,49 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
       CSS.highlights.set(name, highlight)
       return highlight
     })
+    const ranges: Range[] = []
+    const active: Range[] = []
+    for (const [index, match] of matches.entries()) {
+      const painted = rendered.current.get(match.page)
+      if (!painted) continue
+      for (const run of match.runs) {
+        const text = painted.textDivs[run.item]?.firstChild
+        if (!(text instanceof Text) || run.end > text.length) continue
+        const range = new Range()
+        range.setStart(text, run.start)
+        range.setEnd(text, run.end)
+        ranges.push(range)
+        if (index === matchAt) active.push(range)
+      }
+    }
     ranges.forEach((range) => layers[0]!.add(range))
-    activeRanges.forEach((range) => layers[1]!.add(range))
-    currentMatch.current = activeRanges[0] ?? null
-    scrollToMatch(frame.current, currentMatch.current)
+    active.forEach((range) => layers[1]!.add(range))
+    currentMatch.current = active[0] ?? null
+    if (active[0] && scrollPending.current === matchAt) {
+      scrollPending.current = null
+      scrollToMatch(frame.current, active[0])
+    }
     return () => {
       ranges.forEach((range) => layers[0]!.delete(range))
-      activeRanges.forEach((range) => layers[1]!.delete(range))
+      active.forEach((range) => layers[1]!.delete(range))
       names.forEach((name, index) => { if (!layers[index]!.size) CSS.highlights.delete(name) })
       currentMatch.current = null
     }
-  }, [doc, page, ready, searchOpen, matches, matchAt])
+  }, [searchOpen, matches, matchAt, renderVersion])
   const stepMatch = (delta: number) => {
     if (matches.length === 0) return
     const next = (matchAt + delta + matches.length) % matches.length
     const target = matches[next]
+    if (!target) return
+    scrollPending.current = next
     setMatchAt(next)
-    if (target) setPage(target.page)
-    if (next === matchAt) scrollToMatch(frame.current, currentMatch.current)
+    if (target.page !== currentPage.current || !rendered.current.has(target.page)) scrollToPage(target.page)
   }
-  const turnPage = (next: number) => {
-    restore.current = null
-    frame.current?.scrollTo(0, 0)
-    setPage(next)
+  const changeZoom = (next: number) => {
+    const clamped = Math.max(50, Math.min(250, next))
+    if (clamped === zoom) return
+    zoomAnchor.current = currentPage.current
+    setZoom(clamped)
   }
   const goToOutline = async (dest: string | any[] | null) => {
     if (!doc || !dest) return
@@ -275,24 +346,23 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
       const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest
       if (!Array.isArray(explicit) || !explicit[0]) return
       const next = await doc.getPageIndex(explicit[0])
-      if (target.current?.doc !== doc) return
-      turnPage(next + 1)
+      scrollToPage(next + 1)
       setOutlineOpen(false)
     } catch { /* a stale destination */ }
   }
   if (failed) return <Status label={t('DocumentPreview.failed')} />
-  if (!doc) return <Status label={t('DocumentPreview.loading')} busy />
+  if (!doc || !sizes) return <Status label={t('DocumentPreview.loading')} busy />
   return <div className="document-preview">
     <div className="document-preview-toolbar">
       {outline && outline.length > 0 && <button type="button" className="tool-button" aria-label={lab('outline')} aria-expanded={outlineOpen} data-tooltip={lab('outline')} onClick={() => setOutlineOpen(!outlineOpen)}>☰</button>}
       <button ref={searchToggle} type="button" className="tool-button" aria-label={lab('search')} aria-expanded={searchOpen} data-tooltip={lab('search')} onClick={() => setSearchOpen(!searchOpen)}>⌕</button>
-      <button type="button" className="tool-button" aria-label={t('DocumentPreview.previousPage')} onClick={() => turnPage(page - 1)} disabled={page <= 1}>‹</button>
-      <span>{page} / {doc.numPages}</span>
-      <button type="button" className="tool-button" aria-label={t('DocumentPreview.nextPage')} onClick={() => turnPage(page + 1)} disabled={page >= doc.numPages}>›</button>
+      <button type="button" className="tool-button" aria-label={t('DocumentPreview.previousPage')} onClick={() => scrollToPage(page - 1)} disabled={page <= 1}>‹</button>
+      <span>{page} / {sizes.length}</span>
+      <button type="button" className="tool-button" aria-label={t('DocumentPreview.nextPage')} onClick={() => scrollToPage(page + 1)} disabled={page >= sizes.length}>›</button>
       <span className="document-toolbar-spacer" />
-      <button type="button" className="tool-button" aria-label={t('DocumentPreview.zoomOut')} disabled={zoom <= 50} onClick={() => setZoom((n) => Math.max(50, n - 25))}>−</button>
-      <button type="button" className="document-zoom" title={t('DocumentPreview.fitWidth')} onClick={() => setZoom(100)}>{zoom}%</button>
-      <button type="button" className="tool-button" aria-label={t('DocumentPreview.zoomIn')} disabled={zoom >= 250} onClick={() => setZoom((n) => Math.min(250, n + 25))}>+</button>
+      <button type="button" className="tool-button" aria-label={t('DocumentPreview.zoomOut')} disabled={zoom <= 50} onClick={() => changeZoom(zoom - 25)}>−</button>
+      <button type="button" className="document-zoom" title={t('DocumentPreview.fitWidth')} onClick={() => changeZoom(100)}>{zoom}%</button>
+      <button type="button" className="tool-button" aria-label={t('DocumentPreview.zoomIn')} disabled={zoom >= 250} onClick={() => changeZoom(zoom + 25)}>+</button>
     </div>
     <div className="document-search-reveal" data-open={searchOpen || undefined} inert={!searchOpen} aria-hidden={!searchOpen}>
       <div className="document-search-clip"><div className="document-search-bar">
@@ -302,7 +372,7 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); stepMatch(event.shiftKey ? -1 : 1) }
           else if (event.key === 'Escape') closeSearch()
         }} />
-      <span className="document-search-count" aria-busy={scanning}>{scanning ? '…' : matches.length > 0 ? `${matchAt + 1}/${matches.length}` : query.trim() ? '0/0' : ''}</span>
+      <span className="document-search-count">{matches.length > 0 ? `${matchAt + 1}/${matches.length}` : query.trim() ? '0/0' : ''}</span>
       <button type="button" className="tool-button" aria-label={lab('previousMatch')} disabled={matches.length === 0} onClick={() => stepMatch(-1)}>‹</button>
       <button type="button" className="tool-button" aria-label={lab('nextMatch')} disabled={matches.length === 0} onClick={() => stepMatch(1)}>›</button>
       <button type="button" className="tool-button" aria-label={lab('closeSearch')} onClick={closeSearch}>×</button>
@@ -312,7 +382,10 @@ function PdfPreview({ bytes }: { bytes: Uint8Array }) {
       {outline && <div className="document-outline" role="navigation" aria-label={lab('outline')} data-open={outlineOpen || undefined} inert={!outlineOpen} aria-hidden={!outlineOpen}>
         <OutlineTree items={outline} onGo={(dest) => void goToOutline(dest)} />
       </div>}
-      <div className="document-pdf-paper" ref={paper} />
+      <div className="document-pdf-pages">
+        {sizes.map((_size, index) => <div key={index} className="document-pdf-paper" data-page={index + 1}
+          ref={(element) => { if (element) pageEls.current.set(index + 1, element); else pageEls.current.delete(index + 1) }} />)}
+      </div>
     </div>
   </div>
 }

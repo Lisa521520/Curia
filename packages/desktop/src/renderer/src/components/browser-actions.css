@@ -22,7 +22,7 @@
 .browser-diagnostics-tabs { display: flex; gap: 4px; }
 .browser-diagnostics-tabs [aria-pressed="true"] { background: var(--fill-2); color: var(--text); }
 .browser-network-content { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
-.browser-network-list { flex-shrink: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.browser-network-list { flex-shrink: 0; max-height: 220px; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: var(--radius); }
 .browser-network-list table { width: 100%; border-collapse: collapse; font-size: var(--ui-secondary-size); text-align: left; }
 .browser-network-list th { position: sticky; top: 0; background: var(--surface); font-weight: 500; color: var(--text-muted); }
 .browser-network-list th, .browser-network-list td { padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -30,8 +30,8 @@
 .browser-network-list tr[data-selected] { background: var(--fill-2); }
 .browser-network-list tr[data-failed] td:first-child { color: var(--danger); }
 .browser-network-url { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.browser-network-detail { min-height: 0; overflow: auto; }
+.browser-network-detail { min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .browser-network-detail h3 { margin: 12px 0 8px; font-size: var(--ui-secondary-size); font-weight: 600; }
 .browser-network-detail h3:first-child { margin-top: 0; }
-.browser-network-detail pre, .browser-console-output { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--fill); font-family: var(--font-mono); font-size: var(--ui-secondary-size); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.browser-console-output { min-height: 0; overflow: auto; }
+.browser-network-detail pre, .browser-console-output { margin: 0; padding: 12px; border-radius: var(--radius); background: var(--fill); font-family: var(--mono); font-size: var(--ui-secondary-size); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.browser-console-output { min-height: 0; overflow: auto; scrollbar-gutter: stable; }

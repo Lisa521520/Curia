@@ -29,6 +29,8 @@ export function GitPushDialog({ target, status, busy, push, close }: {
   const [remote, setRemote] = useState(tracked?.remote ?? (status.remotes.includes('origin') ? 'origin' : status.remotes[0] ?? ''))
   const [name, setName] = useState(tracked?.name ?? branch)
   const [outgoing, setOutgoing] = useState<{ key: string; value: GitOutgoing | null } | null>(null)
+  const [outgoingFailed, setOutgoingFailed] = useState<string | null>(null)
+  const titleId = useId()
   const remembered = usePreferences((s) => s.gitPushRejectedUpdate)
   const forceSupported = rpc?.features.includes('git-force-push') ?? false
   const [force, setForce] = useState(false)
@@ -42,23 +44,30 @@ export function GitPushDialog({ target, status, busy, push, close }: {
     let live = true
     const timer = setTimeout(() => {
       void rpc.call('git.outgoing', { ...target, remote, name: trimmed }).then(
-        (value) => { if (live) setOutgoing({ key, value }) },
-        () => { if (live) setOutgoing({ key, value: null }) }
+        (value) => { if (live) { setOutgoing({ key, value }); setOutgoingFailed(null) } },
+        (error: unknown) => {
+          // A failed read is not “nothing to push”: say so and keep the push disabled.
+          if (live) { setOutgoing({ key, value: null }); setOutgoingFailed(error instanceof Error ? error.message : String(error)) }
+        }
       )
     }, 250)
     return () => { live = false; clearTimeout(timer) }
   }, [rpc, key])
 
-  const current = outgoing?.key === key ? outgoing.value : undefined
+  const outgoingError = outgoing?.key === key ? outgoingFailed : null
+  const current = outgoing?.key === key && !outgoingError ? outgoing.value : undefined
   const isNew = current?.isNew ?? false
   const upstream = tracked ? `${tracked.remote}/${tracked.name}` : null
   const other = trimmed !== '' && trimmed !== branch
   const remoteBranches = status.branches.filter((entry) => entry.remote === remote).map((entry) => entry.name)
-  const enabled = !busy && Boolean(remote && trimmed && branch) && current !== undefined && (current === null || current.total > 0 || current.isNew || force)
+  // Force only applies to an existing target: switching to a new branch hides the checkbox and must
+  // not leave force on for the push, its wording or its danger colour.
+  const effectiveForce = force && !isNew && forceSupported
+  const enabled = !busy && !outgoingError && Boolean(remote && trimmed && branch) && current !== undefined && (current === null || current.total > 0 || current.isNew || effectiveForce)
 
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog git-push-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
-    <form className="modal-body" onSubmit={(event) => { event.preventDefault(); if (enabled) push(remote, trimmed, force) }}>
-      <h2>Push</h2><p className="muted">{projectName(target.project)}</p>
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog git-push-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
+    <form className="modal-body" onSubmit={(event) => { event.preventDefault(); if (enabled) push(remote, trimmed, effectiveForce) }}>
+      <h2 id={titleId}>{t('GitInspector.push')}</h2><p className="muted">{projectName(target.project)}</p>
       <div className="git-push-route">
         <span className="mono">{branch}</span>
         <span className="muted" aria-hidden="true">→</span>
@@ -71,7 +80,8 @@ export function GitPushDialog({ target, status, busy, push, close }: {
       </div>
       {other && <p className="git-push-other">{upstream ? t('GitPush.otherName', { name: trimmed, upstream }) : t('GitPush.otherNameNoUpstream', { name: trimmed })}</p>}
       <div className="git-push-commits">
-        {current === undefined ? <p className="git-push-empty muted">{t('GitPush.loading')}</p>
+        {outgoingError !== null ? <p className="git-push-empty git-push-error" role="alert">{t('GitPush.outgoingFailed')}：{outgoingError}</p>
+          : current === undefined ? <p className="git-push-empty muted">{t('GitPush.loading')}</p>
           : current === null ? null
           : current.total === 0 && !current.isNew ? <p className="git-push-empty muted">{t('GitPush.nothing')}</p>
           : <>
@@ -91,10 +101,10 @@ export function GitPushDialog({ target, status, busy, push, close }: {
         <button type="button" className="link-button" onClick={() => setPreference('gitPushRejectedUpdate', 'ask')}>{t('GitPush.askEachTime')}</button>
       </p>}
       {forceSupported && !isNew && <label className="git-push-remember"><input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />{t('GitPush.force')}</label>}
-      {force && <p className="git-push-other">{t('GitPush.forceExplained', { target: `${remote}/${trimmed}` })}</p>}
+      {effectiveForce && <p className="git-push-other">{t('GitPush.forceExplained', { target: `${remote}/${trimmed}` })}</p>}
       <div className="branch-commit-buttons">
         <button type="button" className="button" disabled={busy} onClick={close}>{t('Common.cancel')}</button>
-        <button type="submit" className={force ? 'button danger' : 'button primary'} disabled={!enabled}>{busy ? t('GitInspector.processing') : force ? 'Force Push' : other ? t('GitPush.pushTo', { name: trimmed }) : 'Push'}</button>
+        <button type="submit" className={effectiveForce ? 'button danger' : 'button primary'} disabled={!enabled}>{busy ? t('GitInspector.processing') : effectiveForce ? t('GitPush.forcePush') : other ? t('GitPush.pushTo', { name: trimmed }) : t('GitInspector.push')}</button>
       </div>
     </form>
   </dialog>
@@ -109,11 +119,12 @@ export function GitPushRejectedDialog({ target, busy, choose, close }: {
 }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   const [remember, setRemember] = useState(false)
   useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
     <div className="modal-body">
-      <h2>{t('GitPush.rejectedTitle')}</h2>
+      <h2 id={titleId}>{t('GitPush.rejectedTitle')}</h2>
       <p>{t('GitPush.rejectedExplained', { target })}</p>
       <label className="git-push-remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} />{t('GitPush.rememberChoice')}</label>
       <div className="branch-commit-buttons">

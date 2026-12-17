@@ -20,7 +20,7 @@ function TrustForm() {
   useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close() }, [])
   if (!asking) return null
   const { info, answer } = asking
-  const commands = [['setup', t('ProjectTrustDialog.runAfterCreatingAWorktree'), info.config.setup], ['check', t('ProjectTrustDialog.runBeforeSubmittingForReview'), info.config.check]] as const
+  const commands = [[t('ProjectConfigDialog.setupName'), t('ProjectTrustDialog.runAfterCreatingAWorktree'), info.config.setup], [t('ProjectConfigDialog.checkName'), t('ProjectTrustDialog.runBeforeSubmittingForReview'), info.config.check]] as const
   return <dialog ref={dialog} className="modal project-trust-dialog" aria-labelledby="project-trust-title" onCancel={(event) => { event.preventDefault(); answer(false) }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); answer(true) }}>
       <header className="modal-header"><h2 id="project-trust-title">{t('ProjectTrustDialog.runCommandsFromProjectConfiguration')}</h2><button type="button" className="icon-button modal-close" aria-label={t('Common.close')} onClick={() => answer(false)}><CloseIcon /></button></header>

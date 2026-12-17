@@ -417,6 +417,13 @@ describe('ConversationService', () => {
     await expect(service.askHost(running.id, 'mp.csdn.net', 'https://mp.csdn.net/')).resolves.toBe('allow')
   })
 
+  it('does not ask for website approval in a full-access conversation', async () => {
+    const running = await service.create('claude', [], true, { permissionMode: 'bypass' })
+    await settle()
+    await expect(service.askHost(running.id, 'www.example.com', 'https://www.example.com/')).resolves.toBe('allowForSession')
+    expect(service.stageChatItems(running.id, service.stages(running.id).at(-1)!.id).some((item) => item.kind === 'approval')).toBe(false)
+  })
+
   it('offers to allow a site always, and hands that answer to the browser', async () => {
     const running = await service.create('claude', [])
     await settle()

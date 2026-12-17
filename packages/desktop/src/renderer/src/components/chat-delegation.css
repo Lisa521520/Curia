@@ -60,10 +60,11 @@
 .chat-delegation-caller[data-mood='awaiting'] { --fanout-tone: var(--warning); }
 .chat-delegation-caller[data-mood='completed'] { --fanout-tone: var(--status-done); }
 .chat-delegation-caller[data-mood='failed'] { --fanout-tone: var(--danger); }
+.chat-delegation-caller[data-mood='idle'] { --fanout-tone: var(--text-3); }
 .chat-delegation-caller-name { margin-top: 2px; color: var(--text-muted); }
 .chat-delegation-caller-meta { color: var(--text-3); font-size: var(--chat-font-small); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* An earlier day's time carries its date: it may take two lines rather than spill past the column. */
-time.chat-delegation-caller-meta { white-space: normal; max-width: 100%; text-wrap: balance; }
+.chat-delegation-caller-meta:is(time, [role="status"]) { white-space: normal; max-width: 100%; text-wrap: balance; }
 .chat-delegation-core { position: relative; display: grid; place-items: center; width: 84px; height: 84px; margin: -20px 0 -2px; }
 .chat-delegation-orb { position: relative; width: 44px; height: 44px; border-radius: 50%;
   background:
@@ -82,8 +83,8 @@ time.chat-delegation-caller-meta { white-space: normal; max-width: 100%; text-wr
 .chat-delegation-caller[data-mood='awaiting'] .chat-delegation-rings circle { animation-play-state: paused; }
 .chat-delegation-caller[data-mood='awaiting'] .chat-delegation-rings .inner { animation: fanout-blink 1.8s ease-in-out infinite; }
 .chat-delegation-caller[data-flash] .chat-delegation-rings { transform: scale(1.18); }
-.chat-delegation-caller:is([data-mood='completed'], [data-mood='failed']) :is(.chat-delegation-orb, .chat-delegation-rings, .chat-delegation-rings circle),
-.chat-delegation-caller:is([data-mood='completed'], [data-mood='failed']) .chat-delegation-orb::before { animation: none; transition: none; }
+.chat-delegation-caller:is([data-mood='completed'], [data-mood='failed'], [data-mood='idle']) :is(.chat-delegation-orb, .chat-delegation-rings, .chat-delegation-rings circle),
+.chat-delegation-caller:is([data-mood='completed'], [data-mood='failed'], [data-mood='idle']) .chat-delegation-orb::before { animation: none; transition: none; }
 @keyframes fanout-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 @keyframes fanout-turn { to { transform: rotate(360deg); } }
 @keyframes fanout-blink { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.3; } }

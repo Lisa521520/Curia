@@ -1,5 +1,5 @@
 import { t, tr } from '../i18n'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Terminal } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
 import { closeTerminal, openTerminal, selectTerminal, setTerminalMaximized, toggleTerminalPanel, useCore, useTerminalCommandsSupported, type CoreState } from '../core-store'
@@ -94,11 +94,17 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
   const commandsSupported = useTerminalCommandsSupported()
   const conversations = useCore((s) => s.conversations)
   const active = terminals.find((terminal) => terminal.id === activeId) ?? terminals.at(-1)
+  const tabStrip = useRef<HTMLDivElement>(null)
+  // Keep the shown tab in sight when the terminals overflow the strip.
+  useEffect(() => {
+    if (!active?.id) return
+    tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active?.id, terminals.length])
   return (
     <aside className="side-panel terminal-panel" aria-label={t('SettingsPage.terminal')} data-maximized={maximized || undefined}>
       <header className="terminal-panel-header">
         <div className="terminal-tab-strip">
-          <div className="terminal-tabs" role="tablist" aria-label={t('SettingsPage.terminal')}>
+          <div className="terminal-tabs" role="tablist" aria-label={t('SettingsPage.terminal')} ref={tabStrip}>
             {terminals.map((terminal) => (
               <div key={terminal.id} className="terminal-tab" data-active={terminal.id === active?.id || undefined} data-agent={terminal.conversationId ? true : undefined}>
                 <button

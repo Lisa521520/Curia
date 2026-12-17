@@ -12,6 +12,7 @@ import { Rejection } from './rejection'
 import { gitTopLevel } from './workspace'
 import type { WorktreeSetup } from './worktree-setup'
 import { worktreeRoots, type WorktreeRootsInput } from './worktree-roots'
+import { delegationConversationTitle } from './delegation-title'
 
 type Chats = Pick<ConversationService, 'get' | 'listAll' | 'create' | 'continue' | 'resumeDelegation' | 'send' | 'stop' | 'interrupt' | 'chatPage' | 'messages' | 'capacityAvailable' | 'validateStartOptions' | 'turnOver' | 'agentIdle' | 'allowsBypass' | 'steerUnsettled' | 'steer'>
 // The message each go of a call is sent as: a call taken up again is sent anew, and its turn is the
@@ -76,6 +77,7 @@ export class AgentProfileService {
   // Calls whose worktree's setup runs now, outside the chain: a long install must not hold it.
   // Cancelling the call calls the setup off through its controller.
   private readonly settingUp = new Map<string, AbortController>()
+  private readonly startingShared = new Map<string, { controller: AbortController; launch: Promise<void> }>()
   constructor(private readonly store: AgentProfileStore, private readonly chats: Chats,
     private readonly events: { profile: (profile: AgentProfile) => void; call: (call: AgentCall) => void },
     private readonly stopTerminals: (id: string) => Promise<void> = async () => {},
@@ -552,6 +554,11 @@ export class AgentProfileService {
   private async stopChild(call: AgentCall): Promise<void> {
     // A setup still copying or about to run its command runs nothing more.
     this.settingUp.get(call.id)?.abort()
+    const starting = this.startingShared.get(call.id)
+    if (starting) {
+      starting.controller.abort()
+      await starting.launch.catch(() => {})
+    }
     const conversation = this.lookup(call.conversationId)
     if (!conversation) return
     if (this.working(conversation)) await this.chats.interrupt(conversation.id)
@@ -589,6 +596,7 @@ export class AgentProfileService {
       return
     }
     for (const call of this.store.calls(id).filter((each) => agentCallOpen(each) && each.state !== 'queued')) {
+      if (this.startingShared.has(call.id)) continue
       const child = this.lookup(call.conversationId)
       if (!child) { await this.end(call.id, { state: 'failed', error: AGENT_CALL_NOT_STARTED }); continue }
       if (child.chat?.turn === 'awaiting' || child.chat?.request?.async) {
@@ -635,13 +643,15 @@ export class AgentProfileService {
     this.waitOn(held, 'parent')
     const queued = waiting.filter((call) => !held.includes(call))
     for (const call of queued) {
-      // What it would edit, against every edit under way: another member's, or a conversation's
-      // (a member's own conversation stands in the caller's directories; its call says where it edits).
+      // Members dispatched by the same parent can develop together. Other parents'
+      // overlapping delegates and regular conversation turns still hold this call back.
       const roots = this.writableRoots(call, current)
       if (roots.length && (this.store.calls().some((each) => {
+        if (each.parentId === id || each.readOnly || !underway(each)) return false
         const owner = this.lookup(each.parentId)
-        return each.id !== call.id && !each.readOnly && underway(each) && owner && overlapping(this.writableRoots(each, owner), roots)
-      }) || this.chats.listAll().some((other) => other.id !== id && !other.agentCallId && !other.workspaceReadOnly && this.working(other) && overlapping(conversationRoots(other), roots)))) {
+        return owner && overlapping(this.writableRoots(each, owner), roots)
+      }) || this.chats.listAll().some((other) => other.id !== id && !other.agentCallId
+        && !other.workspaceReadOnly && this.working(other) && overlapping(conversationRoots(other), roots)))) {
         this.waitOn([call], 'writer')
         continue
       }
@@ -681,20 +691,47 @@ export class AgentProfileService {
         }
         continue
       }
-      try {
-        const profile = call.profile
-        await this.chats.create(profile.agent, current.projectPaths.length ? current.projectPaths : [current.workspacePath], call.permissionMode === 'bypass',
-          { permissionMode: call.permissionMode, model: profile.model ?? undefined, effort: profile.effort ?? undefined,
-            modelProvider: profile.modelProvider ?? undefined, profile, parentId: id, callId: call.id, readOnly: call.readOnly,
-            referencePaths: current.referencePaths, deferStart: true }, null, call.conversationId)
-        await this.chats.continue(call.conversationId)
-        await this.chats.send(call.conversationId, this.prompt(call, current), [], false, false, refOf(call))
-        this.patch(call.id, { state: 'running' })
-      } catch (error) {
+      this.startShared(call, current)
+    }
+  }
+  // The persisted starting state reserves the project's write scope. Slow process startup
+  // and delivery to the child run outside the chain, which still owns every state transition.
+  private startShared(call: AgentCall, parent: Conversation): void {
+    const controller = new AbortController()
+    const { signal } = controller
+    const launch = this.launchShared(call, parent, signal)
+    this.startingShared.set(call.id, { controller, launch })
+    const finish = (outcome: 'running' | 'capacity' | 'failed', error?: unknown) => this.serially(async () => {
+      this.startingShared.delete(call.id)
+      if (signal.aborted) return
+      if (outcome === 'capacity') this.patch(call.id, { state: 'queued', waiting: 'capacity' })
+      else if (outcome === 'running') this.patch(call.id, { state: 'running' })
+      else {
         await this.stopChild(call)
         this.patch(call.id, { state: 'failed', error: failure(error) })
       }
+      this.tick()
+    })
+    void launch.then(() => finish('running'), (error: unknown) =>
+      error instanceof Rejection && error.reason === 'agent-capacity' ? finish('capacity') : finish('failed', error)
+    ).catch((error: unknown) => console.error('[antumi-core] finishing agent launch failed', error))
+  }
+
+  private async launchShared(call: AgentCall, parent: Conversation, signal: AbortSignal): Promise<void> {
+    // A competing launch can take the slot during preparation. The conversation service
+    // checks and reserves capacity atomically when continue starts. Reuse this child on retry.
+    if (!this.lookup(call.conversationId)) {
+      const profile = call.profile
+      await this.chats.create(profile.agent, conversationRoots(parent), call.permissionMode === 'bypass',
+        { permissionMode: call.permissionMode, model: profile.model ?? undefined, effort: profile.effort ?? undefined,
+          modelProvider: profile.modelProvider ?? undefined, profile, parentId: parent.id, callId: call.id, readOnly: call.readOnly, title: delegationConversationTitle(call),
+          referencePaths: parent.referencePaths, deferStart: true }, null, call.conversationId)
     }
+    const check = () => signal.throwIfAborted()
+    check()
+    await this.chats.continue(call.conversationId, undefined, undefined, false, false, check)
+    check()
+    await this.chats.send(call.conversationId, this.prompt(call, parent), [], false, false, refOf(call), undefined, false, check)
   }
   // Lays a worktree member's worktree out and opens its conversation there, with the project's
   // setup to follow outside the chain. A repository busy with a git operation of the user's keeps
@@ -720,7 +757,7 @@ export class AgentProfileService {
       const profile = call.profile
       await this.chats.create(profile.agent, [layout.dir], call.permissionMode === 'bypass',
         { permissionMode: call.permissionMode, model: profile.model ?? undefined, effort: profile.effort ?? undefined,
-          modelProvider: profile.modelProvider ?? undefined, profile, parentId: current.id, callId: call.id, readOnly: call.readOnly,
+          modelProvider: profile.modelProvider ?? undefined, profile, parentId: current.id, callId: call.id, readOnly: call.readOnly, title: delegationConversationTitle(call),
           referencePaths: current.referencePaths, deferStart: true, unlisted: true }, null, call.conversationId)
     } catch (error) {
       await this.end(call.id, { state: 'failed', error: failure(error) })
@@ -804,7 +841,13 @@ export class AgentProfileService {
     this.chain = next
     return next
   }
-  async close(): Promise<void> { this.closed = true; await this.chain.catch(() => {}); this.store.close() }
+  async close(): Promise<void> {
+    this.closed = true
+    await this.chain.catch(() => {})
+    await Promise.allSettled([...this.startingShared.values()].map(({ launch }) => launch))
+    await this.chain.catch(() => {})
+    this.store.close()
+  }
 }
 
 const RESUME_BLOCKED: Record<NonNullable<AgentCallResumeCheck['blocker']>, string> = {

@@ -1,6 +1,6 @@
 import { SettingsGroup, SettingsRow } from './SettingsControls'
 import { ChatPicker } from './ChatPicker'
-import { canNotify, notify } from '../desktop-bridge'
+import { canNotify } from '../desktop-bridge'
 import { setPreference, usePreferences } from '../preferences'
 import { setSessionBell, useSessionBell } from '../session-bell'
 import { t, useLocale } from '../i18n'
@@ -36,6 +36,5 @@ export function SessionBellSettings() {
         {t(label)}
       </label>)}
     </div>} />
-    <SettingsRow label={english ? 'Notification test' : '通知测试'} control={() => <button type="button" className="button" disabled={!master || !canNotify()} onClick={() => notify({ title: t('SessionBell.title'), body: t('SessionBell.testBody') })}>{t('SessionBell.test')}</button>} />
   </SettingsGroup>
 }

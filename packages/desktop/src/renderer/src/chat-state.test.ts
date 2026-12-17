@@ -5,8 +5,8 @@ import {
   appendText,
   chatBlocks,
   finalReplies,
+  foldsOfTools,
   flushChatDeltas,
-  locateTool,
   mergeItems,
   pathShortener,
   prependChatPage,
@@ -226,7 +226,7 @@ describe('chatBlocks', () => {
       const blocks = blocksOf(items)
       expect(blocks.at(-1)).toMatchObject({ kind: 'changes', files: [], deliverables: files, reply: { key: 'item:chat-stage/answer', text: 'answer' } })
       expect(shape(blocks).slice(-2)).toEqual(['answer', { changes: [] }])
-      expect(locateTool(blocks, 'chat-stage/p')?.folds).toEqual(['fold:item:chat-stage/end'])
+      expect(foldsOfTools(blocks).has('chat-stage/p')).toBe(true)
       const expanded = chatBlocks(items.map((item) => ({ kind: 'item' as const, item })), { foldTurns: false })
       expect(expanded.at(-1)).toMatchObject({ kind: 'changes', files: [], deliverables: files, reply: { text: 'answer' } })
     }
@@ -301,18 +301,7 @@ describe('chatBlocks', () => {
       .toEqual(['u', { fold: ['tools:a', 'tools:b'] }, 'tools:dev', 'answer', 'end'])
     const done = blocksOf(items(background('dev', { status: 'done' })))
     expect(shape(done)).toEqual(['u', { fold: ['tools:a', 'tools:dev', 'tools:b'] }, 'answer', 'end'])
-    expect(locateTool(done, 'chat-stage/dev')?.folds).toEqual(['fold:item:chat-stage/end'])
-  })
-
-  it('finds the outer block of a folded agent outside the initial window, even with an id reused in a later stage', () => {
-    const agent = { ...tool('job', 'Task'), status: 'running' as const }
-    const blocks = blocksOf([user('u'), tool('peer', 'Task'), agent, reply('answer'), turn('end'),
-      ...Array.from({ length: 44 }, (_, index) => user(`later-${index}`)), { ...agent, stageId: 'later' }])
-    expect(locateTool(blocks, 'chat-stage/job')).toMatchObject({
-      index: 1, folds: ['fold:item:chat-stage/end'], block: { kind: 'agents', tools: [{ id: 'peer' }, { id: 'job' }] }
-    })
-    expect(locateTool(blocks, 'later/job')).toMatchObject({ index: blocks.length - 1, folds: [], block: { kind: 'agents' } })
-    expect(locateTool(blocks, 'missing/job')).toBeNull()
+    expect(foldsOfTools(done).get('chat-stage/dev')).toBe('fold:item:chat-stage/end')
   })
 
   it('keeps a preview the agent showed with the answer, out of the fold and its steps', () => {

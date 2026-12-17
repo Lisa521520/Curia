@@ -1,43 +1,159 @@
-import { useEffect } from 'react'
+// Modified for Curia; see MODIFICATIONS.md.
+import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { ExternalSession } from '@antumi/protocol'
+import { maskedCredentialTitle, type AgentKind, type ExternalSession, type RpcConnection } from '@antumi/protocol'
+import { askConfirm } from './confirm-dialog'
+import { t } from './i18n'
+import { agentLabel } from './labels'
+import { usePreferences } from './preferences'
+import { projectCaption, projectName } from './project-names'
+import { externalSessionEntries } from './search-palette'
 import { perform, selectConversation, useCore } from './core-store'
 
-type ExternalSessionsState = { sessions: ExternalSession[] | null; loading: boolean }
-// What the first visit offers to go on with; null until the first scan answers.
-export const useExternalSessions = create<ExternalSessionsState>()(() => ({ sessions: null, loading: false }))
+function markHistory(label: string): void {
+  try {
+    const w = window as unknown as { __boot?: [string, number][] }
+    ;(w.__boot ??= []).push([`hist:${label}`, Math.round(performance.now())])
+  } catch { /* outside the window */ }
+}
+
+type ExternalSessionsState = {
+  sessions: ExternalSession[] | null
+  loading: boolean
+  owner?: RpcConnection
+  failed?: boolean
+  unavailable?: AgentKind[]
+  importing?: boolean
+  importFailed?: ExternalSession
+}
+const CACHE_KEY = 'antumi.external-sessions.v1'
+
+// The last scan, kept across launches so history and Settings show it at once while a fresh scan runs.
+function readCachedSessions(): ExternalSession[] | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed as ExternalSession[] : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedSessions(sessions: readonly ExternalSession[]): void {
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(sessions))
+  } catch { /* no storage or over quota: the in-memory list still works */ }
+}
+
+// What the first visit offers to go on with; the previous launch's scan until the first fresh one answers.
+export const useExternalSessions = create<ExternalSessionsState>()(() => ({ sessions: readCachedSessions(), loading: false }))
 
 // Quietly: a first visit is no place for an error about a folder the user never opened here.
 export async function loadExternalSessions(): Promise<void> {
   const { rpc } = useCore.getState()
-  if (!rpc || useExternalSessions.getState().loading) return
+  const state = useExternalSessions.getState()
+  if (!rpc || (state.loading && state.owner === rpc)) return
   if (!rpc.features.includes('session-import')) {
-    useExternalSessions.setState({ sessions: [] })
+    useExternalSessions.setState({ owner: rpc, sessions: [], loading: false }, true)
     return
   }
-  useExternalSessions.setState({ loading: true })
+  const same = state.owner === rpc
+  useExternalSessions.setState({ owner: rpc, loading: true, sessions: state.sessions, importing: same && state.importing }, true)
+  markHistory('load-start')
   try {
-    const { sessions } = await rpc.call('sessionImports.list', {})
-    useExternalSessions.setState({ sessions, loading: false })
+    const { sessions, warnings } = await rpc.call('sessionImports.list', {})
+    if (useExternalSessions.getState().owner !== rpc) return
+    const unavailable = [...new Set(warnings?.map(warning => warning.agent))]
+    writeCachedSessions(sessions)
+    useExternalSessions.setState({ sessions, unavailable, loading: false, failed: false })
+    markHistory('load-end')
   } catch {
-    useExternalSessions.setState((state) => ({ sessions: state.sessions ?? [], loading: false }))
+    if (useExternalSessions.getState().owner === rpc) {
+      const kept = useExternalSessions.getState().sessions
+      useExternalSessions.setState({ sessions: kept ?? [], loading: false, failed: true })
+    }
+    markHistory('load-failed')
   }
 }
 
 export function useExternalSessionsWhen(wanted: boolean): ExternalSession[] | null {
   const connected = useCore((state) => state.connection === 'connected')
-  const sessions = useExternalSessions((state) => state.sessions)
-  useEffect(() => { if (wanted && connected && sessions === null) void loadExternalSessions() }, [wanted, connected, sessions])
-  return sessions
+  const rpc = useCore(state => state.rpc)
+  const owner = useExternalSessions(state => state.owner)
+  const sessions = useExternalSessions(state => state.sessions)
+  const loading = useExternalSessions(state => state.loading)
+  const current = owner && owner !== rpc ? null : sessions
+  // A cached list still refreshes once this connection is up; the cached rows stay visible meanwhile.
+  useEffect(() => {
+    if (wanted && connected && rpc && owner !== rpc && !(loading && owner === rpc)) void loadExternalSessions()
+  }, [wanted, connected, current, owner, rpc, loading])
+  return current
+}
+
+// Disambiguate identical titles only on demand, never as a permanent second line.
+export function externalSessionTitle(session: ExternalSession, sessions: readonly ExternalSession[]): string {
+  const title = maskedCredentialTitle(session.title)
+  if (!sessions.some(other => other.agent === session.agent && other.sessionId !== session.sessionId &&
+      other.title === session.title && other.status === 'new' && !other.problem && !other.conversationId)) return title
+  const project = projectCaption(session.cwd)
+  return [title, project && maskedCredentialTitle(project), new Date(session.updatedAt).toLocaleString()].filter(Boolean).join(' · ')
+}
+
+// One scan for a search, then filter its summaries locally as the user types.
+export function useExternalSearch(query: string) {
+  const rpc = useCore(state => state.rpc)
+  const disabled = usePreferences(state => state.disabledAgents)
+  const { owner, sessions, loading, failed, unavailable, importing, importFailed } = useExternalSessions(state => state)
+  const enabled = Boolean(query && rpc?.features.includes('session-import'))
+  useEffect(() => { if (enabled) void loadExternalSessions() }, [enabled, rpc])
+  const current = enabled && owner === rpc
+  const entries = useMemo(() => current && sessions
+    ? externalSessionEntries(sessions, query, disabled, session => agentLabel(session.agent), projectName)
+    : [], [current, sessions, query, disabled])
+  const partial = current && !loading && unavailable?.filter(agent => !disabled.includes(agent)).map(agentLabel).join(' / ')
+  return {
+    entries, pending: enabled && (!current || loading), failed: current && Boolean(failed), retry: loadExternalSessions,
+    partial, importing: current && importing,
+    choiceTitle: (session: ExternalSession) => externalSessionTitle(session, sessions ?? []),
+    importFailed: importFailed && entries.some(entry => entry.external.agent === importFailed.agent && entry.id === importFailed.sessionId)
+  }
+}
+
+export async function confirmExternalSession(session: ExternalSession, onImported?: () => void): Promise<boolean> {
+  const { rpc } = useCore.getState()
+  const available = () => {
+    const current = useExternalSessions.getState()
+    return rpc && !current.importing && current.owner === rpc && useCore.getState().rpc === rpc && current.sessions?.some(item =>
+      item.agent === session.agent && item.sessionId === session.sessionId && item.status === 'new' && !item.problem &&
+      item.cwd === session.cwd && item.title === session.title && item.continuation === session.continuation
+    ) && !usePreferences.getState().disabledAgents.includes(session.agent)
+  }
+  if (!available()) return false
+  const question = t('SearchPalette.importQuestion', { agent: agentLabel(session.agent), title: externalSessionTitle(session, useExternalSessions.getState().sessions ?? []) })
+  const message = session.continuation === 'handoff' ? question + '\n' + t('ResumableSessions.handoffHint') : question
+  if (!await askConfirm({ message, confirm: t('SearchPalette.importContinue'), focusCancel: true }) || !available()) return false
+  useExternalSessions.setState({ importing: true, importFailed: undefined })
+  try {
+    const opened = await resumeSession(session)
+    if (opened) onImported?.()
+    else if (useExternalSessions.getState().owner === rpc) useExternalSessions.setState({ importFailed: session })
+    return opened
+  } finally {
+    if (useExternalSessions.getState().owner === rpc) useExternalSessions.setState({ importing: false })
+  }
 }
 
 export async function resumeSession(session: ExternalSession): Promise<boolean> {
+  const owner = useCore.getState().rpc
   const result = await perform((rpc) => rpc.call('sessionImports.import', { sessions: [{ agent: session.agent, sessionId: session.sessionId }] }))
   const conversation = result?.conversations[0]
-  if (!conversation) return false
-  useExternalSessions.setState(({ sessions }) => ({
-    sessions: sessions?.map((each) => each.agent === session.agent && each.sessionId === session.sessionId ? { ...each, status: 'imported', conversationId: conversation.id } : each) ?? null
-  }))
+  if (!conversation || useCore.getState().rpc !== owner) return false
+  useExternalSessions.setState(({ sessions }) => {
+    const next: ExternalSession[] | null = sessions?.map((each): ExternalSession => each.agent === session.agent && each.sessionId === session.sessionId ? { ...each, status: 'imported' as const, conversationId: conversation.id } : each) ?? null
+    if (next) writeCachedSessions(next)
+    return { sessions: next }
+  })
   selectConversation(conversation.id)
   return true
 }

@@ -4,21 +4,27 @@
 
 /* The title bar, navigation and status bar frame the workspace in either navigation mode.
    A backdrop is the frame's own surface; otherwise a shade under the canvas. */
-:root:not([data-backdrop]) .app[data-framed] { background: linear-gradient(var(--fill-2), var(--fill-2)), var(--bg); }
+:root:not([data-backdrop]):has(.app[data-framed]) :is(.app[data-framed], .windows-caption) {
+  background: var(--bg);
+}
 :root:not([data-backdrop]) .app[data-framed] .statusbar { background: transparent; border-top-color: transparent; }
 :root .app[data-framed] .workspace { --side-panel-separator-size: 0px; padding: var(--window-brand-height) 8px 0 0; }
 .app[data-framed] .sidebar { padding-top: 0; border-right: 0; }
 
-/* The card, in pieces: the list and each pane beside it, rounded where they meet the frame. */
-.app[data-framed] .sidebar-conversations { background: var(--bg); border-right: 1px solid var(--border); border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
-/* The list's header paints its own background; the list is not clipped, or its edge's grip would be. */
-.app[data-framed] .sidebar-conversations .task-list-header { border-top-left-radius: var(--radius-lg); }
+/* The viewport inherits the panel radius and clips the list's own background.
+   The resize grip sits outside the viewport so it can still receive input. */
+.app[data-framed] .sidebar-conversations {
+  background: var(--bg);
+  border-radius: var(--radius-lg);
+}
 :root .app[data-framed] .workspace > :not(.sidebar, .side-panel-separator) { margin: 0; border-radius: 0; }
 /* Without a specificity of their own, so a pane's own background (a chat's surface) and scrolling win. */
 :where(.app[data-framed] .workspace > :not(.sidebar, .side-panel-separator)) { overflow: hidden; background: var(--bg); }
-:root .app[data-framed] .workspace > .sidebar[data-list-hidden='true']:not(:has(.sidebar-conversations[data-icon-list='true']:not([hidden]))) + * { border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
-/* Settings keep the icon rail in its own sidebar shell, so the pane beside it rounds like the list. */
-:root .app[data-framed] .workspace > .sidebar[data-rail-only] + * { border-top-left-radius: var(--radius-lg); border-bottom-left-radius: var(--radius-lg); }
+/* The content has its own rounded edge next to the navigation, with or without a conversation list. */
+:root .app[data-framed] .workspace > .sidebar + * {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+}
 :root .app[data-framed] .workspace > :last-child { border-top-right-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
 :root .app[data-framed] .workspace > .side-panel-separator { margin-top: 0; }
 
@@ -51,7 +57,7 @@
 .title-bar :is(button, a) { -webkit-app-region: no-drag; }
 
 .title-bar-end { flex-shrink: 0; display: flex; align-items: center; gap: 2px; }
-.title-bar-divider { width: 1px; height: 16px; margin: 0 8px; background: var(--border-2); }
+.title-bar-divider { width: 1px; height: 16px; margin: 0 8px; background: var(--border); }
 .title-bar .utility-panel-button { font-size: var(--ui-control-size); }
 
 .title-bar-activity {
@@ -69,7 +75,7 @@
 }
 .title-bar-activity:hover { border-color: var(--border-2); }
 .title-bar-activity .working-stack > svg { background: var(--palette-bg); box-shadow: 0 0 0 1.5px var(--palette-bg); }
-.title-bar-activity-divider { width: 1px; height: 14px; background: var(--border-2); }
+.title-bar-activity-divider { width: 1px; height: 14px; background: var(--border); }
 
 .title-bar .tool-button[data-active='true'] svg { color: var(--status-running); }
 
@@ -78,3 +84,177 @@
 :root[data-backdrop][data-backdrop-scope='full']:not([data-window='request-popup']) .app[data-framed] :is(.sidebar, .statusbar, .title-bar) { background: transparent; border-color: transparent; backdrop-filter: none; }
 :root[data-backdrop][data-backdrop-scope='full']:not([data-window='request-popup']) .app[data-framed] .sidebar-conversations { background: var(--bg); backdrop-filter: blur(var(--backdrop-glass-blur, 12px)); }
 :where(:root[data-backdrop][data-backdrop-scope='full']:not([data-window='request-popup']) .app[data-framed] .workspace > :not(.sidebar, .side-panel-separator)) { background: transparent; }
+
+/* R corners on every side: a conversation column next to an inspector, a split sibling or the
+   utility dock is its own rounded card, not only the window-facing corners. The dock and the
+   inspector panel are rounded on all four corners too, so no pane keeps a square edge at a seam. */
+:root .app[data-framed] .conversation-view,
+:root .app[data-framed] .conversation-split .conversation-view { border-radius: var(--radius-lg); }
+:root .app[data-framed] .workspace > .utility-panel-dock {
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+}
+:root .app[data-framed] .conversation-split .side-panel,
+:root .app[data-framed] .terminal-body > .side-panel {
+  border-radius: var(--radius-lg);
+  /* A docked inspector is a plain rounded card on the glass, like the conversation beside it: the
+     drop shadow and 1px border drew a dark jagged rim around its bottom-left R corner. */
+  border-color: transparent;
+  box-shadow: none;
+}
+:root .app[data-framed] .conversation-split .conversation-view,
+:root .app[data-framed] .conversation-split .side-panel { overflow: hidden; }
+
+/* lite.187 — one hairline, one rhythm. Every pane header is the same 49px bar with a
+   12px inline inset and one full-width 1px --border rule. The conversation bar is no
+   longer inset by the view's padding, and a long title ellipsizes instead of wrapping
+   its toolbar onto a second row; adjacent cards therefore keep their lines aligned. */
+:root .app[data-framed] {
+  --pane-header-height: 49px;
+  --pane-header-inset: 12px;
+}
+:root .app[data-framed] :is(.conversation-view > .conversation-header, .inspector-header, .helper-header, .terminal-panel-header) {
+  box-sizing: border-box;
+  height: var(--pane-header-height);
+  min-height: var(--pane-header-height);
+  padding-block: 0;
+  padding-inline: var(--pane-header-inset);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+:root .app[data-framed] .conversation-view:has(> .conversation-header) { padding-top: 0; }
+:root .app[data-framed] .conversation-view > .conversation-header {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  margin-inline: -20px;
+}
+:root .app[data-framed] .conversation-header > .header-meta { overflow: hidden; }
+:root .app[data-framed] .conversation-header > .toolbar { flex-wrap: nowrap; flex-shrink: 0; }
+:root .app[data-framed] .inspector-header { padding-block: 8px; }
+:root .app[data-framed] .terminal-panel-header { padding-block: 8px; }
+:root .app[data-framed] .helper-header { padding-block: 6px; }
+/* A docked inspector is a borderless card like its conversation neighbour. A zero-width
+   border (not merely transparent colour) makes both cards' top edges and hairlines
+   begin at exactly the same y. */
+:root .app[data-framed] .conversation-split .side-panel { border-width: 0; }
+
+/* lite.188/189 — the new-conversation page is a pane too. Its title row is a direct
+   child of the card, so the conversation-header rule above makes it the same 49px
+   full-bleed bar. The engine/squad caption stays at the head of the centred reading
+   column (aligned with the option cards below it), occupies one equal 49px row, and
+   its rule is drawn by the card edge-to-edge — the same 1px --border hairline. */
+:root .app[data-framed] .conversation-draft-page > .chat-draft-heading {
+  justify-content: space-between;
+  gap: 16px;
+}
+:root .app[data-framed] .conversation-draft-page > .chat-draft-heading .chat-draft-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .app[data-framed] .conversation-draft-page .chat-draft-section-title {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: var(--pane-header-height);
+  min-height: var(--pane-header-height);
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+  font-size: var(--ui-font-size, 16px);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text);
+}
+:root .app[data-framed] .conversation-draft-page:has(> .conversation-header)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--pane-header-height) * 2);
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+:root .app[data-framed] .conversation-draft-page:has(> .conversation-header) > .terminal-body {
+  flex: 1;
+  min-height: 0;
+}
+:root .app[data-framed] .conversation-draft-page:has(> .conversation-header) .chat-list.chat-draft {
+  padding-top: 0;
+  scroll-padding-top: 16px;
+}
+
+/* lite.190 — a docked utility panel has ONE boundary line. The dock's own left border is
+   the pane separator; inside a terminal, the full-height rounded .terminal-frame border
+   ran parallel to it 8px in, leaving two grey verticals with a white slit between them
+   (the user's 44px seam strip). In the framed workbench the dock already supplies the
+   card surface and the hairline, so the terminal's inner frame is a borderless inset. */
+:root .app[data-framed] .utility-panel-dock .terminal-frame {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* lite.191 — the reference seam: two rounded cards, a 12px glass gap, ONE hairline down the
+   middle of the gap. The dock stops being a flush slab: it is a card like the inspector, so
+   the junction draft|dock and conversation|dock matches conversation|inspector everywhere.
+   This reverts the flush-dock border (the second vertical of the 44px strip) and the square
+   main-card corner (the 57x41 crop). */
+:root .app[data-framed] .workspace { --side-panel-separator-size: 12px; }
+:root .app[data-framed] .workspace > .side-panel-separator::after {
+  top: 0;
+  bottom: 0;
+  background: var(--border);
+}
+/* Outrank the non-hover hide rule in styles.css (it carries two :not() pseudo-classes). */
+:root:not([data-backdrop][data-backdrop-scope='frame']) .app[data-framed] .workspace > .side-panel-separator:not(:hover, :focus-visible, [data-dragging='true'])::after {
+  background: var(--border);
+}
+:root .app[data-framed] .utility-workspace:has(> .utility-dock-motion[data-present='true']) > :is(.conversation-split, .conversation-view, .discussion-view, .detail-empty, .task-board, .management-workspace, .settings) {
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+:root .app[data-framed] .utility-dock-motion .utility-panel-slot > .side-panel {
+  border-left: 0;
+  border-top-left-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+:root .app[data-framed] .utility-dock-motion[data-maximized] .utility-panel-slot > .side-panel {
+  border-radius: 0;
+}
+
+/* lite.193 — the dock is a frame, not a surface. Its white fill showed through the 12px gap
+   between stacked modules as a white band with a hairline (the user's 566x70 strip), while
+   every vertical gap shows glass. Let the glass show through here too; the module cards
+   keep their own white surface. */
+:root .app[data-framed] .utility-workspace > .utility-panel-dock {
+  background: transparent;
+}
+/* The facing edges of stacked modules must not draw their own border: the gap already
+   carries the single separator hairline, exactly like the vertical gaps. */
+:root .app[data-framed] .utility-dock-motion .utility-panel-slot:first-child > .side-panel {
+  border-bottom: 0;
+}
+:root .app[data-framed] .utility-dock-motion .utility-panel-slot:last-child > .side-panel {
+  border-top: 0;
+}
+
+/* lite.195 — the flush-dock rule in utility-panel-dock-motion.css zeroes the right radii
+   (and the first/last left radii); it outranks the 191 card rule by source order. Now that
+   the dock is a gapped card like the inspector, every module corner is rounded, including
+   the right ends facing the window edge and the stacked gaps. */
+:root:not([data-backdrop][data-backdrop-scope='frame']) .app[data-framed] .utility-dock-motion .utility-panel-slot > .side-panel {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+:root:not([data-backdrop][data-backdrop-scope='frame']) .app[data-framed] .utility-dock-motion[data-maximized] .utility-panel-slot > .side-panel {
+  border-radius: 0;
+}

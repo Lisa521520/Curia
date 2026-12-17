@@ -4,14 +4,15 @@
 .document-toolbar-spacer { flex: 1; }
 .document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; }
 .document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px; background: var(--fill); position: relative; }
-.document-pdf-paper { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 5px #0002; }
+.document-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; width: max-content; min-width: 100%; }
+.document-pdf-paper { position: relative; flex: none; margin: 0; background: #fff; box-shadow: 0 1px 5px #0002; }
 .document-pdf-paper canvas { display: block; }
 .document-pdf-text { position: absolute; inset: 0; overflow: clip; text-align: initial; line-height: 1; transform-origin: 0 0; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .document-pdf-text :is(span,br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
 .document-pdf-text > :not(.markedContent), .document-pdf-text .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .document-pdf-text .markedContent { display: contents; }
 .document-pdf-text ::selection { background-color: color-mix(in srgb, var(--info) 40%, transparent); }
-.document-table-scroll { flex: 1; min-height: 0; overflow: auto; }
+.document-table-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .document-table { border-collapse: separate; border-spacing: 0; table-layout: auto; min-width: 100%; color: var(--text); font-size: var(--chat-font-small, 12px); }
 .document-table :is(th,td) { padding: 4px 8px; white-space: pre; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-weight: 400; }
 .document-table th { background: var(--fill); color: var(--text-muted); text-align: center; }
@@ -30,7 +31,7 @@
 .document-search-count { color: var(--text-muted); white-space: nowrap; }
 .document-pdf-text ::highlight(curia-pdf-match) { background-color: color-mix(in srgb, var(--warning) 40%, transparent); }
 .document-pdf-text ::highlight(curia-pdf-current) { background-color: color-mix(in srgb, var(--warning) 70%, transparent); }
-.document-outline { position: absolute; top: 0; left: 0; bottom: 0; width: 260px; overflow: auto; background: var(--surface); border-right: 1px solid var(--border); z-index: 2; padding: 8px; }
+.document-outline { position: absolute; top: 0; left: 0; bottom: 0; width: 260px; overflow: auto; scrollbar-gutter: stable; background: var(--surface); border-right: 1px solid var(--border); z-index: 2; padding: 8px; }
 .document-outline-list { list-style: none; margin: 0; padding: 0; }
 .document-outline-list .document-outline-list { padding-left: 12px; }
 .document-outline-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

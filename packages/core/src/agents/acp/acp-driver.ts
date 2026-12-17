@@ -14,7 +14,7 @@ import { withoutCost } from '../../model-metering'
 import semver from 'semver'
 import { ACP_LITERAL_PROMPT, commandStartMode, type AcpDialect, type AcpSteer, type AcpTodos } from './acp-dialect'
 import { PLAN_RUN, PLAN_SAVED, planContinue } from '../../plan-replies'
-import { AcpConfig, AcpConfigs, valuesOf, type AcpOptionValue } from './acp-schema'
+import { AcpConfig, AcpConfigs, AcpOptionValue, valuesOf } from './acp-schema'
 
 // ACP lists a server's env as name and value pairs.
 const acpEnv = (env: Record<string, string> = {}) => Object.entries(env).map(([name, value]) => ({ name, value }))
@@ -204,7 +204,7 @@ export class AcpDriver implements ChatDriver {
   // The start note went with a prompt: told from the logged prompt, which leaves the note out.
   private noted = false
   private stopping = false
-  private turn: { id: string; ref: string; began: number; text: string; block: string | null; blocks: number; usage?: AccumulatedTokens; interrupted?: boolean; error?: string | null; separateText?: boolean; plan?: boolean } | null = null
+  private turn: { id: string; ref: string; began: number; text: string; block: string | null; blocks: number; usage?: AccumulatedTokens; interrupted?: boolean; error?: string | null; separateText?: boolean; plan?: boolean; model?: string; modelId?: string; effort?: string | null } | null = null
   private lastTurnState: ChatTurnState | null = null
   private messages: StageMessage[] = []
   private execution: { text: string; images: ChatImage[]; ref: string; references?: ChatReference[] } | null = null
@@ -366,6 +366,9 @@ export class AcpDriver implements ChatDriver {
 
   ready(): boolean { return this.session !== null && this.setup && this.modelsRead && this.initial.size === 0 && !this.startError && !this.exited }
   failure(): string | null { return this.startError ?? (this.exited && !this.session ? `${this.name} 进程已退出` : null) }
+  // A JSON-RPC error that kept a session from opening is the reason to show. stderr may hold only
+  // startup chatter (DSH prints model listings there), so prefer what the agent itself said.
+  explainFailure(_stderr: string): string | null { return this.startError }
   sessionLost(): boolean { return this.lost }
   activeTurnRef(): string | null { return this.turn?.ref ?? null }
 
@@ -459,7 +462,9 @@ export class AcpDriver implements ChatDriver {
 
   setOption(option: ChatOption, value: string): unknown[] {
     if (!this.ready()) throw new Rejection('chat-starting', `${this.name} 尚未就绪`)
-    if (this.turn) throw new Rejection('chat-busy', '请在回合结束后切换模式或模型')
+    // DSH accepts model/effort changes from its next model step and permission preset switches
+    // mid-turn. Other ACP agents have not promised this, so they keep waiting for the turn.
+    if (this.turn && !this.options.optionsWhileBusy) throw new Rejection('chat-busy', '请在回合结束后切换模式或模型')
     if (this.changing()) throw new Rejection('chat-option-changing', `请等待 ${this.name} 确认上一项配置变更`)
     return [this.change(option, value, this.id(`config-${this.serial + 1}`))]
   }
@@ -689,7 +694,11 @@ export class AcpDriver implements ChatDriver {
         this.queue.sent(ref)
         if (ref === this.execution?.ref) this.execution = null
         this.stopping = false
-        this.turn = { id: keyOf(frame.id), ref: eventRef, began: at, text: '', block: null, blocks: 0, ...(this.dialect.replyPlan && this.held === 'plan' ? { plan: true } : {}) }
+        const runModel = this.state.current.model
+        const runEffort = this.state.current.effort
+        this.turn = { id: keyOf(frame.id), ref: eventRef, began: at, text: '', block: null, blocks: 0, ...(this.dialect.replyPlan && this.held === 'plan' ? { plan: true } : {}),
+          ...(runModel ? { modelId: runModel, model: this.state.current.models.find((each) => each.id === runModel)?.label ?? runModel } : {}),
+          ...(runEffort ? { effort: runEffort } : {}) }
         this.turnCost = this.sessionCost
         this.turnCostReported = false
         this.items.put({ id: `u:${eventRef}`, kind: 'user', text, images: [...images] }, at)
@@ -941,6 +950,9 @@ export class AcpDriver implements ChatDriver {
       this.setup = true
       const preferred = { ...this.options.preferred, ...(this.options.planOnly ? { permissionMode: 'plan' } : this.options.readOnly ? { permissionMode: this.readOnlyPermissionMode() } : {}) }
       this.initialChoices = (this.dialect.modeCommand ? ['model', 'effort'] as const : ['permissionMode', 'model', 'effort'] as const).flatMap((option) => preferred[option] ? [{ option, value: preferred[option] }] : [])
+      // DSH chats run on DSH's own configuration now. A model id saved by an old Curia provider
+      // (["antumi-…","…"]) means nothing there: skip it quietly instead of warning every send.
+      if (this.dialect.idPrefix === 'dsh') this.initialChoices = this.initialChoices.filter((choice) => !(choice.option === 'model' && choice.value.startsWith('["antumi-')))
       // A log from before the catalog came second has it already.
       if (this.modelsRead) this.nextInitial(at)
     } else if (request.method === 'session/prompt') {
@@ -1089,7 +1101,7 @@ export class AcpDriver implements ChatDriver {
       permissionMode: commanded ? this.held : this.inProcessBypass() ? 'bypass' : (mode ? this.antumiMode(mode.currentValue) : null),
       permissionModes: commanded ? this.commandModes() : permissionModes,
       model: model?.currentValue ?? null,
-      models: model ? this.offered(valuesOf(model)).map((entry) => ({ id: entry.value, label: entry.name, description: entry.description ?? null, ...(entry.contextWindow != null ? { contextWindow: entry.contextWindow } : {}), ...(entry.costRate != null ? { costRate: entry.costRate } : {}), efforts: this.models.find((one) => one.id === entry.value)?.efforts ?? (entry.value === model.currentValue ? (effort ? valuesOf(effort).map((one) => one.value) : []) : this.thoughts.get(entry.value)?.values.map((one) => one.value) ?? []), isDefault: entry.value === (this.catalogOnly ? (this.defaultModel ?? model.currentValue) : model.currentValue) })) : [],
+      models: model ? this.offered(namedModelValues(model)).map((entry) => ({ id: entry.value, label: entry.name, description: entry.description ?? null, ...(entry.contextWindow != null ? { contextWindow: entry.contextWindow } : {}), ...(entry.costRate != null ? { costRate: entry.costRate } : {}), efforts: this.models.find((one) => one.id === entry.value)?.efforts ?? (entry.value === model.currentValue ? (effort ? valuesOf(effort).map((one) => one.value) : []) : this.thoughts.get(entry.value)?.values.map((one) => one.value) ?? []), isDefault: entry.value === (this.catalogOnly ? (this.defaultModel ?? model.currentValue) : model.currentValue) })) : [],
       effort: effort?.currentValue ?? null
     })
     this.enforceLockedMode()
@@ -1490,7 +1502,8 @@ export class AcpDriver implements ChatDriver {
     this.cancelPending(at)
     for (const item of this.items.list()) if ((item.kind === 'assistant' || item.kind === 'reasoning') && item.streaming) this.items.put({ ...item, streaming: false }, at)
     this.items.settleTools(state === 'failed' ? 'failed' : 'interrupted', at, this.dialect.idPrefix === 'dsh' && !this.exited)
-    this.items.put({ id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: at - turn.began, ...used }, at)
+    this.items.put({ id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: at - turn.began, ...used,
+      ...(turn.model ? { model: turn.model } : {}), ...(turn.modelId ? { modelId: turn.modelId } : {}), ...(turn.effort ? { effort: turn.effort } : {}) }, at)
     const limit = state === 'failed' && error ? this.dialect.usageLimit?.(error) ?? null : null
     if (limit) this.items.usageLimit(`turn:${turn.ref}`, { message: error, resetsAt: limit.resetsAt }, at)
     if (turn.text) this.messages.push({ role: 'assistant', text: turn.text, eventKey: `chat:${turn.ref}:assistant`, complete: state === 'completed' })
@@ -1499,6 +1512,23 @@ export class AcpDriver implements ChatDriver {
     this.state.endTurn()
     this.turn = null
   }
+}
+
+// ACP can list several providers' models in one select: DSH's native config has DeepSeek API and
+// DeepSeek Account offering the same model names. The picker shows names only, so where a name
+// repeats, say which group it comes from. Unique names are left exactly as the agent wrote them.
+function namedModelValues(config: AcpConfig): AcpOptionValue[] {
+  const flat = valuesOf(config)
+  const count = new Map<string, number>()
+  for (const one of flat) count.set(one.name, (count.get(one.name) ?? 0) + 1)
+  if (![...count.values()].some((n) => n > 1)) return flat
+  const groupOf = new Map<string, string>()
+  for (const option of config.options) {
+    const grouped = z.looseObject({ group: z.string(), name: z.string().optional(), options: z.array(AcpOptionValue) }).safeParse(option)
+    if (!grouped.success) continue
+    for (const one of grouped.data.options) groupOf.set(one.value, grouped.data.name?.trim() || grouped.data.group)
+  }
+  return flat.map((one) => (count.get(one.name) ?? 0) > 1 && groupOf.get(one.value) ? { ...one, name: `${one.name} · ${groupOf.get(one.value)}` } : one)
 }
 
 // What an error says beyond its JSON-RPC title ("Invalid params"): Cursor puts the reason in

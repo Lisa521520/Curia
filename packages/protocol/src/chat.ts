@@ -6,6 +6,7 @@ import { ChatReference } from './chat-reference'
 import { AttachmentId } from './attachments'
 import { AgentKind } from './agent'
 import { ModelProviderId } from './model-provider-id'
+import { HistoryAccess } from './history-access'
 import { KnowledgeBase } from './knowledge'
 import { RESERVED_MCP_SERVER_NAME } from './mcp'
 import { ModelMetering, SmallModelCost } from './model-cost'
@@ -48,9 +49,9 @@ export const ChatSettings = z.object({
   // Whether an agent that can may drive the user's own browser, signed in as they are (Claude Code
   // through Claude in Chrome), from its next start. Older cores omit it.
   userBrowser: z.boolean().optional(),
-  // Whether agents get the tools that read the user's conversations, tasks and group chats in
-  // Curia (see HISTORY_TOOLS), from their next start. Older cores omit it.
+  // Compatibility for older clients and MCP servers. Only a persistent grant projects true.
   readHistory: z.boolean().optional(),
+  historyAccess: HistoryAccess.optional(),
   // Whether agents note down what is left for the user as the conversation's to-dos (TODO_TOOLS),
   // from their next start, and clients show them. Older cores omit it.
   userTodos: z.boolean().optional(),
@@ -337,7 +338,12 @@ export const ChatItem = z.discriminatedUnion('kind', [
     resumedBy: z.enum(['subagent', 'command']).optional().catch(undefined),
     // The agent's own name for where this turn ended, which a fork of the conversation can stop
     // at: Claude's id for the turn's last message, Codex's id for the turn. Older cores leave it out.
-    providerRef: z.string().nullable().optional()
+    providerRef: z.string().nullable().optional(),
+    // The model and effort this turn actually ran with — a pick for the next turn changes the
+    // stage's state but must not rewrite what an earlier reply ran on. Older cores leave them out.
+    model: z.string().nullable().optional(),
+    modelId: z.string().nullable().optional(),
+    effort: z.string().nullable().optional()
   }),
   Base.extend({
     kind: z.literal('notice'),

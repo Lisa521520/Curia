@@ -5,70 +5,634 @@
 
 ## 未发布
 
-## 0.22.3-lite.85 — 2026-12-13
+## 0.22.3-lite.214 — 2026-12-17
 
-### 改进
+- 用户截图整窗模糊：「这咋了，又是bug」「能不能不要那么多bug了」。
+- 查明：18:47:41 `renderer.log` = `render-process-gone reason=crashed exitCode=15`；主进程与 core 都活着，只有 renderer 子进程死了，窗口只剩透明/亚克力底 → 看起来整窗模糊。触发来自用户旧会话 a084c63f 的「试一试」：DSH CUA 测试读了 `_work/harness_config/expr_213_*.js` 后执行了我们自己的调试脚本 `python _work\curia_picker_fix\start_debug213.py debug`（18:47:21，stage 最后一笔 tool_call），把界面进程打断；不是数据损坏，也不是 213 的扫描逻辑。已 `conversations.stop` 结束该测试并恢复窗口（core 仍 41020；后来 2cc27a0d 团队会话正常在跑）。
+- 修（main/index.ts `render-process-gone`）：非正常退出时自动 `win.webContents.reload()`（首次 250ms 后，之后再试间隔 1s；60s/2min 内 >3 次则弹原生对话框「重新加载界面 / 退出 Curia」，不再无声留白）；每次写 `renderer.log`（`renderer crashed; reloading window (attempt N)`、`asking before reloading`）。后台与运行中的 agent 不受影响；autostart 隐藏窗口也会自动恢复。
+- 版本 0.22.3-lite.214；测试见 README 214 段。
 
-- 移除工作台及其快捷键。通过聊天右键或 Ctrl+K 的「操作」直接使用对应功能。
+## 0.22.3-lite.213 — 2026-12-17
 
-## 0.22.3-lite.84 — 2026-12-13
+- 用户截图新建会话页：「这个页面我不喜欢，应该是首先扫描用户有哪些才显示啊，全部显示搞啥呢」——截图里 14 个智能体全列出来、历史会话显示「暂无可继续的历史会话。」，是连接/扫描前的兜底状态（`detectedAgents(null)` 返回全部 `AGENT_KINDS`；历史缓存缺失/刷新时显示空）。
+- 修：
+  - `installed-agents.ts` 新增 `scannedAgents(env, disabled)` / `useScannedAgents()`：扫描前 []，扫描后只返回 `status !== 'missing'` 且未禁用的；一个都没找到也返回 []（不再回退全部）。
+  - `ConversationDraft`：核心支持 `environment` 扫描时，未扫描到 → 显示「正在扫描本机可用的智能体…」，不渲染智能体卡片；扫描完成只列实际找到的（本机 Codex + DeepSeek Harness）；若一个都没检测到 → 显示「没有检测到可用的外部智能体。」+「去设置检测」（打开 设置→智能体）。若扫描前选中/带入的 agent 不在扫描结果内，自动切到第一个可用 agent。不支持 environment 的旧核心保留原全部列表回退（测试环境仍走该路径）。
+  - `DraftHistorySessions`：`loading`/`environment` 未就绪时不显示「暂无可继续的历史会话。」，改显示「正在查找本机的外部会话…」；缓存/扫描有结果才显示列表或真实空态。
+  - 新增 `ConversationDraft.scanningAgents` / `noAgentsFound` / `checkAgentsInSettings` 文案与扫描态样式；`installed-agents.test.ts` 加 `scannedAgents` 3 组用例。
+- 版本 0.22.3-lite.213；验证见 README 213 段。
 
-### 新增
+## 0.22.3-lite.212 — 2026-12-17
 
-- 工作台可直接向 2 至 5 位回答者并行提问，分别选择服务商、模型和分工。默认只回答一轮，也可指定一位汇总。
-- 支持选中文字发起并行提问，并在暂停的纯文本首轮中单独重试失败的回答。
-- 并行提问可以复用非匿名群聊的成员分工。发现常见格式的疑似凭据时，可以先替换再核对。
-- 收到多份独立回答后，可以点击「盲选」隐藏署名，先选答案再查看模型。
-- 委派记录可按状态、成员、模型、指令和结果筛选。点击聊天卡片的「详情」可直接定位到目标记录。
-- 在 Ctrl+K 中输入 `>` 或切到「操作」，用键盘打开草稿、未读、指令库等常用入口。
-- 勾选两条摘录后可并排或合并查看差异、交换顺序和复制差异。超过 2,000 行时并排显示原文。
-- 按筛选条件生成的进度简报可转成交接任务草稿，核对后再提交。
-- 用量分析可按当前筛选复制每日数据，直接粘贴到电子表格中。未计价费用保持空白。
-- 用量分析可对比两个完整周期的请求数、令牌数和已计价均价，不含尚未结束的今天。
+- 用户截图（展开后的历史会话）：「不符合我这个软件的风格！自己琢磨」；「此外，加一个搜索历史会话」。
+- 重做草稿页历史会话，全部改用 Curia 自己的控件语言：
+  - 行不再是带边框的「接着聊」按钮 + 设置页式列表，而是整行可点的 `.menu-item` 行（与侧栏/菜单一致）：20px 代理图标、标题 + 项目名次行、右侧时间；无边框、无按钮、无内嵌滚动条；hover 用 `--surface-muted`。
+  - 收起时 3 行平铺在页面上；右上角标题行是原生 `.chat-picker` 小触发器「全部 53 ▾」；点开是 **Popover + `.menu` 下拉**（应用自己的菜单表面：白底、细边、圆角、阴影、菜单滚动条），不再把长列表塞进页面/挤到项目选择器。
+  - 下拉顶部有 **搜索历史会话** 输入框（`input.menu-search`，打开自动聚焦、sticky 顶部；匹配 title/firstPrompt/项目/agent；回车接着聊第一条；无结果 `ResumableSessions.noMatches`）；下拉打开时收起 3 行，Escape/点击外部关闭并清空搜索。
+  - `ResumableSessionList` 保留给设置→历史会话与引导（原样式）；新增 `DraftHistoryRow` 专用于草稿页。
+- 版本 0.22.3-lite.212；验证见 README 212 段。
 
-### 改进
+## 0.22.3-lite.211 — 2026-12-17
 
-- 恢复会话页原有的空白提示和侧栏按钮顺序。工作台沿用任务页的导航、列表和筛选控件，保留快捷新建、进度计数和最近记录。
-- 工作台切页、进度筛选、用量视图和搜索分类沿用应用的动效设置。
-- 并行提问中有人失败时暂停自动汇总，可补答后再总结。委派和群聊会根据常见错误提示检查方向。
-- 仅总结已有回答时会核对本轮最新结果。提前提交的总结请求和补答前的确认不会在缺答后意外发起汇总。
-- 工作台在弹窗显示后测量滑块位置，减少打开时的重复排版。
+- 用户：「设置有一个常规，把这些小按钮都并到常规里」。
+- 设置侧栏「应用」组由 外观 / 会话通知 / 开机自启动 三个小项合并为一个 **常规 (General)**；常规页顶部三个小标签（外观 / 会话通知 / 开机自启动，`Segmented`）切换原有三个设置组件，内容不变。
+- 兼容旧入口：`settingsSection` 为 `appearance` / `session-bell` / `autostart` 时仍打开常规并定位对应标签；默认打开常规（外观标签）。搜索词合并到 `general`（外观/字体/通知/开机自启等关键词都能搜到常规）。`SettingsPage.test.ts` 更新为 10 个分类并加旧链接兼容用例。
 
-### 修复
+## 0.22.3-lite.210 — 2026-12-17
 
-- Windows 自动分配的端口若被浏览器或 Fetch 限制，本地核心、远程后端的桌面端入口和 CodeArts 会在启动时重新选取端口。手动指定的端口保持原值。
-- 退出时等待本地连接完成清理，再关闭数据库。重复请求退出只执行一次关闭。
+- 用户：「去除冗余文字」「不要跳转到设置！自己就可以下拉全部行不行」。
+- 历史过滤：DSH 里 Curia 自己起的辅助会话（子代理/智能体配置/圆桌成员等，标题其实是内部提示词）混进了「历史会话」（截图第三条「用户用 @ 点名智能体时…」）。`resumable-sessions.ts` 新增 `isInternalHistorySession`，排除前缀：`用户用 @ 点名智能体时` / `此会话还包含以下项目` / `你是用户配置的智能体「` / `你正在参加` / `回复里列出要用户之后去做的事时`。113 个外部会话里 108 个可继续者 → 过滤 55 个内部会话，剩 **53** 个真实会话；草稿页和设置历史共用同一过滤（设置显示「找到 53 个会话」）。
+- 草稿页「历史会话」：去掉会跳转设置的「查看全部会话」，改为**就地展开/收起**（`展开全部` ↔ `收起`，`aria-expanded`；全部 53 行在草稿页内滚动显示，`max-height: min(48vh,430px)`）；超过 3 条才显示按钮；行 title 提示从长 firstPrompt 改为 title（少一段冗余文字）。
+- 单测：新增 `resumable-sessions.test.ts`（内部前缀过滤 + 只列用户会话）。
 
-## 0.22.3-lite.83 — 2026-12-12
+## 0.22.3-lite.209 — 2026-12-17
 
-### 新增
+- 208 实测：boot-cache 带 environment 后，`rows=13` 首帧就有；但历史区仍要等 `connection === 'connected'`（2.6s）才显示——`DraftHistorySessions`/`HistorySessionsSettings` 的 `!connected` 分支先于缓存列表渲染，缓存被「连接工作台后继续检查」挡住。
+- 修：有缓存 sessions 就直接渲染历史列表（草稿页 3 行 / 设置全部 108 行）；只有无缓存时才显示 disconnected/finding。连接后仍后台刷新。
 
-- 从侧栏或 Ctrl+Shift+J 打开工作台，按项目筛选待处理事项、进行中的工作、未读消息、草稿和待办。可查看任务依赖，预览并复制只含标题和状态的进度简报。
-- 单聊中可以摘录回复或选中文字，跨会话排序、合并、复制或整理成任务草稿。摘录只保留在当前窗口，断线、刷新或退出后清空。
-- 指令库支持从选中文字创建指令、试填参数、预览、限定项目和固定常用指令。
-- 用量分析支持查看近 7、30 或 90 天的趋势，按来源和模型筛选，区分已报告、估算和未计价的用量。
+## 0.22.3-lite.208 — 2026-12-17
 
-### 修复
+- 207 实测（带缓存重启）：`rows=13` 在首帧（pn≈377ms）就出现（boot-cache 生效）；但历史区缓存行数仍是 0，因为 `canResume` 依赖的 `environment`/`modelProviders` 还没有（它们是连接后才异步取的），缓存的历史被 readiness 过滤掉。
+- 修：`boot-cache` 同时缓存 `environment`（~7.5KB）与 `modelProviders`；`useCore` 初始 state 水合；订阅时一并写回。缓存历史首帧即可通过 readiness，直接显示 3 行。`RETRY_MS` 1000→250ms，冷启动时更快连上新 core。
+- 207 启动打点实测的 3.1s：`start 206ms → endpoint(旧 core.json) 211 → endpoint(新) 3308 → rpc 3312 → tasks 3314 → conversations 3326 → rendered 3338`。这是安装/调试强制杀旧 core 后立刻启动 GUI 的竞态（旧 core.json 仍在、连接旧 core 挂到旧进程退出）；正常手动启动 core 是 detached 常驻的，不会遇到；真正开机自启由后台预热消除冷启动。`hist:load-start 3353 → load-end 10113`（6.76s 扫描，缓存后不再挡 UI）。
+- 版本 0.22.3-lite.208；验证见 README 208 段。
 
-- 精简版可以汇总会话待办，无需启用定时任务。关闭会话待办后，工作台同步隐藏待办条目。
-- 刷新时保留较新的待办和指令变更，断线后清除旧连接的列表。手动刷新工作进度时保留已检测到的智能体命令行状态。
+## 0.22.3-lite.207 — 2026-12-17
 
-## 0.22.3-lite.82 — 2026-12-12
+- 用户：把该准备的都提前缓冲好，别让打开软件界面等半天；设置里加「开机自启动」。
+- 开机自启动：设置 → 应用 → 开机自启动（`AutostartSettings`，Toggle）：主进程 `app.setLoginItemSettings({openAtLogin, path: process.execPath, args: ['--autostart']})` 写系统登录启动项；`getAutostart` 读实际状态；带 `--autostart` 登录启动时窗口在托盘中预热不弹窗（`ready-to-show` 不 show；托盘/再点图标 second-instance → revealMainWindow 秒开），托盘不可用时照常显示。IPC `antumi:autostart-get/set`，preload/desktop-bridge 透传，shared/autostart 校验；无桌面桥时开关不可用。
+- 预缓冲：① `external-sessions` 把上次扫描的历史会话存 localStorage (`antumi.external-sessions.v1`)：首帧即显示历史区/设置历史，连接后后台刷新（用缓存期间 loading 不遮列表；刷新失败保留旧列表）；② `boot-cache.ts` 把侧边栏会话/任务摘要存 localStorage (`antumi.boot-cache.v1`)，`useCore` 初始 state 直接水合，首帧显示侧边栏，core 连上后用权威列表替换并继续持久化；③ `window.__boot` 启动打点用于实测。
+- 验证见 README 207 段。
 
-### 改进
+## 0.22.3-lite.206 — 2026-12-17
 
-- 工具运行时显示动态进度和耗时。长输出可以直接查看末尾或全文。
-- 新会话的临时长文本支持复制正文。刷新、退出或切换后端前提醒保留未发送的内容。
-- 会话导出显示准备状态和下载进度，可以取消保存。压缩附件时其他操作仍能继续。
-- 用量统计按天汇总，缩短查看长时间范围时的等待。
-- PDF 搜索先显示首个命中页。聊天搜索不再因工具计时更新而重复扫描。
-- 设置页显示本机版本，标明本地测试包，提供公开发行记录入口。
+- 用户：新建会话页「加一个历史会话，提前缓冲好，不然就等半天；设置里的历史会话也一样」。
+- 预缓冲：`App` 连接后即 `useExternalSessionsWhen(true)` 在后台调 `sessionImports.list` 填 `useExternalSessions` 缓存（113 个外部会话 / 108 个可继续），不需要等打开页面再扫。
+- 新建会话页（单聊）：在「外部智能体」下加「历史会话」区：复用 `resumableSessions` + `ResumableSessionList`，展示最近 3 个可继续的外部会话（接着聊），带「查看全部会话」直达 设置 → 引导 → 历史会话；打开页面即用缓存渲染，同时后台刷新。
+- 设置 → 历史会话：先显示缓存列表，`loading` 不再遮住已有 sessions（`aria-busy` 标记刷新中）；连接后缓存已在，打开即见；仍保留搜索与全部列表。
+- 变更：`App.tsx` 预加载；`ResumableSessions.tsx` 抽 `useResumableSessions` + `DraftHistorySessions`，Settings 改为缓存优先；`ConversationDraft.tsx` 插入区块；`resumable-sessions.css` 新增区块样式；三包 0.22.3-lite.206。
 
-### 修复
+## 0.22.3-lite.205 — 2026-12-17
 
-- 快捷搜索补充结果时保留手选目标，搜索失败后可按来源重试。
-- 点击后台运行的子智能体会展开相应详情，长会话里的折叠内容也能定位。
-- 工具失败、被拒绝或中断时不再闪现绿色完成提示。
+- 真机操作 3406d648：用户第一次点「重试」（17:13:35）仍失败、留下 pending stage ecb4b582（17:13:44 ended 但 launch_pending_at 未清）；随后我直接 RPC `conversations.continue`（17:14:41）因 start() 顶部先 recover 了旧 pending，这次成功 fallback：新 stage a9f1ba25 / provider session `df43c167-5109-4e68-ac98-4110f5c71b84` / session 84bfd28a…，handoff e1764ba8….md；DSH 回执确认交接。→ 204 的 5×50ms 清理等待太短：第一次重试的失败 stage 还没收尾，catch 就放弃 fallback 并抛错。
+- 修：catch 清理循环改为 15s 截止（`while pendingLaunch && Date.now()<deadline`；await releasing 用 250ms race 防卡；每轮 daemon list + recoverPendingLaunch，pending 未清则 sleep 100ms）；清掉后 lost 重试 handoff。
+- 真机把失败消息（ref 2b1e26d5…，attempt c6d95b31…）按原文用 RPC `conversations.send` 补发成功（ok:true，turn running）；待 DSH 回复后确认。
+
+## 0.22.3-lite.204 — 2026-12-17
+
+- 203 真机复现：失败 resume 后 `conversation_stages` 留下 `launch_pending_at` 的 stage（如 03eab1c6…，ended_at 已写但 pending 未清），仅轮询 `pendingLaunch` 永远不会清；handoff 重试仍被挡。
+- 修：`start()` catch 在 `chat-session-lost` 时主动清理失败启动：`pendingLaunchReleases` 有则 await；否则 `daemon.request('list')` → `this.recoverPendingLaunch(id, sessions, Date.now(), true)`（内部 recoverLaunch：已退出→releaseFailedLaunch→discardFailedLaunch 清 pending；无记录→discardFailedLaunch）。最多 5 轮；清掉后取 `lost` 并重试 `startStage(..., lost)` → handoff。真机待验证。
+
+## 0.22.3-lite.203 — 2026-12-17
+
+- 202 真机复现：AcpDriver 已把 writer-held 标成 `sessionLost=true`，RPC 返回 `reason: chat-session-lost`，但 ConversationService 没有走到 handoff 重试、也未新建 stage。
+- 原因：`startChat` 在打开会话失败时先 `markLaunchPending(stage.id, Date.now())` 再异步 `stopFailedLaunch/releaseFailedLaunch` 清理；`start()` 的 catch 同步检查 `this.store.pendingLaunch(id)` 仍为 truthy → 直接 rethrow，handoff 兜底被跳过。普通 missing-session 之前能兜底是因为收尾够快；DSH writer-held 时 pending 还在。
+- 修：`start()` 的 catch 在 `chat-session-lost` 时先等待 `pendingLaunchReleases`（或轮询 pendingLaunch，最多 60×25ms≈1.5s）直到失败启动清理完，再取 `lost = latestStage(...).providerSessionId` 并重试 `startStage(..., lost)` → handoff。超过上限或 pending 仍未清则照旧抛错。
+- 单测：`dsh-acp.test.ts` 10 passed（含 held→lost 与普通错误不误判）；typecheck 0；真机见 README 202/203 段。
+
+## 0.22.3-lite.202 — 2026-12-17
+
+- 用户截图：Curia 里发送消息报「Agent 没能以聊天界面启动：session/resume: session "session-65f209e7-8bb0-4f9d-8900-f5557857109b" is already owned by an active write handle」，消息发送失败。
+- 诊断：
+  - 该 Curia 会话 3406d648 是「导入外部 DSH 会话」：`session_imports` 把 DSH Desktop 的 `session-65f209e7…` 映射进来；继续时按原生恢复 `session/resume` 同一 provider session。
+  - DSH 用 `session.lock` 路径派生的 Win32 命名信号量 `Local\dsh-session-lock-<sha256>` 做单写者锁（app.asar 里 `SessionWriteLease`；无持有者时 count=1，被持有 count=0）。枚举内核句柄确认持有者：**PID 31140 DeepSeek Harness.exe（DSH Desktop 的 dsh-desktop-host，08:55 启动）**，即导入源会话仍被 DSH Desktop 以写句柄持有；Curia 的 DSH 主机拿不到锁 → `SessionAlreadyOwnedError`。
+  - Curia ACP 驱动只把 `/not found|not resumable|unknown sessionid/` 或 dialect `isSessionLostError` 视作 session lost；`already owned…` 不匹配 → 不走 `chat-session-lost` 的 handoff 兜底，直接把启动错误弹给用户。
+- 修复：
+  - `dsh-dialect.ts` 加 `isSessionLostError: /already owned by an active write handle|session\/writer-held/i` → ACP 驱动 `sessionLost=true` → chat-host 返回 `chat-session-lost` → ConversationService 捕获后 `startStage(..., lost)`：`resumable=false` → 打 handoff（含全部可见消息）→ 新建 DSH 会话继续，不再撞锁；DSH Desktop 的会话不受影响（不抢锁、不杀进程）。
+  - `conversation-service.ts`：lost 交接时 note 注明「原会话已无法原生续接（可能正被另一个客户端占用），以下为交接记录」。
+  - `dsh-acp.test.ts`：加 held→lost 与普通错误不误判两用例。
+- 备份/版本/真机验证结果见下方最终记录。
+
+## 0.22.3-lite.201 — 2026-12-17
+
+- 用户裁图（`0.714 × 10^6 ÷ 78,000 ≈ 9.15 pmol`）问「有什么问题」。两处：
+  1. **旧式数字**：200 把 text 块的拉丁/数字交给 Georgia；Georgia 默认 old-style figures，0/1 矮、4/6/9 上下伸，公式里高低不齐（`font-variant-numeric: lining-nums` 对 Georgia 无效）。→ text/plaintext/txt 块字体栈改为 `'Noto Serif SC', 'Times New Roman', var(--reading-font)`（Noto Serif SC 同时带等高数字与中文），加 `font-variant-numeric: lining-nums tabular-nums`；实测数字等高。
+  2. **`10^6` 的 `^` 还是普通字符**（DSH 把公式写进 `text` 块，不是 LaTeX）。→ `ChatMarkdown` 的 text 类围栏渲染 `PlainFormula`：`^6`/`^14`/`^-3`/`^(-1)`/`^{-3}`/`^n`/`^{14}C` 变成真正的 `<sup>`（`-`→`−` 上标），`python` 等真代码块不动；`ChatContextMenu` 复制代码时把 `<sup>` 还原成 `^`（CopyButton 本来就复制原始 text），不在 DOM 里重复原文（避免 data 属性影响既有文本计数测试）。CSS `.chat-code sup` 0.72em / line-height 0 / vertical-align super。
+- 测试：`ChatMarkdown.test.ts` 加 plain-text formulas 用例（5 个 sup、raw-code、python 不受影响）；typecheck 0；build ✓；真机验证数字字体 Noto Serif SC 等高、`10^6`→10⁶、`cm^(-1)`→cm⁻¹、`(mg/mL)^(-1)`→(mg/mL)⁻¹；截图 `201_fixed_digits_sup.png`。
+
+## 0.22.3-lite.200 — 2026-12-17
+
+- 199 真机复查仍是等宽：阅读样式 `@layer markdown-theme-guard` 里的 `.markdown-content :is(pre, code) { font-family: var(--mono) !important }` 是**分层 important**，按 CSS 级联规则压过任何未分层的 `!important`（这就是 198/199 规则命中却不生效的原因）。
+- 修：把 text/plaintext/txt 围栏的阅读字体规则**放进同一个 `@layer markdown-theme-guard`**、紧跟 mono 规则之后（同层、更晚、特异性 0,3,2 > 0,1,1）→ 真机平台字体实测：text 代码块从 Geist Mono + Microsoft YaHei 变为 **Noto Serif SC（中文）+ Georgia（拉丁）**，与正文一致；块头 `text` 仍 Geist Mono；其它代码块/内联代码保持等宽。删除 199 的未分层规则，保留 198 的 data-language 标记；ChatMarkdown.test 15 passed。
+
+## 0.22.3-lite.199 — 2026-12-17
+
+- 198 真机复查：`data-language="text"` 与规则都匹配，但计算字体仍是等宽——阅读样式块里的 `.markdown-content :is(pre, code) { font-family: var(--mono) !important; }`（styles.css:11499）压过了 198 的规则。
+- 修：text/plaintext/txt 围栏的阅读字体规则加 `!important`，并用 `var(--reading-font, var(--font))` / `var(--reading-size, 1em)`；特异性 0,3,2 高于 0,1,1 且在同一样式表末尾，胜出。真机平台字体：text 块从 Geist Mono + Microsoft YaHei → Georgia + Noto Serif SC（阅读字体）；块头 `text` 仍 Geist Mono。
+
+## 0.22.3-lite.198 — 2026-12-17
+
+- 用户截图（`text` 公式块）：「这是什么狗屎字体，给我换了」。实查（CDP `CSS.getPlatformFontsForNode`）：`text` 代码块实际用的是 **Geist Mono（拉丁）+ Microsoft YaHei（中文）**；而聊天正文用的是阅读衬线字体（`ui-serif, Georgia, …, Noto Serif SC, SimSun, serif`），所以公式里的中文像另一种字体，和上下文格格不入。
+- 修复：`text` / `plaintext` / `txt` 围栏是纯文本/公式，不是代码：
+  - `ChatMarkdown.tsx` 给 `.chat-code` 加 `data-language`（小写；如 `text`）。
+  - `styles.css`：`:is([data-language='text'], [data-language='plaintext'], [data-language='txt']) pre / pre code` 用 `font-family: var(--font); font-size: 1em;` —— 与正文同一套阅读字体（Serif），块头 `text` 和复制按钮仍是等宽小字。
+  - 真正的代码块（python/js/…）和行内代码继续使用等宽字体栈；`ChatMarkdown.test.ts` 加测 data-language 标记（text/plaintext/txt/Text/python/无语言）。
+- 真机（debug 198，会话 2369aadc 的 `text` 公式块）：平台字体从 Geist Mono + Microsoft YaHei → 阅读衬线字体（Georgia + Noto Serif SC/SimSun）；与正文一致。截图 `198_text_serif.png`。
+
+## 0.22.3-lite.197 — 2026-12-17
+
+- 用户「其他类型的格式呢，都测试一下」：把 KaTeX/remark 的各种写法与 Markdown 结构过一遍真实管线（`markdown-format.test.ts` 24 tests + `markdown-math.test.ts` 16 tests，共 40），修掉探针发现的格式问题：
+  - 行内公式统一用同行 `$$…$$` 输出（remark-math 按 inline 解析）：修复 `\(\$5\)` / `$\$10$` 等含 `\$` 的行内公式被 remark-math 拆坏；相邻 `\(a\)\(b\)` 用零宽空格分隔，不再连成坏 dollar span；多行 `\(…\)` 折叠换行为空格保持行内。
+  - 货币不再误判：`$5，另一件 $10`、`$5和$10`、`$5-$10`、`$5 - $10`、`$5.00–$10.00`、`US$5` 逐个转义保留 `$`；后面真正的 `$x$` 仍正常渲染。
+  - Markdown 转义方括号保留：`见文献\[1\]`、`\[注\]`、`\[0-9\]`、行首 `\[1\] 说明`、空 `\[\]` 不再被当公式；带明显 LaTeX（`\text`、`=`、`^` 等）的行内 `\[…\]` 仍渲染。
+  - 裸环境自动包 `$$`：`aligned/align/align*/alignat/alignat*/alignedat/gather/gather*/gathered/equation/equation*/cases/dcases/rcases/matrix/pmatrix/bmatrix/Bmatrix/vmatrix/Vmatrix/smallmatrix/array/CD/split`（24 种实测 k=1/display=1/err=0）；`subarray` 裸用不支持，从裸环境表移出。
+  - 裸 `\ce{…}` / `\pu{…}`（mhchem，`katex/contrib/mhchem`）自动包行内公式；硫酸、化学方程式、单位、表格/加粗/显示公式里都测过。
+  - 显示公式保留容器前缀：列表（松/紧/有序/嵌套）里仍是 `<li>` 内 `katex-display`；引用块里仍在 `<blockquote>` 内且数学内容不带 `>`；`[!NOTE]`/`[!WARNING]` 告警内同样。
+  - `\tag`/`\tag*`/`\boxed`/`\operatorname`/`\sqrt`/`\lim`/`\int`/`\binom`/`\vec`/`\hat`/`\overline`/`\overset`/`\stackrel`/`\color`/`\left`/`\right`/`\\[4pt]`/矩阵/分段函数、`\text{中文}`、`\% \& \# \_ \{ \}` 均 err=0。
+  - 代码块/行内代码（含双反引号）、未闭合 `\[`/`\(`、普通 Markdown（1–6 级标题、粗斜删、CJK 强调、嵌套/任务列表、表格、告警、链接/自动/引用链接、代码高亮、原始 HTML 当文本、hr/换行/转义、流式不延迟公式）均保持；`FileMarkdown` 仍未接数学渲染。
+
+## 0.22.3-lite.196 — 2026-12-17
+
+- 用户截图：回复里的公式显示成 `[`、`\text{比活力 …}=\frac{…}{…}`、`]` 原文——聊天 Markdown 没有数学渲染，DSH 模型输出的 `\[…\]` / `\(…\)` 被当普通文本（`\[` 还被转义成 `[`）。
+- 修复：
+  - 依赖：`remark-math@6.0.0`、`rehype-katex@7.0.1`、`katex@0.16.47`（`packages/desktop`）。
+  - 新 `markdown-math.ts`：解析前的 `normalizeMarkdownMath`，把代码块/行内代码/已有 `$…$`/`$$…$$` 之外的 `\[…\]` → `$$` 块、`\(…\)` → `$…$` 行内；正确跳过 `\left[`、`\\` 换行、`\text` 等转义；叶节点代码保持原样。
+  - `ChatMarkdown.tsx`：`chatRemarkPlugins` 加 `remarkMath`；`rehypePlugins = [rehypeHighlight, rehypeKatex]`；流式未完成时也保留 `rehypeKatex`（`katexOnly`），只延迟语法高亮；正文先 `normalizeMarkdownMath`。
+  - `main.tsx` 引入 `katex/dist/katex.min.css`；`styles.css` 追加 `.katex` 字号、`.katex-display` 居中可横向滚动、错误颜色等。
+  - `markdown-math.test.ts`：转换与 KaTeX 渲染测试（显示/行内/代码不改/`\left[`/已有 `$$`、`$`）。
+- 说明：`FileMarkdown`（文件预览）暂未接入数学渲染，本次只修聊天回复的格式。
+
+## 0.22.3-lite.195 — 2026-12-17
+
+- 用户 195×201 右缘裁切：堆叠缝右端模块角是**直角**（贴边 dock 旧规则把右圆角清零，源顺序压过 191），与左端圆角不对称。
+- 修：更高特异性规则把 framed dock 内每个模块四角统一 14px（最大化仍直角）。缝仍为玻璃 + 单线。
+
+## 0.22.3-lite.194 — 2026-12-17
+
+- 193 真机复查：横缝已是玻璃，但缝里出现三条平行线——上模块底边框、缝中央分隔线、下模块顶边框。竖缝只有一条线，横缝也应当只有一条。
+- 修：`data-framed` 下堆叠 dock 首模块去底边框、末模块去顶边框，缝中仅保留分隔线。
+
+## 0.22.3-lite.193 — 2026-12-17
+
+- 用户 566×70 横条：堆叠 dock 两模块之间的 12px 缝是**白色**带一条横线（dock 容器自带 `var(--surface)` 白底从缝里透出来），而竖向缝是玻璃灰。「这些页面就是模块，不要出现这种白色的」。
+- 修：`data-framed` 下 `.utility-workspace > .utility-panel-dock { background: transparent }`，缝透出与竖缝同一块玻璃；模块卡片自身白底不变。
+
+## 0.22.3-lite.192 — 2026-12-17
+
+- 191 真机复查：缝有了、两卡圆角有了，但缝中央的细线没画出来——styles.css 里「非悬停隐藏分隔线」的规则带两个 `:not()`，特异性压过 191 的常显规则。补一条同结构更高特异性的常显规则，缝中 1px `var(--border)` 全高细线恢复（与参照条一致）。
+
+## 0.22.3-lite.191 — 2026-12-17
+
+- 用户参照条（100×1318）：两张圆角白卡、12px 玻璃缝、缝中央一条 238 细线、两卡顶栏线同高同粗。「回退！我让你改成这样！所有地方！」——回退 190 的贴边 dock 改法（它留下主卡直角 + dock 圆角的错角，以及早先的双竖线），把 dock 恢复成与检查器同规格的独立圆角卡片。
+- `window-frame.css` lite.191（仅 data-framed）：workspace 分隔缝恢复 12px 且缝中 `::after` 常显 `var(--border)` 全高细线；dock 打开时主卡（split/草稿/讨论/空态/看板/管理/设置）右上右下恢复 14px 圆角；dock 内每个面板去掉左边框、四角 14px；最大化 dock 仍直角铺满。堆叠 dock 面板之间沿用 12px 缝 + 横向细线。终端内框保持 190 的无边框。
+
+## 0.22.3-lite.190 — 2026-12-17
+
+- 用户 44×938 竖缝截图：主卡片和右侧终端 dock 交界处是两条相距约 8px 的灰色竖线，中间夹一条白缝。定位：`.terminal-panel.side-panel` 自带的 1px 左边框（dock 的边界线，rgb238），加上 dock 内 `.terminal-panel-body` 8px padding 后的 `.terminal-frame` 又有整圈 1px 圆角边框（第二条全高竖线）；两者之间的 dock 白底就是白缝。
+- 修复（`window-frame.css` lite.190，仅 `data-framed`）：右侧 dock 内 `.terminal-frame { border:0; border-radius:0; box-shadow:none; }`，保留 dock 自身那一条边界线和终端内容的内边距；终端提示符位置不变。其它 dock 面板及终端在任务内的使用不受影响。
+
+## 0.22.3-lite.189 — 2026-12-17
+
+- 188 自查：把「外部智能体」做成直接子级全宽栏后，文字落到卡片左缘 12px，而选项卡片仍在居中的阅读列里，标题/分组名和选项左边不齐；草稿正文的横向节奏反而断了。
+- 189 修正：分段标题留在居中阅读列内（「外部智能体」「开发小队」与选项外缘同一条左边线），自身占一整行 49px；横线改由卡片 `::after` 从左圆角内侧拉到右圆角内侧——仍是与顶栏同色同粗的全宽线，段落位置与正常会话的次级栏一致。有顶栏的草稿页滚动列顶部 padding 归零，让次级栏紧贴顶栏（线距 49px），选项网格保留原来的 `padding-top:6px`；profile 复用草稿不变。
+
+## 0.22.3-lite.188 — 2026-12-17
+
+- 用户截图「新建会话」页：上一轮只统一了已有会话/检查器/dock 的顶栏，把新建单聊/群聊草稿页漏了。草稿页的标题和「单聊/讨论」还在滚动表单列里（顶部有很大的空白）、没有顶栏线；「外部智能体」下仍是一条只在内容列宽度内的内缩下划线，和旁边终端头部的通栏细线完全不是同一种节奏。
+- 单聊草稿（`ConversationDraft.tsx`）：标题 + `DraftModeSwitch` 移到卡片顶部的 `<header class="detail-header conversation-header chat-draft-heading">`，直接套用 187 的 49px / 12px / 1px `var(--border)` 全宽顶栏；「外部智能体」移到同一层做成匹配的全宽第二栏，卡片滚动区只保留选项与提示。沿用配置的 profile 草稿结构保持不变。
+- 群聊草稿（`DiscussionDraft.tsx`）：同样把「新建会话 + 讨论模式」与「开发小队」抬成两条同规格的头部栏，主体表单/成员设置仍在原滚动区。
+- 样式（`window-frame.css` lite.188）：草稿顶栏标题单行省略、模式切换右侧对齐不变；第二栏高 49px、左右 12px、`1px solid var(--border)` 通栏；有顶栏的草稿页把滚动区的顶部 6vh–52px 留白收回，正文从最后一条线下方 16px 开始（与正常会话正文一致）。
+
+## 0.22.3-lite.187 — 2026-12-17
+
+- 用户截图（窄对话栏 + 小助手检查器 + 右侧 dock）：相邻卡片的分隔线深浅不一（233 / 238）、高低不齐（对话栏头部换行后明显更低），小助手内部两条横线的间距也不同。
+- 线色统一：所有中性结构分隔线统一使用主题的 `var(--border)`。`conversation-workspace.css` 的 8 处 9% 混色、协作/任务/团队/设置/搜索面板各自的 `--*-line` 变量、顶栏与输入区的小竖线全部归到同一 token；焦点、警告、危险、选中态和交互控件轮廓保留语义色。
+- 头部节奏统一：`data-framed` 下对话标题栏、检查器标签栏、小助手「新对话」栏、右侧 dock 的终端/浏览器/文件/Git/端口共用 49px 高、12px 左右内边距、同一条从卡片左缘拉到右缘的 1px 底边；对话标题栏不再被父级 padding 顶下去，标题过长时单行省略、工具按钮不再折成第二行；小助手内两条线相距同为 49px。停靠检查器的透明边框改成 0 宽，消除相邻卡片顶边的亚像素错位。
+
+## 0.22.3-lite.186 — 2026-12-17
+
+- 用户放大检查器卡片左下 R 角（灰玻璃 220 / 深灰弧边 212 / 卡片白 255）：那是 `.side-panel` 的 `box-shadow: 0 8px 24px rgb(0 0 0 / 8%)` + `1px var(--border)` 边框在透明玻璃接缝上画出的深灰毛边，左右两张卡片因此不对称（对话卡片无阴影/无边框）。
+- 修复：`data-framed` 下 `.conversation-split .side-panel`、`.terminal-body > .side-panel` 追加 `box-shadow: none; border-color: transparent;`（只对停靠的检查器/侧栏面板；不动 185 的线、透明底、14px R 角）。卡片边缘现在直接 白 255 ↔ 玻璃 220 抗锯齿过渡，不再有 212 的深灰弧带。
+
+## 0.22.3-lite.185 — 2026-12-17
+
+- 用户：「不是去掉那个线！」+「还有就是把底色的白色去掉」：
+  - 回退 184：恢复 `.side-panel-separator::after` 的拖动线（`content: ''`、base #eee、hover 灰色高亮）与检查器 `box-shadow`；接缝回到 183 的线+圆角。
+  - 去掉主区底色的白：native 半透明模式下 `.conversation-split` 原 `background: var(--bg)`（#f8f8f8 不透明近白，填在卡片圆角之间的缝隙/喇叭口里，与上方/下方 225 的玻璃框明显不同）改为 `transparent`；缝隙与圆角外露出的现在是和标题栏/状态栏同一块 native 玻璃（用户 59×50 底部图 + 60×56 顶部图里 248 的白底 → 变为框体灰）。白色内容卡片（对话/检查器）保持白色。
+
+## 0.22.3-lite.184 — 2026-12-17
+
+- 修「这个地方处理的不行」（检查器/分栏与对话之间、紧邻状态栏的底部接缝）：
+  - `.side-panel-separator::after` 不再绘制：`content: none`。去掉从顶到底、在底部圆角漏斗里像「柱子/滴」一样插到状态栏的 2px 拖动线（hover 时的灰条也一并消失）；12px 间隙、拖动热区、`col-resize` 光标、title、键盘 focus ring 都保留，左右拉宽仍正常。
+  - `data-framed` 下 `.conversation-split .side-panel` / `.terminal-body > .side-panel` 追加 `box-shadow: none`：检查器不再向底部间隙和状态栏投下 8px 阴影，左右两块 R 角卡片在底部对称、干净收口。
+  - 183 的「所有主窗格四角 14px R 角」保留。
+
+## 0.22.3-lite.183 — 2026-12-16
+
+- 「把这个软件都变成R角，无论哪个角」：窗格/分栏再也不是只有靠窗外的角是圆角：
+  - `styles.css`：`.conversation-view` 基础 `border-radius: var(--radius-lg)`。
+  - `window-frame.css` 追加：
+    - `data-framed` 下所有 `.conversation-view`（含 `.conversation-split` 里挨着检查器/分栏的那一列）四角 14px；并 `overflow:hidden` 让白底/滚动条被圆角裁剪。
+    - `.workspace > .utility-panel-dock` 补上左上/左下 14px（原来只有右侧两角）。
+    - `.conversation-split .side-panel` 与 `.terminal-body > .side-panel`（检查器/讨论成员/TaskInspector 等）四角 14px（原来 10px，也已是 R；统一到 14 与对话列一致）。
+  - 复现确认：打开会话「@通用团队…」点开检查器（4 项待办）后，`.conversation-split` 内 `.conversation-view` 宽 643，原 `border-radius:0`（右边两角是直角）→ 修后四角 14px；右侧 `.inspector-panel` 原 10px → 14px；中间 12px 的 `.side-panel-separator` 间隙保留。
+  - 182 的「去掉侧栏拖动条线 / 树引导线 / 回退滚动条」保留；按钮去 press 缩放、运行中改模型/权限保留。
+
+## 0.22.3-lite.182 — 2026-12-16
+
+- 「算了去掉那根细线吧；我说的是拉左右的那个条，不是滚动条」：
+  - 侧栏宽度拖动条（`sidebar-resizer`，拉左右的 9px 热区）不再画任何可见竖线：删除 `::after` 基础/悬停/focus/拖拽高亮规则；拖动热区、`col-resize` 光标、键盘 ←/→/Home/End 调宽、双击复位、title 提示都保留，键盘 focus 改为淡 focus 外框。不再在白色面板圆角旁出现那根细线。
+  - 项目分组树引导线（`li::after` / `.conversation-group-title::after`）去掉：`--guide-ink: transparent`（181 的 accent 混色不再显示）。
+  - 回退 181 的侧栏滚动条 overlay（用户说明不是滚动条，恢复原全局滚动条样式；不改滚动条）。
+  - 保留：180 的按钮去 press 缩放、运行中改模型/权限、其它分隔条（side-panel/stacked/file-editor）中性 hover。
+
+## 0.22.3-lite.181 — 2026-12-16
+
+- 侧栏会话列表滚动条改成 overlay：平时 thumb 完全透明（不再在白色面板圆角旁留一截灰色短条），鼠标悬停/键盘聚焦侧栏时才出现，宽度 8px（可见 4px 圆角细条），颜色由 `--text` 18% 派生、随主题/明暗/前景变化，悬停滑块加深到 30%；`sidebar-navigation.css`。
+- 项目分组里的树引导线（`li::after` / `.conversation-group-title::after` 的 `--guide-ink`）从 `var(--border)`（暖橙主题下近白，在灰色毛玻璃侧栏上很突兀）改为 `color-mix(in srgb, var(--accent) 38%, transparent)`：低透明度陶土色细线，跟着当前主题强调色/配色/明暗/自定义强调色自动变化。
+- （上一轮 180 对 sidebar-resizer / side-panel-separator / stacked-panel-separator / file-editor-resizer 的 hover 线改中性仍保留；用户澄清「太突兀」还指图一的短灰条与图二的近白引导线，这轮已按用户选择处理。）
+
+## 0.22.3-lite.180 — 2026-12-16
+
+- 运行中也能改配置：
+  - DSH 的模型/推理强度选择器在回合运行中不再禁用；DSH ACP 的 `session/set_config_option` 明确「从下一个模型步骤生效」，驱动放行（仅对 `optionsWhileBusy` 的 agent，DSH 打开该能力），权限模式也可在运行中切换。
+  - DSH 运行时（`@antumi/dsh-runtime`）去掉「回合运行中不能切模式」的旧拦截：`permissionPresets.set` 会更新后续工具调用的 sandbox/approval 策略，`planMode.set` 在回合中自动排队到下一个步进边界；`AcpDriver` 对 `optionsWhileBusy` 的 agent 放行繁忙时 setOption。
+  - 前端：DSH 运行中允许模型/强度/权限 picker；模型菜单目录运行中也保持加载；非 DSH 且不支持 optionsWhileBusy 的 agent 保持原行为（回合结束后才能改）。
+- 分隔线/拖拽条 hover 高亮从全高橙色 accent（太突兀）改为中性细线（`color-mix(text 20%)`，2px）：侧栏 resizer、侧面板/堆叠面板 separator、文件编辑器 resizer 同步；focus 环也改中性。
+
+- 移除按钮按下时的下沉/缩小动画（这是 161/175 自己加的动效 polish，属于私货）：删除 `workbench-motion.css` 的 `.icon-button/.tool-button:active { transform: scale(.94) }`、`.chat-picker-chip:active { transform: scale(.95) }`、`.button:active { scale: .98 }` 与原本就有的 `.button.primary:active { scale: .98 }`；同时去掉对应 transition 里的 `transform`/`scale`（`primary-controls.css` 的 `transform 90ms` 也去掉）。按钮 hover/选中仍保留底色过渡，点击不再位移或缩放。
+
+## 0.22.3-lite.179 — 2026-12-16
+
+- 按 Enter 发送后输入框不再变色：移除 `.chat-input-card[data-working]` 把边框染成 `--status-running` 蓝色的规则（含非 Windows 的旋转光晕，因为同样会改变边框颜色）；输入框边框保持中性。
+- 发送与停止按钮共用同一套颜色（`--send-bg` / `--send-fg` = accent / accent-text，work 调色板同步），Enter 后只是箭头变成方形停止图标，不再从强调色圆钮变成灰底黑块。不透明度/禁用态保持原逻辑。
+- 修复「滚动整个窗口上移」：`html, body` 固定 `overflow: hidden`，每个面板只能滚自己的滚动区；此前只有非最大化的透明窗 `#root` 裁剪兜底，最大化或关闭透明侧栏时滚轮会把整个 `.app` 滚上去（caption 固定不动，看起来像顶部被切）。request-popup 的 `body { overflow-y:auto }` 仍覆盖。
+- PDF 预览从「一次只能看一页」改为连续多页滚动：所有页面按当前缩放排成一列（`.document-pdf-pages`），只渲染当前页 ±2 的 canvas/text layer，滚动实时更新当前页与工具条页码；上一页/下一页、目录跳转、搜索跳转统一滚动到目标页；缩放/宽度变化时清掉旧画布并重新锚定当前页；搜索高亮跨已渲染页应用，只有搜索步进才滚动到命中，手动滚动不再弹回。`.document-pdf-paper` 由 flex 居中（去 margin auto）。
+
+## 0.22.3-lite.178 — 2026-12-16
+
+- 修复最大化按钮点不动：透明无边框窗口上 Electron 的 win.maximize() 只把窗口拉到工作区大小，不进入 WS_MAXIMIZE，isMaximized() 一直为 false，标题栏按钮永远显示「最大化」且再次点击无效。现在经 native helper 调用 ShowWindow(SW_MAXIMIZE/SW_RESTORE)，Electron 能正确感知最大化状态、按钮切换为「还原」并可再次还原到原尺寸/位置。
+- 修复浏览器里打开下载等浮层时整个页面消失：原生 WebContentsView 必须让位给浮层，之前直接隐藏后浏览器区域全白。现在隐藏前用 capturePage() 抓取页面最后一帧，在浮层后面以冻结画面继续显示（所有 useOccludesBrowser 浮层/对话框通用），关闭后原生页面无缝接回。
+- 把 Curia 花体缎带标放回品牌区：与「Curia」字标组成一个 lockup（标题栏不再有另一个浮动的重复标）。
+
+## 0.22.3-lite.177 — 2026-12-16
+
+- 透明窗口圆角收尾：fixed caption 不受 #root overflow 圆角裁剪，导致顶部两角仍方；caption 自身增加 10px 顶部圆角和 overflow，与 #root 底部圆角组成完整外轮廓。隐藏 caption 的重复 Curia mark（下方 window-brand 已显示名称/图标）。
+
+## 0.22.3-lite.176 — 2026-12-16
+- 委派标题不再包含模型/厂家前缀，只显示实际任务；已有自动标题可批量清理。
+- 小助手 inspector 删除“委派记录”文字；移除有标题时 tab 30px、平时32px 的特殊规则，所有 tab 固定32px高、统一padding和居中，点击区域一致。
+
+- 修统一导航悬停后仍不显示：tooltip-layer 的 allowed() 曾直接排除 sidebar-navigation-items（旧假设这些按钮有原生 title），sidebar-navigation.css 也强制隐藏 CSS fallback；两处旧排除均移除。智能体/任务/会话/置顶智能体现在真正使用全局黑色 top-layer 提示，无 popover 时也保留 CSS 提示。
+
+## 0.22.3-lite.175 — 2026-12-16
+- 完全访问不再反复弹网站审批：askHost 在 permissionMode=bypass 时直接返回会话级允许（委派子会话已验证继承 bypass），并使用浏览器既有的会话缓存；请求批准/自动批准仍保留网站白名单审批。
+- 通用 hover 状态也统一：tool/icon/chat-picker/menu/侧栏搜索与＋/顶栏新建/保持唤醒/Worktrees 普通悬停均用 --fill，展开/选中用 --fill-2；补齐置顶智能体菜单打开态，过渡统一含背景/文字/边框/transform，禁用和危险/语义色变体不被覆盖。
+- 委派子会话自动命名：创建时以“成员名 · 实际 instruction”生成并锁定标题，不再用所有子会话相同的“这是一个由主会话委派的子任务…”系统前言；共享目录和 worktree 委派均生效。
+- 半透明侧栏失焦不再变实色：Windows Acrylic/Mica 在窗口失焦时会降级为实色；改用 backgroundMaterial:none 的常驻透明层，22px backdrop blur + 135% saturate 提供玻璃感，不透明度滑杆保持不变。恢复 10px 外轮廓圆角，最大化/全屏为直角；保留 thickFrame 缩放与 caption 状态修复。
+- 统一导航悬停格式：智能体/任务/会话/设置/置顶智能体不再混用“无提示、系统原生 title、Curia data-tooltip”，全部使用同一黑色 Curia 浮层并从图标右侧出现；提示包含未读/待处理状态，背景/圆角/选中态/过渡继续共用 primary-controls 令牌。
+
+- 讨论 UI 与单聊统一：UserPost（讨论主题、用户追问、转为新话题）不再渲染橙色“我”头像、粉色描边气泡和尾巴，直接复用 ConversationChat 的 `.chat-user` 灰色圆角消息、相同 padding/圆角/行高/宽度；保留 @成员高亮、图片/文件附件、Markdown/凭据保护与复制操作。成员发言和讨论流程不变。
+
+## 0.22.3-lite.174 — 2026-12-16
+
+- 修自动会话标题暴露 `[@通用团队](antumi://squad/...)` 内部链接：初始标题本已用 plainTeamMentions 转可读名字，但 DSH 自动标题根据原始消息重写时只截断 40 字，把链接截成半段。cleanConversationTitle 现在先调用 plainTeamMentions 再做清洗/截断；完整链接与旧版本已经截断的链接都只保留 @团队名，后续正文也保留。补完整/截断链接回归测试。
+
+## 0.22.3-lite.173 — 2026-12-16
+
+- 修 @ 提及吞掉已有正文：先写好一段话，再把光标移到开头输入 @（可带查询字）并从菜单选团队/智能体等，mentionQuery 原先把光标后面的整段非空白文字也算进替换范围，导致选完只剩提及芯片、已写文字被删。现在替换范围严格截止到光标，只替换 @查询词；插入后的空格与后续正文完整保留（例如「我在这里打字」前 @通用团队 → 「[通用团队] 我在这里打字」）。补单测覆盖。
+
+## 0.22.3-lite.172 — 2026-12-16
+
+- 修团队详情/编辑页显示旧配置：SquadEditor 的未保存草稿只按团队 id 记忆，外部更新团队（例如 RPC 修改通用团队）后，列表已显示新成员，但点「详情」时旧的 5 个 Codex 草稿仍被恢复。草稿现在记录 baseUpdatedAt；服务端 updatedAt 变化时草稿自动失效并被丢弃，详情页不再自动进入旧编辑态，按最新团队展示。
+
+## 0.22.3-lite.171 — 2026-12-16
+
+- 排除 Acrylic 玻璃边框持续闪烁：撤回 frame:false + transparent + thickFrame 的不稳定组合，恢复原生 Windows frame / DWM R 角 / Snap / 缩放，保留 Acrylic 背景模糊、统一侧栏材质和可调不透明度滑杆。
+- 修最大化后 caption 仍显示“最大化”而不能还原：caption 状态新增 data-caption-maximized，并同时监听 resize/restore，Snap/最大化后也能更新还原图标。
+
+## 0.22.3-lite.170 — 2026-12-16
+
+- 半透明侧边栏改为玻璃材质并可调：原生背景使用 Acrylic 提供模糊（不再是无模糊的纯透明），侧栏/标题栏/工具栏/底栏继续共享统一 tint；设置→外观新增「侧边栏不透明度」20–95% 滑杆，默认 52%，拖动实时改变透明层并持久化，关闭半透明时禁用。主题导入/导出、恢复默认和外观重置均包含该字段。
+
+## 0.22.3-lite.169 — 2026-12-16
+
+- 改为真正的逐像素半透明：Mica 按微软定义是只采样桌面壁纸的 opaque material，不能保证实时透出桌面/后方窗口；受控透明构造路径改用 `backgroundMaterial:'none' + transparent:true + frame:false`，统一 52% CSS 玻璃色直接叠在桌面/后方窗口上。显式 `thickFrame:true` 锁定原生边框/阴影/边缘缩放契约，单测同步。
+
+## 0.22.3-lite.168 — 2026-12-16
+
+- 完成 Windows 原生透明窗口条件：Electron 文档说明 transparent 在 Windows 只有 frameless 才生效；受控 Mica 构造路径现在同时传 `frame:false`（Curia 本就有自定义 caption，thickFrame 默认保留边缘缩放/Snap/阴影），不再只是 titleBarStyle hidden + 原生 frame。同步构造参数单测。
+- 半透明 caption 覆盖不再依赖 `.app[data-framed]`：工具面板最大化导致 unframed 时也不会恢复成独立实色标题带；用 data-windows-caption 提升优先级，仍能压过 window-frame.css 的 framed 实色规则。
+
+## 0.22.3-lite.167 — 2026-12-16
+
+- 统一真正的半透明框架材质：原生透明路径不再叠加左右不同的暖橙径向渐变（它会让侧栏/顶栏/底栏颜色随位置变化），改为 52% palette-bg + 48% 透明的一层均匀玻璃；sidebar/list/nav 继续保持透明，透出同一材质。Windows 顶部 caption 原来在 .app 外单独刷实色 --bg，现也使用相同半透明填充，不再是一条独立的白色标题栏。
+
+## 0.22.3-lite.166 — 2026-12-16
+
+- 按用户要求统一半透明侧边栏与周围窗口框的颜色：之前 sidebar-navigation 用 30% 玻璃、sidebar-conversations 用 64% 的浅色层、settings-nav 用 surface 64%，叠在框架渐变上会偏浅/偏白，和顶部/边框不一致。现在 `--sidebar-glass / --sidebar-page-glass / --sidebar-list-glass` 全部为 transparent（原生与回退路径一致），侧栏/对话列表/设置导航直接透出与顶栏、外框同一层的 `.app` 渐变玻璃，不再多一层泛白材质。
+
+## 0.22.3-lite.165 — 2026-12-16
+
+- 半透明侧边栏真正的窗口级修复：CDP 确认 lite.164 的 `.app` 多层背景 alpha 为 0.30/0.06 的半透明，但 BrowserWindow 未以透明窗口创建，Chromium 下面垫着实色导致桌面/壁纸颜色透不出来（只是暖色渐变）。createSidebarWindow 现在加 `transparent: true`（连同 backgroundMaterial mica 与 #00000000）；同步单测构造函数参数。真透明后侧栏的暖橙渐变叠在桌面/Mica 上，能看到桌面颜色。
+
+## 0.22.3-lite.164 — 2026-12-16
+
+- 修真正的半透明侧边栏根因：window-frame.css 里 `:root:not([data-backdrop]):has(.app[data-framed]) :is(.app[data-framed], .windows-caption) { background: var(--bg) }` 与玻璃规则同为 (0,6,0) 但后加载，把 `.app` 的渐变玻璃背景覆盖成实色 #F8F8F8；原生/回退路径其实都没显示。给 translucent-sidebar.css 的两条 `.app` 背景选择器加 `html:root` 提升优先级（0,6,1），保留 Mica 透底 + 可见的暖橙径向渐变玻璃；实测 computed backgroundImage 恢复 radial-gradient、像素出现暖色层次。
+
+## 0.22.3-lite.163 — 2026-12-16
+
+- 修：设置→外观的「半透明侧边栏」开着却看不出任何效果。原生 Mica 路径只铺了一层几乎与背景同色的线性蒙版，Mica 在本机表现为纯色时侧边栏像素仍是 #F8F8F8；现在原生路径也叠上暖橙派生径向渐变 + 半透明侧栏材质（保留 Mica 透底），开关打开后侧边栏立即出现可见的渐变玻璃与通透层次，关闭仍固态。
+
+## 0.22.3-lite.162 — 2026-12-16
+
+- 动效补齐（二，仅界面动效开启时）：模型/权限/项目等 chat-picker 触发按钮、图标按钮、工具栏工具按钮的 hover/选中底色与颜色有 130ms 缓动；图标/工具按钮按下轻微 scale(.94)，普通 .button 按下 scale(.98)；文本输入框聚焦时边框颜色 140ms 淡入。仍保持关闭动效时全部即时。
+
+## 0.22.3-lite.161 — 2026-12-16
+
+- 动效补齐（仅在界面动效开启时生效，reduced-motion 自动关闭）：模型/推理强度选择器里，推理强度 chip 的 hover/选中/边框/文字颜色有 130ms 缓动，按下时轻微 scale(.95) 反馈；上下文菜单行 hover/焦点底色有 120ms 淡入过渡。不影响菜单弹出定位与直接拖拽。
+
+## 0.22.3-lite.160 — 2026-12-16
+
+- 权限菜单按用户反馈调整：撤掉 lite.159 的粗体（恢复普通字重），保留说明小字已去掉；同时把权限菜单的框改窄（compact 选项标记 → 最小宽度 250px 降到 132px，按内容自适应）。
+
+## 0.22.3-lite.159 — 2026-12-16
+
+- 按用户要求精简权限模式菜单：去掉每个选项下面的说明小字（先制定计划… / 越界前询问 / 项目内自动… / 不受沙箱限制…），选项名称改为粗体。permissionOptions 统一带 bold 并清空 description，ChatPicker 的选项标签支持 bold（font-weight: 700）。
+
+## 0.22.3-lite.158 — 2026-12-16
+
+- 按用户要求去掉模型菜单「推理强度」里的「关闭（off）」选项：ChatModelPicker 不再显示 off 档（同时不再把 off 当作当前档显示或据以免关闭菜单）；历史回复头与小队的模型摘要也不再显示「关闭」。
+
+## 0.22.3-lite.157 — 2026-12-16
+
+- 修：DeepSeek Harness 会话每轮自动标题都失败（日志 `conversation title generation failed dsh takes no one-off requests`），侧栏标题停留在整条首消息。现在 DSH 原生会话用首条用户消息的首个非空行作为标题（仍由标题逻辑清洗、限 40 字），其它智能体仍走原来的 quick 标题生成。
+
+## 0.22.3-lite.156 — 2026-12-16
+
+- 修：新建会话选 DeepSeek Harness 后一直「正在读取模型...」。DSH 原生模型目录探测改从 session/new 的 configOptions 读取（带上用户自己的 DSH desktop patch，把 Kimi/Qwen 等个人服务商也纳入，分组名保留）；不再用已不应答的 `_antumi/models` 探测。超时提高到 30 秒。
+
+## 0.22.3-lite.155 — 2026-12-15
+
+- 修：lite.134 的「运行中 StageDivider 用当前模型」在真机上没生效——子组件用 useCore 选择器读 conversations[id].chat.turn 不会随时更新；现在把对话 prop 的当前 turn 状态通过 ChatAgent context（liveTurn）传下去，运行中/等待中会显示这一轮正在用的模型，而不是上一轮快照。
+
+## 0.22.3-lite.154 — 2026-12-15
+
+- 修：Codex 由 CLI 自行开始的轮次（后台子 Agent/命令回报，无本地 turn 记录，turn:result-N）也记录实际运行的 model/modelId/effort 快照（取结束时的 current，Codex 回合中不允许改模型），这类自动轮结束后顶部 stage 分隔行不再跳回上一轮的旧模型。
+
+## 0.22.3-lite.153 — 2026-12-15
+
+- 修：小队（Squads）里旧的 DSH 成员残留 Curia `modelProvider` 时，模型目录/选择不再按旧服务商取（组件内归 null，走本机 catalog）；新建/添加 DSH 小队成员也不再继承 `defaultProviders['dsh']` 的旧 Curia 服务商。
+
+## 0.22.3-lite.152 — 2026-12-15
+
+- 修：委派对话框（AgentDelegation）对 DSH 目标忽略旧的 Curia `modelProvider`（直接目标 / 绑定角色 / 团队成员的旧值都归 null）——`useProviderCatalog`、`DiscussionModels` 的 selection、实际 `agentCalls.dispatch` 的 `modelProvider` 都按 DSH 本机配置走，不再显示旧服务商模型。
+
+## 0.22.3-lite.151 — 2026-12-15
+
+- 修：编辑旧的 DSH 角色（其配置里残留 Curia `modelProvider`）时，模型目录/模板不再按旧服务商取（provider 归空），保存时清掉旧 `modelProvider` 及 `["antumi-…` 旧模型/effort，避免模型菜单空白或列出旧服务商模型且无法清除。
+
+## 0.22.3-lite.150 — 2026-12-15
+
+- 修：`DiscussionModels`（角色/小队/讨论成员/委派里的 DSH 模型菜单）不再列出 Curia 服务商，也忽略选择里遗留的 `modelProvider`；DSH 只按原生 catalog 显示模型，用户重新选模型后会清掉旧的 provider 值。
+
+## 0.22.3-lite.149 — 2026-12-15
+
+- 修：小队成员编辑表格的列对齐——服务商列只在有非 DSH 成员时显示（表头、data-provider、行占位一起控制）；纯 DSH 小队不再多出空表头，混合小队里 DSH 行留一个空占位格，后面的模型/能力列不再错位。
+
+## 0.22.3-lite.148 — 2026-12-15
+
+- 修：新建任务对话框对 DSH 忽略偏好里残留的默认 Curia 服务商（defaultProviders.dsh）或来源提议的 modelProvider，也不再把这个旧 id 写进新任务的 launch——新建 DSH 任务走本机配置。
+
+## 0.22.3-lite.147 — 2026-12-15
+
+- 修：任务启动路由 `taskLaunchProvider` 对 DSH 不再使用旧任务里存的 Curia `modelProvider`（providerId 一律 null）——避免旧任务显示「服务商不可用」/卡在 onProvider 校验（而服务商选择器已对 DSH 隐藏、用户无法清除），其模型目录也走 DSH 本机原生目录。
+
+## 0.22.3-lite.146 — 2026-12-15
+
+- 修：Claude Code 的后台恢复轮（resumed turn，子 Agent/后台命令回报触发的自动轮）也记录它实际运行的模型/推理强度快照（补 `...this.turnSnapshot()`），避免这类轮次运行/结束后顶部显示旧模型。
+
+## 0.22.3-lite.145 — 2026-12-15
+
+- 改：终端对自动 DA 应答（`ESC[?…c` / `ESC[>…c`）的过滤只作用于终端画面刚刚创建/重新显示后的前 3 秒（隐藏→显示后的 `[?1;2c` 污染发生在这期间）；之后 vim、tmux 等程序发出的合法 DA 探测仍会被正常应答。
+
+## 0.22.3-lite.144 — 2026-12-15
+
+- 修：DSH 不再在任何对话框里显示 Curia 服务商选择——公共 ProviderPicker 对 dsh 不渲染；同时 TaskLaunchDialog / NewTaskDialog / AgentProfileEditor / Squads / DiscussionMemberForm 这些自己画「服务商」标签的调用处也对 dsh 隐藏整行（不再留空标签）。新建任务/团队/角色/讨论成员/委派/助手面板等处的服务商只对其它 Agent 显示。
+
+## 0.22.3-lite.143 — 2026-12-15
+
+- 回退 lite.142 在 ProviderPicker 里单独隐藏 DSH 的做法：几个对话框自己在外层渲染「服务商」标签，组件返回 null 会留下空标签。ProviderPicker 恢复原样；DSH 旧服务商由核心忽略（lite.141）与已修复的聊天/handoff 入口处理。要隐藏这些对话框里的服务商项需要同时改各调用处的标签，后续再做。
+
+## 0.22.3-lite.142 — 2026-12-15
+
+- 修：所有使用 Curia 服务商下拉的地方（新建任务、任务启动、团队/小队、角色编辑器、讨论成员、委派、助手面板等）对 DeepSeek Harness 都不再显示服务商选择——DSH 只用它自己的配置；底层创建也已忽略旧的 modelProvider（lite.141）。
+
+## 0.22.3-lite.141 — 2026-12-15
+
+- 修：核心创建 DSH 会话时忽略旧入口（任务/团队/角色等）仍然传入的 Curia `modelProvider` 与 `["antumi-…` 旧模型/推理强度——不再报「服务商不可用」，新会话也不会记着无意义的服务商而实际跑本机默认。
+
+## 0.22.3-lite.140 — 2026-12-15
+
+- 修：handoff 目标是 DeepSeek Harness 时永远不继承/不携带 Curia 服务商（`handoffProviderId` 对 dsh 返回 null），模型菜单和发出的 handoff 选项都按 DSH 本机配置走——之前从带 custom-1da404 的旧会话切到 DSH 时可能继承旧服务商、显示 provider 不可用或带上无意义 modelProvider。
+
+## 0.22.3-lite.139 — 2026-12-15
+
+- 修：从旧的 DSH-on-provider 会话点「发送到新会话」不再把旧 Curia 服务商 / `["antumi-…` 旧模型值带给新会话（之前可能报服务商不可用，或新会话实际被静默改用本机默认却仍记着旧服务商）。
+
+## 0.22.3-lite.138 — 2026-12-15
+
+- 修：Pi 会话也按轮记录实际使用的模型/推理强度（turn 项写 model/modelId/effort 快照）。至此 DSH(ACP)、Codex、Claude Code、Pi 四类驱动的历史回复模型标注都会按各自那一轮显示。
+
+## 0.22.3-lite.137 — 2026-12-15
+
+- 修：Claude Code 会话也按轮记录实际使用的模型/推理强度（turn 项写 model/modelId/effort 快照，turn 开始时记下），切换下一轮模型后历史 Claude 回复的模型标注不再跟着变。
+
+## 0.22.3-lite.136 — 2026-12-15
+
+- 修：Codex 会话也按轮记录实际使用的模型/推理强度（turn 项新增 model/modelId/effort 快照）——切换下一轮模型后，之前 Codex 回复的模型标注不再跟着变。Claude Code / Pi 下一步补齐。
+
+## 0.22.3-lite.135 — 2026-12-15
+
+- 修：带旧 Curia 服务商记录的 DSH 会话不再被 withChat 标成「服务商不支持（agent-unsupported）」路由，也不再算作「待切换服务商」——避免界面显示错误的服务商徽标/状态。
+
+## 0.22.3-lite.134 — 2026-12-15
+
+- 修：在最新 stage 的下一轮还在运行时，顶部 stage 分隔行不再停留在上一轮结束时的模型快照，改为显示这一轮当前的模型（与正在跑的回复头一致）；跑完后再用本轮快照。
+
+## 0.22.3-lite.133 — 2026-12-15
+
+- 修：从旧的 DSH-on-provider 会话复用配置新建时不再丢掉原来的权限模式（之前存的 mode 用了旧 providerId 作 key，而 DSH 草稿已把 providerId 规范成 null，导致回落成「请求批准」）。
+
+## 0.22.3-lite.132 — 2026-12-15
+
+- 修：停止状态的旧 DSH 会话（保存过 Curia 服务商的模型列表）现在直接选 DSH 本机模型/推理强度不会再被核心拒绝（`chat-option-invalid`）——校验前忽略旧的 `["antumi-…` 模型列表、旧模型 id，改用 DSH 本机模型目录。
+
+## 0.22.3-lite.131 — 2026-12-15
+
+- 修：按轮模型快照的查找键改为 `stageId/turnRef`。ACP 的 turn 编号在每个驱动/每个 stage 都从 1 重新开始，同一个 `dsh:1` 会出现在多条 stage 里；之前按 ref 存 byTurn 会让后一个 stage 的快照覆盖前一个，导致前一 stage 的回复头也显示后一 stage 选的模型。
+
+## 0.22.3-lite.130 — 2026-12-15
+
+- 修：内嵌终端隐藏后再显示，xterm 自动回复给 shell 的设备属性应答（`ESC[?1;2c`）不再被当作键盘输入写进 PowerShell 提示符——之前会让提示符后面出现 `[?1;2c`，此时输入的命令会被污染报 ParserError。现在 onData 里过滤掉 DA1/DA2 应答。
+
+## 0.22.3-lite.129 — 2026-12-15
+
+- 修：旧 DSH 会话里保存的 Curia 服务商模型值（`["antumi-…","…"]`）在发消息时不再弹黄色「DeepSeek Harness 未采用保存的 model: …」警告——DSH 驱动直接静默忽略这种旧值，按 DSH 本机默认模型启动（回复正常）。
+
+## 0.22.3-lite.128 — 2026-12-15
+
+- 修：会话顶部那条 stage 分隔行（「模型 · 12月15日 19:47」）在切换下一轮模型后也不再显示错/旧的模型，改用该 stage 已记录的轮次模型快照；没有记录时才回退原逻辑。
+
+## 0.22.3-lite.127 — 2026-12-15
+
+- 修：切换下一轮模型后，上一条回复的模型/推理强度标注不再被一起改掉。协议 turn 项新增这一轮实际使用的 model/modelId/effort，ACP 驱动在每轮开始时快照、结束时写入；消息头优先用该轮快照，老记录才回退 stage 状态。
+
+## 0.22.3-lite.126 — 2026-12-15
+
+- 修：切换下一轮模型后，上一条已回复消息的模型/推理强度标注不再被改成新选的模型——每条回复显示它所在 stage 实际运行时的模型（没有记录时才用当前会话的）。
+
+## 0.22.3-lite.125 — 2026-12-15
+
+- 修复旧 DSH 会话的模型菜单仍只显示 Qwen 三款的问题：这些会话旧状态里残留着当时服务商的模型列表，导致没有去取 DSH 自己的完整模型目录；现在 DSH 会话总会取本机目录并显示全部原生模型。
+
+## 0.22.3-lite.124 — 2026-12-15
+
+- DeepSeek Harness 会话不再走 Curia 自定义服务商：一律用你 DSH 自己的配置。模型菜单现在直接列出 DSH 的全部模型（DeepSeek-V4.1-Flash / V4-Pro · DeepSeek API、DeepSeek-V4.1-Flash / V4-Pro · DeepSeek Account、Kimi K3.1 Pro、Qwen3.8 Flash/Max、Qwen4 Max …），选哪个就切哪个，不用先切服务商。旧 DSH 会话里记录的 Curia 服务商/模型值会被忽略并回到本机默认。
+
+## 0.22.3-lite.123 — 2026-12-15
+
+- 统一所有聊天输入框底部：只保留 ＋、智能体、权限、模型、发送。输入框里不再有服务商下拉、账号下拉（账号仍在智能体菜单里）、上下文百分比、模型旁的推理强度后缀（推理强度仍在模型菜单里选）；切换智能体的待发送状态也不再显示服务商下拉。新建会话草稿、主会话、讨论/帮手等共用同一套精简布局，不论 Codex、DeepSeek Harness 还是其他模型。
+
+## 0.22.3-lite.122 — 2026-12-15
+
+- 去掉点击后输入框外圈变黑的框：`.chat-input-card` 聚焦时不再改边框颜色；智能体/模型/权限等下拉开菜单的按钮获得焦点时也不再画浏览器默认的黑色 outline（仍保留原有的浅色底高亮）。
+
+## 0.22.3-lite.121 — 2026-12-15
+
+- 账号选择并入智能体选择：点开输入框左下角的智能体（如 Codex）后，菜单在 Codex / DeepSeek Harness 下面直接接着「账号」区（跟随当前账号、各已登录账号、管理账号…）；主输入框不再单独放一个账号下拉。紧凑输入框（帮手等）保留原来的独立账号选择。账号数据未动。
+
+## 0.22.3-lite.120 — 2026-12-15
+
+- 推理强度里 DSH 的 `Provider default`（空值）原来显示为空白 chip，现在显示「默认」；`off` 原来直接显示英文，现在显示「关闭」。Qwen 的 `xhigh` 显示「很高」，DeepSeek 的 `max` 显示「最高」。
+
+## 0.22.3-lite.119 — 2026-12-15
+
+- 修复模型下拉里已选中的「最高」推理强度被鼠标悬停时变白字的对比度问题：悬停不再覆盖已选中 chip 的强调色底（之前 :hover 的特异度高于 [aria-checked='true']）。
+
+## 0.22.3-lite.118 — 2026-12-15
+
+- 模型下拉里重名的模型按 DSH 的分组名区分：本机配置下是 `DeepSeek-V4.1-Flash · DeepSeek API`、`DeepSeek-V4.1-Flash · DeepSeek Account` 等；Kimi、Qwen 等不重名的保持原名。
+
+## 0.22.3-lite.117 — 2026-12-15
+
+- ACP 类智能体（含 DeepSeek Harness）开会话被拒时，启动失败显示对方自己返回的原因（如历史会话被 DSH 占用的 `session "…" is already owned by an active write handle`），不再只贴 stderr 的启动杂讯/模型列表。
+
+## 0.22.3-lite.116 — 2026-12-15
+
+- 用 Curia 自己的服务商跑 DSH 时，不再整段丢掉你 DSH desktop 配置里的服务商：把 desktop patch 的 llm-pi-ai providers（Kimi、Qwen 等）与 Curia 的合并后再交给 DSH，同 id 时 Curia 的优先。
+
+## 0.22.3-lite.115 — 2026-12-15
+
+- 继承持久终端工具时，聊天进程里禁用只属于 DSH 窗口的终端面板行（无 terminalController 会一直 pending 并让每次启动打印 warning）；terminal_open / terminal_send 等工具不受影响。
+
+## 0.22.3-lite.114 — 2026-12-15
+
+- DeepSeek Harness 聊天继承你 DSH desktop profile 里启用的功能 bundle：自动审查（auto-review）、会话搜索、持久终端、工作树工具、Ralph、badge 技能——你在 desktop 移除哪个，Curia 的 DSH 聊天也同步移除。窗口类插件（网页界面、桌面宿主、通知、输入联想、主题等）不加载进聊天进程。
+
+## 0.22.3-lite.113 — 2026-12-15
+
+- 会话列表去掉时间下面的上下文占用电量条和百分比（输入框旁自己的占用显示仍在）。
+- 服务器（WSL / SSH）项目的文件夹图标重画：灰色文件夹右下角是清晰的蓝色描边小地球，文件夹线条在地球周围留出空隙，不再用实心蓝点徽标。
+
+## 0.22.3-lite.112 — 2026-12-15
+
+- DeepSeek Harness 对话优先使用 DSH 桌面端（0.3 及以上）自带的 CLI——也就是你升级后的同一个 Harness 运行时；没有或版本不够时仍用 PATH 上的独立 dsh，旧桌面启动器继续提示安装 dsh 命令。
+- DSH 对话会应用你本机 DSH desktop profile 的配置：默认模型、自定义服务商（Kimi、Qwen 等）、联网工具等；Curia 自己的权限预设与技能目录仍然生效（权限模式、技能目录由 Curia 的覆盖层重新声明）。
+
+## 0.22.3-lite.111 — 2026-12-15
+
+- 任务详情标题清空后离开输入框会恢复原标题，不再留下无法保存的空白框。
+- 推送对话框：读取待推送提交失败时显示原因并停用推送；改推新分支时不再沿用“强制推送”；补上读屏可读的标题名称，最小窗口高度下可滚动。
+- Git 面板打开 WSL 文件夹时不再显示 “internal error”，改为说明暂不支持并给出替代做法。
+- 代理设置输入框恢复聚焦边框，不可用的 CLI 行显示为弱化；推理强度 chip 用键盘聚焦时有可见焦点环。
+- 检查器切换标签时把当前标签滚入视野；浏览器历史页头在窄面板下换行。
+- 项目配置/信任对话框把 setup/check 显示为“准备命令/验收命令”；中文界面不再出现裸的 “Agent”。
+- 项目建议、创建 PR、继续委派失败时，对话框内直接显示错误并可重试，不再静默失败或只留被遮挡的全局提示。
+
+## 0.22.3-lite.110 — 2026-12-15
+
+- 位于 WSL 或服务器上的项目，在侧栏项目标题里把文件夹换成带小地球的标记，标题右侧显示所在位置（如“WSL Ubuntu”）和后端连接状态圆点；本机项目保持原样。
+
+## 0.22.3-lite.109 — 2026-12-15
+
+- 输入框的聚焦、工作和等待状态重新生效；默认配色下发送键禁用时变淡，停止键恢复次要样式。
+- 搜索面板用左右方向键切换分类，Tab 可到达“包含已归档”、重试和底部标签。
+- 会话列表显示上下文占用电量条和百分比；改名行的元信息回到标题下方。
+- Git 分支操作对话框的标题、工具栏按钮和推送对话框按钮补上中文。
+- 文件与终端页签溢出时把当前页签滚入视野，终端页签条不再显示横向滚动条；文件、端口空态居中。
+- 智能体配置页的输入框与选择器同高；外观页色值控件与同页控件同高；浏览器诊断改用等宽字体。
+- 侧栏置顶智能体不再预留滚动条；分屏两列各保留至少 400px。
+
+## 0.22.3-lite.108 — 2026-12-15
+
+- 文件筛选、常去页面、收藏、分支、任务依赖和终端命令等搜索框补上提示文字。
+- 项目选择菜单底部的文件夹入口与列表项对齐；会话项目菜单的文件夹入口带上文件夹图标。
+
+## 0.22.3-lite.107 — 2026-12-15
+
+- 项目选择菜单里最近项目和已选项目上下滚动，Windows 文件夹与 WSL 文件夹固定在底部。
+- 项目图标统一为灰色；侧栏引导线收在图标下方，不再压住图标。
+- 左侧导航栏不再预留滚动条，选中项的底色与设置按钮一致。
+
+## 0.22.3-lite.106 — 2026-12-15
+
+- 选中回答时可添加到对话或在侧边聊天中提问。待发送的选段可展开查看、编辑和删除。
+- 讨论列表里的模型标识沿用品牌色或当前主题的正文色。
+
+## 0.22.3-lite.105 — 2026-12-15
+
+- 桌面界面为纵向滚动条预留位置，内容溢出时保持原有宽度。
+
+## 0.22.3-lite.104 — 2026-12-15
+
+- 恢复紧凑成员栏，委派记录按成员栏的行高排列。
+
+## 0.22.3-lite.103 — 2026-12-15
+
+- 统一讨论成员与委派记录的行距、头像尺寸和内容对齐。
+
+## 0.22.3-lite.102 — 2026-12-15
+
+- 收起侧栏时采用紧凑图标行。讨论成员栏沿用单聊右栏的框架。
+
+## 0.22.3-lite.101 — 2026-12-15
+
+- 修复新建会话首页无法切换到讨论的问题。切换时保留当前输入和项目。
+
+## 0.22.3-lite.100 — 2026-12-15
+
+- 对齐会话侧栏的搜索和新建按钮，收起时仅保留列表开关。
+
+## 0.22.3-lite.99 — 2026-12-15
+
+- 内容区靠侧栏的上、下角采用与外侧相同的圆角。
+
+## 0.22.3-lite.98 — 2026-12-15
+
+- 移除会话侧栏细边框，四角使用同一圆角。
+
+## 0.22.3-lite.97 — 2026-12-15
+
+- 删除侧栏常驻的历史读取升级提醒。
+
+## 0.22.3-lite.96 — 2026-12-15
+
+- 精简设置页，移除等宽字体选择、重复的主题复制入口和通知测试。
+
+## 0.22.3-lite.95 — 2026-12-15
+
+- 会话行和讨论成员保留模型品牌色。
+
+## 0.22.3-lite.94 — 2026-12-15
+
+- 删除并行提问、盲选和单独重试。普通讨论权限与单聊多成员并发委派独立运行。
+- 会话侧栏统一文件夹和讨论图标颜色，对齐标题、时间和讨论状态。默认主题统一为中性色。
+- 外观设置支持下拉选择本机界面字体和等宽字体。
+
+## 0.22.3-lite.93 — 2026-12-15
+
+- 以 1cb521c6 为基础，恢复并行提问、盲选、单独重试和同会话多成员并发。保留账号索引修复、历史逐次审批、独立讨论权限以及新版搜索和会话界面。
 
 ## 0.22.3-lite.81.repair.2 — 2026-12-12
 

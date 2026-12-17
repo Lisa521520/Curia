@@ -15,10 +15,6 @@ export const MAX_PROJECT_NAME = 100
 export const MIN_FILE_TREE_WIDTH = 120
 export const MAX_FILE_TREE_WIDTH = 600
 export const DEFAULT_FILE_TREE_WIDTH = 220
-export const CONVERSATION_GROUPS = ['none', 'project', 'agent', 'status'] as const
-export const CONVERSATION_SORTS = ['recent', 'created', 'title'] as const
-export const CONVERSATION_DENSITIES = ['comfortable', 'compact'] as const
-export const CONVERSATION_KINDS = ['all', 'conversations', 'discussions', 'tasks'] as const
 export const TASK_SORTS = ['recent', 'created', 'title'] as const
 export const UI_FONTS = ['serif', 'sans', 'mono'] as const
 export const AppearanceColor = z.string().regex(/^#[0-9a-f]{6}$/i)
@@ -42,10 +38,13 @@ const Preferences = z.object({
   theme: z.enum(['system', 'light', 'dark']).catch('light'),
   uiMotion: z.enum(['system', 'on', 'off']).catch('system'),
   translucentSidebar: z.boolean().catch(false),
+  // Opaque percentage of the glass tint; the rest reveals the native Acrylic blur.
+  translucentSidebarOpacity: z.number().int().min(20).max(95).catch(52),
   // The set of colours the interface is drawn in; each has a light and a dark side.
   palette: z.enum(PALETTES).catch('work'),
   appearanceColors: AppearanceColors,
   uiFont: z.enum(UI_FONTS).catch('serif'),
+  uiFontFamily: z.string().max(200).catch(''),
   uiFontSize: z.number().int().min(10).max(22).catch(16),
   projectColors: z.record(z.string(), z.enum(PROJECT_COLORS)).catch({}),
   // Names the user gave projects, by projectColorKey, in place of their folder's.
@@ -159,18 +158,10 @@ const Preferences = z.object({
   gitShowTags: z.boolean().catch(true),
   gitFoldedGroups: z.record(z.string(), z.array(z.string())).catch({}),
   gitPushRejectedUpdate: z.enum(['ask', 'merge', 'rebase']).catch('ask'),
-  conversationGroup: z.enum(CONVERSATION_GROUPS).catch('project'),
   // Saved agents kept immediately below the sidebar's Agents entry, in the order pinned.
   pinnedAgentIds: z.array(z.string().uuid()).catch([]),
   // Conversation groups folded in the sidebar, by grouping and group ("project:group:antumi").
   foldedConversationGroups: z.array(z.string()).catch([]),
-  conversationSort: z.enum(CONVERSATION_SORTS).catch('recent'),
-  // Compact, a conversation's row is its title alone; the rest is in the details its row shows on hover.
-  conversationDensity: z.enum(CONVERSATION_DENSITIES).catch('comfortable'),
-  // Which the conversation list shows: conversations, group chats and started tasks, or one kind of them.
-  conversationKinds: z.enum(CONVERSATION_KINDS).catch('all'),
-  // Off, archived conversations and group chats stay out of the sidebar, found only by a search.
-  showArchivedConversations: z.boolean().catch(false),
   // On, a group chat's first round shows its independent answers side by side, for comparing them.
   discussionSideBySide: z.boolean().catch(false),
   // What an agent's reply in another language is translated into, and whether that happens as it
@@ -186,7 +177,15 @@ export type Preferences = z.infer<typeof Preferences>
 const STORAGE_KEY = 'antumi.preferences'
 let islandChosen = false
 
+const RETIRED_CONVERSATION_VIEW_KEYS = new Set([
+  'conversationGroup', 'conversationSort', 'conversationDensity', 'conversationKinds',
+  'showArchivedConversations', 'sidebarDiscussions', 'showArchivedDiscussions'
+])
+
 export function migratePreferencesRecord(saved: unknown): unknown {
+  if (typeof saved === 'object' && saved !== null && Object.keys(saved).some(key => RETIRED_CONVERSATION_VIEW_KEYS.has(key))) {
+    saved = Object.fromEntries(Object.entries(saved).filter(([key]) => !RETIRED_CONVERSATION_VIEW_KEYS.has(key)))
+  }
   // 0.15.8 kept them as translateModels, before commit messages used them too.
   if (typeof saved === 'object' && saved !== null && 'translateModels' in saved && !('quickModels' in saved)) {
     saved = { ...saved, quickModels: saved.translateModels }
@@ -194,13 +193,6 @@ export function migratePreferencesRecord(saved: unknown): unknown {
   // 0.21.3 had the card as a switch, requestPopup, before the island could stay up.
   if (typeof saved === 'object' && saved !== null && 'requestPopup' in saved && !('island' in saved)) {
     saved = { ...saved, island: saved.requestPopup === false ? 'off' : 'requests' }
-  }
-  // Up to 0.21.3 group chats had a sidebar section of their own, which could be hidden, with its own
-  // switch for archived ones. Once, the conversation list takes both on, hiding nothing that showed.
-  if (typeof saved === 'object' && saved !== null && !('conversationKinds' in saved)) {
-    const hidden = 'sidebarDiscussions' in saved && saved.sidebarDiscussions === false
-    const archived = ('showArchivedConversations' in saved && saved.showArchivedConversations === true) || ('showArchivedDiscussions' in saved && saved.showArchivedDiscussions === true)
-    saved = { ...saved, conversationKinds: hidden ? 'conversations' : 'all', showArchivedConversations: archived }
   }
   // Up to 0.21.7 the sidebar was one column. Its list keeps the room the icon rail leaves it.
   if (typeof saved === 'object' && saved !== null && !('conversationListWidth' in saved)) {

@@ -1,37 +1,15 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { conversationRecordFeed } from './conversation-record-feed'
 import { useMemo, useSyncExternalStore } from 'react'
-import { agentCallOpen, type AgentCall, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
+import type { AgentCall, ChatItem, Conversation, RpcConnection } from '@antumi/protocol'
 import { perform, selectConversation, useCore } from './core-store'
 import { agentResultCallIds } from './delegation-delivery'
 
 export async function openAgentCall(call: AgentCall): Promise<void> {
-  const owner = useCore.getState().rpc
   const child = await perform((rpc) => rpc.call('conversations.get', { id: call.conversationId }))
-  if (!child || owner !== useCore.getState().rpc || child.id !== call.conversationId) return
+  if (!child) return
   useCore.setState((state) => ({ conversations: { ...state.conversations, [child.id]: child } }))
   selectConversation(child.id)
-}
-
-export const QUEUED_HINT = {
-  parent: 'AgentProfiles.waitingForParent',
-  writer: 'AgentProfiles.waitingForWriter',
-  capacity: 'AgentProfiles.waitingForCapacity',
-  unknown: 'AgentProfiles.waitingToStart'
-} as const
-
-export type CallFilter = 'all' | 'running' | 'attention' | 'completed'
-
-export function filterAgentCalls(calls: readonly AgentCall[], parent: string, filter: CallFilter, search: string) {
-  const needle = search.trim().toLowerCase()
-  return calls.filter(call => {
-    if (call.parentId !== parent) return false
-    if (filter === 'running' && !agentCallOpen(call)) return false
-    if (filter === 'attention' && call.state !== 'failed' && call.state !== 'awaiting') return false
-    if (filter === 'completed' && call.state !== 'completed') return false
-    return !needle || [call.profile.name, call.teamMember?.teamName, call.teamMember?.memberName, call.profile.agent,
-      call.profile.model, call.reportedModel, call.instruction, call.error, call.result].some(text => text?.toLowerCase().includes(needle))
-  }).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
 }
 
 type CallsSnapshot = { calls: readonly AgentCall[] | null; error: string | null }
@@ -40,8 +18,7 @@ const EMPTY_FEED = { getSnapshot: () => EMPTY, subscribe: (_listener: () => void
 const feeds = new WeakMap<RpcConnection, Map<string, ReturnType<typeof createCallsFeed>>>()
 
 function createCallsFeed(rpc: RpcConnection, id: string) {
-  return conversationRecordFeed(async () => (await rpc.call('agentCalls.list', { id })).filter(call => call.parentId === id),
-    receive => rpc.on('agentCalls.changed', ({ call }) => { if (call.parentId === id) receive(call) }))
+  return conversationRecordFeed(() => rpc.call('agentCalls.list', { id }), (receive) => rpc.on('agentCalls.changed', ({ call }) => { if (call.parentId === id) receive(call) }))
 }
 
 // Chat cards and the inspector share one subscription; late list replies cannot undo live updates.

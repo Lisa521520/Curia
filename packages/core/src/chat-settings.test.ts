@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -24,17 +24,17 @@ describe('ChatSettingsStore', () => {
 
   it('suggests the next message and lets scheduled runs edit, unless the user changed that, and keeps it', async () => {
     const store = new ChatSettingsStore(file, (settings) => changes.push(settings))
-    expect(await store.load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
+    expect(await store.load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
 
     await store.update({ promptSuggestions: false })
     await store.update({ unattendedMode: 'bypass' })
     expect(changes).toEqual([
-      { promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS },
-      { promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'bypass', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS }
+      { promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS },
+      { promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'bypass', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS }
     ])
 
     const reopened = new ChatSettingsStore(file, () => {})
-    expect(await reopened.load()).toEqual({ promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'bypass', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
+    expect(await reopened.load()).toEqual({ promptSuggestions: false, titleNaming: 'first', titleModels: {}, unattendedMode: 'bypass', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
   })
 
   it('lets a new install\'s scheduled runs allow everything, and keeps what an older one had, file or not', async () => {
@@ -49,9 +49,9 @@ describe('ChatSettingsStore', () => {
 
   it('falls back to the default for a file it cannot read', async () => {
     writeFileSync(file, '{"promptSuggestions": "nope", "unattendedMode": "yolo"}')
-    expect(await new ChatSettingsStore(file, () => {}).load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
+    expect(await new ChatSettingsStore(file, () => {}).load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
     writeFileSync(file, 'not json')
-    expect(await new ChatSettingsStore(file, () => {}).load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: true, userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
+    expect(await new ChatSettingsStore(file, () => {}).load()).toEqual({ promptSuggestions: true, titleNaming: 'first', titleModels: {}, unattendedMode: 'acceptEdits', maxConcurrentAgents: 20, agentConcurrency: defaultConcurrency, wireLog: false, userBrowser: true, readHistory: false, historyAccess: 'ask', userTodos: true, knowledgeBase: null, autoArchiveDays: null, worktreeCleanDays: 7, worktreeRoot: null, resetAnnouncements: true, disabledAgents: [], pullRequestAutoAccept: false, agentBackends: {}, agentProxy: DEFAULT_AGENT_PROXY_SETTINGS })
   })
 
   it('keeps per-agent limits when another agent changes, and rejects invalid limits', async () => {
@@ -152,11 +152,33 @@ describe('ChatSettingsStore', () => {
     expect((await new ChatSettingsStore(file, () => {}).load()).userBrowser).toBe(false)
   })
 
-  it('lets agents read the user\'s history until the user turns it off', async () => {
+  it.each([
+    [{ readHistory: false }, 'off'],
+    [{ readHistory: true }, 'ask'],
+    [{}, 'ask'],
+    [{ historyAccess: 'unrecognized', readHistory: true }, 'ask']
+  ])('normalizes legacy history mode safely without rewriting %j', async (legacy, mode) => {
+    const original = JSON.stringify({ version: 1, promptSuggestions: false, ...legacy })
+    writeFileSync(file, original)
     const store = new ChatSettingsStore(file, () => {})
-    expect((await store.load()).readHistory).toBe(true)
-    await store.update({ readHistory: false })
-    expect((await new ChatSettingsStore(file, () => {}).load()).readHistory).toBe(false)
+    expect(await store.load()).toMatchObject({ promptSuggestions: false, historyAccess: mode, readHistory: false })
+    expect(store.historyAccessUpgraded()).toBe(mode === 'ask')
+    expect(readFileSync(file, 'utf8')).toBe(original)
+    await store.update({ wireLog: true })
+    expect(store.historyAccessUpgraded()).toBe(false)
+    expect(readFileSync(file, 'utf8')).not.toContain('historyAccessUpgraded')
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ historyAccess: mode, readHistory: false })
+  })
+
+  it('persists explicit grants, serializes changes and lets the old toggle revoke without expanding access', async () => {
+    const store = new ChatSettingsStore(file, () => {})
+    expect(await store.load()).toMatchObject({ historyAccess: 'ask', readHistory: false })
+    expect(await store.update({ historyAccess: 'all' })).toMatchObject({ historyAccess: 'all', readHistory: true })
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ historyAccess: 'all', readHistory: true })
+    await Promise.all([store.update({ readHistory: false }), store.update({ readHistory: true }), store.update({ wireLog: true })])
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ historyAccess: 'off', readHistory: false, wireLog: true })
+    expect(await store.update({ historyAccess: 'ask' })).toMatchObject({ historyAccess: 'ask', readHistory: false })
+    expect(await new ChatSettingsStore(file, () => {}).load()).toMatchObject({ historyAccess: 'ask', readHistory: false })
   })
 
   it('has agents note down to-dos until the user turns it off', async () => {

@@ -202,10 +202,10 @@ function BackendLocationRows({ state }: { state: BackendLocationState }) {
   const apply = async (location: BackendLocation) => {
     setSwitching(true)
     setFailed(false)
-    const result = await setBackendLocation(location)
-    if (result === true) return
+    // Main restarts the app once it has saved the choice; only a refusal comes back.
+    if (await setBackendLocation(location)) return
     setSwitching(false)
-    setFailed(result === false)
+    setFailed(true)
   }
   const switchTo = async (location: BackendLocation) => {
     if (switching || sameLocation(location, state.chosen) || !await confirmSwitch(location)) return

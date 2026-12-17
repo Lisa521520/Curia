@@ -55,7 +55,7 @@ export function SettingsButton() {
       aria-label={t('StatusBar.settings')}
       aria-pressed={open}
       data-tooltip={[t('StatusBar.settings'), shortcut].filter(Boolean).join(' · ')}
-      data-tooltip-side="top"
+      data-tooltip-side="right"
       onClick={() => setSettingsOpen(!open)}
     >
       <GearIcon />

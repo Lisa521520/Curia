@@ -52,26 +52,33 @@ describe('TaskStore migrations', () => {
     restarted.close()
   })
 
-  it('leaves old and newly written regular groups unmarked across the parallel question upgrade', () => {
-    const at = MIGRATIONS.findIndex(sql => sql.includes('ADD COLUMN parallel_request'))
-    expect(at).toBeGreaterThan(0)
-    const insert = "INSERT INTO discussions (id, title, topic, chair_id, max_rounds, state, last_round, created_at, updated_at) VALUES (?, 'Old', 'Question', 'a', 1, 'paused', 1, 1, 1)"
-    const raw = new DatabaseSync(file)
-    applyLegacyMigrations(raw, MIGRATIONS.slice(0, at))
-    raw.prepare(insert).run('before')
-    raw.close()
+  it('keeps v110 posts and group permission in the compatibility upgrade', () => {
+    const legacy = new DatabaseSync(file)
+    try {
+      applyLegacyMigrations(legacy, MIGRATIONS.slice(0, 110))
+      legacy.exec(`INSERT INTO discussions (id, title, topic, chair_id, max_rounds, state, last_round, created_at, updated_at, permission_mode)
+        VALUES ('group', 'Title', 'Question', 'member', 2, 'paused', 2, 1, 1, 'acceptEdits');
+        INSERT INTO discussion_posts (id, discussion_id, sequence, round, member_id, kind, text, state, created_at, updated_at, queued_request)
+        VALUES ('old', 'group', 1, 1, 'member', 'opening', 'Existing answer', 'done', 1, 1, NULL),
+               ('next', 'group', 2, 2, 'member', 'rebuttal', '', 'pending', 2, 2, '{"text":"Follow-up"}')`)
+      expect(legacy.prepare('PRAGMA user_version').get()?.user_version).toBe(110)
+      expect(legacy.prepare('PRAGMA table_info(discussions)').all().some(row => row.name === 'parallel_request')).toBe(false)
+    } finally { legacy.close() }
     new TaskStore(file).close()
-    const old = new DatabaseSync(file)
-    old.prepare(insert).run('after')
-    old.close()
     new TaskStore(file).close()
     const db = new DatabaseSync(file)
-    expect(db.prepare('SELECT id, topic, state, parallel_request FROM discussions ORDER BY id').all()).toEqual([
-      { id: 'after', topic: 'Question', state: 'paused', parallel_request: null },
-      { id: 'before', topic: 'Question', state: 'paused', parallel_request: null }
-    ])
-    expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
-    db.close()
+    try {
+      expect(db.prepare('SELECT id, topic, state, permission_mode, parallel_request FROM discussions').all()).toEqual([
+        { id: 'group', topic: 'Question', state: 'paused', permission_mode: 'acceptEdits', parallel_request: null }
+      ])
+      expect(db.prepare('SELECT id, text, state, queued_request FROM discussion_posts ORDER BY sequence').all()).toEqual([
+        { id: 'old', text: 'Existing answer', state: 'done', queued_request: null },
+        { id: 'next', text: '', state: 'pending', queued_request: '{"text":"Follow-up"}' }
+      ])
+      expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+      expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(111)
+    } finally { db.close() }
   })
 
   it('upgrades a version-1 database: the repo moves to its own table', () => {

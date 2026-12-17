@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { checkChangePrimary, checkEditProjects, type Task } from '@antumi/protocol'
 import { selectConversation, selectTask, updateTask, useCore, useTaskCancelSupported } from '../core-store'
 import { dayAndTime } from '../labels'
@@ -18,16 +18,25 @@ import { TaskStarts } from './TaskStarts'
 import { TaskAutoRun } from './TaskAutoRun'
 import './task-secondary.css'
 
-// Drafts are local and saved on blur so a remote update never clobbers typing.
+// Drafts are local and saved on blur so a remote update never clobbers typing. While nobody is
+// typing here the draft follows the task, so a title changed elsewhere shows and is never written
+// back stale on blur.
 function useDraft(value: string, save: (next: string) => void) {
   const [draft, setDraft] = useState(value)
+  const focused = useRef(false)
+  const baseline = useRef(value)
+  useEffect(() => { if (!focused.current) setDraft(value) }, [value])
   return {
     value: draft,
     onChange: (e: { target: { value: string } }) => setDraft(e.target.value),
+    onFocus: () => { focused.current = true; baseline.current = value },
     onBlur: () => {
-      if (draft !== value) {
-        save(draft)
-      }
+      focused.current = false
+      // A blank title is not saved; put the last good one back instead of leaving an empty field
+      // that no later task update would restore.
+      if (draft.trim() === '') { setDraft(value); return }
+      if (draft !== value && draft !== baseline.current) save(draft)
+      else if (draft !== value) setDraft(value)
     }
   }
 }

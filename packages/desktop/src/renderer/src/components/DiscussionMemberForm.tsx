@@ -66,7 +66,7 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
           }}
         />
         </div>
-        {providersSupported && agentDescriptor(agent).capabilities.modelProviders.length > 0 && <div className="discussion-member-picker-field">
+        {providersSupported && agent !== 'dsh' && agentDescriptor(agent).capabilities.modelProviders.length > 0 && <div className="discussion-member-picker-field">
           <span>{t('ProviderPicker.provider')}</span>
           <ProviderPicker size="field"
           agent={agent}

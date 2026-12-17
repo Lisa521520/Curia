@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/geist-mono/wght.css'
 import '@xterm/xterm/css/xterm.css'
+import 'katex/dist/katex.min.css'
 import './styles.css'
 import './workbench-icons.css'
 import './workbench-motion.css'
@@ -12,7 +13,6 @@ import { startAppearance } from './appearance'
 import { startBackgroundRest } from './background-rest'
 import { startCodeFont } from './code-font'
 import { startCloseBehavior } from './close-behavior'
-import { watchTemporaryPastes } from './composer-files'
 import { followRequestPopup, RequestPopup } from './components/RequestPopup'
 import { startCoreConnection, useCore } from './core-store'
 import { startPanelWindowHost } from './panel-window-host'
@@ -82,15 +82,6 @@ if (settingsPreview) {
   startDisabledAgentsMirror()
   startPanelWindowHost()
   startCloseBehavior()
-  const guardReload = (event: BeforeUnloadEvent) => {
-    event.preventDefault()
-    event.returnValue = true
-  }
-  watchTemporaryPastes((active) => {
-    window.antumi?.setTemporaryPastePending?.(active)
-    if (active) window.addEventListener('beforeunload', guardReload)
-    else window.removeEventListener('beforeunload', guardReload)
-  })
 }
 
 const root = document.getElementById('root')

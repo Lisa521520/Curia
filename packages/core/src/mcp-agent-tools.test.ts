@@ -119,7 +119,8 @@ describe('agent delegation MCP', () => {
     const dispatch = (tools: ReturnType<typeof agentToolsOverCore>) => tools.find((tool) => tool.spec.name === 'antumi_agent_dispatch')!
     const able = dispatch(agentToolsOverCore(async (action) => action(rpc), id, features))
     expect(JSON.stringify(able.spec.inputSchema)).toContain('"scope"')
-    expect(able.spec.description).toContain('scope 互不重叠的开发委派同时开始')
+    expect(able.spec.description).toContain('scope 用于限定修改目录')
+    expect(able.spec.description).toContain('同一主会话派出的成员可以在共用目录并行工作')
     await able.run({ agent: 'codex', capability: 'develop', instruction: 'Run the simulation', ref: 's-1', scope: ['sim'] })
     expect(sent.at(-1)).toMatchObject({ method: 'agentCalls.dispatch', params: { scope: ['sim'] } })
     const older = dispatch(agentToolsOverCore(async (action) => action(rpc), id, ['agent-profiles', 'direct-agent-calls', 'delegation-worktree']))

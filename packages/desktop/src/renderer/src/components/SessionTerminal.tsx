@@ -23,12 +23,17 @@ export function SessionTerminal({ sessionId, selectionAction }: { sessionId: str
     }
     const surface = createTerminalSurface(element, rpc, sessionId)
     const { term, sendSize } = surface
+    const surfacedAt = performance.now()
     // Opened by the user, so keystrokes should reach the shell at once.
     term.focus()
 
     const stopSession = attachTerminalSession({ rpc, term, sessionId, sendSize })
     const input = term.onData((data) => {
       setPicked(null)
+      // xterm answers the shell's device-attribute query (DA1/DA2) itself. When a hidden terminal
+      // is shown again, PowerShell's prompt can read that early answer as typed text ("[?1;2c"). Drop
+      // only those replies right after the surface appears; later DA answers belong to programs like vim.
+      if (/^\x1b\[(?:\?[0-9;]*|>[0-9;]*)c$/.test(data) && performance.now() - surfacedAt < 3000) return
       void rpc.call('sessions.write', { sessionId, data }).catch(ignore)
     })
     const stopPicking = trackTerminalSelection({ element, frame: bounds, getSelection: () => term.getSelection(), onPicked: setPicked })

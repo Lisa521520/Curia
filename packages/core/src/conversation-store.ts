@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
-import { AgentKind, AgentProfile, ChatContextUse, Conversation, ConversationChannel, ConversationMessage, ConversationStage, ProviderRoute, TaskSource } from '@antumi/protocol'
+import { DiscussionPermissionMode, discussionMemberMode, AgentKind, AgentProfile, ChatContextUse, Conversation, ConversationChannel, ConversationMessage, ConversationStage, ProviderRoute, TaskSource } from '@antumi/protocol'
 
 const lastEnded = (column: string) => `(SELECT ${column} FROM conversation_stages
   WHERE conversation_id = conversations.id AND ended_at IS NOT NULL ORDER BY started_at DESC, rowid DESC LIMIT 1)`
@@ -305,16 +305,27 @@ export class ConversationStore {
   }
 
   chatOptions(id: string): ChatOptions {
-    const row = this.db.prepare('SELECT chat_options FROM conversations WHERE id = ?').get(id)
-    try {
-      return ChatOptions.parse(JSON.parse(String(row?.chat_options ?? '{}')))
-    } catch {
-      return {}
-    }
+    const row = this.db.prepare(`SELECT c.chat_options, c.agent, c.discussion_id, c.workspace_read_only,
+      d.permission_mode, m.id AS member FROM conversations c
+      LEFT JOIN discussions d ON c.discussion_id = d.id
+      LEFT JOIN discussion_members m ON m.discussion_id = d.id AND m.conversation_id = c.id AND m.removed_at IS NULL
+      WHERE c.id = ?`).get(id)
+    const options = parsedJson(row?.chat_options, ChatOptions) ?? {}
+    if (!row?.discussion_id) return options
+    // Never inherit the member's cached mode or a former member's full access.
+    const mode = DiscussionPermissionMode.safeParse(row.permission_mode)
+    if (!row.member || !mode.success || row.workspace_read_only) return { ...options, permissionMode: 'readOnly', allowBypass: false }
+    return { ...options, permissionMode: discussionMemberMode(AgentKind.parse(row.agent), mode.data), allowBypass: mode.data === 'bypass' }
   }
 
   setChatOptions(id: string, patch: ChatOptions): void {
-    this.db.prepare('UPDATE conversations SET chat_options = ? WHERE id = ?').run(JSON.stringify({ ...this.chatOptions(id), ...patch }), id)
+    const options = { ...this.chatOptions(id), ...patch }
+    // Group grants must never be copied into a member's independent saved defaults.
+    if (this.db.prepare('SELECT discussion_id FROM conversations WHERE id = ?').get(id)?.discussion_id) {
+      delete options.allowBypass
+      delete options.permissionMode
+    }
+    this.db.prepare('UPDATE conversations SET chat_options = ? WHERE id = ?').run(JSON.stringify(options), id)
   }
 
   touch(id: string): Conversation {

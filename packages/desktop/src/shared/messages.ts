@@ -1,97 +1,84 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { USAGE_INSIGHTS_MESSAGES } from './usage-insights-messages'
-import { COMMAND_LIBRARY_MESSAGES } from './command-library-messages'
-import { PARALLEL_MESSAGES } from './parallel-messages'
-
 // Application-owned text. Values and external content are passed separately.
 export const MESSAGES = {
-  ...PARALLEL_MESSAGES,
-  "WorkQueue.handoff": {"zh":"转为交接任务…","en":"Draft handoff…"},
-  "WorkQueue.handoffTitle": {"zh":"跟进工作进度","en":"Follow up on work in progress"},
-  "WorkQueue.reportTooLong": {"zh":"简报超过任务详情的 {count} 字符上限，请缩小筛选范围。","en":"Filter the list to fit the {count} character task limit."},
-  "SearchPalette.actions": {"zh":"操作","en":"Actions"},
-  "SearchPalette.searchActions": {"zh":"搜索操作","en":"Find an action"},
-  "Clips.compare": {"zh":"对比摘录","en":"Compare clips"},
-  "Clips.compareHelp": {"zh":"勾选两条可对比内容。","en":"Select two clips to compare them."},
-  "Clips.swap": {"zh":"交换顺序","en":"Swap sides"},
-  "Clips.identical": {"zh":"两段内容相同。","en":"These clips are identical."},
-  "Clips.longCompare": {"zh":"合计超过 2,000 行，仅并排显示原文。","en":"Over 2,000 lines. Showing the originals side by side."},
-  "Clips.unified": {"zh":"合并","en":"Unified"},
-  "Clips.sideBySide": {"zh":"并排","en":"Split"},
-  "Clips.compareLayout": {"zh":"对比方式","en":"Comparison layout"},
-  "Clips.copyDiff": {"zh":"复制差异","en":"Copy diff"},
-  "Clips.clipSide": {"zh":"摘录 {count} · {title}","en":"Clip {count} · {title}"},
-  "Clips.clipAdd": {"zh":"添加到摘录","en":"Add to clips"},
-  "Clips.clipSelection": {"zh":"摘录所选文字","en":"Clip selection"},
-  "CommandLibrary.saveSelection": {"zh":"存为指令…","en":"Save as command…"},
-  "Clips.clipRemove": {"zh":"移除摘录","en":"Remove clip"},
-  "Clips.clipLimit": {"zh":"本窗口最多暂存 40 条、合计 30 万字符。请移除部分摘录或缩小选择范围。","en":"Keep up to 40 clips and 300,000 characters per window. Remove some clips or select less text."},
-  "Clips.clipScope": {"zh":"仅暂存在当前窗口。断开连接、刷新或退出后会清空。","en":"Clips stay in this window and clear on disconnect, reload or exit."},
-  "Clips.clipHelp": {"zh":"在单聊或群聊回答下点击书签，也可以在单聊里选中文字后右键摘录。","en":"Bookmark replies from chats or groups, or right-click selected text in a chat."},
-  "Clips.clipSource": {"zh":"回到会话","en":"Open source chat"},
-  "Clips.clipEarlier": {"zh":"上移","en":"Move up"},
-  "Clips.clipLater": {"zh":"下移","en":"Move down"},
-  "Clips.clipSelect": {"zh":"全选","en":"Select all"},
-  "Clips.clipDeselect": {"zh":"取消全选","en":"Deselect all"},
-  "Clips.clipCount": {"zh":"已选 {count} 条 · {size} 字符","en":"{count} selected · {size} characters"},
-  "Clips.clipPreview": {"zh":"预览合并内容","en":"Preview combined text"},
-  "Clips.clipDraft": {"zh":"整理成任务…","en":"Draft a task…"},
-  "Clips.clipTitle": {"zh":"整理 {count} 条摘录","en":"Follow up on {count} clips"},
-  "Clips.clipTooLong": {"zh":"所选内容超出任务详情的 {count} 字符上限，请减少选择。","en":"Select fewer clips to stay within the {count} character task limit."},
-  "Clips.clipInspect": {"zh":"复制或转为任务前，请核对所选原文是否包含敏感内容。","en":"Check your selection for sensitive text before copying or drafting a task."},
-  ...USAGE_INSIGHTS_MESSAGES,
-  ...COMMAND_LIBRARY_MESSAGES,
-  "WorkQueue.title": {"zh":"工作进度","en":"Work queue"},
-  "Clips.title": {"zh":"摘录","en":"Clips"},
-  "CommandLibrary.title": {"zh":"指令库","en":"Command library"},
-  "UsageInsights.title": {"zh":"用量分析","en":"Usage insights"},
-  "WorkQueue.attention": {"zh":"待处理","en":"Needs you"},
-  "WorkQueue.running": {"zh":"进行中","en":"In progress"},
-  "WorkQueue.unread": {"zh":"未读","en":"Unread"},
-  "WorkQueue.draft": {"zh":"草稿","en":"Drafts"},
-  "WorkQueue.todo": {"zh":"待办","en":"To-dos"},
-  "WorkQueue.pending": {"zh":"待开始","en":"Pending"},
-  "WorkQueue.all": {"zh":"全部","en":"All"},
-  "WorkQueue.filters": {"zh":"筛选工作","en":"Filter work"},
-  "WorkQueue.search": {"zh":"搜索标题、项目或待办","en":"Search titles, projects or to-dos"},
-  "WorkQueue.projects": {"zh":"全部项目","en":"All projects"},
-  "WorkQueue.project": {"zh":"按项目筛选","en":"Filter by project"},
-  "WorkQueue.more": {"zh":"再显示 {count} 条","en":"Show {count} more"},
-  "SearchPalette.startChat": {"zh":"新建单聊","en":"New chat"},
-  "SearchPalette.startDiscussion": {"zh":"发起群聊","en":"New group chat"},
+  "SelectionComment.addToConversation": { "zh": "添加到对话", "en": "Add to conversation" },
+  "SelectionComment.askInSideChat": { "zh": "在侧边聊天中提问", "en": "Ask in side chat" },
+  "ChatQuoteCards.annotationsCount": { "zh": "{count} 条注释", "en": "Annotations ({count})" },
+  "ChatQuoteCards.selectedText": { "zh": "所选文本", "en": "Selected text" },
+  "ChatQuoteCards.editSelectedText": { "zh": "编辑所选文本", "en": "Edit selected text" },
+  "ChatQuoteCards.clearAnnotations": { "zh": "清除所有注释", "en": "Clear all annotations" },
+  "Start.historyButton": { zh: "历史会话", en: "Chat history" },
+  "History.manage": { zh: "管理权限", en: "Manage access" },
+  "History.legacyNotice": { zh: "当前后端可直接读取全部历史，无法逐次询问。", en: "This backend allows direct history access and cannot ask each time." },
+  "History.legacy": { zh: "当前后端不支持逐次询问。开启后，智能体可以直接读取所有会话、任务和讨论。", en: "This backend cannot ask each time. Enabling history gives agents direct access to all chats, tasks and groups." },
+  "History.messageTime": { zh: "消息时段", en: "Message dates" },
+  "History.unresolvedTitle": { zh: "允许返回查询结果吗？", en: "Share the lookup result?" },
+  "History.unresolved": { zh: "没有找到唯一对应的记录。允许后仅告知发起方未找到，不会发送正文。", en: "No unique match. Allowing will only report that no record was found. No messages will be shared." },
+  "History.local": { zh: "工具当前配置的服务", en: "Tool’s configured service" },
+  "History.stale": { zh: "请求已结束或连接已断开。", en: "The request ended or the connection was interrupted." },
+  "History.noTitle": { zh: "未命名", en: "Untitled" },
+  "History.another": { zh: "还有 {count} 项等候确认", en: "{count} more pending" },
+  "History.revocation": { zh: "超时自动拒绝。可在「设置 → 运行与权限」修改授权，已发送的内容无法撤回。", en: "An unanswered request expires. Change access in Settings → Run & permissions. Sent information cannot be recalled." },
+  "History.turnOff": { zh: "关闭历史读取", en: "Turn off history access" },
+  "History.deny": { zh: "拒绝", en: "Deny" },
+  "History.once": { zh: "仅允许这一次", en: "Allow once" },
+  "History.readDiscussion": { zh: "发送讨论主题、成员及所选时段的发言，最多约 {count} 个字符。", en: "Shares the topic, members and posts in this period, up to about {count} characters." },
+  "History.readTask": { zh: "发送任务详情、状态、项目、重做或取消原因及所选时段的关联聊天，最多约 {count} 个字符。", en: "Shares task details, status, projects, retry or cancellation reasons, and related messages in this period, up to about {count} characters." },
+  "History.readConversation": { zh: "发送所选时段的聊天正文、标题和项目信息，最多约 {count} 个字符。", en: "Shares chat messages in this period, the title and project information, up to about {count} characters." },
+  "History.discussion": { zh: "讨论", en: "Group" },
+  "History.task": { zh: "任务", en: "Task" },
+  "History.conversation": { zh: "会话", en: "Chat" },
+  "History.search": { zh: "本次会检索消息正文，仅返回匹配的记录信息。", en: "The search checks message text on the backend and returns only matching record information." },
+  "History.list": { zh: "仅返回最多 {count} 条会话、任务和讨论的标题、编号、时间、项目和成员等信息。读取正文需要再次询问。", en: "Returns up to {count} chat, task and group entries with metadata such as titles, IDs, dates, projects and members. Reading their content requires separate approval." },
+  "History.span": { zh: "{start} 至 {end}", en: "{start} to {end}" },
+  "History.until": { zh: "截至 {time}", en: "Up to {time}" },
+  "History.time": { zh: "时间范围", en: "Time range" },
+  "History.target": { zh: "读取对象", en: "Requested record" },
+  "History.destination": { zh: "模型服务", en: "Model service" },
+  "History.source": { zh: "发起会话", en: "Requesting chat" },
+  "History.titleRead": { zh: "允许读取这条记录的正文吗？", en: "Allow reading this record?" },
+  "History.titleList": { zh: "允许这次查询历史记录列表吗？", en: "Allow this history lookup?" },
+  "History.confirmAll": { zh: "允许智能体直接读取全部 Curia 记录？\n会话、任务和讨论的标题、项目、成员、任务详情及正文可发给发起请求的模型服务商。此设置也适用于后续会话和无人值守任务，直到你在「运行与权限」中改回。已经发出的内容无法撤回。", en: "Allow agents to read all Curia records without asking?\nChat, task and group titles, projects, members, task details and messages may be sent to the requesting model service. This also applies to future chats and unattended tasks until changed in Run & permissions. Information already sent cannot be recalled." },
+  "History.unrestricted": { zh: "可用历史工具的智能体可以直接读取列表和正文，包括无人值守任务。关闭后无法撤回已发出的内容。", en: "Agents with history tools can read lists and content without asking, including unattended runs. Turning this off cannot recall previously shared data." },
+  "History.disabled": { zh: "历史工具已关闭。粘贴的内容和已插入的引用仍随消息发送。重新开启后，部分工具需要新建会话才可使用。", en: "History tools are off. Pasted text and existing references are still sent. Some tools may require a new chat after re-enabling access." },
+  "History.policy": { zh: "控制智能体通过历史工具查阅其他会话、任务和讨论。每次询问会将列表和正文分开审批。已发给模型的内容无法撤回。", en: "Controls agent history tools for other chats, tasks and groups. Ask each time separates listing from reading. Data already sent to a model cannot be recalled." },
+  "History.all": { zh: "允许全部", en: "Allow all" },
+  "History.ask": { zh: "每次询问", en: "Ask each time" },
+  "History.off": { zh: "关闭", en: "Off" },
+  "AgentProfiles.summaryCancelled": {"zh": "已取消 {count}", "en": "{count} cancelled"},
+  "AgentProfiles.summaryQueued": {"zh": "排队 {count}", "en": "{count} queued"},
+  "AgentProfiles.summaryStarting": {"zh": "启动中 {count}", "en": "{count} starting"},
+  "DiscussionPermission.groupSetting": {"zh":"在讨论中更改权限","en":"Change permissions in the discussion"},
+  "DiscussionPermission.traePlan": {"zh":"Trae 成员使用计划模式。","en":"Trae members use plan mode."},
+  "DiscussionPermission.confirmNewMember": {"zh":"新成员将获得完全访问权限，可无需审批运行命令，并可访问项目外的文件。是否添加？","en":"The new member will have full access. They can run commands without approval and access files outside the project. Add this member?"},
+  "DiscussionPermission.confirmFullAccess": {"zh":"此讨论的所有成员都将获得完全访问权限。可无需审批运行命令，并可访问项目外的文件。是否继续？","en":"All members of this discussion will gain full access. They can run commands without approval and access files outside the project. Continue?"},
+  "SearchPalette.retryFailed": {"zh": "按 Alt+Enter 重试所有失败的搜索", "en": "Press Alt+Enter to retry all failed searches"},
+  "SearchPalette.filesFailed": {"zh": "文件搜索失败", "en": "Couldn’t search files"},
+  "SearchPalette.messagesFailed": {"zh": "会话内容搜索失败", "en": "Couldn’t search chat messages"},
+  "SearchPalette.searching": {"zh": "正在搜索…", "en": "Searching…"},
   "SearchPalette.startTask": {"zh":"新建任务","en":"New task"},
-  "WorkQueue.resume": {"zh":"继续最近的工作","en":"Pick up where you left off"},
-  "WorkQueue.ready": {"zh":"当前没有需要跟进的工作","en":"You’re all caught up"},
-  "WorkQueue.none": {"zh":"此分类暂无内容","en":"Nothing in this category yet"},
-  "WorkQueue.noMatch": {"zh":"没有匹配的工作","en":"No matching work"},
-  "WorkQueue.clear": {"zh":"清除筛选","en":"Clear filters"},
-  "WorkQueue.waiting": {"zh":"正在连接，工作进度稍后显示。","en":"Connecting to your workspace…"},
-  "WorkQueue.limited": {"zh":"当前后端仅提供部分任务会话状态。","en":"This backend provides limited task chat status."},
-  "WorkQueue.partial": {"zh":"部分会话状态未能载入，列表可能不完整。","en":"Some chat updates are unavailable. The list may be incomplete."},
-  "WorkQueue.todosMissing": {"zh":"未能读取所有会话的待办。","en":"Could not load all open to-dos."},
-  "WorkQueue.refresh": {"zh":"刷新进度","en":"Refresh work queue"},
-  "WorkQueue.refreshing": {"zh":"正在更新…","en":"Refreshing…"},
-  "WorkQueue.awaiting": {"zh":"等待确认或回答","en":"Approval or answer needed"},
-  "WorkQueue.crashed": {"zh":"异常退出","en":"Unexpected exit"},
-  "WorkQueue.review": {"zh":"待验收","en":"Ready for review"},
-  "WorkQueue.reply": {"zh":"等待回复","en":"Reply needed"},
-  "WorkQueue.failure": {"zh":"需要检查","en":"Needs checking"},
-  "WorkQueue.task": {"zh":"任务","en":"Task"},
-  "WorkQueue.conversation": {"zh":"会话","en":"Chat"},
-  "WorkQueue.discussion": {"zh":"群聊","en":"Group chat"},
-  "WorkQueue.userTodo": {"zh":"由我处理","en":"For me"},
-  "WorkQueue.agentTodo": {"zh":"可交给智能体","en":"For an agent"},
-  "WorkQueue.blocked": {"zh":"等待 {count} 项依赖","en":"Waiting on {count} dependencies"},
-  "WorkQueue.depends": {"zh":"先处理","en":"Depends on"},
-  "WorkQueue.brief": {"zh":"生成简报","en":"Create brief"},
-  "WorkQueue.reportTitle": {"zh":"工作进度简报","en":"Work summary"},
-  "Common.copyReport": {"zh":"复制 Markdown","en":"Copy Markdown"},
-  "WorkQueue.reportBack": {"zh":"返回列表","en":"Back to list"},
-  "WorkQueue.reportHelp": {"zh":"按当前筛选生成，仅含标题和状态。复制前可核对内容。","en":"Generated from the current filters using titles and status only. Review before copying."},
-  "WorkQueue.notReported": {"zh":"简报不包含未发送的草稿。","en":"Unsent drafts are excluded from the brief."},
-  "WorkQueue.emptyReport": {"zh":"当前筛选下没有可汇总的工作。","en":"Nothing to summarize with these filters."},
-  "Common.nameMissing": {"zh":"未命名","en":"Untitled"},
-  "WorkQueue.draftScope": {"zh":"仅列出当前后端中已有会话的未发送内容。","en":"Only unsent drafts in existing chats on this backend are listed."},
+  "SearchPalette.startDiscussion": {"zh":"新建讨论","en":"New discussion"},
+  "SearchPalette.startChat": {"zh":"新建单聊","en":"New chat"},
+  "SearchPalette.searchActions": {"zh":"搜索操作","en":"Find an action"},
+  "SearchPalette.actions": {"zh":"操作","en":"Actions"},
+  "SearchPalette.findText": {"zh":"搜索聊天和任务正文","en":"Search chat and task messages"},
+  "SearchPalette.text": {"zh":"文本","en":"Text"},
+  "SearchPalette.projectError": {"zh":"无法读取最近的项目","en":"Couldn’t load recent projects"},
+  "SearchPalette.projects": {"zh":"项目","en":"Projects"},
+  "SearchPalette.recentProjects": {"zh":"最近的文件夹","en":"Recent folders"},
+  "SearchPalette.recentFiles": {"zh":"最近的文件","en":"Recent files"},
+  "SearchPalette.chats": {"zh":"聊天","en":"Chats"},
+  "SearchPalette.quick": {"zh":"快捷操作","en":"Quick actions"},
+  "SearchPalette.openFolder": {"zh":"打开文件夹","en":"Open folder"},
+  "SearchPalette.newChat": {"zh":"新聊天","en":"New chat"},
+  "SearchPalette.curia": {"zh":"搜索 Curia","en":"Search Curia"},
+  "SearchPalette.includeClosedTasks": {"zh":"包含已结束任务","en":"Include closed tasks"},
+  "SearchPalette.includeArchivedItems": {"zh":"包含已归档会话和已结束任务","en":"Include archived chats and closed tasks"},
+  "SearchPalette.externalFailed": {"zh":"外部会话搜索失败","en":"Couldn’t search external sessions"},
+  "SearchPalette.importContinue": {"zh":"导入并继续","en":"Import and continue"},
+  "SearchPalette.importQuestion": {"zh":"将 {agent} 的「{title}」导入 Curia？","en":"Import “{title}” from {agent} into Curia?"},
+  "SearchPalette.importFailed": {"zh":"会话未导入。可重试或选择其他会话。","en":"Session not imported. Retry or select another chat."},
+  "SearchPalette.partial": {"zh":"未找到匹配项，{agents} 会话未能读取。","en":"No matches found. Could not read sessions from {agents}."},
   "ChatProjects.primaryProjectLabel": {"zh": "主项目", "en": "Primary project"},
   "composerPlaceholder.nextMessage": {"zh": "输入下一条消息…", "en": "Enter the next message…"},
   "ConversationDraft.reuseShort": {"zh": "沿用配置 · 不继承历史", "en": "Reuse configuration · No history"},
@@ -400,11 +387,7 @@ export const MESSAGES = {
   "KeyboardShortcuts.searchEverything": {"zh": "搜索会话、任务、智能体和文件", "en": "Search chats, tasks, agents and files"},
   "SearchPalette.label": {"zh": "搜索", "en": "Search"},
   "SearchPalette.includeArchived": {"zh": "包含已归档会话", "en": "Include archived chats"},
-  "SearchPalette.searching": {"zh": "正在搜索…", "en": "Searching…"},
-  "SearchPalette.messagesFailed": {"zh": "会话内容搜索失败", "en": "Couldn’t search chat messages"},
-  "SearchPalette.filesFailed": {"zh": "文件搜索失败", "en": "Couldn’t search files"},
-  "SearchPalette.retryFailed": {"zh": "按 Alt+Enter 重试所有失败的搜索", "en": "Press Alt+Enter to retry all failed searches"},
-  "SearchPalette.placeholder": {"zh": "搜索会话、任务、智能体和文件，输入 > 查找操作", "en": "Search chats, tasks, agents and files or type > for actions"},
+  "SearchPalette.placeholder": {"zh": "搜索会话、任务、智能体和文件", "en": "Search chats, tasks, agents and files"},
   "SearchPalette.all": {"zh": "全部", "en": "All"},
   "SearchPalette.conversations": {"zh": "会话", "en": "Chats"},
   "SearchPalette.tasks": {"zh": "任务", "en": "Tasks"},
@@ -549,10 +532,6 @@ export const MESSAGES = {
   "AgentProfiles.resultReceived": {"zh": "委派结果", "en": "Delegation result received"},
   "AgentProfiles.resultsReceived": {"zh": "{count} 个委派结果", "en": "{count} delegation results received"},
   "AgentProfiles.history": {"zh": "委派记录", "en": "Delegation history"},
-  "AgentProfiles.filter": {"zh":"按委派状态筛选","en":"Filter by delegation status"},
-  "AgentProfiles.find": {"zh":"查找成员、模型、指令或结果","en":"Search members, models, instructions or results"},
-  "AgentProfiles.recordPermission": {"zh":"委派权限 · {mode}","en":"Delegation permission · {mode}"},
-  "AgentProfiles.copyResult": {"zh":"复制委派结果","en":"Copy delegation result"},
   "AgentProfiles.result": {"zh": "结果", "en": "Result"},
   "AgentProfiles.loadingCalls": {"zh": "正在读取委派记录…", "en": "Loading delegation history…"},
   "AgentProfiles.fixedConfig": {"zh": "沿用智能体配置", "en": "This run uses its saved agent configuration"},
@@ -629,7 +608,7 @@ export const MESSAGES = {
   "ShortcutsDialog.title": {"zh": "键盘快捷键", "en": "Keyboard shortcuts"},
   "SetupGuide.done": {"zh": "准备好了。", "en": "You’re all set."},
   "SetupGuide.waiting": {"zh": "正在读取环境和配置…", "en": "Reading your environment and configuration…"},
-  "SetupGuide.disconnected": {"zh": "重新连接后继续检查，进度已保留。", "en": "Reconnect to the workspace to continue. Your progress is saved."},
+  "SetupGuide.disconnected": {"zh": "连接工作台后继续检查，进度已保留。", "en": "Reconnect to the workspace to continue. Your progress is saved."},
   "SetupGuide.chooseAgent": {"zh": "选择要使用的外部智能体", "en": "Choose an external agent"},
   "SetupGuide.pause": {"zh": "关闭", "en": "Close"},
   "SetupGuide.resumeHint": {"zh": "可在设置的「引导」中打开历史会话。", "en": "Open Session history under Guide in Settings."},
@@ -660,7 +639,7 @@ export const MESSAGES = {
   "ResumableSessions.resuming": {"zh": "正在导入…", "en": "Importing…"},
   "ResumableSessions.viewAll": {"zh": "查看全部会话", "en": "View all conversations"},
   "SetupGuide.finish": {"zh": "完成检查", "en": "Finish setup"},
-  "SetupGuide.noSupportedAgent": {"zh": "未检测到支持的 Agent，请检查连接或更新后端。", "en": "This workspace provides no detectable external agents. Check the connection or update the workspace."},
+  "SetupGuide.noSupportedAgent": {"zh": "未检测到支持的 Agent，请检查连接或更新工作台。", "en": "This workspace provides no detectable external agents. Check the connection or update the workspace."},
   "Readiness.checking": {"zh": "正在读取 Agent 状态", "en": "Reading agent status"},
   "Readiness.unsupported": {"zh": "暂无此 Agent 的检测结果。", "en": "This workspace has not reported this agent’s status"},
   "Readiness.disabled": {"zh": "Agent 已停用，请先启用", "en": "Agent disabled; enable it first"},
@@ -758,8 +737,8 @@ export const MESSAGES = {
   "squad.memberDuplicate": { "zh": "成员标识和名称不能重复", "en": "Member IDs and names must be unique" },
   "SettingsPage.theme": { "zh": "主题", "en": "Theme" },
   "App.chooseOrCreateAGroupChat": {
-    "zh": "选择或新建一个群聊",
-    "en": "Choose or create a group chat"
+    "zh": "选择或新建一个讨论",
+    "en": "Choose or create a discussion"
   },
   "App.chooseOrCreateAConversation": {
     "zh": "选择或新建一条会话",
@@ -1402,7 +1381,9 @@ export const MESSAGES = {
   "BrowserBookmarks.bookmarkThisPage": {"zh":"收藏这个页面","en":"Bookmark this page"},
   "BrowserBookmarks.removeBookmark": {"zh":"取消收藏","en":"Remove bookmark"},
   "BrowserBookmarks.deleteBookmark": {"zh":"删除收藏 {title}","en":"Delete bookmark {title}"},
+  "BrowserBookmarks.searchBookmarks": {"zh":"搜索收藏","en":"Search bookmarks"},
   "BrowserHistory.frequentPages": {"zh":"常去页面","en":"Most visited"},
+  "BrowserHistory.searchPages": {"zh":"搜索常去页面","en":"Search most visited"},
   "BrowserHistory.visits": {"zh":"{count} 次","en":"{count} visits"},
   "BrowserHistory.noMatchingPages": {"zh":"没有匹配的页面","en":"No matching pages"},
   "BrowserHistory.noPagesYet": {"zh":"还没有访问过的页面","en":"No pages visited yet"},
@@ -2038,8 +2019,8 @@ export const MESSAGES = {
   "DiscussionAttachments.cannotAttachFolder": { "zh": "请添加文件，不能添加文件夹。", "en": "Select files, not folders." },
   "DiscussionAttachments.removeFile": { "zh": "删除文件", "en": "Remove file" },
   "DiscussionAttachments.uploadingFiles": { "zh": "上传 {count} 个文件…", "en": "Uploading {count} files…" },
-  "DiscussionAttachments.unsupported": { "zh": "当前核心不支持群聊附件，请更新后重试。", "en": "Update core to use group attachments." },
-  "DiscussionAttachments.longPaste": { "zh": "请先移除长文本附件，再切换群聊。", "en": "Remove the long paste attachment before switching to group chat." },
+  "DiscussionAttachments.unsupported": { "zh": "当前核心不支持讨论附件，请更新后重试。", "en": "Update core to use group attachments." },
+  "DiscussionAttachments.longPaste": { "zh": "请先移除长文本附件，再切换讨论。", "en": "Remove the long paste attachment before switching to discussion." },
   "ChatImages.addFiles": {
     "zh": "添加文件",
     "en": "Add files"
@@ -2048,9 +2029,6 @@ export const MESSAGES = {
     "zh": "粘贴的文本 · {lines} 行",
     "en": "Pasted text · {lines} {lines, plural, one {line} other {lines}}"
   },
-  "composerFiles.onlyInWindow": {"zh": "这段长文本仅保存在当前窗口。发送前退出或刷新会丢失正文。", "en": "Pasted text is held in this window. Quitting or reloading before sending will discard it."},
-  "composerFiles.copyText": {"zh": "复制正文", "en": "Copy text"},
-  "composerFiles.copyPart": {"zh": "复制第 {number} 段", "en": "Copy paste {number}"},
   "composerFiles.pasteLost": {
     "zh": "长文本已失效，请删除附件并重新粘贴。",
     "en": "The long paste was lost when the app reopened; remove “Pasted text” and paste it again"
@@ -2131,6 +2109,14 @@ export const MESSAGES = {
   "ChatHistory.ended": { "zh": "已结束", "en": "Finished" },
   "ChatHistory.noOutput": { "zh": "无输出记录", "en": "No recorded output" },
   "ChatHistory.noJobs": { "zh": "暂无后台任务", "en": "No background jobs" },
+  "ChatOptionsBar.off": {
+    "zh": "关闭",
+    "en": "Off"
+  },
+  "ChatOptionsBar.providerDefault": {
+    "zh": "默认",
+    "en": "Provider default"
+  },
   "ChatOptionsBar.none": {
     "zh": "无",
     "en": "None"
@@ -2833,11 +2819,6 @@ export const MESSAGES = {
     "zh": "已中断",
     "en": "Interrupted"
   },
-  "ChatToolCard.outputView": {"zh": "输出范围", "en": "Output range"},
-  "ChatToolCard.output.start": {"zh": "开头", "en": "Start"},
-  "ChatToolCard.output.end": {"zh": "末尾", "en": "End"},
-  "ChatToolCard.output.all": {"zh": "全文", "en": "Full output"},
-  "ChatToolCard.parallel": {"zh": "{count} 项进行中", "en": "{count} running"},
   "ChatToolCard.moreCharacters": {
     "zh": "{value1}\n…（还有 {value2} 字）",
     "en": "{value1}\n…({value2} more characters)"
@@ -3076,11 +3057,6 @@ export const MESSAGES = {
   "ConversationActions.exportBranchHint": {"zh": "导出当前会话？包含本会话的消息原文、工具记录和所选文件，可能含敏感信息。取消勾选只排除文件本身。", "en": "Export this conversation? Includes the original messages, tool records and selected files. They may contain sensitive data. Unchecking a file only excludes its contents."},
   "ConversationActions.exportLegacyHint": {"zh": "旧版服务仍会附带提问和工具记录，可能含敏感信息，也无法选择交付文件。仍要导出？", "en": "This older server includes prompts and tool records that may contain sensitive data. It cannot select deliverables. Export anyway?"},
   "ConversationActions.exportNoFiles": {"zh": "当前会话没有可导出的文件或附件。", "en": "There are no files or attachments to export in this conversation."},
-  "ConversationActions.exportPreparing": {"zh": "正在准备导出包…", "en": "Preparing export…"},
-  "ConversationActions.exportDownloading": {"zh": "正在下载导出包", "en": "Downloading export"},
-  "ConversationActions.exportCancel": {"zh": "取消导出", "en": "Cancel export"},
-  "ConversationActions.exportCanceling": {"zh": "正在取消导出…", "en": "Canceling export…"},
-  "ConversationActions.exportWaiting": {"zh": "已取消导出，正在等待打包结束…", "en": "Export canceled. Waiting for packaging to finish…"},
   "ConversationActions.exportSensitiveHint": {
     "zh": "归档含聊天原文，可能含敏感信息。仍要导出？",
     "en": "The archive keeps the chat verbatim and may contain sensitive information. Export anyway?"
@@ -3513,6 +3489,18 @@ export const MESSAGES = {
     "zh": "先选择 Agent",
     "en": "Choose an Agent first"
   },
+  "ConversationDraft.scanningAgents": {
+    "zh": "正在扫描本机可用的智能体…",
+    "en": "Scanning this computer for available agents…"
+  },
+  "ConversationDraft.noAgentsFound": {
+    "zh": "没有检测到可用的外部智能体。",
+    "en": "No available external agents were found."
+  },
+  "ConversationDraft.checkAgentsInSettings": {
+    "zh": "去设置检测",
+    "en": "Check in Settings"
+  },
   "ConversationDraft.creatingWorktreeAndStarting": {
     "zh": "正在建 worktree 并启动 {value1}…",
     "en": "Creating worktree and starting {value1}…"
@@ -3554,7 +3542,7 @@ export const MESSAGES = {
     "en": "No grouping"
   },
   "ConversationList.agent": {
-    "zh": "Agent",
+    "zh": "智能体",
     "en": "Agent"
   },
   "ConversationList.runStatus": {
@@ -3611,15 +3599,15 @@ export const MESSAGES = {
   "ConversationList.show": {"zh": "显示", "en": "Show"},
   "ConversationList.kindsAll": {"zh": "全部", "en": "All"},
   "ConversationList.kindsConversations": {"zh": "仅会话", "en": "Conversations only"},
-  "ConversationList.kindsDiscussions": {"zh": "仅群聊", "en": "Group chats only"},
+  "ConversationList.kindsDiscussions": {"zh": "仅讨论", "en": "Discussions only"},
   "ConversationList.kindsTasks": {"zh": "仅任务", "en": "Tasks only"},
   "ConversationList.noStartedTasksYet": {"zh": "暂无任务会话", "en": "No task conversations"},
   "ConversationList.showAllKinds": {"zh": "显示全部", "en": "Show all"},
-  "ConversationList.noGroupChatsYet": {"zh": "暂无群聊", "en": "No group chats"},
+  "ConversationList.noGroupChatsYet": {"zh": "暂无讨论", "en": "No discussions"},
   "ConversationPeek.details": {"zh": "会话详情", "en": "Conversation details"},
-  "DiscussionPeek.details": {"zh": "群聊详情", "en": "Group chat details"},
+  "DiscussionPeek.details": {"zh": "讨论详情", "en": "Discussion details"},
   "DiscussionPeek.chair": {"zh": "主持", "en": "Chair"},
-  "ConversationPeek.agent": {"zh": "Agent", "en": "Agent"},
+  "ConversationPeek.agent": {"zh": "智能体", "en": "Agent"},
   "ConversationPeek.status": {"zh": "状态", "en": "Status"},
   "ConversationPeek.context": {"zh": "上下文", "en": "Context usage"},
   "ConversationPeek.projects": {"zh": "项目", "en": "Projects"},
@@ -3755,8 +3743,8 @@ export const MESSAGES = {
     "en": "From routine: {value1}"
   },
   "ConversationView.backToGroupChat": {
-    "zh": "回到群聊",
-    "en": "Back to group chat"
+    "zh": "回到讨论",
+    "en": "Back to discussion"
   },
   "ConversationView.startABlankConversationWithTheCurrentConfiguration": {
     "zh": "沿用当前配置，开启空白会话",
@@ -3961,14 +3949,14 @@ export const MESSAGES = {
   "AgentCallResume.blockedGone": {"zh": "这项委派的子会话已不在，请重新委派。", "en": "This delegation's conversation is gone; delegate it again."},
   "DraftModeSwitch.label": {"zh": "新建", "en": "Start"},
   "DraftModeSwitch.single": {"zh": "单聊", "en": "Single chat"},
-  "DraftModeSwitch.group": {"zh": "群聊", "en": "Group chat"},
-  "DraftModeSwitch.profileBlocks": {"zh": "群聊不支持直接使用已配置的智能体，移除后可切换。", "en": "Group chat members can't use an agent profile; remove it above to switch"},
+  "DraftModeSwitch.group": {"zh": "讨论", "en": "Discussion"},
+  "DraftModeSwitch.profileBlocks": {"zh": "讨论不支持直接使用已配置的智能体，移除后可切换。", "en": "Discussion members can't use an agent profile; remove it above to switch"},
   "DiscussionDraft.settingsSummary": {"zh": "讨论设置：最多 {rounds} 轮{anonymous}{requirements}", "en": "Settings: up to {rounds} rounds{anonymous}{requirements}"},
   "DiscussionDraft.membersReadOnly": {"zh": "只读", "en": "Read only"},
   "DiscussionDraft.membersReadOnlyHint": {"zh": "可读项目代码，不改文件、不执行计划。", "en": "Members can read the projects' code but not edit files or run plans"},
   "DiscussionDraft.newGroupChat": {
-    "zh": "新群聊",
-    "en": "New group chat"
+    "zh": "新建讨论",
+    "en": "New discussion"
   },
   "DiscussionDraft.topic": {
     "zh": "主题",
@@ -4070,7 +4058,7 @@ export const MESSAGES = {
     "en": "Discussion requirements (optional)"
   },
   "DiscussionRequirements.usePreset": {
-    "zh": "使用预设",
+    "zh": "预设",
     "en": "Use preset"
   },
   "DiscussionRequirements.custom": {
@@ -4162,16 +4150,16 @@ export const MESSAGES = {
     "en": "Summary"
   },
   "DiscussionView.conclusionsFromGroupChat": {
-    "zh": "来自群聊「{value1}」的结论。",
-    "en": "Conclusions from group chat “{value1}”."
+    "zh": "来自讨论「{value1}」的结论。",
+    "en": "Conclusions from discussion “{value1}”."
   },
   "DiscussionView.discussionTopic": {
     "zh": "## 讨论主题",
     "en": "## Discussion topic"
   },
   "DiscussionView.sAnswerToYouInGroupChat": {
-    "zh": "群聊「{value1}」中 {name} 的回答。",
-    "en": "{name}'s answer to you in group chat “{value1}”."
+    "zh": "讨论「{value1}」中 {name} 的回答。",
+    "en": "{name}'s answer to you in discussion “{value1}”."
   },
   "DiscussionView.yourQuestion": {
     "zh": "## 你的问题",
@@ -4281,12 +4269,12 @@ export const MESSAGES = {
     "en": "Compare side by side"
   },
   "DiscussionView.groupChat": {
-    "zh": "群聊「{value1}」",
-    "en": "Group chat “{value1}”"
+    "zh": "讨论「{value1}」",
+    "en": "Discussion “{value1}”"
   },
   "DiscussionView.groupChatTitle": {
-    "zh": "群聊标题",
-    "en": "Group chat title"
+    "zh": "讨论标题",
+    "en": "Discussion title"
   },
   "DiscussionView.anonymousPeerReview": {
     "zh": "匿名互评",
@@ -4297,8 +4285,8 @@ export const MESSAGES = {
     "en": "{value1} Loading posts…"
   },
   "DiscussionView.groupChat_910": {
-    "zh": "群聊",
-    "en": "Group chat"
+    "zh": "讨论",
+    "en": "Discussion"
   },
   "DiscussionView.posts": {
     "zh": "发言",
@@ -4843,6 +4831,18 @@ export const MESSAGES = {
   "GitInspector.push": {
     "zh": "推送",
     "en": "Push"
+  },
+  "GitInspector.fetch": {
+    "zh": "获取",
+    "en": "Fetch"
+  },
+  "GitInspector.update": {
+    "zh": "更新",
+    "en": "Update"
+  },
+  "GitInspector.pull": {
+    "zh": "拉取",
+    "en": "Pull"
   },
   "GitInspector.commitAndPush": {
     "zh": "提交并推送",
@@ -5648,6 +5648,13 @@ export const MESSAGES = {
     "en": "{by}filled {value2}. Review the commands before saving."
   },
   "ProjectConfigDialog.saveFailed": { "zh": "保存失败，请重试。", "en": "Could not save. Try again." },
+  "ProjectConfigDialog.setupName": { "zh": "准备命令", "en": "Setup" },
+  "ProjectConfigDialog.checkName": { "zh": "验收命令", "en": "Check" },
+  "ProjectConfigDialog.suggestFailed": { "zh": "生成建议失败，请重试。", "en": "Could not suggest from the project. Try again." },
+  "AgentCallResume.checkFailed": { "zh": "无法检查这次委派现在的状态。", "en": "Could not check the state of this call." },
+  "AgentCallResume.resumeFailed": { "zh": "继续这次委派失败。", "en": "Could not resume the call." },
+  "PullRequest.checkFailed": { "zh": "检查分支失败", "en": "Could not check the branches" },
+  "PullRequest.createFailed": { "zh": "创建 Pull Request 失败", "en": "Could not create the pull request" },
   "ProjectConfigDialog.projectConfiguration": {
     "zh": "项目配置",
     "en": "Project configuration"
@@ -5673,7 +5680,7 @@ export const MESSAGES = {
     "en": "· One per line, relative to project root, e.g. .env"
   },
   "ProjectConfigDialog.setupRunOnceAfterCreatingAWorktree": {
-    "zh": "setup · 新建 worktree 后运行一次 {value1}",
+    "zh": "准备命令 · 新建 worktree 后运行一次 {value1}",
     "en": "setup · Run once after creating a worktree {value1}"
   },
   "ProjectConfigDialog.forExampleInstallDependencies": {
@@ -5681,7 +5688,7 @@ export const MESSAGES = {
     "en": "· For example, install dependencies"
   },
   "ProjectConfigDialog.checkRunBeforeSubmittingATaskForReview": {
-    "zh": "check · 任务提交验收前运行 {value1}",
+    "zh": "验收命令 · 任务提交验收前运行 {value1}",
     "en": "check · Run before submitting a task for review {value1}"
   },
   "ProjectConfigDialog.onFailureKeepRunningAndSendOutputTo": {
@@ -5934,7 +5941,7 @@ export const MESSAGES = {
     "en": "Let Agents read your Curia records"
   },
   "SettingsPage.agentsCanListAndReadYourConversationsTasks": {
-    "zh": "可只读全部会话、任务和群聊。关闭立即生效。",
+    "zh": "可只读全部会话、任务和讨论。关闭立即生效。",
     "en": "Read-only access to all chats, tasks and groups. Disabling immediately blocks access."
   },
   "SettingsPage.connecting": {
@@ -5956,6 +5963,14 @@ export const MESSAGES = {
   "SettingsPage.appearance": {
     "zh": "外观",
     "en": "Appearance"
+  },
+  "SettingsPage.general": {
+    "zh": "常规",
+    "en": "General"
+  },
+  "SettingsPage.launchAtStartup": {
+    "zh": "开机自启动",
+    "en": "Launch at startup"
   },
   "SettingsPage.groupApp": {
     "zh": "应用",
@@ -6007,10 +6022,6 @@ export const MESSAGES = {
     "zh": "清理",
     "en": "Cleanup"
   },
-  "SettingsPage.localCandidate": {"zh": "本机测试版", "en": "Local test build"},
-  "SettingsPage.installed": {"zh": "本机版本", "en": "Installed version"},
-  "SettingsPage.copyVersion": {"zh": "复制本机版本号", "en": "Copy installed version"},
-  "SettingsPage.publishedVersions": {"zh": "查看公开发行记录", "en": "View published releases"},
   "SettingsPage.settingsCategories": {
     "zh": "设置分类",
     "en": "Settings categories"
@@ -6036,8 +6047,8 @@ export const MESSAGES = {
     "en": "Drag to resize; double-click to reset"
   },
   "SidebarDiscussions.deleteGroupChatMemberConversationsAndPostsAre": {
-    "zh": "删除群聊「{value1}」？各成员的会话和发言记录一起删除，项目目录不会改动。",
-    "en": "Delete group chat “{value1}”? Member conversations and posts are deleted together; project directories stay untouched."
+    "zh": "删除讨论「{value1}」？各成员的会话和发言记录一起删除，项目目录不会改动。",
+    "en": "Delete discussion “{value1}”? Member conversations and posts are deleted together; project directories stay untouched."
   },
   "SidebarDiscussions.aMemberNeedsYourApproval": {
     "zh": "有成员在等你确认",
@@ -6048,16 +6059,16 @@ export const MESSAGES = {
     "en": "A member is speaking"
   },
   "SidebarDiscussions.actionsForGroupChat": {
-    "zh": "群聊「{value1}」的操作",
-    "en": "Actions for group chat “{value1}”"
+    "zh": "讨论「{value1}」的操作",
+    "en": "Actions for discussion “{value1}”"
   },
   "SidebarDiscussions.waitUntilMembersFinishOrPauseFirst": {
     "zh": "等成员说完，或先暂停",
     "en": "Wait until members finish, or pause first"
   },
   "SidebarDiscussions.deleteGroupChat": {
-    "zh": "删除群聊",
-    "en": "Delete group chat"
+    "zh": "删除讨论",
+    "en": "Delete discussion"
   },
   "SidebarSearch.clear": {
     "zh": "清空",
@@ -7704,7 +7715,7 @@ export const MESSAGES = {
     "en": "This client cannot open files with other apps"
   },
   "discussionRequirements.conciseDiscussion": {
-    "zh": "简洁讨论",
+    "zh": "简洁",
     "en": "Concise discussion"
   },
   "discussionRequirements.beSpecificExplainReasoningAndAimForUnder": {
@@ -8555,36 +8566,36 @@ export const MESSAGES = {
     "en": "Routine not found"
   },
   "labels.groupChatNotFound": {
-    "zh": "找不到这个群聊",
-    "en": "Group chat not found"
+    "zh": "找不到这个讨论",
+    "en": "Discussion not found"
   },
   "labels.groupMembersCannotBeHandedOffToAnother": {
-    "zh": "群聊成员不能移交给其他 Agent",
+    "zh": "讨论成员不能移交给其他 Agent",
     "en": "Group members cannot be handed off to another Agent"
   },
   "labels.memberNotFoundInGroupChat": {
-    "zh": "群聊里没有这个成员",
-    "en": "Member not found in group chat"
+    "zh": "讨论里没有这个成员",
+    "en": "Member not found in discussion"
   },
   "labels.theMentionedMemberIsStillAnsweringWaitUntil": {
     "zh": "成员正在发言，请稍候。",
     "en": "The mentioned member is still answering. Wait until they finish"
   },
   "labels.groupChatIsNotRunning": {
-    "zh": "群聊现在没有在进行",
-    "en": "Group chat is not running"
+    "zh": "讨论现在没有在进行",
+    "en": "Discussion is not running"
   },
   "labels.groupChatIsRunningPauseItOrWait": {
     "zh": "请暂停或等待讨论结束。",
-    "en": "Group chat is running. Pause it or wait until it finishes"
+    "en": "Discussion is running. Pause it or wait until it finishes"
   },
   "labels.theChairIsWritingASummary": {
     "zh": "主持人正在写总结",
     "en": "The chair is writing a summary"
   },
   "labels.groupChatHasAlreadyBeenSummarized": {
-    "zh": "群聊已经总结过了",
-    "en": "Group chat has already been summarized"
+    "zh": "讨论已经总结过了",
+    "en": "Discussion has already been summarized"
   },
   "labels.membersAreSpeakingPauseOrWaitBeforeChanging": {
     "zh": "请暂停或结束当前讨论后再换议题。",
@@ -9533,6 +9544,8 @@ export const MESSAGES = {
   "GitPage.amendExplained": {"zh": "把改动并进上一次提交，并用上面的说明替换它原来的说明。", "en": "Folds the changes into the last commit and replaces its message with the one above."},
   "GitPage.amendPushed": {"zh": "上一次提交已经推送到 {upstream}，修改后要强制推送才能更新远端。", "en": "The last commit is already on {upstream}; after amending, only a force push updates it."},
   "GitPush.force": {"zh": "强制推送（--force-with-lease）", "en": "Force push (--force-with-lease)"},
+  "GitPush.forcePush": {"zh": "强制推送", "en": "Force push"},
+  "GitPush.outgoingFailed": {"zh": "读取要推送的提交失败", "en": "Could not read the commits to push"},
   "GitPush.forceExplained": {"zh": "本地分支将替换 {target}，远端独有的提交会丢失。如果上次 Fetch 后远端有新推送，Git 会拒绝覆盖。", "en": "Replaces {target} with the local branch, dropping commits the branch lacks. If someone pushed since the last fetch, the push is refused rather than overwrite their work."},
   "GitPage.cherryPick": {"zh": "Cherry-Pick 到当前分支", "en": "Cherry-pick onto current branch"},
   "GitPage.revertCommit": {"zh": "撤销此提交（Revert）", "en": "Revert commit"},
@@ -10054,6 +10067,8 @@ export const MESSAGES = {
   "BackendLocation.notice": {"zh": "「{distro}」里的后端没能启动，现在显示的是本机的任务和会话。", "en": "The backend in {distro} did not start; this machine's tasks and conversations are shown instead."},
   "BackendLocation.dismiss": {"zh": "关闭提示", "en": "Dismiss"},
   "BackendLocation.ssh": {"zh": "服务器 {host}", "en": "{host} over SSH"},
+  "ProjectPlace.wsl": {"zh": "WSL {distro}", "en": "WSL {distro}"},
+  "ProjectPlace.ssh": {"zh": "服务器 {host}", "en": "{host} over SSH"},
   "BackendLocation.noticeSsh": {"zh": "服务器「{host}」上的后端没能启动，现在显示的是本机的任务和会话。", "en": "The backend on {host} did not start; this machine's tasks and conversations are shown instead."},
   "Updates.title": {"zh": "可用更新", "en": "Available updates"},
   "Updates.settings": {"zh": "更新设置", "en": "Update settings"},
@@ -10077,7 +10092,7 @@ export const MESSAGES = {
   "AgentProxy.title": {"zh": "代理", "en": "Proxy"},
   "AgentProxy.disconnected": {"zh": "未连接到 Curia Core", "en": "Not connected to Curia Core"},
   "AgentProxy.loading": {"zh": "正在读取代理配置…", "en": "Loading proxy settings…"},
-  "AgentProxy.loadingHint": {"zh": "连接后即可查看和设置代理。", "en": "System proxy detection and per-CLI policies will appear once settings load."},
+  "AgentProxy.loadingHint": {"zh": "连接工作台后查看和设置代理。", "en": "System proxy detection and per-CLI policies will appear once settings load."},
   "AgentProxy.onServer": {"zh": "当前是远程或 WSL 后端，代理检测及地址均作用于后端主机。", "en": "Connected to a remote or WSL backend: system proxy detection and proxy addresses apply on that backend host, not this desktop."},
   "AgentProxy.globalTitle": {"zh": "全局代理", "en": "Global proxy"},
   "AgentProxy.mode": {"zh": "代理模式", "en": "Proxy mode"},

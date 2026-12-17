@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_KINDS, createRpcClient, RpcRequest, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
-import { detectedAgents, installedAgents, otherInstalledAgent, startDisabledAgentsMirror } from './installed-agents'
+import { detectedAgents, installedAgents, otherInstalledAgent, scannedAgents, startDisabledAgentsMirror } from './installed-agents'
 import { usePreferences } from './preferences'
 
 const check = (tool: EnvironmentCheck['tool'], status: EnvironmentCheck['status']): EnvironmentCheck => ({ tool, status, version: null, path: null, signedIn: null })
@@ -30,6 +30,22 @@ describe('installedAgents', () => {
 
   it('keeps the agents found when every one is off, so there is always a choice', () => {
     expect(installedAgents(environment(check('claude', 'ok'), check('codex', 'missing')), ['claude'])).toEqual(['claude'])
+  })
+})
+
+describe('scannedAgents', () => {
+  it('is empty until core has scanned, then only what it found', () => {
+    expect(scannedAgents(null)).toEqual([])
+    expect(scannedAgents(environment(check('claude', 'ok'), check('codex', 'missing')))).toEqual(['claude'])
+    expect(scannedAgents(environment(check('claude', 'ok'), check('codex', 'unknown')))).toEqual(['claude', 'codex'])
+  })
+
+  it('stays empty when nothing was found, rather than offering every agent', () => {
+    expect(scannedAgents(environment(check('git', 'ok'), check('claude', 'missing'), check('codex', 'missing')))).toEqual([])
+  })
+
+  it('leaves out the agents turned off', () => {
+    expect(scannedAgents(environment(check('claude', 'ok'), check('codex', 'ok')), ['claude'])).toEqual(['codex'])
   })
 })
 

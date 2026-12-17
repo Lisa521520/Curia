@@ -34,7 +34,7 @@ export function SquadsEntry() {
   if (!supported && !profilesSupported) return null
   return (
     <>
-      <button type="button" className="inbox-entry sidebar-squads" aria-current={open} aria-label={t(profilesSupported ? 'AgentProfiles.title' : 'ChatPlan.squad')} title={t(profilesSupported ? 'AgentProfiles.title' : 'ChatPlan.squad')} onClick={() => { selectSquad(null); if (profilesSupported) useCore.setState({ agentProfilesTab: 'profiles' }) }}>
+      <button type="button" className="inbox-entry sidebar-squads" aria-current={open} aria-label={t(profilesSupported ? 'AgentProfiles.title' : 'ChatPlan.squad')} data-tooltip={t(profilesSupported ? 'AgentProfiles.title' : 'ChatPlan.squad')} data-tooltip-side="right" onClick={() => { selectSquad(null); if (profilesSupported) useCore.setState({ agentProfilesTab: 'profiles' }) }}>
         <SquadIcon />
         <span className="sidebar-navigation-label">{t(profilesSupported ? 'AgentProfiles.title' : 'ChatPlan.squad')}</span>
       </button>
@@ -52,7 +52,7 @@ function capabilityText(member: SquadMember, leader: boolean): string {
 
 // What a member runs on, in a line: the agent, its model (or the agent's default) and effort.
 function engineText(member: SquadMember, model: string | null | undefined): string {
-  return [agentLabel(member.agent), discussionModelId(member.agent, model) ?? t('ChatPicker.defaultModel'), member.effort ? effortLabel(member.effort) : null].filter(Boolean).join(' · ')
+  return [agentLabel(member.agent), discussionModelId(member.agent, model) ?? t('ChatPicker.defaultModel'), member.effort && member.effort !== 'off' ? effortLabel(member.effort) : null].filter(Boolean).join(' · ')
 }
 
 type Tab = 'active' | 'archived'
@@ -192,20 +192,20 @@ function SquadOverview({ squad }: { squad: Squad }) {
 }
 
 // All editors align under one header. A narrow layout reveals each input's own label.
-function MemberHeaders({ providersSupported }: { providersSupported: boolean }) {
+function MemberHeaders({ showProvider }: { showProvider: boolean }) {
   return <li className="squad-member-head" aria-hidden="true">
     <span>{t('Squads.memberSource')}</span>
     <span>{t('AgentProfiles.name')}</span>
     <span>{t('Squads.memberEngine')}</span>
-    {providersSupported && <span>{t('ProviderPicker.provider')}</span>}
+    {showProvider && <span>{t('ProviderPicker.provider')}</span>}
     <span>{t('AgentModelPicker.model')}</span>
     <span>{t('Squads.capability_1905')}</span>
     <span>{t('SquadWorkPanel.leader')}</span>
   </li>
 }
 
-function MemberEditor({ member, leader, agents, providersSupported, disabled, onChange, onLead, onRemove }: {
-  member: SquadMember; leader: boolean; agents: readonly AgentKind[]; providersSupported: boolean; disabled: boolean
+function MemberEditor({ member, leader, agents, providersSupported, showProvider, disabled, onChange, onLead, onRemove }: {
+  member: SquadMember; leader: boolean; agents: readonly AgentKind[]; providersSupported: boolean; showProvider: boolean; disabled: boolean
   onChange(member: SquadMember): void; onLead(): void; onRemove(): void
 }) {
   const profiles = useCore((state) => state.agentProfiles)
@@ -215,7 +215,8 @@ function MemberEditor({ member, leader, agents, providersSupported, disabled, on
   const effectiveAgent = member.agent
   const effectiveModel = member.model
   const effectiveEffort = member.effort
-  const modelProvider = member.modelProvider ?? null
+  // DSH runs on its own configuration: ignore a Curia provider left on an old squad member.
+  const modelProvider = effectiveAgent === 'dsh' ? null : member.modelProvider ?? null
   const catalog = useProviderCatalog(effectiveAgent, modelProvider, true)
   const supportsReadOnly = agentSupportsReadOnly(effectiveAgent)
   const readOnlyUnsupported = (leader || member.capability === 'readOnly') && !supportsReadOnly
@@ -267,7 +268,7 @@ function MemberEditor({ member, leader, agents, providersSupported, disabled, on
                 if (parsed.success && parsed.data !== member.agent) onChange({ ...member, agent: parsed.data, model: null, effort: null, modelProvider: null })
               }} />
           </div>
-          {providersSupported && <div className="squad-field"><span className="squad-column-label">{t('ProviderPicker.provider')}</span><ProviderPicker agent={effectiveAgent} value={modelProvider} disabled={linked} size="field" placement="below" onChange={(value) => onChange({ ...member, modelProvider: value, model: null, effort: null })} /></div>}
+          {showProvider && (effectiveAgent === 'dsh' ? <div className="squad-field" aria-hidden="true" /> : <div className="squad-field"><span className="squad-column-label">{t('ProviderPicker.provider')}</span><ProviderPicker agent={effectiveAgent} value={modelProvider} disabled={linked} size="field" placement="below" onChange={(value) => onChange({ ...member, modelProvider: value, model: null, effort: null })} /></div>)}
           <div className="squad-field"><span className="squad-column-label">{t('AgentModelPicker.model')}</span>{effectiveAgent === 'dsh' && providersSupported && !linked
             ? <DiscussionModels agent={effectiveAgent} selection={{ modelProvider: modelProvider ?? undefined, model: effectiveModel ?? undefined, effort: effectiveEffort ?? undefined }} catalog={catalog} providersSupported busy={disabled} size="field" placement="below"
                 onChange={(next) => onChange({ ...member, modelProvider: next.modelProvider ?? null, model: next.model ?? null, effort: next.effort ?? null })} />
@@ -293,19 +294,31 @@ function MemberEditor({ member, leader, agents, providersSupported, disabled, on
   )
 }
 
-// Keep an unfinished edit when switching workspace pages. Save and Cancel clear it.
-type SquadEditDraft = Pick<Squad, 'name' | 'description' | 'instructions' | 'members' | 'leaderId' | 'avatarId'>
+// Keep an unfinished edit when switching workspace pages. Save and Cancel clear it. The draft
+// remembers which server revision it started from: an external RPC/team edit bumps updatedAt and
+// must invalidate the old draft instead of silently reopening its stale members in the editor.
+type SquadEditDraft = Pick<Squad, 'name' | 'description' | 'instructions' | 'members' | 'leaderId' | 'avatarId'> & { baseUpdatedAt: number }
 const squadDrafts = new Map<string, SquadEditDraft>()
+
+function currentSquadDraft(squad: Squad): SquadEditDraft | undefined {
+  const draft = squadDrafts.get(squad.id)
+  if (!draft) return undefined
+  if (draft.baseUpdatedAt !== squad.updatedAt) {
+    squadDrafts.delete(squad.id)
+    return undefined
+  }
+  return draft
+}
 
 function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: boolean) => void }) {
   const installed = useInstalledAgents()
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
-  const defaultProvider = (agent: AgentKind) => usePreferences.getState().defaultProviders[agent] ?? null
+  const defaultProvider = (agent: AgentKind) => agent === 'dsh' ? null : usePreferences.getState().defaultProviders[agent] ?? null
   const profiles = useCore((state) => state.agentProfiles)
   const squads = useCore((state) => state.squads)
   const key = squad?.id ?? 'new'
   const running = useCore((state) => Boolean(squad && Object.values(state.tasks).some((task) => task.squadId === squad.id && task.status === 'running')))
-  const [restored] = useState(() => squadDrafts.get(key))
+  const [restored] = useState(() => squad ? currentSquadDraft(squad) : undefined)
   const [name, setName] = useState(restored?.name ?? squad?.name ?? '')
   const [avatarId, setAvatarId] = useState(restored ? restored.avatarId : squad?.avatarId)
   const automaticAvatar = automaticTeamAvatarPreview(squads, squad?.id ?? 'draft:team')
@@ -319,11 +332,13 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
   }))
   const [leaderId, setLeaderId] = useState(restored?.leaderId ?? squad?.leaderId ?? members[0]!.id)
   useEffect(() => {
-    squadDrafts.set(key, { name, description, instructions, members, leaderId, avatarId })
-  }, [key, name, description, instructions, members, leaderId, avatarId])
+    squadDrafts.set(key, { name, description, instructions, members, leaderId, avatarId, baseUpdatedAt: squad?.updatedAt ?? 0 })
+  }, [key, name, description, instructions, members, leaderId, avatarId, squad?.updatedAt])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const effectiveMembers = resolveSquadMembers(members, profiles)
+  // DSH runs on its own configuration; the column exists only when some member can pick a Curia provider.
+  const showProviderColumn = providersSupported && effectiveMembers.some((member) => member.agent !== 'dsh')
   const resolved = { members: effectiveMembers, leaderId }
   const readOnlyIssue = squadReadOnlyIssues(resolved)[0] ?? null
   const profileIssue = squadProfileIssues({ members }, profiles)[0] ?? null
@@ -334,7 +349,7 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
     setError(null)
   }
   const editor = (member: SquadMember) => (
-    <MemberEditor key={member.id} member={member} leader={member.id === leaderId} agents={installed} providersSupported={providersSupported} disabled={busy}
+    <MemberEditor key={member.id} member={member} leader={member.id === leaderId} agents={installed} providersSupported={providersSupported} showProvider={showProviderColumn} disabled={busy}
       onChange={change}
       // Changing the host never changes either member's capability.
       onLead={() => { setLeaderId(member.id); setError(null) }}
@@ -378,7 +393,7 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
         <h3>{t('Squads.teamMembers')}</h3>
         <p className="muted squad-block-hint">{t('Squads.memberRulesShort')}</p>
         <div className="squad-member-table">
-          <ul className="squad-member-lines squad-editor-members" data-provider={providersSupported || undefined}><MemberHeaders providersSupported={providersSupported} />{effectiveMembers.map(editor)}</ul>
+          <ul className="squad-member-lines squad-editor-members" data-provider={showProviderColumn || undefined}><MemberHeaders showProvider={showProviderColumn} />{effectiveMembers.map(editor)}</ul>
         </div>
         <button type="button" className="link-button squad-add" disabled={busy} onClick={add}>{t('Squads.addMember')}</button>
       </section>
@@ -398,7 +413,7 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
 }
 
 function SquadPage({ squad, initialEditing = false }: { squad: Squad; initialEditing?: boolean }) {
-  const [editing, setEditing] = useState(() => initialEditing || squadDrafts.has(squad.id))
+  const [editing, setEditing] = useState(() => initialEditing || currentSquadDraft(squad) !== undefined)
   return (
     <>
       <PageHeader title={editing ? t('Squads.edit_1926', { value1: squad.name }) : squad.name} description={editing ? null : squad.description || null} back identity={editing ? undefined : <span className="squad-identity-avatar"><TeamAvatar id={squad.id} /></span>}

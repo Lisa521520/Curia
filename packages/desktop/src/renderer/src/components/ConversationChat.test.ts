@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, handoffMessage, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
@@ -9,7 +9,6 @@ import { useChat } from '../chat-state'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { ConversationChat } from './ConversationChat'
-import * as working from './ChatWorking'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -38,77 +37,6 @@ beforeEach(() => {
   useChat.setState({ [conversation.id]: { items: [first, next], before: null } }, true)
   useInitialMessages.setState({}, true)
   useChatDeliveries.setState({}, true)
-})
-
-describe('background navigation', () => {
-  const running: Conversation = { ...conversation, sessionId: 'live', chat: { turn: 'running' } }
-  const agent = (id: string): Extract<ChatItem, { kind: 'tool' }> => ({
-    kind: 'tool', stageId: 'first', id, revision: 0, at: 2, name: 'Task', title: id,
-    input: JSON.stringify({ prompt: `instructions for ${id}` }), status: 'running', output: null, diffs: []
-  })
-  const start = (items: ChatItem[]) => {
-    useChat.setState({ [running.id]: { items: [first, ...items], before: null } }, true)
-    const line = vi.spyOn(working, 'ChatWorking')
-    const html = render(running)
-    const pick = (index: number) => {
-      const { background, onReveal } = line.mock.calls.at(-1)![0]
-      onReveal(background[index]!)
-      return render(running)
-    }
-    return { html, pick }
-  }
-  afterEach(() => { vi.restoreAllMocks() })
-
-  it.each([0, 44])('opens the named agent with %i earlier messages', (count) => {
-    const id = `job-${count}`
-    const { html, pick } = start([...Array.from({ length: count }, (_, i) => message(String(i), 'history')), agent(id)])
-    expect(html).toContain('class="chat-working-link"')
-    expect(html).not.toContain(`instructions for ${id}`)
-    const opened = pick(0)
-    expect(opened).toMatch(new RegExp(`data-tool-key="first/${id}"[^>]*aria-expanded="true"`))
-    expect(opened).toContain(`instructions for ${id}`)
-  })
-
-  it('opens the containing turn and switches exclusively between parallel agents', () => {
-    const end: ChatItem = { kind: 'turn', id: 'end-parallel', stageId: 'first', revision: 0, at: 4, state: 'completed', error: null, durationMs: 1 }
-    const { html, pick } = start([agent('left'), agent('right'), end])
-    expect(html).not.toContain('data-tool-key="first/left"')
-    expect(pick(0)).toContain('instructions for left')
-    const right = pick(1)
-    expect(right).toMatch(/data-tool-key="first\/left"[^>]*aria-expanded="false"/)
-    expect(right).toMatch(/data-tool-key="first\/right"[^>]*aria-expanded="true"/)
-    expect(right).not.toContain('instructions for left')
-    expect(right).toContain('instructions for right')
-    expect(pick(0)).not.toContain('instructions for right')
-  })
-
-  it('still opens an ordinary background command', () => {
-    const { html, pick } = start([{ ...agent('server'), name: 'Bash', input: 'npm run dev', background: true }])
-    expect(html).not.toContain('class="chat-tool-field"')
-    const opened = pick(0)
-    expect(opened).toMatch(/data-tool-key="first\/server"[^>]*>\s*<button[^>]*aria-expanded="true"/)
-    expect(opened).toContain('class="chat-tool-field"')
-  })
-
-  it('opens the containing run by its first call and only the requested line inside it', () => {
-    const { html, pick } = start([
-      { ...agent('visit'), name: 'antumi.browser_navigate', status: 'done' },
-      { ...agent('click'), name: 'antumi.browser_click', background: true }
-    ])
-    expect(html).not.toContain('data-tool-key="first/click"')
-    const opened = pick(0)
-    expect(opened).toMatch(/data-tool-key="first\/visit"[^>]*>\s*<button[^>]*aria-expanded="false"/)
-    expect(opened).toMatch(/data-tool-key="first\/click"[^>]*>\s*<button[^>]*aria-expanded="true"/)
-  })
-
-  it('opens a standalone terminal card by its own disclosure', () => {
-    const { html, pick } = start([{ ...agent('terminal'), name: 'antumi.terminal_run', input: 'npm run dev', background: true }])
-    expect(html).not.toContain('class="chat-tool-field"')
-    const opened = pick(0)
-    expect(opened).toContain('data-entry-key="item:first/terminal"')
-    expect(opened).toMatch(/class="chat-tool-header"[^>]*aria-expanded="true"/)
-    expect(opened).toContain('class="chat-tool-field"')
-  })
 })
 
 it('offers edit-to-input among a message\'s icons in both free and task chat', () => {

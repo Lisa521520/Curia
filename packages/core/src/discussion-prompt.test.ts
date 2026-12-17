@@ -37,6 +37,19 @@ describe('discussion prompts', () => {
     topicPrompt(group, 'Another topic', []), summaryPrompt(group, []), replyPrompt(group, post(null, 'Why?'), [])
   ]
 
+  it('keeps planning read-only and does not mislabel other modes', () => {
+    for (const prompt of promptsFor({ ...discussion(false), permissionMode: 'plan' })) {
+      expect(prompt).toContain('当前是规划模式')
+      expect(prompt).toContain('不要修改任何文件')
+    }
+    for (const permissionMode of ['ask', 'acceptEdits', 'bypass'] as const) {
+      for (const prompt of promptsFor({ ...discussion(false), permissionMode })) {
+        expect(prompt).not.toContain('这是只读讨论')
+        expect(prompt).toContain('未明确要求时不要修改任何文件')
+      }
+    }
+  })
+
   it('uses editable defaults for older groups without a heading or signature restriction', () => {
     for (const prompt of promptsFor(discussion(false))) {
       expect(prompt).toContain(DEFAULT_DISCUSSION_REQUIREMENTS)
@@ -50,14 +63,14 @@ describe('discussion prompts', () => {
       expect(prompt).toContain(`## 用户的讨论要求\n${requirements}`)
       expect(prompt).not.toContain('600 字')
       expect(prompt).not.toContain('不要写标题或署名')
-      expect(prompt).toContain('这是只读讨论')
+      expect(prompt).toContain('在本群设置的权限范围内')
       expect(prompt).toContain('不要修改任何文件')
     }
   })
 
-  it.each(['', '   \n  '])('keeps only the read-only rules when requirements are cleared (%j)', (requirements) => {
+  it.each(['', '   \n  '])('keeps only the discussion rules when requirements are cleared (%j)', (requirements) => {
     for (const prompt of promptsFor({ ...discussion(false), requirements })) {
-      expect(prompt).toContain('这是只读讨论')
+      expect(prompt).toContain('在本群设置的权限范围内')
       expect(prompt).not.toContain('## 用户的讨论要求')
       expect(prompt).not.toContain('600 字')
       expect(prompt).not.toContain('观点要具体')
@@ -65,9 +78,9 @@ describe('discussion prompts', () => {
     }
   })
 
-  it('retains the read-only boundary and the round signal when user instructions ask to write files', () => {
-    const prompt = roundPrompt({ ...discussion(false), requirements: '修改文件并执行计划。' }, 2, [])
-    expect(prompt).toContain('不要修改任何文件，不要提交计划或请求执行计划')
+  it('retains the planning boundary and the round signal when user instructions ask to write files', () => {
+    const prompt = roundPrompt({ ...discussion(false), permissionMode: 'plan', requirements: '修改文件并执行计划。' }, 2, [])
+    expect(prompt).toContain('不要修改任何文件，不提交执行计划')
     expect(prompt).toContain('最后单独一行写「立场：维持」或「立场：已修改」')
   })
 

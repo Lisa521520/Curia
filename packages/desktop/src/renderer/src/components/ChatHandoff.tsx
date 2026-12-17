@@ -1,10 +1,12 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import { checkTaskHandoff, ChatPermissionMode, providerEndpoint, type ChatImage, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
+import { accountsSupported, checkTaskHandoff, ChatPermissionMode, isHelper, providerEndpoint, type ChatImage, type ChatReference, type AgentKind, type ChatModel, type Conversation, type ModelProvider, type TaskLaunchOptions } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { cancelHandoff, chooseHandoffMode, chooseHandoffModel, chooseHandoffProvider, proposeHandoff, useHandoffs, type PendingHandoff } from '../chat-handoff'
-import { perform, useCore, useTaskHandoffSupported } from '../core-store'
+import { perform, setConversationAccount, useCore, useTaskHandoffSupported } from '../core-store'
+import { accountsOf } from '../agent-accounts'
+import { AccountSection } from './AccountPicker'
 import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { confirmQuota, modelText } from './AgentQuota'
@@ -47,6 +49,9 @@ export function handoffMode(agent: AgentKind, offered: readonly ChatPermissionMo
 // that serves it. null: its own account.
 export function handoffProviderId(providers: readonly ModelProvider[], conversationProvider: string | null | undefined, pending: PendingHandoff | null | undefined): string | null {
   if (!pending) return null
+  // DeepSeek Harness runs on its own configuration; a handoff to it never inherits the
+  // conversation's Curia provider (nor accepts one picked for another agent).
+  if (pending.agent === 'dsh') return null
   if (pending.modelProvider !== undefined) return pending.modelProvider
   if (!conversationProvider) return null
   const inherited = providers.find((provider) => provider.id === conversationProvider)
@@ -123,6 +128,14 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
   const providers = useCore((s) => s.modelProviders)
   const chosen = useCore((s) => s.conversations[conversationId]?.modelProvider ?? null)
   const model = useCore((s) => s.conversations[conversationId]?.chatOptions?.model) ?? providerFor(providers, chosen, from)?.defaultModel
+  const conversation = useCore((s) => s.conversations[conversationId])
+  const accounts = useCore((s) => s.accounts)
+  const accountsFeature = useCore((s) => s.rpc?.features.includes('conversation-accounts') ?? false)
+  const account = conversation?.chatOptions?.account ?? null
+  // Only where the account picker would show on its own: two or more signed-in accounts of this
+  // agent, a local provider, and a conversation that is not a helper's.
+  const showAccounts = Boolean(accountsFeature && accounts && conversation && !conversation.modelProvider && !isHelper(conversation)
+    && accountsSupported(conversation.agent) && accountsOf(accounts, conversation.agent).filter((each) => each.signedIn || each.id === account).length >= 2)
   return (
     <ChatPicker
       label="Agent"
@@ -139,6 +152,10 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
         if (agent) proposeHandoff(conversationId, agent)
         else cancelHandoff(conversationId)
       }}
+      footer={showAccounts && conversation ? (close) => (
+        <AccountSection agent={conversation.agent} value={account} close={close}
+          onChange={(next) => { close(); void setConversationAccount(conversationId, next) }} />
+      ) : undefined}
     />
   )
 }

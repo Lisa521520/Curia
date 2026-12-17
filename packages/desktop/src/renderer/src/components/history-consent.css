@@ -1,0 +1,26 @@
+/* Modified for Curia; see MODIFICATIONS.md. */
+.modal.history-consent { overflow: auto; scrollbar-gutter: stable; }
+.history-consent .modal-body { font-size: var(--ui-control-size); line-height: 1.55; }
+.history-consent p { margin: 0; }
+.history-scope {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.history-scope dt, .history-scope small { color: var(--text-muted); }
+.history-scope dd { overflow-wrap: anywhere; margin: 0; max-height: 13vh; overflow-y: auto; scrollbar-gutter: stable; }
+.history-consent .modal-footer { align-items: center; flex-wrap: wrap; }
+.history-consent .history-off { order: -1; margin-right: auto; }
+.legacy-history-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 12px;
+  color: var(--danger);
+  font-size: var(--ui-control-size);
+}

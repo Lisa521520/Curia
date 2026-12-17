@@ -10,7 +10,7 @@ import { ChatMarkdown } from './ChatMarkdown'
 import { CheckIcon, ChatIcon } from './icons'
 import { Spinner } from './Spinner'
 import { ChatToolIcon } from './ChatToolIcon'
-import { useToolCompleted } from '../chat-motion'
+import { useJustFinished } from '../chat-motion'
 import { ChatCopyRegion } from './ChatCopyRegion'
 import { copyTextForItem } from '../message-copy'
 
@@ -55,7 +55,7 @@ function SubagentCard({ tool, lane, open, panel, onToggle, onHover }: {
   onHover: (hovered: boolean) => void
 }) {
   const brief = subagentBrief(tool.input)
-  const finished = useToolCompleted(tool.status)
+  const finished = useJustFinished(tool.status === 'running')
   return (
     <div className="chat-subagent-lane" style={{ '--chat-lane': lane }}>
       <ChatCopyRegion text={copyTextForItem(tool)}>

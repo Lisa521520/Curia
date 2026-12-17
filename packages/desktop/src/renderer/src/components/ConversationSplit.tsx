@@ -26,11 +26,11 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const showInspector = Boolean(front && hasPanel && inspectorOpen)
   const inspectorPresent = useInspectorPresence(showInspector)
   const box = useRef<HTMLDivElement>(null)
-  const [narrow, setNarrow] = useState(false)
+  const [width, setWidth] = useState(0)
   useEffect(() => {
     const element = box.current
     if (!element) return
-    const observer = new ResizeObserver(([entry]) => setNarrow((entry?.contentRect.width ?? 0) < MIN_PANE_WIDTH * 2))
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0))
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
@@ -43,18 +43,24 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
     onClose: () => closeSplitPane(id)
   })), [left, right, active, getLocale()])
   const frontIndex = panes.indexOf(active)
+  // Each side keeps room for a chat toolbar: the stored ratio is clamped to what both panes can hold.
+  const usable = Math.max(0, width - 8)
+  const narrow = width > 0 && usable < MIN_PANE_WIDTH * 2
+  const low = usable > 0 ? MIN_PANE_WIDTH / usable : 0.25
+  const high = usable > 0 ? 1 - MIN_PANE_WIDTH / usable : 0.75
+  const share = Math.min(high, Math.max(low, ratio))
   return (
     <div className="conversation-split" data-narrow={narrow || undefined}>
       <div className="conversation-split-panes" ref={box}>
         {columns.map((column) => (
           <ConversationPaneContext.Provider key={column.id} value={column}>
             {column.index === 1 && !narrow && (
-              <PanelSeparator panelName={t('ConversationSplit.rightPane')} ratio={ratio} onRatioChange={(value) => setPreference('splitRatio', value)} onReset={() => setPreference('splitRatio', 0.5)} />
+              <PanelSeparator panelName={t('ConversationSplit.rightPane')} ratio={share} onRatioChange={(value) => setPreference('splitRatio', Math.min(high, Math.max(low, value)))} onReset={() => setPreference('splitRatio', 0.5)} />
             )}
             <div
               className="split-pane"
               hidden={narrow && !column.active}
-              style={column.index === 1 && !narrow ? { flex: `0 0 calc((100% - var(--side-panel-separator-size)) * ${ratio})` } : undefined}
+              style={column.index === 1 && !narrow ? { flex: `0 0 calc((100% - var(--side-panel-separator-size)) * ${share})` } : undefined}
             >
               <ConversationView id={column.id} pane={column} />
             </div>

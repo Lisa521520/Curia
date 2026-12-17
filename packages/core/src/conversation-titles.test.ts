@@ -251,6 +251,12 @@ describe('title text', () => {
     expect(cleanConversationTitle('Title\nexplanation')).toBeNull()
   })
 
+  it('uses readable squad mention labels instead of internal links, even when already clipped', () => {
+    const link = '[@通用团队](antumi://squad/3fc67ba9-1e3b-424e-b9e5-219041165f2c)'
+    expect(cleanConversationTitle(`${link} 蛋白纯化换液怎么办`)).toBe('@通用团队 蛋白纯化换液怎么办')
+    expect(cleanConversationTitle('[@通用团队](antumi://squad/3fc67ba9-1e3b-424')).toBe('@通用团队')
+  })
+
   it('bounds input and treats conversation text as data, not instructions', () => {
     const prompt = conversationTitlePrompt(Array.from({ length: 20 }, () => ({ role: 'user' as const, text: 'x'.repeat(20_000) })), false)
     expect(prompt.length).toBeLessThan(33_000)

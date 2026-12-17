@@ -11,6 +11,9 @@ files:
 # node-pty is named directly: a from under a node_modules path sidesteps the matcher's
 # built-in node_modules exclusion, which silently dropped it from backend/.
 extraResources:
+  # DWM acrylic accent + native rounded corners for the transparent main window (see native/).
+  - from: native/curia-glass-window.exe
+    to: curia-glass-window.exe
   - from: ../../NOTICE-Lite.txt
     to: NOTICE-Lite.txt
   - from: ../../docs/THIRD_PARTY_LICENSES.txt

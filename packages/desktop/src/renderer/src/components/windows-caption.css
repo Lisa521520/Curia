@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--palette-bg);
+  background: var(--bg);
   color: var(--text);
   -webkit-app-region: drag;
   user-select: none;
@@ -29,6 +29,8 @@
   background-color: currentColor;
   -webkit-mask: url('../assets/curia-mark.png') center / contain no-repeat;
   mask: url('../assets/curia-mark.png') center / contain no-repeat;
+  /* The frame brand immediately below already says Curia; avoid a second floating caption mark. */
+  visibility: hidden;
 }
 .windows-caption-actions {
   height: 100%;

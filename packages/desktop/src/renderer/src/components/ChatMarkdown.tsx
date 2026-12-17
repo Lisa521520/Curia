@@ -4,8 +4,11 @@ import { createContext, useContext, useState, type MouseEvent, type ReactNode } 
 import { createPortal } from 'react-dom'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
+import rehypeKatex from 'rehype-katex'
+import remarkMath from 'remark-math'
 import { remarkPlugins } from '../markdown-syntax'
 import { remarkChatLinks } from '../markdown-links'
+import { normalizeMarkdownMath } from '../markdown-math'
 import { perform, showError, useCore, useFindFileSupported } from '../core-store'
 import { canRevealFile, revealFile } from '../desktop-bridge'
 import { fileCandidates, fileReference, isAbsolutePath, isImagePath, linkTarget, previewUrl, type FileReference, type LinkTarget } from '../file-links'
@@ -154,8 +157,10 @@ type HastElement = NonNullable<ExtraProps['node']>
 type HastChild = HastElement['children'][number]
 
 // Code is coloured by its fence's language; one highlight.js does not know stays plain.
-const rehypePlugins = [rehypeHighlight]
-const chatRemarkPlugins = [...remarkPlugins, remarkChatLinks]
+const rehypePlugins = [rehypeHighlight, rehypeKatex]
+// Math still typesets while a reply streams (only syntax highlighting waits for the end).
+const katexOnly = [rehypeKatex]
+const chatRemarkPlugins = [...remarkPlugins, remarkMath, remarkChatLinks]
 
 // Whether the text is final: a reply still streaming draws no diagram, it would redraw at every delta.
 const ChatSettled = createContext(true)
@@ -206,6 +211,24 @@ function languageOf(code: HastElement | undefined): string | null {
 // Raw HTML in a reply stays text (react-markdown does not render it without rehype-raw). A web link
 // opens a new window, which main hands to the browser for http(s) and refuses otherwise; a file's
 // link and image are Curia's to show. A code block carries its language and a copy button above it.
+const PLAIN_TEXT_LANGUAGES = new Set(['text', 'plaintext', 'txt'])
+// A plain-text fence carries formulas agents wrote by hand: 10^6, cm^(-1), ^{14}C, x^n. Draw the
+// exponent as a real superscript; the raw caret text stays on the block for copying.
+const EXPONENT = /\^(?:\(([^()\n]+)\)|\{([^{}\n]+)\}|([+-]?[0-9]+)|([A-Za-z]))/g
+function PlainFormula({ text }: { text: string }) {
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const match of text.matchAll(EXPONENT)) {
+    const at = match.index ?? 0
+    if (at > last) parts.push(text.slice(last, at))
+    const exponent = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? '').replace(/-/g, '−')
+    parts.push(<sup key={at}>{exponent}</sup>)
+    last = at + match[0].length
+  }
+  if (last < text.length) parts.push(text.slice(last))
+  return <>{parts}</>
+}
+
 const components: Components = {
   a: ({ node: _node, href, title, className, children }) => <ChatLink href={href} title={title} className={className}>{children}</ChatLink>,
   img: ({ node: _node, src, alt }) => <ReplyImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
@@ -232,8 +255,10 @@ const components: Components = {
     const text = code ? textOf(code) : ''
     const command = blockCommand(language, text)
     if (language === 'mermaid') return <SettledDiagram source={text} code={<pre {...props} />} />
+    // Lower-cased on the wrapper: text-like fences are set in the reading face (styles.css).
+    const plain = language !== null && PLAIN_TEXT_LANGUAGES.has(language.toLowerCase())
     return (
-      <div className="chat-code">
+      <div className="chat-code" data-language={(language ?? '').toLowerCase() || undefined}>
         <div className="chat-code-header">
           <span className="chat-code-language">{language ?? ''}</span>
           <span className="chat-code-actions">
@@ -241,7 +266,7 @@ const components: Components = {
             <CopyButton text={text.replace(/\n$/, '')} label={t('ChatContextMenu.copyCode')} />
           </span>
         </div>
-        <pre className="code__pre" {...props} />
+        <pre className="code__pre" {...props}>{plain ? <code><PlainFormula text={text} /></code> : props.children}</pre>
       </div>
     )
   }
@@ -263,7 +288,7 @@ export function ChatMarkdown({ text, highlight = true, runnable = false, visuali
         <ChatSettled.Provider value={highlight}>
           {(visualization ? codexVisualizations(text, !highlight) : [{ kind: 'markdown' as const, text }]).map((part, index) => part.kind === 'visualization' && visualization
             ? <ChatVisualization key={`${index}:${part.reference.path}`} scope={visualization} reference={part.reference} />
-            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : []} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{part.text}</Markdown> : null)}
+            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : katexOnly} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{normalizeMarkdownMath(part.text)}</Markdown> : null)}
         </ChatSettled.Provider>
       </ChatRunnable.Provider>
     </MarkdownSurface>

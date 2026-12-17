@@ -42,7 +42,7 @@ button.chat-reference:focus-visible { outline: 2px solid var(--focus); outline-o
 
 .chat-input-field .cm-editor { background: transparent; color: var(--text); }
 .chat-input-field .cm-editor.cm-focused { outline: none; }
-.chat-input-field .cm-scroller { min-height: 48px; max-height: 40vh; overflow: auto; font: inherit; line-height: 1.7; }
+.chat-input-field .cm-scroller { min-height: 48px; max-height: 40vh; overflow: auto; scrollbar-gutter: stable; font: inherit; line-height: 1.7; }
 .chat-input-field .cm-content { padding: 8px 12px 4px; caret-color: var(--text); overflow-wrap: anywhere; }
 .chat-input-field .cm-line { padding: 0; }
 .chat-input-field .cm-placeholder { color: var(--text-3); }

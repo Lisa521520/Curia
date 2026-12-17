@@ -2,13 +2,14 @@
 import { z } from 'zod'
 import { AppearanceColor, DEFAULT_PREFERENCES, UI_FONTS, updateAppearanceColors, usePreferences, type AppearanceColors, type Preferences } from './preferences'
 import { PALETTES, type Palette } from './palettes'
+import { cssFontFamily } from './system-fonts'
 import { codeFontStack } from './code-font'
 
 export const APPEARANCE_SECTIONS = ['colors', 'chat', 'markdown', 'terminal', 'language'] as const
 export type AppearanceSection = typeof APPEARANCE_SECTIONS[number]
 
 const SECTION_PREFERENCES = {
-  colors: ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'translucentSidebar', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit'],
+  colors: ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontFamily', 'uiFontSize', 'translucentSidebar', 'translucentSidebarOpacity', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit'],
   chat: ['chatFontSize', 'chatLineHeight', 'chatParagraphSpacing', 'chatFont', 'chatFontFamily', 'chatCjkFontFamily', 'chatWidth', 'foldTurns'],
   markdown: ['markdownTheme'],
   terminal: ['codeFontFamily', 'codeCjkFontFamily', 'terminalFontSize', 'terminalLineHeight', 'colorPrompt'],
@@ -36,7 +37,7 @@ const colors = (surface: string, ink: string, accent: string): VisualColors => (
 // of truth; the values below are the fallback for environments without a document, and
 // syncPaletteColorsFromCss reads the live tokens back over them once the styles are applied.
 export const PALETTE_COLORS: Record<Palette, Record<ColorMode, VisualColors>> = {
-  work: { light: colors('#f9f9f7', '#2d2d2b', '#cc7d5e'), dark: colors('#262624', '#f5f4ee', '#cc785c') },
+  work: { light: colors('#f8f8f6', '#242424', '#3f3f3f'), dark: colors('#202020', '#f3f3f3', '#e0e0e0') },
   terracotta: { light: colors('#ffffff', '#080808', '#c2542d'), dark: colors('#0d0d0d', '#ffffff', '#e0754c') },
   indigo: { light: colors('#ffffff', '#282a30', '#5e6ad2'), dark: colors('#0f1011', '#f7f8f8', '#7170ff') },
   nord: { light: colors('#f8f9fb', '#2e3440', '#5e81ac'), dark: colors('#3b4252', '#eceff4', '#88c0d0') },
@@ -137,13 +138,14 @@ export function setAppearancePalette(palette: Palette): void {
 
 const SERIF = "ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Noto Serif SC', 'SimSun', serif"
 const SANS = "system-ui, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-export function uiFontStack(font: Preferences['uiFont']): string {
-  return font === 'mono' ? codeFontStack('') : font === 'sans' ? SANS : SERIF
+export function uiFontStack(font: Preferences['uiFont'], family = ''): string {
+  const fallback = font === 'mono' ? codeFontStack('') : font === 'sans' ? SANS : SERIF
+  return family.trim() ? cssFontFamily(family) + ', ' + fallback : fallback
 }
 
 export function resetVisualAppearance(): void {
-  const { theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = DEFAULT_PREFERENCES
-  usePreferences.setState({ theme, palette, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily })
+  const { theme, palette, appearanceColors, uiFont, uiFontFamily, uiFontSize, uiMotion, translucentSidebar, translucentSidebarOpacity, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = DEFAULT_PREFERENCES
+  usePreferences.setState({ theme, palette, appearanceColors, uiFont, uiFontFamily, uiFontSize, uiMotion, translucentSidebar, translucentSidebarOpacity, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily })
 }
 
 const colorSet = z.object({ accent: AppearanceColor.optional(), surface: AppearanceColor.optional(), ink: AppearanceColor.optional() }).strict()
@@ -152,9 +154,11 @@ const visualTransfer = z.object({
   theme: z.enum(['light', 'dark', 'system']),
   appearanceColors: z.object({ light: colorSet, dark: colorSet }),
   uiFont: z.enum(UI_FONTS),
+  uiFontFamily: z.string().max(200).optional(),
   uiFontSize: z.number().int().min(10).max(22),
   uiMotion: z.enum(['system', 'on', 'off']).optional(),
   translucentSidebar: z.boolean().optional(),
+  translucentSidebarOpacity: z.number().int().min(20).max(95).optional(),
   chatLineHeight: z.number().min(1.4).max(2.4).optional(),
   chatFontSize: z.number().int().min(10).max(20),
   terminalFontSize: z.number().int().min(10).max(20),
@@ -162,8 +166,8 @@ const visualTransfer = z.object({
 }).strict()
 
 export function exportVisualAppearance(_mode: ColorMode): string {
-  const { palette, theme, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = usePreferences.getState()
-  return JSON.stringify({ palette, theme, appearanceColors, uiFont, uiFontSize, uiMotion, translucentSidebar, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily }, null, 2)
+  const { palette, theme, appearanceColors, uiFont, uiFontFamily, uiFontSize, uiMotion, translucentSidebar, translucentSidebarOpacity, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily } = usePreferences.getState()
+  return JSON.stringify({ palette, theme, appearanceColors, uiFont, uiFontFamily, uiFontSize, uiMotion, translucentSidebar, translucentSidebarOpacity, chatFontSize, chatLineHeight, terminalFontSize, codeFontFamily }, null, 2)
 }
 
 export function importVisualAppearance(raw: string, mode: ColorMode): boolean {
@@ -171,7 +175,7 @@ export function importVisualAppearance(raw: string, mode: ColorMode): boolean {
   try { object = JSON.parse(raw) } catch { return false }
   const complete = visualTransfer.safeParse(object)
   if (complete.success) {
-    usePreferences.setState(complete.data)
+    usePreferences.setState({ ...complete.data, uiFontFamily: complete.data.uiFontFamily ?? '' })
     return true
   }
   const partial = colorSet.safeParse(object)

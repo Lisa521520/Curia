@@ -5,17 +5,9 @@ type SegmentGeometry = { x: number; y: number; w: number; h: number }
 const selectedSelector = ':scope > button[aria-checked="true"], :scope > button[aria-pressed="true"], :scope > button[aria-selected="true"]'
 
 function segmentGeometry(container: HTMLElement, button: HTMLElement): SegmentGeometry | null {
-  // A closed dialog has no geometry. ResizeObserver measures the buttons when it opens.
-  if (container.closest('dialog:not([open])')) return null
   const a = container.getBoundingClientRect(), b = button.getBoundingClientRect()
   if (!b.width || !b.height) return null
-  // The pill scrolls with the buttons. Rects are viewport coordinates, so restore the
-  // container's scroll offset once when converting them to content coordinates.
-  return {
-    x: b.left - a.left - container.clientLeft + container.scrollLeft,
-    y: b.top - a.top - container.clientTop + container.scrollTop,
-    w: b.width, h: b.height
-  }
+  return { x: b.left - a.left - container.clientLeft, y: b.top - a.top - container.clientTop, w: b.width, h: b.height }
 }
 
 function same(a: SegmentGeometry | null, b: SegmentGeometry): boolean {

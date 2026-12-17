@@ -9,6 +9,7 @@ import { pullRequestToolsOverCore } from './mcp-pull-request-tools'
 import { managementToolsOverCore } from './mcp-management-tools'
 import { askOwnsProcess, processGate } from './mcp-process-gate'
 import readline from 'node:readline'
+import type { Readable } from 'node:stream'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute } from 'node:path'
 import { z } from 'zod'
@@ -135,7 +136,12 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
 
 // What the model may call: the tool as listed, and what a call with its arguments does. Bad
 // arguments are the model's to fix, so they come back as a tool error it can read.
-type ToolEntry = { spec: object & { name: string }; run(args: Record<string, unknown>): Promise<McpResult> }
+type ToolEntry = {
+  spec: object & { name: string }
+  // History does its own fresh, cancellable ownership check in core, scoped to the turn.
+  history?: true
+  run(args: Record<string, unknown>, signal?: AbortSignal): Promise<McpResult>
+}
 
 function toolTable({ preview, previewDirectory, present, gate, browser, bookmarks, terminal, history, squad, agents, teams, management, todo, memory, pullRequests, planOnly }: McpTools): ToolEntry[] {
   const entries: ToolEntry[] = [
@@ -219,10 +225,11 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
     for (const { kind, ...spec } of HISTORY_TOOL_SPECS) {
       entries.push({
         spec,
-        run: async (raw) => {
+        history: true,
+        run: async (raw, signal) => {
           const args = HISTORY_ARGUMENTS[kind].safeParse(raw)
           if (!args.success) return textResult(`参数不对：${args.error.issues.map((issue) => `${issue.path.join('.') || '参数'} ${issue.message}`).join('；')}`, true)
-          return outcomeResult(await history.call(kind, args.data))
+          return outcomeResult(await history.call(kind, args.data, signal))
         }
       })
     }
@@ -242,7 +249,7 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
 export function createMcpHandler(tools: McpTools) {
   const table = toolTable(tools)
   const specs = table.map((entry) => entry.spec)
-  return async (line: string): Promise<McpResponse | null> => {
+  return async (line: string, signal?: AbortSignal): Promise<McpResponse | null> => {
     let raw: unknown
     try {
       raw = JSON.parse(line)
@@ -283,9 +290,11 @@ export function createMcpHandler(tools: McpTools) {
         if (!call.success || !entry) {
           return { jsonrpc: '2.0', id, error: { code: -32602, message: `unknown tool` } }
         }
-        const refused = await tools.gate?.()
+        if (entry.history && signal?.aborted) return null
+        const refused = entry.history ? null : await tools.gate?.()
         if (refused) return reply(textResult(refused, true))
-        return reply(await entry.run(call.data.arguments ?? {}))
+        const result = await entry.run(call.data.arguments ?? {}, entry.history ? signal : undefined)
+        return entry.history && signal?.aborted ? null : reply(result)
       }
       default:
         return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } }
@@ -346,13 +355,14 @@ export function conversationToolLimits(conversation: Pick<Conversation, 'workspa
 // one without has the preview tool alone. `history` adds the tools that read the user's history.
 // Each call connects anew, so a core restart between calls is harmless.
 export async function serveMcp(home: string | undefined, conversationId?: string, planOnly = false, initialized?: () => Promise<void>, history = false, todos = true, listed?: () => Promise<void>): Promise<void> {
-  const withCore = async <T>(work: (rpc: RpcConnection) => Promise<T>): Promise<T> => {
+  const withCore = async <T>(work: (rpc: RpcConnection) => Promise<T>, signal?: AbortSignal): Promise<T> => {
     const endpoint = await readCoreEndpoint(home)
     if (!endpoint) {
       throw new Error('Curia core 没有运行')
     }
-    const rpc = await connectRpc(coreUrl(endpoint))
+    const rpc = await connectRpc(coreUrl(endpoint), undefined, { signal })
     try {
+      signal?.throwIfAborted()
       return await work(rpc)
     } finally {
       rpc.close()
@@ -391,14 +401,53 @@ export async function serveMcp(home: string | undefined, conversationId?: string
       ...(scope?.memory ? { memory: memoryToolsOverCore(withCore, conversationId) } : {}),
       ...(scope?.features.includes('pull-requests') ? { pullRequests: pullRequestToolsOverCore(withCore, conversationId) } : {})
     } : {}),
-    ...(history ? { history: historyToolsOverCore(withCore, conversationId ?? null) } : {})
+    ...(history && conversationId ? { history: historyToolsOverCore(withCore, conversationId, process.pid) } : {})
   })
-  const lines = readline.createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY })
+  await serveMcpLines(process.stdin, handle, (response) => process.stdout.write(JSON.stringify(response) + '\n'), Boolean(history && conversationId))
+}
+
+const Cancellation = z.object({ requestId: z.union([z.string(), z.number()]) })
+
+// Continue to handle tools in order. Observe the matching history cancellation out of band
+// because the loop is waiting for the current tool's result.
+export async function serveMcpLines(
+  input: Readable, handle: ReturnType<typeof createMcpHandler>,
+  write: (response: McpResponse) => void, trackHistory: boolean
+): Promise<void> {
+  const lines = readline.createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY })
+  const pending = new Map<string | number, { line: string; controller: AbortController }>()
+  const byLine = new Map<string, string | number>()
+  if (trackHistory) {
+    lines.on('line', (line) => {
+      let raw: unknown
+      try { raw = JSON.parse(line) } catch { return }
+      const message = Message.safeParse(raw)
+      if (!message.success) return
+      const { id, method, params } = message.data
+      if (method === 'notifications/cancelled' && id === undefined) {
+        const cancel = Cancellation.safeParse(params)
+        if (cancel.success) pending.get(cancel.data.requestId)?.controller.abort()
+        return
+      }
+      if (method !== 'tools/call' || id === undefined || pending.has(id)) return
+      const call = CallParams.safeParse(params)
+      if (!call.success || !HISTORY_TOOL_SPECS.some((each) => each.name === call.data.name)) return
+      pending.set(id, { line, controller: new AbortController() })
+      byLine.set(line, id)
+    })
+    lines.on('close', () => pending.forEach(({ controller }) => controller.abort()))
+  }
   for await (const line of lines) {
-    if (line.trim()) {
-      const response = await handle(line)
-      if (response) {
-        process.stdout.write(`${JSON.stringify(response)}\n`)
+    if (!line.trim()) continue
+    const id = byLine.get(line)
+    const tracked = id === undefined ? undefined : pending.get(id)
+    try {
+      const response = await handle(line, tracked?.controller.signal)
+      if (response) write(response)
+    } finally {
+      if (tracked && id !== undefined) {
+        byLine.delete(tracked.line)
+        pending.delete(id)
       }
     }
   }

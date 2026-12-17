@@ -12,22 +12,26 @@ const EDGE = 8
 
 export type CommentBoxPlace = { left: number; top: number }
 
-function beside(passage: Bounds, above: boolean): number {
-  return above ? passage.top - PLAN_COMMENT_BOX.height - GAP : passage.bottom + GAP
+function beside(passage: Bounds, above: boolean, height: number): number {
+  return above ? passage.top - height - GAP : passage.bottom + GAP
 }
 
-function fits(top: number, viewportHeight: number): boolean {
-  return top >= EDGE && top + PLAN_COMMENT_BOX.height <= viewportHeight - EDGE
+function fits(top: number, viewportHeight: number, height: number): boolean {
+  return top >= EDGE && top + height <= viewportHeight - EDGE
 }
 
-export function placeCommentBox({ passage, anchorX, panel, viewport }: {
+export function placeCommentBox({ passage, anchorX, panel, viewport, box = PLAN_COMMENT_BOX }: {
   passage: Bounds
   anchorX: number
   panel: { left: number; right: number } | null
   viewport: { width: number; height: number }
+  box?: { width: number; height: number }
 }): CommentBoxPlace {
-  const half = PLAN_COMMENT_BOX.width / 2 + EDGE
-  const min = (panel?.left ?? 0) + half
-  const max = (panel?.right ?? viewport.width) - half
-  return { left: Math.min(Math.max(anchorX, min), max), top: beside(passage, fits(beside(passage, true), viewport.height)) }
+  const half = box.width / 2 + EDGE
+  const min = Math.max(0, panel?.left ?? 0) + half
+  const max = Math.min(viewport.width, panel?.right ?? viewport.width) - half
+  return {
+    left: max < min ? (min + max) / 2 : Math.min(Math.max(anchorX, min), max),
+    top: beside(passage, fits(beside(passage, true, box.height), viewport.height, box.height), box.height)
+  }
 }

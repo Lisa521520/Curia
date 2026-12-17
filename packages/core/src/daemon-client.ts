@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import net from 'node:net'
 import {
   DaemonInbound,
@@ -63,9 +64,9 @@ export class DaemonClient implements SessionHost {
     return () => this.connectListeners.delete(listener)
   }
 
-  async request<M extends DaemonMethod>(method: M, params: DaemonParams<M>): Promise<DaemonResult<M>> {
+  async request<M extends DaemonMethod>(method: M, params: DaemonParams<M>, signal?: AbortSignal): Promise<DaemonResult<M>> {
     try {
-      return daemonSchemas[method].result.parse(await this.requestRaw(method, params))
+      return daemonSchemas[method].result.parse(await this.requestRaw(method, params, signal))
     } catch (error) {
       // A daemon from before an agent was added refuses its kind (a closed enum there), which an
       // app updated in place keeps running until nothing runs on it. The kind only marks a session
@@ -73,7 +74,7 @@ export class DaemonClient implements SessionHost {
       const agent = launchedAgent(params)
       if (!agent || !(error instanceof Rejection) || !refusedAgent(error.message)) throw error
       const { agent: _unmarked, ...rest } = params as Record<string, unknown>
-      return daemonSchemas[method].result.parse(await this.requestRaw(method, rest))
+      return daemonSchemas[method].result.parse(await this.requestRaw(method, rest, signal))
     }
   }
 
@@ -93,15 +94,31 @@ export class DaemonClient implements SessionHost {
     }
   }
 
-  private async requestRaw(method: DaemonMethod, params: unknown): Promise<unknown> {
+  private async requestRaw(method: DaemonMethod, params: unknown, signal?: AbortSignal): Promise<unknown> {
+    signal?.throwIfAborted()
     const socket = this.socket
     if (!socket) {
       throw new Rejection('daemon-unavailable', 'PTY daemon is not running (pnpm dev:daemon)')
     }
     const id = this.nextId++
     return new Promise<unknown>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      socket.write(`${JSON.stringify({ id, method, params })}\n`)
+      const onAbort = () => {
+        if (!this.pending.delete(id)) return
+        reject(new Rejection('daemon-request-cancelled'))
+      }
+      const done = () => signal?.removeEventListener('abort', onAbort)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.pending.set(id, {
+        resolve: (value) => { done(); resolve(value) },
+        reject: (error) => { done(); reject(error) }
+      })
+      try {
+        socket.write(JSON.stringify({ id, method, params }) + '\n')
+      } catch (error) {
+        done()
+        this.pending.delete(id)
+        reject(error)
+      }
     })
   }
 

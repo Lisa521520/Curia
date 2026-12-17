@@ -12,8 +12,7 @@
 }
 
 /* A stable containing width is available even as the visible drawer narrows. */
-.conversation-split,
-.discussion-view .terminal-body {
+.conversation-split {
   container-type: inline-size;
 }
 
@@ -44,7 +43,7 @@
 }
 .inspector-motion-slot[data-shown='false'] { flex-basis: 0px; }
 
-.inspector-motion-slot > :is(.inspector-panel, .discussion-roster-panel) {
+.inspector-motion-slot > .inspector-panel {
   position: absolute;
   top: 0;
   bottom: 0;

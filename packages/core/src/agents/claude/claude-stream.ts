@@ -400,7 +400,7 @@ export class ClaudeStream implements ChatDriver {
   private sessionId: string | null
   // resumed: the turn began on its own, when background work reported, not from a message.
   // uuid: Claude's id for the turn's latest message, where a fork of the session can stop.
-  private turn: { ref: string; assistant: string | null; resumed?: boolean; resumedBy?: BackgroundKind; uuid?: string } | null = null
+  private turn: { ref: string; assistant: string | null; resumed?: boolean; resumedBy?: BackgroundKind; uuid?: string; model?: string; modelId?: string; effort?: string } | null = null
   private turnsSeen = 0
   private resumes = 0
   // The CLI's background tasks still out, by task id: the call that started each, and its kind.
@@ -930,7 +930,7 @@ export class ClaudeStream implements ChatDriver {
     if (subtype === 'init' && !this.turn && this.turnsSeen > 0) {
       this.suggested = null
       const by = this.reported.shift()
-      this.turn = { ref: `resume-${++this.resumes}`, assistant: null, resumed: true, ...(by ? { resumedBy: by } : {}) }
+      this.turn = { ref: `resume-${++this.resumes}`, assistant: null, resumed: true, ...(by ? { resumedBy: by } : {}), ...this.turnSnapshot() }
       this.turnOutput = 0
       this.state.set({ activity: null, turnUsage: null })
     }
@@ -1244,6 +1244,15 @@ export class ClaudeStream implements ChatDriver {
     }
   }
 
+  // The model and effort this turn runs with, recorded before a later pick changes the state.
+  private turnSnapshot(): { model?: string; modelId?: string; effort?: string } {
+    const run = this.state.current
+    return {
+      ...(run.model ? { model: run.models.find((each) => each.id === run.model)?.label ?? run.model, modelId: run.model } : {}),
+      ...(run.effort ? { effort: run.effort } : {})
+    }
+  }
+
   private endTurn(
     state: ChatTurnState,
     error: string | null,
@@ -1261,7 +1270,7 @@ export class ClaudeStream implements ChatDriver {
     for (const requestId of [...this.pending.keys()]) this.resolve(requestId, 'cancelled', null, at)
     const turn = this.turn
     const id = turn ? `turn:${turn.ref}` : `turn:result-${++this.results}`
-    if (!unseen) this.items.put({ id, kind: 'turn', state, error, durationMs, usage, ...(this.turnMetering ? { metering: this.turnMetering } : {}), ...(turn?.resumed ? { resumed: true, ...(turn.resumedBy ? { resumedBy: turn.resumedBy } : {}) } : {}), providerRef: turn?.uuid ?? null }, at)
+    if (!unseen) this.items.put({ id, kind: 'turn', state, error, durationMs, usage, ...(this.turnMetering ? { metering: this.turnMetering } : {}), ...(turn?.resumed ? { resumed: true, ...(turn.resumedBy ? { resumedBy: turn.resumedBy } : {}) } : {}), providerRef: turn?.uuid ?? null, ...(turn?.model ? { model: turn.model } : {}), ...(turn?.modelId ? { modelId: turn.modelId } : {}), ...(turn?.effort ? { effort: turn.effort } : {}) }, at)
     if (limit) this.items.usageLimit(id, limit, at)
     this.refused = null
     this.modelRequests.clear()
@@ -1402,7 +1411,7 @@ export class ClaudeStream implements ChatDriver {
         return
       }
       this.items.put({ id: `u:${ref}`, kind: 'user', text, images: [...images] }, at)
-      this.turn = { ref, assistant: null }
+      this.turn = { ref, assistant: null, ...this.turnSnapshot() }
       this.turnsSeen++
       this.turnOutput = 0
       this.state.set({ turnUsage: null })

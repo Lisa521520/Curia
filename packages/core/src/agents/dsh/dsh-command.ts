@@ -1,5 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { parse as parseYaml } from 'yaml'
 import { DSH_CONFIG_ENV, DSH_PROVIDER_KEY_ENV, DshRuntimeConfig, DshMode } from '@antumi/protocol'
 import { antumiReadTools, type AgentCommand } from '../../agent-command'
 import type { AgentLaunch } from '../agent-adapter'
@@ -29,6 +32,24 @@ export function dshProvider(provider: ProviderLaunch): Record<string, unknown> {
   } }
 }
 
+// The user's own llm-pi-ai providers from their DSH desktop patch (Kimi, Qwen Token Plan …).
+// When Curia injects its provider the overlay replaces the whole llm-pi-ai config, so their
+// providers are merged back in beside Curia's. Only the llm-pi-ai entry is parsed: the `!!js` tags
+// elsewhere in that patch are never evaluated here. Read on every launch so edits apply at once.
+export function personalDshProviders(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): Record<string, unknown> {
+  try {
+    const text = readFileSync(path.join(home, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
+    const head = /^- id: llm-pi-ai\s*$/m.exec(text)
+    if (!head) return {}
+    const rest = text.slice(head.index)
+    const next = /\n(?=- )/.exec(rest.slice(1))
+    const parsed: unknown = parseYaml(next ? rest.slice(0, 1 + next.index) : rest)
+    const first = Array.isArray(parsed) ? parsed[0] as { config?: { providers?: unknown } } | undefined : undefined
+    const providers = first?.config?.providers
+    return providers !== null && typeof providers === 'object' && !Array.isArray(providers) ? providers as Record<string, unknown> : {}
+  } catch { return {} }
+}
+
 export function dshRuntimeConfig(launch: AgentLaunch): DshRuntimeConfig {
   const lock = launch.planOnly ? 'plan' : launch.readOnly ? 'readOnly' : null
   const wanted = DshMode.safeParse(launch.preferred?.permissionMode)
@@ -43,13 +64,13 @@ export function dshRuntimeConfig(launch: AgentLaunch): DshRuntimeConfig {
   }
 }
 
-export function dshCommand(launch: AgentLaunch): AgentCommand {
+export function dshCommand(launch: AgentLaunch, personal: Record<string, unknown> = personalDshProviders()): AgentCommand {
   return {
     command: 'dsh', args: ['--profile', 'antumi-lite'],
     env: {
       [DSH_CONFIG_ENV]: JSON.stringify(dshRuntimeConfig(launch)),
       ...(launch.provider ? {
-        [DSH_PROVIDER_ENV]: JSON.stringify(dshProvider(launch.provider)),
+        [DSH_PROVIDER_ENV]: JSON.stringify({ ...personal, ...dshProvider(launch.provider) }),
         [DSH_PROVIDER_KEY_ENV]: launch.provider.apiKey,
         [PROVIDER_MARK_ENV]: launch.provider.providerId
       } : {})

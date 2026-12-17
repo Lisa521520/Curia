@@ -20,6 +20,13 @@ const PNPM_SHIM = [
   '  node  "%~dp0\\..\\@anthropic-ai\\claude-code\\cli.js" %*', ')'
 ].join('\r\n')
 
+// What DeepSeek Harness desktop 0.3 ships as its dsh.cmd (Electron as Node with the headless CLI).
+const DSH_DESKTOP_SHIM = [
+  '@echo off', 'setlocal DisableDelayedExpansion', 'set "ELECTRON_RUN_AS_NODE=1"',
+  '"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe" --expose-internals "%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js" %*',
+  'exit /b %errorlevel%'
+].join('\r\n')
+
 // A Windows machine in memory: a file is its path, with contents.
 function windows(files: Record<string, string>): LaunchHost {
   const has = (file: string) => Object.keys(files).some((each) => each.toLowerCase() === file.toLowerCase())
@@ -36,16 +43,37 @@ describe('parseWindowsShim', () => {
     expect(parseWindowsShim('@ECHO off\r\n"%~dp0\\bin\\tool.exe"   %*\r\n')).toEqual({ kind: 'direct', target: 'bin\\tool.exe' })
   })
 
+  it('reads the DeepSeek Harness desktop launcher that runs its CLI with Electron as Node', () => {
+    expect(parseWindowsShim(DSH_DESKTOP_SHIM)).toEqual({
+      kind: 'dsh-desktop', exe: '..\\..\\..\\..\\DeepSeek Harness.exe', script: '..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js'
+    })
+  })
+
   it('refuses anything it does not recognise exactly', () => {
     expect(parseWindowsShim('@echo off\r\n')).toBeNull()
     expect(parseWindowsShim('@ECHO off\r\n"%~dp0\\%OTHER%\\tool.exe" %*')).toBeNull()
     expect(parseWindowsShim('@ECHO off\r\n"%~dp0\\D:evil.exe" %*')).toBeNull()
     expect(parseWindowsShim(NPM_SHIM.replace('codex.js" %*', 'codex.js" %* & calc'))).toBeNull()
+    expect(parseWindowsShim(DSH_DESKTOP_SHIM.replace('exit /b %errorlevel%', 'exit /b %errorlevel% & calc'))).toBeNull()
+    expect(parseWindowsShim(DSH_DESKTOP_SHIM.replace('ELECTRON_RUN_AS_NODE=1', 'ELECTRON_RUN_AS_NODE=0'))).toBeNull()
   })
 })
 
 describe('planLaunch on Windows', () => {
   const env = { Path: 'C:\\npm;C:\\Program Files\\nodejs', PATHEXT: '.COM;.EXE;.BAT;.CMD' }
+
+  it('runs the DeepSeek Harness desktop CLI through its own exe with ELECTRON_RUN_AS_NODE', () => {
+    const host = windows({
+      'C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd': DSH_DESKTOP_SHIM,
+      'C:\\DSH\\DeepSeek Harness.exe': '',
+      'C:\\DSH\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js': ''
+    })
+    expect(planLaunch('C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd', ['--version'], 'C:\\work', env, host)).toEqual({
+      file: 'C:\\DSH\\DeepSeek Harness.exe',
+      args: ['--expose-internals', 'C:\\DSH\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js', '--version'],
+      env: { ...env, ELECTRON_RUN_AS_NODE: '1' }
+    })
+  })
 
   it('runs an npm shim through node, without cmd', () => {
     const host = windows({

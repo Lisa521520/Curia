@@ -98,10 +98,14 @@ export async function sendToNewConversation(conversation: Conversation, text: st
   const { agent, projectPaths } = configuration
   const state = useCore.getState()
   const profile = reusableAgentProfile(state.agentProfiles, configuration.profileId, agent)
-  const modelProvider = profile ? profile.modelProvider ?? null : configuration.modelProvider ?? null
-  const providerChanged = Boolean(profile && (profile.modelProvider ?? null) !== (configuration.modelProvider ?? null))
-  const model = providerChanged ? profile?.model ?? null : configuration.model
-  const effort = providerChanged ? profile?.effort ?? null : configuration.effort
+  // DSH always runs on its own configuration: an old Curia provider / ["antumi-… model this
+  // conversation still records is not carried to the new conversation.
+  const native = agent === 'dsh'
+  const modelProvider = native ? null : profile ? profile.modelProvider ?? null : configuration.modelProvider ?? null
+  const providerChanged = !native && Boolean(profile && (profile.modelProvider ?? null) !== (configuration.modelProvider ?? null))
+  const rawModel = providerChanged ? profile?.model ?? null : configuration.model
+  const model = native && rawModel?.startsWith('["antumi-') ? null : rawModel
+  const effort = native && model === null ? null : providerChanged ? profile?.effort ?? null : configuration.effort
   const account = reusableAgentAccount(state.accounts, agent, configuration.account, modelProvider)
   // A start on a provider spends its plan, not the agent's own quota.
   if (!modelProvider && !await confirmQuota(agent)) return false

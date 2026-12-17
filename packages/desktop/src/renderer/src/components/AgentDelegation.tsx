@@ -80,7 +80,9 @@ export function DelegationDialog({ conversation, onClose, onHistory, initial }: 
   const fixed = (item: DelegationTarget) => Boolean(item.profileId || item.teamMember)
   const selected = offered.find((item) => valueOf(item) === profileId && (!fixed(item) || item.quota.state !== 'exhausted') && (!callerReads || item.readOnly))
   const direct = selected && !fixed(selected) ? selected : null
-  const modelProvider = direct ? providerPick !== undefined ? providerPick : direct.modelProvider ?? null : selected?.teamMember ? selected.modelProvider ?? null : selected?.profileId ? profiles[selected.profileId]?.modelProvider ?? null : null
+  const rawModelProvider = direct ? providerPick !== undefined ? providerPick : direct.modelProvider ?? null : selected?.teamMember ? selected.modelProvider ?? null : selected?.profileId ? profiles[selected.profileId]?.modelProvider ?? null : null
+  // DSH runs on its own configuration: ignore a Curia provider left on a direct target, profile or team member.
+  const modelProvider = selected?.agent === 'dsh' ? null : rawModelProvider
   const catalog = useProviderCatalog(selected?.teamMember ? null : selected?.agent ?? null, modelProvider)
   const targetModel = (item: DelegationTarget): string | null | undefined => {
     const explicit = item.teamMember ? item.model ?? providerFor(providers, item.modelProvider, item.agent)?.defaultModel : item.profileId ? profiles[item.profileId]?.model : item === direct ? modelChoice.model : null

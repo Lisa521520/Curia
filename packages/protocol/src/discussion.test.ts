@@ -2,34 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_DISCUSSION_CONCURRENCY, MAX_DISCUSSION_FILES, DEFAULT_DISCUSSION_REQUIREMENTS, DiscussionCreate, DiscussionFormatAsk, DiscussionMember, MAX_DISCUSSION_REQUIREMENTS, checkAddDiscussionMember, checkDiscussionAction, checkEditDiscussionProjects, checkArchiveDiscussion, checkNewDiscussionTopic, checkRemoveDiscussionMember, checkDiscussionMention, checkDiscussionPost, currentTopic, memberLetter, reviewRound, reviewSteps } from './discussion'
 import { rpcSchemas } from './rpc'
-import { ParallelQuestion } from './discussion'
 
 describe('discussion requirements', () => {
   const create = { topic: 'Compare caches', projectPaths: [], members: [{ agent: 'claude', name: 'Ann' }, { agent: 'codex', name: 'Bob' }], chair: 0 }
-
-  it('limits temporary questions without restricting existing teams or accepting ambiguous names', () => {
-    const question = { ...create, id: '02823444-a3d5-4760-a9f0-321dbf1e2367', summarize: false }
-    expect(ParallelQuestion.parse(question)).not.toHaveProperty('projectPaths')
-    const routes = Array.from({ length: 6 }, (_, index) => ({ agent: 'codex', name: String(index) }))
-    expect(ParallelQuestion.safeParse({ ...question, members: routes.slice(0, 5) }).success).toBe(true)
-    expect(DiscussionCreate.safeParse({ ...create, members: routes }).success).toBe(true)
-    for (const invalid of [
-      { id: 'bad' }, { summarize: undefined }, { topic: '  ' }, { topic: 'a'.repeat(20001) }, { chair: 2 },
-      { members: routes.slice(0, 1) }, { members: routes }, { members: [...create.members, { name: ' ann ', agent: 'codex' }] }
-    ]) expect(ParallelQuestion.safeParse({ ...question, ...invalid }).success).toBe(false)
-  })
-
-  it('preserves older controls and restricts confirmation to a bounded set of distinct attempts', () => {
-    const schema = rpcSchemas['discussions.control'].params
-    const control = { id: crypto.randomUUID(), action: 'conclude' }
-    const ids = Array.from({ length: 5 }, () => crypto.randomUUID())
-    expect(schema.parse(control)).toEqual(control)
-    expect(schema.parse({ ...control, confirmedAttempts: ids }).confirmedAttempts).toEqual(ids)
-    expect(schema.safeParse({ ...control, action: 'resume', confirmedAttempts: ids }).success).toBe(false)
-    for (const confirmedAttempts of [[], ids.slice(0, 1), [ids[0], ids[0]], ['bad', ids[0]], [...ids, crypto.randomUUID()]]) {
-      expect(schema.safeParse({ ...control, confirmedAttempts }).success).toBe(false)
-    }
-  })
 
   it('keeps older requests valid and distinguishes omitted from explicitly empty requirements', () => {
     expect(DiscussionCreate.parse(create).requirements).toBe(DEFAULT_DISCUSSION_REQUIREMENTS)

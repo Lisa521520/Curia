@@ -8,6 +8,7 @@ import { SourceCommentOptions, SourceCommentPage, SourceDeliveryInfo, SourceUpda
 import { MAX_SOURCE_REPORT, MAX_WRITEBACK_COMMENT, SOURCE_REPORT_LIMIT, SourceOutcome, SourceTaskDraft, SourceTaskProposal, SourceTransitions, SourceWrite, SourceWriteback, SourceWritePlan } from './source-writeback'
 import { SourceWritebackConfig, WritebackLane, WritebackOptions, WritebackPerson } from './source-writeback-rules'
 import { BrowserDownload, BrowserDownloadAction, BrowserUploadOptions } from './browser'
+import { HistoryAccessRequest, HistoryQuery } from './history-access'
 import { ChatReference } from './chat-reference'
 import { AgentProfile, AgentProfileFields, AgentCall, AgentCallResumeCheck, AgentCallScope, AgentCallWorkspace, DelegationTarget, DirectAgentCall, TeamMemberRef } from './agent-profile'
 import { AgentMemory, ConversationMemory, MemoryId, MemoryInput, MemoryScope, MemoryWrite } from './agent-memory'
@@ -41,7 +42,7 @@ import { Environment } from './environment'
 import { RequestedTarget, ScheduledRun, ScheduledRunList } from './schedule'
 import { Routine, RoutineFields, RoutineList } from './routine'
 import { WireEntry, WirePage, WireUsage } from './wire'
-import { Discussion, DiscussionAction, DiscussionAttachmentFields, DiscussionCreate, DiscussionFormat, DiscussionFormatAsk, DiscussionList, DiscussionMemberFields, DiscussionPost, MAX_DISCUSSION_CONCURRENCY, MIN_DISCUSSION_MEMBERS, ParallelQuestion, hasDiscussionAttachments } from './discussion'
+import { Discussion, DiscussionPermissionMode, DiscussionAction, DiscussionAttachmentFields, DiscussionCreate, DiscussionFormat, DiscussionFormatAsk, DiscussionList, DiscussionMemberFields, DiscussionPost, hasDiscussionAttachments } from './discussion'
 
 import { SquadCall, SquadCallTarget } from './squad-call'
 import { Squad, SquadFields, SquadRun, SquadWork, SquadPlanRef } from './squad'
@@ -162,7 +163,7 @@ const UsageParams = z.object({ windowKinds: z.array(z.string()).optional() })
 // task-create-id: desktop chat drafts can choose a durable id for idempotent tasks.create.
 // agent-process-check: Curia's MCP server acts for its conversation only from under that conversation's
 //   running agent process (conversations.ownsProcess).
-export const CORE_FEATURES = ['discussion-parallel', 'conversation-export-v1', 'conversation-export-selection', 'provider-selection-v2', 'deferred-workspace', 'chat-queue-order', 'agent-proxy', 'squad-calls', 'mobile', 'mobile-file-attachments', 'wechat-remote', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'task-create-id', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'conversation-add-project', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'composer-predictions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-attachments', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'squad-member-delegation', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'chat-catalog-refresh', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'conversation-accounts', 'handoff-images', 'handoff-provider', 'source-writeback', 'cc-switch-import', 'plugin-update-check', 'source-writeback-lanes', 'source-writeback-per-type', 'source-auto-fix', 'source-agent-task-proposals', 'project-choices', 'project-suggestions', 'source-hub-tasks', 'source-task-drafts', 'source-start-repair', 'source-investigation-tasks', 'source-investigation-configured-permissions', 'draft-mention-targets', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools', 'channel-follow-ups', 'managed-steer', 'agent-call-redirect', 'delegation-chat', 'mobile-push', 'delegation-scope', 'mobile-push-harmony', 'mobile-translate', 'mobile-conversation-actions', 'agent-memory', 'agent-memory-review', 'mobile-todos', 'mobile-background', 'chat-interrupt-settle', 'conversation-rewind', 'mobile-push-failure-v2', 'mobile-push-task-review', 'mobile-task-chat-resume', 'chat-queue-edit', 'chat-queue-edit-receipt', 'chat-turn-retry-receipt', 'task-turn-retry', 'chat-send-attempt', 'scoped-agent-previews', 'worktree-root', 'chat-command-discovery', 'agent-process-check', 'squad-permission-mode', 'mobile-mentions', 'account-notices', 'account-sign-in-link', 'source-run-reconcile', 'source-tracker-questions', 'source-rework'] as const
+export const CORE_FEATURES = ['history-consent', 'discussion-permission', 'conversation-export-v1', 'conversation-export-selection', 'provider-selection-v2', 'deferred-workspace', 'chat-queue-order', 'agent-proxy', 'squad-calls', 'mobile', 'mobile-file-attachments', 'wechat-remote', 'source-auto-investigation', 'chat-references', 'conversation-references', 'agent-profiles', 'plugins', 'plugin-recommendations', 'plugin-packages', 'chat-options', 'chat-images', 'task-start', 'task-create-id', 'worktrees', 'conversation-branches', 'conversation-commit-push', 'find-file', 'conversation-projects', 'conversation-add-project', 'browser', 'browser-collaboration', 'browser-file-transfers', 'keep-awake', 'terminal-commands', 'bookmarks', 'browser-history', 'usage-limit', 'agent-stats', 'conversation-stats', 'prompt-suggestions', 'composer-predictions', 'environment', 'conversation-pin', 'schedules', 'chat-commands', 'file-mentions', 'plan-modes', 'agent-terminals', 'schedule-images', 'dashboard', 'task-conversation-summaries', 'routines', 'ports', 'conversation-fork', 'conversation-configuration', 'conversation-commit-steps', 'conversation-worktrees', 'conversation-start-branch', 'wire-log', 'file-preview', 'deferred-conversation-start', 'agent-cli-installation', 'agent-cli-maintenance', 'task-launch-options', 'git-management', 'git-commit-branches', 'task-handoff', 'handoff-model', 'handoff-mode', 'task-launch', 'discussions', 'discussion-members', 'discussion-projects', 'discussion-topics', 'discussion-attachments', 'discussion-requirements', 'discussion-model-providers', 'task-cancel', 'task-redo-in-place', 'conversation-archive', 'discussion-archive', 'translate', 'commit-message', 'squads', 'squad-leader-planning', 'conversation-todos', 'knowledge-base', 'knowledge-base-kind', 'skills-library', 'skills-search', 'skills-activation', 'mcp-servers', 'source-investigate', 'source-investigate-images', 'source-issue-preview', 'todo-overview', 'conversation-helper', 'small-model-stats', 'terminal-color-prompt', 'git-commit-actions', 'file-editor', 'project-config', 'project-config-edit', 'model-providers', 'git-update', 'git-push-target', 'git-cherry-pick', 'git-amend', 'git-force-push', 'task-auto-run', 'session-import', 'agent-accounts', 'usage-analytics', 'task-references', 'release-idle-chats', 'project-star', 'git-favorites', 'project-files', 'git-projects', 'git-branch-browser', 'git-rebase', 'direct-agent-calls', 'squad-member-delegation', 'discussion-formats', 'discussion-format-suggest', 'agent-call-resume', 'delegation-worktree', 'pasted-text', 'task-conversation-rows', 'inline-visualizations', 'archived-worktrees', 'model-provider-models', 'skills-local', 'model-provider-headers', 'provider-model-images', 'source-comments-v1', 'pull-requests', 'pull-request-base-branches', 'browser-sites', 'chat-command-pins', 'agent-profile-delegation-mode', 'attachment-sweep', 'mobile-handoff', 'channels', 'chat-catalog-problem', 'chat-catalog-refresh', 'channel-readiness', 'channel-tasks', 'plugin-pages', 'plugin-browser-sessions', 'account-keys', 'conversation-accounts', 'handoff-images', 'handoff-provider', 'source-writeback', 'cc-switch-import', 'plugin-update-check', 'source-writeback-lanes', 'source-writeback-per-type', 'source-auto-fix', 'source-agent-task-proposals', 'project-choices', 'project-suggestions', 'source-hub-tasks', 'source-task-drafts', 'source-start-repair', 'source-investigation-tasks', 'source-investigation-configured-permissions', 'draft-mention-targets', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools', 'channel-follow-ups', 'managed-steer', 'agent-call-redirect', 'delegation-chat', 'mobile-push', 'delegation-scope', 'mobile-push-harmony', 'mobile-translate', 'mobile-conversation-actions', 'agent-memory', 'agent-memory-review', 'mobile-todos', 'mobile-background', 'chat-interrupt-settle', 'conversation-rewind', 'mobile-push-failure-v2', 'mobile-push-task-review', 'mobile-task-chat-resume', 'chat-queue-edit', 'chat-queue-edit-receipt', 'chat-turn-retry-receipt', 'task-turn-retry', 'chat-send-attempt', 'scoped-agent-previews', 'worktree-root', 'chat-command-discovery', 'agent-process-check', 'squad-permission-mode', 'mobile-mentions', 'account-notices', 'account-sign-in-link', 'source-run-reconcile', 'source-tracker-questions', 'source-rework'] as const
 // session-import: core lists the sessions agents ran outside Curia and imports them as conversations (sessionImports.*).
 // agent-accounts: Claude and Codex sign in to several accounts, one active each, and a usage limit
 // moves the agent to the next with quota (accounts.*); usage readings name their account.
@@ -353,6 +354,8 @@ export const rpcMethods = {
   'system.hello': {
     params: z.object({
       protocolVersion: z.number().int(),
+      // A desktop window can display and decide history requests. Older cores ignore the flag.
+      historyDesktop: z.literal(true).optional(),
       // Core's phone gateway, for the paired phone this connection carries: core then holds it to
       // what MOBILE_METHODS lets that device do. Needs mobile.
       // channel-tools: Curia's MCP server for a conversation opened for a chat platform's asker,
@@ -393,8 +396,14 @@ export const rpcMethods = {
   'system.setAwakeMode': { params: z.object({ mode: ComputerAwakeMode }), result: ComputerAwakeStatus },
   'system.agentProxyStatus': { params: z.object({ refresh: z.boolean().optional() }), result: AgentProxyStatus },
   'system.testAgentProxy': { params: z.object({ settings: AgentProxySettings.pick({ mode: true, manual: true }).optional(), targetUrl: z.string().trim().url().max(500).optional() }), result: AgentProxyTestResult },
-  'system.chatSettings': { params: z.object({}), result: ChatSettings },
+  'system.chatSettings': { params: z.object({}), result: ChatSettings.extend({ historyAccessUpgraded: z.literal(true).optional() }) },
   'system.setChatSettings': { params: ChatSettings.partial(), result: ChatSettings },
+  'history.pending': { params: z.object({}), result: z.object({ requests: z.array(HistoryAccessRequest) }) },
+  'history.decide': { params: z.object({ requestId: z.string().uuid(), allow: z.boolean() }), result: Ok },
+  'history.query': {
+    params: z.object({ conversationId: z.string().uuid(), pid: z.number().int().positive(), query: HistoryQuery }),
+    result: z.object({ text: z.string(), isError: z.boolean().optional() })
+  },
   // The vaults Obsidian's registry lists on this machine, the open one first; none headless.
   'knowledge.vaults': { params: z.object({}), result: z.array(KnowledgeVault) },
   'knowledge.inspect': { params: z.object({ path: z.string().min(1).max(32_768) }), result: KnowledgeFolder },
@@ -1097,9 +1106,6 @@ export const rpcMethods = {
   'discussions.get': { params: DiscussionRef, result: Discussion },
   // Opens a conversation for each member and starts the first round at once.
   'discussions.create': { params: DiscussionCreate, result: Discussion },
-  // discussion-parallel: bounded independent answers and a targeted first-round retry.
-  'discussions.parallel': { params: ParallelQuestion, result: Discussion },
-  'discussions.retryOpening': { params: DiscussionRef.extend({ postId: z.string().uuid() }), result: Discussion },
   // The format a new group chat suits, judged from what was written by a member agent's small model
   // in one quick request. The page shows its own guess meanwhile. Needs discussion-format-suggest.
   'discussions.suggestFormat': { params: DiscussionFormatAsk, result: z.object({ format: DiscussionFormat, model: z.string().nullable() }) },
@@ -1116,15 +1122,14 @@ export const rpcMethods = {
   // with what was said before as background, then the rounds and the summary go as for the first.
   'discussions.newTopic': { params: DiscussionRef.extend({ text: z.string().trim().max(20000), ...DiscussionAttachmentFields.shape })
     .refine((fields) => Boolean(fields.text || hasDiscussionAttachments(fields)), { message: 'text or attachment is required' }), result: DiscussionPost },
-  // Only the explicit partial-summary action carries the latest attempts, including failed ones.
-  'discussions.control': { params: DiscussionRef.extend({
-    action: DiscussionAction,
-    confirmedAttempts: z.array(z.string().uuid()).min(MIN_DISCUSSION_MEMBERS).max(MAX_DISCUSSION_CONCURRENCY)
-      .refine(ids => new Set(ids).size === ids.length).optional()
-  }).refine(fields => !fields.confirmedAttempts || fields.action === 'conclude'), result: Discussion },
+  'discussions.control': { params: DiscussionRef.extend({ action: DiscussionAction }), result: Discussion },
   'discussions.rename': { params: DiscussionRef.extend({ title: z.string().trim().min(1).max(200) }), result: Discussion },
   // See checkAddDiscussionMember and checkRemoveDiscussionMember. Needs discussion-members.
-  'discussions.addMember': { params: DiscussionRef.extend({ member: DiscussionMemberFields }), result: Discussion },
+  'discussions.setPermission': {
+    params: DiscussionRef.extend({ permissionMode: DiscussionPermissionMode, allowBypass: z.boolean().optional() }),
+    result: Discussion
+  },
+  'discussions.addMember': { params: DiscussionRef.extend({ member: DiscussionMemberFields, allowBypass: z.boolean().optional() }), result: Discussion },
   'discussions.removeMember': { params: DiscussionRef.extend({ memberId: z.string().uuid() }), result: Discussion },
   // Every project but the first, which stays (see checkEditDiscussionProjects). Needs discussion-projects.
   'discussions.setProjects': { params: DiscussionRef.extend({ projectPaths: z.array(z.string().trim().min(1)).min(1).max(MAX_TASK_REPOS) }), result: Discussion },
@@ -1284,6 +1289,7 @@ export const rpcNotifications = {
   'git.changed': z.object({}),
   'system.awakeChanged': z.object({ status: ComputerAwakeStatus }),
   'system.chatSettingsChanged': z.object({ settings: ChatSettings }),
+  'history.pendingChanged': z.object({}),
   // Every installed skills repository (skills.list) after one is installed, updated, rolled back or removed.
   'skills.changed': z.object({ repos: z.array(SkillRepo) }),
   // Every MCP server (mcpServers.list) after one is added, changed or removed.

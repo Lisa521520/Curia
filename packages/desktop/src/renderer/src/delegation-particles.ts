@@ -12,12 +12,14 @@ export function lineState(call: Pick<AgentCall, 'state'>): LineState {
 }
 
 // The caller's colour: a member waiting on the user outweighs work going on, which outweighs the end.
-export type FanoutMood = 'running' | 'awaiting' | 'completed' | 'failed'
+export type FanoutMood = 'running' | 'awaiting' | 'completed' | 'failed' | 'idle'
 
 export function fanoutMood(states: readonly LineState[]): FanoutMood {
   if (states.includes('awaiting')) return 'awaiting'
-  if (states.some((state) => state === 'running' || state === 'queued')) return 'running'
-  return states.includes('failed') ? 'failed' : 'completed'
+  if (states.includes('running')) return 'running'
+  if (states.includes('queued')) return 'idle'
+  if (states.includes('failed')) return 'failed'
+  return states.includes('completed') ? 'completed' : 'idle'
 }
 
 export function lineOver(state: LineState): boolean {

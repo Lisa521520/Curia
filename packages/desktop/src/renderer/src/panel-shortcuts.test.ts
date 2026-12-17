@@ -14,6 +14,13 @@ describe('a chord pressed outside the window', () => {
     expect(useCore.getState().settingsOpen).toBe(true)
   })
 
+  it('keeps task creation on Ctrl+N and uses Ctrl+Shift+N for a chat', () => {
+    expect(runShortcutChord({ ...primary('N', 'KeyN'), shiftKey: true })).toBe(true)
+    expect(useCore.getState().conversationDraft).toBe(true)
+    expect(runShortcutChord(primary('n', 'KeyN'))).toBe(true)
+    expect(useCore.getState().newTaskOpen).toBe(true)
+  })
+
   it('does nothing for a chord that matches none', () => {
     const before = useCore.getState()
     expect(runShortcutChord({ key: 'q', code: 'KeyQ', metaKey: false, ctrlKey: false, altKey: true, shiftKey: true })).toBe(false)

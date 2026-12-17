@@ -34,7 +34,6 @@ export function apply(ctx: Context): void {
   const shellCalls = new Map<string, 'bash' | 'pwsh'>()
   let jobObserver: ReturnType<typeof createJobObserver> | null = null
   let prompting = false
-  let reviewing = false
   let configOptions: unknown[] = []
   const requests = new Map<string | number, Frame>()
   const questions = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>()
@@ -56,7 +55,9 @@ export function apply(ctx: Context): void {
   const setMode = (value: unknown) => {
     const next = DshMode.parse(value)
     if (!available.includes(next)) throw new Error(`Curia: mode ${next} is unavailable in this stage`)
-    if (prompting && !reviewing) throw new Error('Curia: wait for the turn to finish before switching mode')
+    // Presets can change while a turn runs: permissionPresets.set updates the sandbox and approval
+    // policy for the calls still to come, and planMode.set queues its switch to the next in-turn
+    // boundary by itself. The old blanket turn guard was Curia's, not DSH's.
     const current = agent()
     ctx.permissionPresets.set(current.session, PRESETS[next])
     ctx.planMode.set(current, next === 'plan')
@@ -91,7 +92,6 @@ export function apply(ctx: Context): void {
     const abort = () => questions.get(id)?.reject(new UserQuestionError('Curia: question cancelled', 'ASK_ABORTED'))
     if (request.signal?.aborted) abort()
     else request.signal?.addEventListener('abort', abort, { once: true })
-    if (isPlan) reviewing = true
     write({ jsonrpc: '2.0', id, method: isPlan ? '_antumi/plan' : '_antumi/question', params: isPlan ? {
       sessionId, toolCallId: (plan.intent?.kind === 'plan-review' ? plan.intent.callId : undefined) ?? id, plan: plan.detail, name: plan.header
     } : {
@@ -115,7 +115,6 @@ export function apply(ctx: Context): void {
     } finally {
       questions.delete(id)
       request.signal?.removeEventListener('abort', abort)
-      if (isPlan) reviewing = false
     }
   })
 

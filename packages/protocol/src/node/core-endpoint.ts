@@ -1,3 +1,4 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { randomBytes } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { CoreEndpoint } from '../rpc'
@@ -14,11 +15,20 @@ export async function readCoreEndpoint(home?: string): Promise<CoreEndpoint | nu
 }
 
 // The token grants full control of local agents, so the file is owner-only.
-export async function writeCoreEndpoint(endpoint: CoreEndpoint, home?: string): Promise<void> {
+export async function writeCoreEndpoint(
+  endpoint: CoreEndpoint,
+  home?: string,
+  publish: (from: string, to: string) => Promise<void> = rename
+): Promise<void> {
   const file = antumiPaths(home).coreEndpoint
   const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`
-  await writeFile(tmp, JSON.stringify(endpoint), { mode: 0o600 })
-  await rename(tmp, file)
+  try {
+    await writeFile(tmp, JSON.stringify(endpoint), { mode: 0o600 })
+    await publish(tmp, file)
+  } catch (error) {
+    await rm(tmp, { force: true })
+    throw error
+  }
 }
 
 // Only the core that wrote the file may remove it; a successor may already own it.

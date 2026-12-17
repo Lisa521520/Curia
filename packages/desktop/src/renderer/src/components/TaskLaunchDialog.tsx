@@ -60,7 +60,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const { providerId, providerFixed, routeReady, onProvider } = taskLaunchProvider(task, conversation, providers, agent, pickedProvider)
   const provider = providerFor(providers, providerId, agent)
   const missingProvider = !providerFixed && providerId !== null && !onProvider
-  const hasProviderChoice = providersSupported && agent && agentDescriptor(agent).capabilities.modelProviders.length > 0
+  const hasProviderChoice = providersSupported && agent !== 'dsh' && agent && agentDescriptor(agent).capabilities.modelProviders.length > 0
     && (Boolean(providerId) || servingProviders(providers, agent).length > 0)
   const catalog = useAgentCatalog(agent, supported, provider, providerId)
   // What the task keeps (a core with Task.launch), else what its chat last ran in.

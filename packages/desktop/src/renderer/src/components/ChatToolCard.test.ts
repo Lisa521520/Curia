@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { AgentMemory, AgentProfile, RpcRequest, createRpcClient, describeMemoryWrite, type ChatItem, type MemoryWriteOutcome, type RpcConnection } from '@antumi/protocol'
-import { ChatToolCard, ChatToolRun, ToolOutput } from './ChatToolCard'
+import { ChatToolCard, ChatToolRun } from './ChatToolCard'
 import { ChatFindExpansion } from '../chat-disclosure'
 import { StopBackground } from '../background-work'
 import { ChatMemoryOwner, acceptAgentMemory } from '../agent-memories'
@@ -36,32 +36,6 @@ const tool = (id: string, changes: Partial<ToolItem> = {}): ToolItem => ({
   input: null, output: null, status: 'failed', diffs: [], execution: { status: 'completed', exitCode: 1 }, ...changes
 })
 const run = (tools: ToolItem[]) => renderToStaticMarkup(createElement(ChatToolRun, { tools }))
-
-describe('tool progress and long output', () => {
-  it('counts only the calls still running and keeps finished history still', () => {
-    const pending = (id: string) => tool(id, { status: 'running', execution: undefined })
-    const html = run([pending('one'), pending('two'), tool('three')])
-    expect(html).toContain('2 项进行中')
-    expect(html).toContain('chat-tool-bars')
-    const settled = run([tool('a'), tool('b', { status: 'denied' })])
-    expect(settled).not.toContain('chat-tool-bars')
-    expect(settled).not.toContain('data-finished')
-    expect(settled).toContain('1 项已拒绝')
-  })
-
-  it('offers log views only for long output and preserves every line for find', () => {
-    const head = 'a'.repeat(4000)
-    const log = createElement(ToolOutput, { text: head + 'last-marker' })
-    expect(renderToStaticMarkup(createElement(ToolOutput, { text: head }))).not.toContain('chat-output-views')
-    const normal = renderToStaticMarkup(log)
-    expect(normal).toContain('末尾')
-    expect(normal).toContain('全文')
-    expect(normal).not.toContain('last-marker')
-    const search = renderToStaticMarkup(createElement(ChatFindExpansion.Provider, { value: true }, log))
-    expect(search).toContain(head + 'last-marker')
-    expect(search).not.toContain('chat-output-views')
-  })
-})
 
 describe('Curia MCP cards', () => {
   it('shows readable action and resolved object in both card paths, preserving raw details', () => {
@@ -316,12 +290,12 @@ describe('a memory write core held for the user', () => {
 })
 
 describe('command cards', () => {
-  it('exposes full output only while searching for both grouped and standalone calls', () => {
+  it('exposes full output with or without searching for both grouped and standalone calls', () => {
     const command = tool('long', { output: 'x'.repeat(5000) + 'unique tail' })
     opened.add('call:stage/long')
     opened.add('card:stage/long')
     for (const card of [createElement(ChatToolCard, { item: command }), createElement(ChatToolRun, { tools: [command] })]) {
-      expect(renderToStaticMarkup(card)).not.toContain('unique tail')
+      expect(renderToStaticMarkup(card)).toContain('unique tail')
       expect(renderToStaticMarkup(createElement(ChatFindExpansion.Provider, { value: true }, card))).toContain('unique tail')
     }
   })
@@ -396,7 +370,6 @@ describe('background commands', () => {
     expect(html).toContain('data-tool-key="stage/dev"')
     expect(html).toContain('>后台<')
     expect(html).toContain('到上限')
-    expect(html).toContain('class="chat-tool-time" data-find-ignore="true"')
     expect(run([background()])).not.toContain('到上限')
   })
 

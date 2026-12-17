@@ -1,5 +1,5 @@
 /* Common setup dialogs: the selected executor, permission and start controls remain visible. */
-.task-launch-dialog .modal-body { gap: 12px; min-height: 0; max-height: calc(100dvh - 34px); overflow-y: auto; }
+.task-launch-dialog .modal-body { gap: 12px; min-height: 0; max-height: calc(100dvh - 34px); overflow-y: auto; scrollbar-gutter: stable; }
 .task-launch-dialog .modal-body > * { flex-shrink: 0; }
 .task-launch-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .task-launch-summary .task-launch-name { flex: 1; min-width: 0; font-size: var(--ui-control-size); }
@@ -21,7 +21,7 @@
 /* Task setup exposes configuration as settings-style rows, not as unlabelled floating chips.
    The scrolling body is independent of the footer; long forms keep both dismissal and submit visible. */
 .modal.new-task-dialog {
-  --task-form-line: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --task-form-line: var(--border);
   width: min(760px, calc(100vw - 32px));
   height: min(710px, calc(100dvh - 32px));
 }
@@ -44,6 +44,20 @@
 .new-task-dialog .task-form-label { color: var(--text); font-size: var(--ui-control-size); overflow-wrap: anywhere; }
 .new-task-dialog .task-form-control { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; }
 .new-task-dialog .task-form-control > .chat-picker[data-size='field'] { max-width: 240px; }
+/* The project chooser is a form field like the pickers beside it: same height, edge and type. */
+.new-task-dialog .task-form-control .chat-projects {
+  height: 32px;
+  max-width: 240px;
+  padding: 0 8px 0 12px;
+  gap: 8px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--ui-control-size);
+}
+.new-task-dialog .task-form-control .chat-projects:hover:not(:disabled),
+.new-task-dialog .task-form-control .chat-projects[aria-expanded='true'] { background: var(--fill); color: var(--text); }
 .new-task-dialog .task-form-control .chip { border-radius: var(--radius-sm); min-height: 32px; max-width: 100%; }
 .new-task-dialog .task-form-control > .switch { flex-shrink: 0; }
 .new-task-dialog .new-task-images { max-height: 160px; padding: 8px 28px; }
@@ -66,12 +80,12 @@
 }
 .new-task-dialog[data-expanded] :is(.new-task-editor, .new-task-images, .new-task-properties) { padding-inline: max(28px, calc((100% - var(--page-reading)) / 2)); }
 
-.modal.task-launch-dialog { --task-form-line: color-mix(in srgb, var(--text) 9%, var(--surface)); width: min(520px, calc(100vw - 32px)); }
-.task-launch-dialog > .modal-body { display: flex; flex-direction: column; gap: 0; overflow: hidden; padding: 0; max-height: calc(100dvh - 34px); }
+.modal.task-launch-dialog { --task-form-line: var(--border); width: min(520px, calc(100vw - 32px)); }
+.task-launch-dialog > .modal-body { display: flex; flex-direction: column; gap: 0; overflow: hidden; scrollbar-gutter: auto; padding: 0; max-height: calc(100dvh - 34px); }
 .task-launch-dialog > .modal-body > .modal-header { padding: 20px 24px 14px; border-bottom: 1px solid var(--task-form-line); }
 .task-launch-dialog .modal-header .modal-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .task-launch-dialog .modal-header h2 { font-size: calc(var(--ui-font-size) * 1.35); font-weight: 500; letter-spacing: -.02em; }
-.task-launch-dialog .task-launch-content { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; overflow: auto; padding: 16px 24px; }
+.task-launch-dialog .task-launch-content { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1 1 auto; overflow: auto; scrollbar-gutter: stable; padding: 16px 24px; }
 .task-launch-dialog .task-launch-summary { align-items: flex-start; gap: 16px; }
 .task-launch-dialog .task-launch-name { color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
 .task-launch-dialog .task-launch-fields { gap: 0; border-top: 1px solid var(--task-form-line); }

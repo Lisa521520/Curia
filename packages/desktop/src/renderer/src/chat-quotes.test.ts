@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { composeFeedback, composeMessage, FEEDBACK_LIMIT, parseQuotes, type ChatQuote } from './chat-quotes'
+import { addQuote, readQuotes, removeQuote, setQuoteText, composeFeedback, composeMessage, FEEDBACK_LIMIT, parseQuotes, type ChatQuote } from './chat-quotes'
 
 describe('composeMessage', () => {
   it('puts each quote before the message: its marker, the passage, then the note', () => {
@@ -63,4 +63,15 @@ describe('composeFeedback', () => {
     const many = Array.from({ length: 10 }, () => ({ text: long, note: 'n' }))
     expect(composeFeedback(many, '').length).toBe(FEEDBACK_LIMIT)
   })
+})
+
+it('edits an unsent selection without changing its note or source', () => {
+  const conversationId = 'quote-editor-test'
+  const id = addQuote(conversationId, 'reply:1', 'original', 'existing note')
+  if (!id) throw new Error('missing quote')
+  setQuoteText(conversationId, id, ' revised selection ')
+  setQuoteText(conversationId, id, '  ')
+  expect(readQuotes(conversationId)).toEqual([{ id, source: 'reply:1', text: 'revised selection', note: 'existing note' }])
+  removeQuote(conversationId, id)
+  expect(readQuotes(conversationId)).toEqual([])
 })

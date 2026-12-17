@@ -19,7 +19,7 @@ export function PanelWindow({ kind }: { kind: PanelKind }) {
   return (
     <div className="app panel-window">
       {kind === 'browser' ? <BrowserSidePanel windowed /> : kind === 'files' ? <FilesPanel windowed /> : kind === 'git' ? <GitPanel windowed /> : <TerminalPanel windowed />}
-      {kind === 'files' && search && <SearchPalette initial={search} />}
+      {kind === 'files' && search && <SearchPalette initial={search} fileWindow />}
       <ProjectTrustDialog />
       {error && <ErrorToast message={error} />}
     </div>

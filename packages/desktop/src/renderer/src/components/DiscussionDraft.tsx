@@ -2,24 +2,25 @@
 import './conversation-workspace.css'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState } from 'react'
-import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_ROUNDS, MAX_DISCUSSION_FILES, type ChatCatalog, type Discussion, type DiscussionFormat } from '@antumi/protocol'
-import { closeConversationDraft, selectDiscussion, selectSquad, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
+import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_ROUNDS, MAX_DISCUSSION_FILES, discussionPermissionModes, type ChatCatalog, type Discussion, type DiscussionFormat } from '@antumi/protocol'
+import { selectDiscussion, selectSquad, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
 import { EMPTY_DRAFT, composerDraft, saveComposerDraft } from '../composer-drafts'
 import { discussionDrafts, newDiscussionDraftKey, useDiscussionDraft } from '../discussion-drafts'
 import { ChatAddMenu } from './ChatImages'
 import { DiscussionAttachmentStrip, discussionAttachmentPayload, useDiscussionAttachments } from './DiscussionAttachments'
-import { createDiscussion, loadDiscussionPosts } from '../discussions'
+import { confirmDiscussionAccess, createDiscussion, loadDiscussionPosts } from '../discussions'
 import { useInstalledAgents } from '../installed-agents'
 import { usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { ChatPicker } from './ChatPicker'
 import { sendsMessage } from './ChatComposer'
-import { ChevronDownIcon, CloseIcon, SendIcon, SquadIcon } from './icons'
+import { ChevronDownIcon, SendIcon, SquadIcon } from './icons'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { TeamAvatar } from './AgentAvatar'
 import { providerFor } from '../model-provider-choice'
 import { ProjectPicker } from './ProjectPicker'
+import { DiscussionPermissionPicker } from './DiscussionPermissionPicker'
 import { DiscussionRequirements } from './DiscussionRequirements'
 import { DraftModeSwitch } from './DraftModeSwitch'
 import { chosenFormat, defaultRounds, DISCUSSION_FORMATS, recommendFormat, type FormatChoice } from '../discussion-formats'
@@ -79,6 +80,11 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const sourceTeamId = selection?.team.id
   const roster = selection?.roster ?? null
   const members = roster?.members ?? []
+  const permissionSupported = useCore((s) => s.rpc?.features.includes('discussion-permission') ?? false)
+  const permissionAgents = members.map((member) => member.agent)
+  const permissionModes = discussionPermissionModes(permissionAgents)
+  const preferredPermission = draft.permissionMode ?? 'ask'
+  const permissionMode = permissionModes.includes(preferredPermission) ? preferredPermission : 'ask'
   const topic = draft.text
   const projectPaths = draft.projects ?? []
   const { choice, rounds: roundsPicked, anonymous, requirements } = draft.settings ?? initialSettings
@@ -156,7 +162,19 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
     setBusy(true)
     setRouteError('')
     let roster: RosterMembers
-    try { roster = await check() }
+    try {
+      const rpc = useCore.getState().rpc
+      roster = await check()
+      if (permissionSupported && (!rpc?.features.includes('discussion-permission') || useCore.getState().rpc !== rpc ||
+          !discussionPermissionModes(roster.members.map((member) => member.agent)).includes(permissionMode))) {
+        throw new Error(t('DiscussionRosters.saveFailed'))
+      }
+      if (permissionSupported && permissionMode === 'bypass' &&
+          (!await confirmDiscussionAccess() || useCore.getState().rpc !== rpc)) {
+        setBusy(false)
+        return
+      }
+    }
     catch (error) { setBusy(false); setRouteError(error instanceof Error ? error.message : t('DiscussionRosters.saveFailed')); return }
     const created = await createDiscussion({
       topic: topic.trim(),
@@ -168,6 +186,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
       chair: roster.chair,
       maxRounds: rounds,
       anonymous,
+      ...(permissionSupported ? { permissionMode, ...(permissionMode === 'bypass' ? { allowBypass: true } : {}) } : {}),
       ...(format !== 'roundtable' ? { format } : {})
     })
     setBusy(false)
@@ -182,19 +201,14 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const startLabel = [actionLabel, sendKey].filter(Boolean).join(' · ')
   return (
     <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('DiscussionDraft.newGroupChat')}>
-      <header className="detail-header conversation-header chat-draft-header">
-        <div className="toolbar">
-          <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
-        </div>
+      <header className="detail-header conversation-header chat-draft-heading">
+        <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
+        <DraftModeSwitch mode="group" carry={toSingle} disabled={busy || uploading > 0} />
       </header>
       <div className="terminal-body">
         <div className="chat-view" data-width={width} {...typeface}>
           <div className="chat-list chat-draft">
             <div className="chat-draft-start discussion-draft-start">
-              <div className="chat-draft-heading">
-                <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
-                <DraftModeSwitch mode="group" carry={toSingle} disabled={busy || uploading > 0} />
-              </div>
               <div className="chat-draft-selection">
                 <h3 className="chat-draft-section-title">{t('Squads.developmentSquads')}</h3>
               {teams.length ? <div className="chat-draft-agents draft-choice-cards" role="radiogroup" aria-label={t('SquadLaunchDialog.chooseSquad')}>
@@ -220,7 +234,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 <div className="discussion-draft-settings-body">
                   {formatsSupported && <div className="discussion-draft-format">
                     <span className="discussion-draft-format-label">{t('discussionFormats.label')}</span>
-                    <ChatPicker label={t('discussionFormats.label')} value={choice} placeholder={t('discussionFormats.label')} disabled={busy}
+                    <ChatPicker hideHeading label={t('discussionFormats.label')} value={choice} placeholder={t('discussionFormats.label')} disabled={busy}
                       options={[{ value: 'auto', label: t('discussionFormats.auto') }, ...available.map((each) => ({ value: each, label: DISCUSSION_FORMATS[each].label }))]}
                       size="large" onChange={(value) => { const next = value === 'auto' ? 'auto' : available.find((each) => each === value); if (next) setChoice(next) }} />
                   </div>}
@@ -262,7 +276,10 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
               />
               <div className="chat-options">
                 {attachmentsSupported && <ChatAddMenu disabled={busy} onAdd={attachments.add} onFiles={attachments.fileSupport ? attachments.add : undefined} />}
-                <span className="chat-options-note group-draft-permission muted" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>
+                {permissionSupported
+                  ? <DiscussionPermissionPicker agents={permissionAgents} value={permissionMode} disabled={busy || members.length === 0}
+                      onChange={(permissionMode) => discussionDrafts.update(draftKey, (data) => ({ ...data, permissionMode }))} />
+                  : <span className="chat-options-note group-draft-permission muted" data-tooltip={t('DiscussionDraft.membersReadOnlyHint')}>{t('DiscussionDraft.membersReadOnly')}</span>}
                 <span className="chat-dock-spacer" />
                 <button type="button" className="chat-picker" aria-expanded={optionsOpen} aria-controls={settingsId} disabled={busy} onClick={() => setOptionsOpen(!optionsOpen)}>
                   <span className="chat-picker-value">{optionsOpen ? t('DiscussionDraft.settingsLabel') : researching ? t('discussionFormats.research') : reviewing ? t('DiscussionDraft.revisions', { value1: rounds }) : t('DiscussionDraft.rounds_823', { value1: rounds })}</span><ChevronDownIcon />

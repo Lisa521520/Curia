@@ -1,6 +1,7 @@
+// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { Conversation, Discussion, Task } from '@antumi/protocol'
-import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, groupActivity, groupOf, itemArchived, itemConversation, itemMatches, itemRunning, itemShown, shownRows, taskItem } from './conversation-list-items'
+import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, groupActivity, groupOf, itemArchived, itemRunning, shownRows, taskItem } from './conversation-list-items'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -62,35 +63,37 @@ describe('conversation list items', () => {
   })
 
   it('puts a conversation or group chat under its primary project, whatever else it reaches, and one without last', () => {
-    expect(groupOf(chat(1, { projectPaths: ['/code/antumi', '/code/lobehub'] }), 'project')).toEqual({ label: 'antumi', rank: 0 })
-    expect(groupOf(group(2, { projectPaths: ['/code/antumi'] }), 'project')).toEqual({ label: 'antumi', rank: 0 })
-    expect(groupOf(chat(3), 'project')).toEqual({ label: '无项目', rank: 1 })
+    expect(groupOf(chat(1, { projectPaths: ['/code/antumi', '/code/lobehub'] }))).toEqual({ label: 'antumi', rank: 0 })
+    expect(groupOf(group(2, { projectPaths: ['/code/antumi'] }))).toEqual({ label: 'antumi', rank: 0 })
+    expect(groupOf(chat(3))).toEqual({ label: '无项目', rank: 1 })
   })
 
-  it('keeps same-named projects and their actions separate across sorts', () => {
+  it('distinguishes generated chat folders by date and keeps their project actions', () => {
+    const paths = ['/work/Codex/2026-05-10/new-chat', '/work/Codex/2026-05-11/new-chat']
+    const items = paths.map((path, i) => chat(i, { projectPaths: [path] }))
+    const groups = arrangeItems(items)
+    expect(groups.map(group => group.label)).toEqual(['2026-05-10', '2026-05-11'])
+    expect(groups.map(group => group.project)).toEqual(paths)
+    expect(groups.map(group => group.key)).toEqual(paths.map(path => 'path:' + path))
+    expect(groupOf(chat(3, { projectPaths: ['/work/new-chat'] })).label).toBe('new-chat')
+  })
+
+  it('keeps same-named projects and their actions separate under the project headings', () => {
     const a = 'C:/workA/app'
     const b = 'D:/workB/app'
     const items = [chat(1, { projectPaths: [a], updatedAt: 5 }), chat(2, { projectPaths: [b] })]
-    for (const order of ['created', 'recent'] as const) {
-      const groups = arrangeItems(items, 'project', order)
-      expect(groups.map((each) => [each.project, each.label, each.items.map((item) => item.id)])).toEqual([
-        [a, 'app · C:/workA', [id(1)]], [b, 'app · D:/workB', [id(2)]]
-      ])
-      expect(new Set(groups.map((each) => each.key)).size).toBe(2)
-    }
-    const same = arrangeItems([items[0]!, group(3, { projectPaths: ['C:\\workA\\app\\'] }), task(4, { repos: [repo(a)] })], 'project', 'created')
+    const groups = arrangeItems(items)
+    expect(groups.map((each) => [each.project, each.label, each.items.map((item) => item.id)])).toEqual([
+      [a, 'app · C:/workA', [id(1)]], [b, 'app · D:/workB', [id(2)]]
+    ])
+    expect(new Set(groups.map((each) => each.key)).size).toBe(2)
+    const same = arrangeItems([items[0]!, group(3, { projectPaths: ['C:\\workA\\app\\'] }), task(4, { repos: [repo(a)] })])
     expect(same).toHaveLength(1)
     expect(same[0]?.label).toBe('app')
   })
 
-  it('gives group chats a group of their own after the agents', () => {
-    const groups = arrangeItems([chat(1), group(2), chat(3, { agent: 'codex' })], 'agent', 'recent')
-    expect(groups.map((each) => [each.label, each.items.map((item) => item.id)])).toEqual([['Claude Code', [id(1)]], ['Codex', [id(3)]], ['群聊', [id(2)]]])
-    expect(groups.at(-1)?.discussions).toBe(true)
-  })
-
-  it('sorts both kinds together, pinned ones first in the chosen order', () => {
-    const groups = arrangeItems([chat(1), group(2), chat(3, { pinnedAt: 1 }), group(4, { pinnedAt: 9 }), chat(5, { pinnedAt: 5 })], 'none', 'recent')
+  it('sorts both kinds together, pinned ones first, sorted by activity', () => {
+    const groups = arrangeItems([chat(1), group(2), chat(3, { pinnedAt: 1 }), group(4, { pinnedAt: 9 }), chat(5, { pinnedAt: 5 })])
     expect(groups.map((each) => each.items.map((item) => item.id))).toEqual([[id(5), id(4), id(3)], [id(2), id(1)]])
   })
 
@@ -101,28 +104,10 @@ describe('conversation list items', () => {
     expect(itemRunning(chat(2, { sessionId: 's' }))).toBe(true)
   })
 
-  it('keeps to one kind when asked', () => {
-    expect(itemShown(group(1), 'all')).toBe(true)
-    expect(itemShown(group(1), 'conversations')).toBe(false)
-    expect(itemShown(chat(1), 'discussions')).toBe(false)
-    expect(itemShown(chat(1), 'conversations')).toBe(true)
-  })
-
-  it('finds a group chat by title or project', () => {
-    expect(itemMatches(group(1, { projectPaths: ['/code/antumi'] }), 'ANTU')).toBe(true)
-    expect(itemMatches(group(1), '群聊')).toBe(true)
-    expect(itemMatches(group(1), '会话')).toBe(false)
-  })
-
   it('lists a started task by its own title and projects, with its chat for the activity', () => {
     const item = task(1, { repos: [repo('/code/antumi'), repo('/code/lobehub')] }, { sessionId: 's', chat: { turn: 'awaiting' } })
-    expect(groupOf(item, 'project')).toEqual({ label: 'antumi', rank: 0 })
-    expect(groupOf(item, 'agent')).toEqual({ label: 'Codex', rank: 1 })
+    expect(groupOf(item)).toEqual({ label: 'antumi', rank: 0 })
     expect(itemRunning(item)).toBe(true)
-    expect(itemMatches(item, '任务 1')).toBe(true)
-    expect(itemMatches(item, '会话')).toBe(false)
-    expect(itemMatches(item, 'lobe')).toBe(true)
-    expect(itemConversation(item)?.id).toBe(id(501))
     expect(groupActivity([item], { [id(501)]: true })).toEqual({ awaiting: 1, failed: 0, unseen: 1, running: 0 })
   })
 
@@ -135,17 +120,8 @@ describe('conversation list items', () => {
   })
 
   it('sorts a task by whichever moved last, the task or its chat, and pins it through its chat', () => {
-    const groups = arrangeItems([chat(10), task(2, { updatedAt: 20 }), task(3, { updatedAt: 1 }, { updatedAt: 30, pinnedAt: 1 }), task(4, { updatedAt: 5 }, { updatedAt: 1 })], 'none', 'recent')
+    const groups = arrangeItems([chat(10), task(2, { updatedAt: 20 }), task(3, { updatedAt: 1 }, { updatedAt: 30, pinnedAt: 1 }), task(4, { updatedAt: 5 }, { updatedAt: 1 })])
     expect(groups.map((each) => each.items.map((item) => item.id))).toEqual([[id(3)], [id(2), id(10), id(4)]])
-    expect(arrangeItems([task(1), group(2), chat(3)], 'agent', 'recent').map((each) => [each.label, each.agent ?? each.discussions])).toEqual([['Claude Code', 'claude'], ['Codex', 'codex'], ['群聊', true]])
-  })
-
-  it('keeps to tasks alone when asked', () => {
-    expect(itemShown(task(1), 'all')).toBe(true)
-    expect(itemShown(task(1), 'tasks')).toBe(true)
-    expect(itemShown(task(1), 'conversations')).toBe(false)
-    expect(itemShown(chat(1), 'tasks')).toBe(false)
-    expect(itemShown(group(1), 'tasks')).toBe(false)
   })
 
   it("shows a group's first rows, and the open one wherever it falls", () => {

@@ -18,7 +18,7 @@
 .setup-guide-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
 .setup-guide-heading > [role='status'] { font-weight: 500; }
 /* The session list scrolls inside the card so the actions stay reachable. */
-.setup-guide .resumable-sessions { max-height: min(38vh, 320px); overflow-y: auto; }
+.setup-guide .resumable-sessions { max-height: min(38vh, 320px); overflow-y: auto; scrollbar-gutter: stable; }
 .setup-guide-details { display: grid; justify-items: start; gap: 4px; color: var(--text-muted); }
 .setup-guide-details p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .setup-guide-details > p:empty { display: none; }

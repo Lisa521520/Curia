@@ -15,6 +15,7 @@ export function DiscussionRequirements({ value, onChange, disabled = false, roun
       <div className="discussion-draft-requirements-head">
         <label htmlFor={id}>{t('DiscussionRequirements.discussionRequirementsOptional')}</label>
         <ChatPicker
+          hideHeading
           label={t('DiscussionRequirements.usePreset')}
           value={selected}
           placeholder={value ? t('DiscussionRequirements.custom') : t('DiscussionRequirements.usePreset')}
@@ -22,7 +23,7 @@ export function DiscussionRequirements({ value, onChange, disabled = false, roun
           placement="below"
           disabled={disabled}
           title={t('DiscussionRequirements.choosingAPresetReplacesTheContentBelowYou')}
-          options={presets.map((preset) => ({ value: preset.id, label: preset.label, description: preset.description }))}
+          options={presets.map((preset) => ({ value: preset.id, label: preset.label }))}
           onChange={(chosen) => {
             const preset = presets.find((preset) => preset.id === chosen)
             if (!preset) return

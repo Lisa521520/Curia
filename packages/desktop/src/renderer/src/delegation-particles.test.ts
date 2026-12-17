@@ -11,7 +11,9 @@ describe('delegation fan-out', () => {
 
   it('colours the caller by what matters most: a member waiting on you, then work, then the end', () => {
     expect(fanoutMood(['running', 'awaiting', 'completed'])).toBe('awaiting')
-    expect(fanoutMood(['queued', 'completed'])).toBe('running')
+    expect(fanoutMood(['queued', 'completed'])).toBe('idle')
+    expect(fanoutMood(['queued', 'running'])).toBe('running')
+    expect(fanoutMood(['cancelled', 'cancelled'])).toBe('idle')
     expect(fanoutMood(['completed', 'cancelled'])).toBe('completed')
     expect(fanoutMood(['completed', 'failed'])).toBe('failed')
   })

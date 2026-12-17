@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { DSH_CONFIG_ENV, DSH_PROVIDER_KEY_ENV } from '@antumi/protocol'
 import type { AgentLaunch } from '../agent-adapter'
 import type { ProviderLaunch } from '../../provider-launch'
-import { dshCommand, dshProvider, dshProviderModels, dshRuntimeConfig, DSH_PROVIDER_ENV } from './dsh-command'
+import { dshCommand, dshProvider, dshProviderModels, dshRuntimeConfig, personalDshProviders, DSH_PROVIDER_ENV } from './dsh-command'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { dshInstallation } from './dsh-cli'
 
 const launch: AgentLaunch = { providerSessionId: null, resume: false, handoffPath: null, extraProjects: ['/extra'] }
@@ -40,6 +43,28 @@ describe('DSH launch configuration', () => {
     expect(dshRuntimeConfig({ ...launch, readOnly: { dirs: ['/project'] }, preferred: { permissionMode: 'acceptEdits' } })).toMatchObject({ mode: 'readOnly', lock: 'readOnly' })
     expect(dshRuntimeConfig({ ...launch, knowledgeBase: { path: '/vault', write: false } })).toMatchObject({ workDirs: ['/extra'], noEdit: ['/vault'] })
     expect(dshRuntimeConfig({ ...launch, knowledgeBase: { path: '/vault', write: true } })).toMatchObject({ workDirs: ['/extra', '/vault'], noEdit: [] })
+  })
+
+  it('keeps the user’s own DSH providers beside Curia’s when Curia supplies one', () => {
+    const command = dshCommand({ ...launch, provider }, { 'moonshotai-cn': { apiKeyEnv: 'MOONSHOT_API_KEY' }, 'antumi-test': { displayName: 'theirs, replaced' } })
+    const providers = JSON.parse(String(command.env?.[DSH_PROVIDER_ENV]))
+    expect(providers['moonshotai-cn']).toEqual({ apiKeyEnv: 'MOONSHOT_API_KEY' })
+    expect(providers['antumi-test']).toMatchObject({ apiKeyEnv: DSH_PROVIDER_KEY_ENV, api: 'openai-completions' })
+    expect(Object.keys(providers)).toEqual(['moonshotai-cn', 'antumi-test'])
+  })
+
+  it('reads only the llm-pi-ai providers from the user’s desktop patch, ignoring its !!js tags', async () => {
+    const home = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-providers-'))
+    try {
+      await mkdir(path.join(home, 'profiles', 'desktop'), { recursive: true })
+      await writeFile(path.join(home, 'profiles', 'desktop', 'cordis.patch.yml'), [
+        '- id: ui-theme', '  config: { preference: light }',
+        '- id: llm-pi-ai', '  config:', '    providers:', '      moonshotai-cn:', '        apiKeyEnv: MOONSHOT_API_KEY',
+        '- id: preset-cordis', '  config:', '    plugins:', '      - disabled: !!js process.platform === \'win32\''
+      ].join('\n'))
+      expect(personalDshProviders(home)).toEqual({ 'moonshotai-cn': { apiKeyEnv: 'MOONSHOT_API_KEY' } })
+      expect(personalDshProviders(path.join(home, 'nowhere'))).toEqual({})
+    } finally { await rm(home, { recursive: true, force: true }) }
   })
 
   it('installs the default npm release on each supported host platform', () => {

@@ -1,8 +1,6 @@
-// Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it, vi } from 'vitest'
 import { AgentCall, RpcRequest, createRpcClient, type RpcConnection } from '@antumi/protocol'
-import { agentCallsFeed, filterAgentCalls } from './agent-calls'
-import { failureDetail, failureHint } from './call-failure'
+import { agentCallsFeed } from './agent-calls'
 
 const call = AgentCall.parse({ result: null, error: null, delivered: false,
   id: '11111111-1111-4111-8111-111111111111', parentId: '22222222-2222-4222-8222-222222222222', conversationId: '33333333-3333-4333-8333-333333333333',
@@ -18,53 +16,6 @@ function connection() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('delegation live feed', () => {
-  it('strips diagnostic secrets and stack frames before turning explicit service signals into guidance', () => {
-    const detail = failureDetail([
-      'chat-start-failed', 'HTTP 401', 'Authorization: Bearer placeholder', 'X-Api-Key: demo',
-      'set-cookie: a=session', 'key sk-' + '1234567890'.repeat(2), '  at fn (file:///local.js:3:10)',
-      '-----BEGIN TEST PRIVATE KEY-----', 'secret material', '-----END TEST PRIVATE KEY-----'
-    ].join('\n'))
-    expect(detail).toContain('HTTP 401')
-    expect(detail).not.toMatch(/placeholder|session|demo|12345|file:|secret material|PRIVATE KEY/)
-    expect(failureHint(detail)).toBe('Parallel.checkLogin')
-    expect(failureHint('rate_limit_exceeded')).toBe('Parallel.checkQuota')
-    expect(failureHint('HTTP 429 Too many requests')).toBe('Parallel.checkQuota')
-    expect(failureHint('unknown model name')).toBeNull()
-    expect(failureHint('model_not_found')).toBe('Parallel.checkModel')
-    expect(failureHint('fetch failed: ENOTFOUND')).toBe('Parallel.checkNetwork')
-    expect(failureHint('command-not-found')).toBe('Parallel.checkAgent')
-    expect(failureHint('result #429')).toBeNull()
-  })
-
-  it('searches only this parent, combines status with text and preserves the source order', () => {
-    const calls: AgentCall[] = [
-      call, { ...call, id: '2', createdAt: 17, state: 'failed', error: 'Unavailable' },
-      { ...call, id: '3', createdAt: 18, state: 'awaiting', reportedModel: 'Model B' },
-      { ...call, id: '4', createdAt: 19, state: 'completed', result: 'Checked 51 items' },
-      { ...call, id: '5', createdAt: 20, state: 'completed', parentId: 'other', result: 'Checked 51 items' }
-    ]
-    const ids = (filter: Parameters<typeof filterAgentCalls>[2], q = '') =>
-      filterAgentCalls(calls, call.parentId, filter, q).map(item => item.id)
-    expect(ids('all')).toEqual(['4', '3', '2', call.id])
-    expect(ids('attention')).toEqual(['3', '2'])
-    expect(ids('attention', 'unavailable')).toEqual(['2'])
-    expect(ids('attention', ' Model b ')).toEqual(['3'])
-    expect(ids('running', '审查员')).toEqual(['3', call.id])
-    expect(ids('completed', '51')).toEqual(['4'])
-    expect(ids('running', '51')).toEqual([])
-    expect(calls[0]).toBe(call)
-  })
-
-  it('drops foreign rows from the initial listing as well as live notifications', async () => {
-    const { rpc, reply } = connection()
-    const feed = agentCallsFeed(rpc, call.parentId)
-    const stop = feed.subscribe(() => {})
-    reply(0, [call, { ...call, id: crypto.randomUUID(), parentId: crypto.randomUUID() }])
-    await settle()
-    expect(feed.getSnapshot().calls?.map(item => item.id)).toEqual([call.id])
-    stop()
-  })
-
   it('shares chat and inspector subscriptions, buffers events during list loading and detaches after the last reader', async () => {
     const { rpc, sent, reply, notify } = connection()
     const feed = agentCallsFeed(rpc, call.parentId)

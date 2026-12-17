@@ -14,6 +14,8 @@ const findKeys = (previous: boolean) => plain('F3', previous)
 
 // Scopes describe where a key can act, not which component happened to register first.
 export const SHORTCUTS = {
+  'new-chat': { label: 'SearchPalette.newChat', group: 'conversations', scope: 'app', defaults: primary('n', true), browser: true },
+  'open-folder': { label: 'SearchPalette.openFolder', group: 'files', scope: 'app', defaults: primary('o'), browser: true },
   'new-task': { label: 'KeyboardShortcuts.newTask', group: 'tasks', scope: 'app', defaults: primary('n'), browser: true },
   'quick-add-task': { label: 'KeyboardShortcuts.quickAddTask', group: 'tasks', scope: 'board', defaults: plain('n') },
   'open-settings': { label: 'KeyboardShortcuts.openSettings', group: 'app', scope: 'app', defaults: primary(','), browser: true },
@@ -62,7 +64,11 @@ export type ShortcutSettings = z.infer<typeof ShortcutSettings>
 
 export function shortcutBindings(settings: ShortcutSettings, platform: ShortcutPlatform, action: ShortcutAction): ShortcutBinding[] {
   const value = settings[platform]?.[action]
-  return value === undefined ? SHORTCUTS[action].defaults(platform) : value === null ? [] : [value]
+  if (value !== undefined) return value === null ? [] : [value]
+  const defaults = SHORTCUTS[action].defaults(platform)
+  // Previously saved bindings take precedence over newly introduced defaults.
+  if (action !== 'open-folder' && action !== 'new-chat') return defaults
+  return defaults.filter(binding => !Object.values(settings[platform] ?? {}).some(other => other && sameShortcut(other, binding)))
 }
 
 export function withShortcut(settings: ShortcutSettings, platform: ShortcutPlatform, action: ShortcutAction, binding: ShortcutBinding | null | undefined): ShortcutSettings {

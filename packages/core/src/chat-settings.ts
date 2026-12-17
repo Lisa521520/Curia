@@ -3,14 +3,14 @@ import { AgentProxySettings, DEFAULT_AGENT_PROXY_SETTINGS, validateAgentProxySet
 import { Rejection } from './rejection'
 import path from 'node:path'
 import { z } from 'zod'
-import { AGENT_KINDS, ChatSettings, DEFAULT_WORKTREE_CLEAN_DAYS, KnowledgeBase, TitleNaming, UnattendedMode, freshBackends } from '@antumi/protocol'
+import { AGENT_KINDS, ChatSettings, DEFAULT_WORKTREE_CLEAN_DAYS, HistoryAccess, KnowledgeBase, TitleNaming, UnattendedMode, freshBackends } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 
 // Suggestions on, as in Claude Code itself; a title summed up after the first turn, since the first
 // message is rarely a good one; scheduled runs let edits through but still ask for
 // anything else, for whoever had Curia before a new install's default became allowing everything
-// (FRESH_INSTALL); an agent that can drives the user's own browser; agents may read the user's
-// history in Curia; no knowledge base until the user picks one; nothing archived on its own, while
+// (FRESH_INSTALL); an agent that can drives the user's own browser; history access asks for
+// permission; no knowledge base until the user picks one; nothing archived on its own, while
 // worktrees that provably hold nothing go a week after their conversation was put away; the
 // resets services announce for everyone shown with the usage; every agent on until the desktop says
 // otherwise; worktrees under Curia's home. Each field falls back on its own, so one bad value resets nothing else.
@@ -26,7 +26,8 @@ const DEFAULTS = {
   agentConcurrency: Object.fromEntries(AGENT_KINDS.map((kind) => [kind, DEFAULT_AGENT_CONCURRENCY])),
   wireLog: false,
   userBrowser: true,
-  readHistory: true,
+  readHistory: false,
+  historyAccess: 'ask',
   userTodos: true,
   knowledgeBase: null,
   autoArchiveDays: null,
@@ -50,7 +51,8 @@ const Saved = z.object({
   agentConcurrency: ChatSettings.shape.agentConcurrency.unwrap().catch(DEFAULTS.agentConcurrency),
   wireLog: z.boolean().catch(DEFAULTS.wireLog),
   userBrowser: z.boolean().catch(DEFAULTS.userBrowser),
-  readHistory: z.boolean().catch(DEFAULTS.readHistory),
+  readHistory: z.boolean().optional().catch(undefined),
+  historyAccess: HistoryAccess.optional().catch(undefined),
   userTodos: z.boolean().catch(DEFAULTS.userTodos),
   knowledgeBase: KnowledgeBase.nullable().catch(DEFAULTS.knowledgeBase),
   autoArchiveDays: ChatSettings.shape.autoArchiveDays.unwrap().catch(DEFAULTS.autoArchiveDays),
@@ -64,6 +66,7 @@ const Saved = z.object({
 // Machine-level, like keeping the computer awake: every window and every chat goes by the same.
 export class ChatSettingsStore {
   private settings: Required<ChatSettings> = DEFAULTS
+  private upgradedHistory = false
   private pendingUpdate: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -82,14 +85,24 @@ export class ChatSettingsStore {
     } catch (error) {
       console.error('[antumi-core] unreadable chat settings; using the defaults', error)
     }
-    this.settings = Saved.parse(saved ?? {})
-    this.settings.agentConcurrency = { ...DEFAULTS.agentConcurrency, ...this.settings.agentConcurrency }
+    const loaded = Saved.parse(saved ?? {})
+    // The old default was true and saving any setting wrote it to disk. It cannot authorize access.
+    const historyAccess = loaded.historyAccess === 'ask' ? 'ask'
+      : loaded.readHistory === false ? 'off' : loaded.historyAccess ?? 'ask'
+    this.upgradedHistory = !fresh && loaded.historyAccess === undefined && historyAccess === 'ask'
+    this.settings = {
+      ...loaded, historyAccess, readHistory: historyAccess === 'all',
+      agentConcurrency: { ...DEFAULTS.agentConcurrency, ...loaded.agentConcurrency }
+    }
     if (fresh && saved === undefined) {
       this.settings = { ...this.settings, ...FRESH_INSTALL }
       await writePrivateJson(this.file, { version: 1, ...this.settings }).catch((error: unknown) => console.error('[antumi-core] cannot save chat settings', error))
     }
     return this.settings
   }
+
+  // Only the initial settings response needs this hint. It is never a setting on disk.
+  historyAccessUpgraded(): boolean { return this.upgradedHistory }
 
   current(): Required<ChatSettings> {
     return this.settings
@@ -117,6 +130,10 @@ export class ChatSettingsStore {
       if (!this.checkWorktreeRoot) throw new Rejection('worktree-root-unsupported')
       worktreeRoot = await this.checkWorktreeRoot(worktreeRoot)
     }
+    // A legacy client can turn access off, but sending the old default back cannot broaden it.
+    const historyAccess = patch.historyAccess === undefined
+      ? patch.readHistory === false ? 'off' : this.settings.historyAccess
+      : HistoryAccess.parse(patch.historyAccess)
     const next: Required<ChatSettings> = {
       agentProxy: patch.agentProxy === undefined ? this.settings.agentProxy : AgentProxySettings.parse(patch.agentProxy),
       promptSuggestions: patch.promptSuggestions ?? this.settings.promptSuggestions,
@@ -128,7 +145,8 @@ export class ChatSettingsStore {
       agentConcurrency: { ...this.settings.agentConcurrency, ...patch.agentConcurrency },
       wireLog: patch.wireLog ?? this.settings.wireLog,
       userBrowser: patch.userBrowser ?? this.settings.userBrowser,
-      readHistory: patch.readHistory ?? this.settings.readHistory,
+      historyAccess,
+      readHistory: historyAccess === 'all',
       userTodos: patch.userTodos ?? this.settings.userTodos,
       knowledgeBase,
       autoArchiveDays: patch.autoArchiveDays === undefined ? this.settings.autoArchiveDays : patch.autoArchiveDays,
@@ -140,6 +158,7 @@ export class ChatSettingsStore {
     }
     await writePrivateJson(this.file, { version: 1, ...next })
     this.settings = next
+    this.upgradedHistory = false
     this.changed(next)
     return next
   }

@@ -70,6 +70,7 @@ function StartMenu({ repo, option, branchTasks, reference, onPick, onClose }: {
       <input
         className="input menu-search"
         value={query}
+        placeholder={t('ConversationBranches.searchBranches')}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={onSearchKey}
         aria-label={t('ConversationBranches.searchBranches')}

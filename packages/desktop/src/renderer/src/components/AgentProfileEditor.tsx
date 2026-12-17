@@ -63,12 +63,14 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const avatarPreview = isAvatarId(fields.avatarId) ? fields.avatarId : automaticAvatar
   const repos = useCore((state) => state.skillRepos)
   const servers = useCore((state) => state.mcpServers)
-  const provider = useCore((state) => state.modelProviders.find((item) => item.id === fields.modelProvider) ?? null)
-  const hasProviders = agentDescriptor(fields.agent).capabilities.modelProviders.length > 0
+  const rawProvider = useCore((state) => state.modelProviders.find((item) => item.id === fields.modelProvider) ?? null)
+  // DSH runs on its own configuration: ignore a legacy Curia provider recorded on an old DSH profile.
+  const provider = fields.agent === 'dsh' ? null : rawProvider
+  const hasProviders = fields.agent !== 'dsh' && agentDescriptor(fields.agent).capabilities.modelProviders.length > 0
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const modeSupported = useProfileDelegationModeSupported()
   const readOnlyUnsupported = fields.capability !== 'develop' && !agentSupportsReadOnly(fields.agent)
-  const catalog = useAgentCatalog(readOnlyUnsupported ? null : fields.agent, true, provider, fields.modelProvider)
+  const catalog = useAgentCatalog(readOnlyUnsupported ? null : fields.agent, true, provider, fields.agent === 'dsh' ? null : fields.modelProvider)
   const effectiveModel = fields.model ?? catalog?.models.find((model) => model.isDefault)?.id
   const quickPreference = usePreferences((state) => state.quickModels[fields.agent])
   const [modelPending, setModelPending] = useState(Boolean(template))
@@ -82,7 +84,10 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const save = async () => {
     if (modelPending || readOnlyUnsupported || busy) return
     if (!fields.name.trim()) { setError(t('ProfileEditor.nameRequired')); setSection('basics'); requestAnimationFrame(() => document.getElementById(`${formId}-name`)?.focus()); return }
-    const parsed = AgentProfileFields.safeParse({ ...fields, audience: profile?.audience ?? 'user' })
+    const cleaned = fields.agent === 'dsh' && fields.modelProvider
+      ? { ...fields, modelProvider: null, ...(fields.model?.startsWith('["antumi-') ? { model: null, effort: null } : {}) }
+      : fields
+    const parsed = AgentProfileFields.safeParse({ ...cleaned, audience: profile?.audience ?? 'user' })
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? ''); return }
     setBusy(true); setError(null)
     const saved = await perform((rpc) => rpc.call('agentProfiles.save', { ...parsed.data, ...(profile ? { id: profile.id } : {}) }))

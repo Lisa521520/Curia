@@ -1,7 +1,7 @@
 /* Modified for Curia; see MODIFICATIONS.md. */
 .browser-downloads { width: min(420px, calc(100vw - 48px)); font-size: var(--chat-font-small, 12px); }
 .browser-downloads-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.browser-download-list { list-style: none; padding: 0; margin: 0; max-height: min(440px, 60vh); overflow: auto; }
+.browser-download-list { list-style: none; padding: 0; margin: 0; max-height: min(440px, 60vh); overflow: auto; scrollbar-gutter: stable; }
 .browser-download-row { display: grid; gap: 8px; padding: 12px; }
 .browser-download-row + .browser-download-row { border-top: 1px solid var(--border); }
 .browser-download-heading, .browser-download-meta { display: flex; align-items: center; gap: 8px; }

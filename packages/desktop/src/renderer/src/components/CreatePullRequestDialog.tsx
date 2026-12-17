@@ -25,6 +25,9 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
   const [sections, setSections] = useState<Section[] | null>(null)
   const [draftPr, setDraftPr] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [retry, setRetry] = useState(0)
   useEffect(() => { dialog.current?.showModal() }, [])
 
   const loadBranches = useCallback(async (eligibility: PullRequestEligibility) => {
@@ -53,6 +56,7 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
   useEffect(() => {
     if (!rpc) return
     let live = true
+    setLoadError(null)
     void rpc.call('pullRequests.check', { taskId: task.id }).then((found) => {
       if (!live) return
       setDraftPr(found.some((entry) => entry.draftDefault === true))
@@ -70,9 +74,9 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
           () => { if (live) update(eligibility.repoPath, (draft) => ({ ...draft, drafting: false, failed: true })) }
         )
       }
-    }, () => { if (live) { close() } })
+    }, (error: unknown) => { if (live) setLoadError(error instanceof Error ? error.message : String(error)) })
     return () => { live = false }
-  }, [rpc, task.id, loadBranches])
+  }, [rpc, task.id, loadBranches, retry])
 
   const update = (repoPath: string, change: (draft: Draft) => Draft) =>
     setSections((current) => current?.map((section) => section.eligibility.repoPath === repoPath ? { ...section, draft: change(section.draft) } : section) ?? null)
@@ -83,11 +87,12 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
 
   const create = async () => {
     setBusy(true)
+    setCreateError(null)
     let created = 0
     for (const { eligibility, draft } of creatable) {
       const from = eligibility.headBranch ?? ''
       const link = await perform((rpc) => rpc.call('pullRequests.create', { taskId: task.id, repoPath: eligibility.repoPath, base: draft.base.trim(), title: draft.title.trim(), body: draft.body, draft: draftPr, from }))
-      if (!link) break
+      if (!link) { setCreateError(useCore.getState().error ?? t('PullRequest.createFailed')); break }
       created += 1
       receivePullRequests(task.id, (await perform((rpc) => rpc.call('pullRequests.list', { taskId: task.id }))) ?? [link])
       if (creatable.length === 1) openPullRequest(link)
@@ -100,7 +105,8 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); if (enabled) void create() }}>
       <h2>{t('PullRequest.create')}</h2>
       <p className="muted">{task.title}</p>
-      {sections === null ? <p className="muted">{t('PullRequest.checking')}</p> : sections.map(({ eligibility, draft, branches, branchesFailed }) => {
+      {createError && <p className="pr-note" role="alert">{createError}</p>}
+      {loadError !== null ? <p className="pr-note" role="alert">{t('PullRequest.checkFailed')}：{loadError} <button type="button" className="link-button" onClick={() => setRetry((value) => value + 1)}>{t('Common.retry')}</button></p> : sections === null ? <p className="muted">{t('PullRequest.checking')}</p> : sections.map(({ eligibility, draft, branches, branchesFailed }) => {
         const blocked = eligibility.blocker !== null && eligibility.blocker !== 'base-missing'
         return (
           <section key={eligibility.repoPath} className="pr-section">

@@ -17,11 +17,12 @@ export function WindowsCaption() {
       if (live && parsed.success) {
         setState(parsed.data)
         document.documentElement.toggleAttribute('data-caption-fullscreen', parsed.data.fullscreen)
+        document.documentElement.toggleAttribute('data-caption-maximized', parsed.data.maximized)
       }
     }
     const stop = bridge?.onCaptionState?.(update)
     void bridge?.captionState?.().then(update, () => {})
-    return () => { live = false; stop?.(); document.documentElement.removeAttribute('data-caption-fullscreen') }
+    return () => { live = false; stop?.(); document.documentElement.removeAttribute('data-caption-fullscreen'); document.documentElement.removeAttribute('data-caption-maximized') }
   }, [])
   if (state.fullscreen) return null
   const action = (value: 'minimize' | 'maximize' | 'close') => window.antumi?.captionAction?.(value)

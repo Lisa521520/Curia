@@ -10,8 +10,8 @@ import './translucent-sidebar.css'
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 const systemReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const isRequestPopup = () => document.documentElement.dataset.window === 'request-popup'
-const appearanceKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'terminalFontSize', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit', 'wallpaper'] as const
-const themeKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontSize', 'terminalFontSize', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropSurfaceOpacity', 'wallpaper'] as const
+const appearanceKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontFamily', 'uiFontSize', 'terminalFontSize', 'translucentSidebarOpacity', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropOpacity', 'backdropBlur', 'backdropSurfaceOpacity', 'backdropGlassBlur', 'backdropFit', 'wallpaper'] as const
+const themeKeys = ['theme', 'palette', 'appearanceColors', 'uiFont', 'uiFontFamily', 'uiFontSize', 'terminalFontSize', 'backdropMode', 'backdropPreset', 'backdropScope', 'backdropSurfaceOpacity', 'wallpaper'] as const
 const themeListeners = new Set<() => void>()
 let appliedColors = new Set<string>()
 let appliedNativeTheme: Preferences['theme'] | undefined
@@ -37,7 +37,7 @@ function applyVisualPreferences(preferences: Preferences) {
   const colors = visualColorVariables(preferences, activeColorMode(preferences.theme, systemDark.matches))
   for (const [name, value] of Object.entries(colors)) style.setProperty(name, value)
   appliedColors = new Set(Object.keys(colors))
-  const font = uiFontStack(preferences.uiFont)
+  const font = uiFontStack(preferences.uiFont, preferences.uiFontFamily)
   style.setProperty('--font', font)
   style.setProperty('--ui-font-family', font)
   style.setProperty('--ui-font-size', `${preferences.uiFontSize}px`)
@@ -49,6 +49,7 @@ function apply(preferences: Preferences): void {
   if (preferences.theme === 'system') delete root.dataset.theme
   else root.dataset.theme = preferences.theme
   root.dataset.palette = preferences.palette
+  root.style.setProperty('--sidebar-frame-opacity', `${preferences.translucentSidebarOpacity}%`)
   // Do not send a native theme update for unrelated appearance changes, notably
   // when only the sidebar's CSS mask toggles.
   if (appliedNativeTheme !== preferences.theme) {

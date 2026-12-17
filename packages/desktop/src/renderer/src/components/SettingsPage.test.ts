@@ -1,3 +1,5 @@
+import type { HistoryAccessRequest } from '@antumi/protocol'
+import { HistoryRequestDetails, LegacyHistoryNotice } from './HistoryConsent'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,16 +54,15 @@ describe('Lite settings', () => {
     ['permissions', 'SettingsPage.runAndPermissions'],
     ['backend-location', 'BackendLocation.title'],
     ['mobile', 'MobileSettings.title'],
-    ['appearance', 'SettingsPage.appearance'],
-    ['session-bell', 'SessionBell.title'],
+    ['general', 'SettingsPage.general'],
     ['history', 'SetupGuide.title'],
     ['shortcuts', 'ShortcutsDialog.title']
   ] as const
 
-  it('exposes the eleven Curia settings categories even on a core offering additional features', () => {
+  it('exposes the ten Curia settings categories even on a core offering additional features', () => {
     const page = render()
     const navigation = page.match(/<nav class="settings-groups">[\s\S]*?<\/nav>/)?.[0] ?? ''
-    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(11)
+    expect(navigation.match(/class="settings-nav-item"/g)).toHaveLength(10)
     for (const [, label] of categories) expect(navigation).toContain(t(label))
     expect(page).toContain('type="search"')
     expect(navigation).toContain('引导')
@@ -78,20 +79,20 @@ describe('Lite settings', () => {
     const ids = (query: string) => matchingSettingsSections(query).map((section) => section.id)
     expect(ids('远程接入')).toEqual(['backend-location', 'mobile'])
     expect(ids('模型与智能体')).toEqual(['agents', 'model-providers', 'accounts'])
-    for (const term of ['阅读字号', '界面字号', '代码字号', '界面动效', '字体与阅读', '字号']) expect(ids(term)).toContain('appearance')
+    for (const term of ['阅读字号', '界面字号', '代码字号', '界面动效', '字体与阅读', '字号']) expect(ids(term)).toContain('general')
     expect(ids('同时运行的 Agent 总数')).toEqual(['permissions'])
     expect(ids(t('SettingsPage.letAgentsReadYourAntumiRecords'))).toContain('permissions')
     expect(ids(t('KeyboardShortcuts.searchEverything'))).toContain('shortcuts')
     expect(ids('   ')).toHaveLength(categories.length)
     expect(ids('no such setting')).toEqual([])
     setLocale('en')
-    expect(ids('  rEaDiNg FoNt SiZe ')).toEqual(['appearance'])
+    expect(ids('  rEaDiNg FoNt SiZe ')).toEqual(['general'])
     expect(ids('remote access')).toEqual(['backend-location', 'mobile'])
     expect(ids('maximum concurrent agents')).toEqual(['permissions'])
   })
 
-  it('opens appearance by default', () => {
-    expect(render()).toContain('data-section="appearance"')
+  it('opens 常规 (appearance tab) by default', () => {
+    expect(render()).toContain('data-section="general"')
   })
 
   it('remembers the last page and lets a context-specific link override it', () => {
@@ -173,7 +174,9 @@ describe('Lite settings', () => {
     expect(page).toContain('前景')
     expect(page).toContain('字体')
     expect(page).toContain('导入 JSON 主题')
-    expect(page).toContain('复制主题配置')
+    expect(page).not.toContain('复制主题配置')
+    expect(page).not.toContain('等宽字体')
+    expect(page).toContain('代码字号')
     expect(page).toContain('导出主题')
     expect(page).toContain('重置为默认设置')
     expect(page).toContain('字体与阅读')
@@ -184,6 +187,21 @@ describe('Lite settings', () => {
     expect(page).toContain('aria-label="字体：系统"')
     expect(page).toContain('aria-label="强调色：还原预设颜色"')
     expect(page).toContain('灰绿色')
+  })
+
+  it('keeps notification controls without the test action', () => {
+    useCore.setState({ settingsSection: 'session-bell' })
+    expect(render()).toContain('普通会话提醒事件')
+    expect(render()).not.toContain('通知测试')
+  })
+
+  it('keeps old appearance / session-bell / autostart links inside 常规', () => {
+    for (const id of ['appearance', 'session-bell', 'autostart']) {
+      useCore.setState({ settingsSection: id })
+      const page = render()
+      expect(page).toContain('data-section="general"')
+      expect(page).toContain('role="radiogroup"')
+    }
   })
 
   it('uses English labels in English mode', () => {
@@ -199,5 +217,56 @@ describe('Lite settings', () => {
     useCore.setState({ settingsSection: 'about' })
     const page = render()
     expect(page).toContain('data-section="agents"')
+  })
+})
+
+describe('cross-chat access', () => {
+  const details = (scope: HistoryAccessRequest['scope']) => renderToStaticMarkup(createElement(HistoryRequestDetails, {
+    request: { requestId: 'req', conversationId: 'caller-1', conversationTitle: 'Source', agent: 'codex',
+      model: 'model-a', providerName: 'My provider', expiresAt: Date.now() + 10000, scope }
+  }))
+  it('offers a real three-way selection, including when the compatibility boolean is false', () => {
+    useCore.setState({ settingsSection: 'permissions', rpc: { ...rpc, features: [...rpc.features, 'history-consent'] },
+      chatSettings: { promptSuggestions: true, readHistory: false, historyAccess: 'ask' } })
+    expect(render()).toMatch(/aria-checked="true"[^>]*>每次询问/)
+    expect(render()).toContain('列表和正文分开审批')
+    expect(render()).toContain('允许全部')
+    expect(renderToStaticMarkup(createElement(LegacyHistoryNotice))).toBe('')
+    useCore.setState({ chatSettings: { promptSuggestions: true, readHistory: false, historyAccess: 'off' } })
+    expect(render()).toContain('历史工具已关闭')
+    useCore.setState({ chatSettings: { promptSuggestions: true, readHistory: true, historyAccess: 'all' } })
+    expect(render()).toContain('包括无人值守任务')
+  })
+  it('omits the retired upgrade notice even when the backend reports an upgrade', () => {
+    useCore.setState({ settingsOpen: false, rpc: { ...rpc, features: [...rpc.features, 'history-consent'] },
+      chatSettings: { promptSuggestions: true, readHistory: false, historyAccess: 'ask', historyAccessUpgraded: true } })
+    expect(renderToStaticMarkup(createElement(LegacyHistoryNotice))).toBe('')
+  })
+  it('warns on older backends without presenting a prompt they cannot enforce', () => {
+    useCore.setState({ settingsSection: 'permissions', settingsOpen: false })
+    expect(renderToStaticMarkup(createElement(LegacyHistoryNotice))).toContain('无法逐次询问')
+    expect(render()).toContain('不支持逐次询问')
+    expect(render()).not.toContain('允许全部')
+  })
+  it('identifies the recipient, record, search and separately authorized body', () => {
+    const range = { from: 0, to: 1700000000000 }
+    const list = details({ kind: 'list', limit: 15, searching: true, ...range })
+    expect(list).toContain('检索消息正文')
+    expect(list).toContain('最多 15 条')
+    expect(list).toContain('需要再次询问')
+    expect(list).toContain('My provider')
+    expect(list).toContain('model-a')
+    expect(list).toContain('Source')
+    const syntheticSuffix = '0123456789abcdef'.repeat(2)
+    const read = { kind: 'read', recordId: 'aaaa1111', recordTitle: `task <script>sk-${syntheticSuffix}`, recordKind: 'task', maxChars: 2000, ...range } as const
+    expect(details(read)).toContain('关联聊天')
+    expect(details(read)).toContain('2000')
+    expect(details(read)).not.toContain(syntheticSuffix)
+    expect(details(read)).not.toContain('<script>')
+    expect(details({ ...read, recordKind: 'discussion' })).toContain('讨论主题')
+    expect(details({ ...read, unresolved: true })).not.toContain('aaaa1111')
+    expect(details({ ...read, unresolved: true })).toContain('不会发送正文')
+    setLocale('en')
+    expect(details(read)).toContain('related messages')
   })
 })

@@ -1,7 +1,7 @@
 /* Task detail and chat are workspaces: use the management typography and a clear title hierarchy,
    with a single surface for editing and softly separated property rows. */
 .task-detail {
-  --task-secondary-line: color-mix(in srgb, var(--text) 9%, var(--surface));
+  --task-secondary-line: var(--border);
   padding: 24px 32px;
   container: task-detail / inline-size;
 }

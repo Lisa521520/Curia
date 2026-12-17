@@ -42,6 +42,11 @@ export function setQuoteNote(conversationId: string, id: string, note: string): 
   update(conversationId, (quotes) => quotes.map((quote) => (quote.id === id ? { ...quote, note } : quote)))
 }
 
+export function setQuoteText(conversationId: string, id: string, text: string): void {
+  const clean = text.trim()
+  if (clean) update(conversationId, (quotes) => quotes.map((quote) => quote.id === id ? { ...quote, text: clean } : quote))
+}
+
 export function removeQuote(conversationId: string, id: string): void {
   update(conversationId, (quotes) => quotes.filter((quote) => quote.id !== id))
 }

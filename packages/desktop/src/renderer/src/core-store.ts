@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { forgetComposerDraft } from './composer-drafts'
+import { readBootCache, writeBootCache } from './boot-cache'
 import type { AgentProfile, AutoInvestigationRun, WorkFailureNotice } from '@antumi/protocol'
 import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
@@ -73,7 +74,7 @@ import { resolveCoreEndpoint } from './core-endpoint'
 import { agentLabel, humanizeRpcError, reasonText } from './labels'
 import { accountName } from './agent-accounts'
 import { askProjectTrust } from './project-trust'
-import { receiveTodos, refreshOpenTodos, resetTodos } from './conversation-todos'
+import { receiveTodos } from './conversation-todos'
 import { openUtilityPanel, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from './utility-panel-order'
 import { closePanelWindow, focusPanelWindow, sendPanelCommand } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
@@ -177,7 +178,7 @@ export type CoreState = {
   browser: BrowserStatus | null
   awake: ComputerAwakeStatus | null
   // How chats run, as core keeps them; null until core says, or on a core without them.
-  chatSettings: ChatSettings | null
+  chatSettings: (ChatSettings & { historyAccessUpgraded?: true }) | null
   // What core found of git and the agent CLIs; null until it says, or on a core that does not look.
   agentCli: Partial<Record<AgentKind, AgentCliStatus>>
   environment: Environment | null
@@ -257,7 +258,6 @@ export type CoreState = {
   browserHistoryVersion: number
   // The user's own chat commands, oldest first; empty from a core that keeps none.
   chatCommands: SavedChatCommand[]
-  chatCommandsStatus: 'loading' | 'ready' | 'failed'
   // The skills repositories core installed; empty from a core without a library.
   skillRepos: SkillRepo[]
   // The user's MCP servers (Settings → MCP), on a core that keeps them.
@@ -267,13 +267,15 @@ export type CoreState = {
   login: LoginState | null
 }
 
-export const useCore = create<CoreState>()(() => ({
+export const useCore = create<CoreState>()(() => {
+  const cached = readBootCache()
+  return {
   connection: 'connecting',
   rpc: null,
   workFailure: null,
   sourceRunStopped: null,
-  tasks: {},
-  conversations: {},
+  tasks: cached.tasks ?? {},
+  conversations: cached.conversations ?? {},
   unseen: {},
   section: 'conversations',
   selectedConversationId: null,
@@ -317,7 +319,7 @@ export const useCore = create<CoreState>()(() => ({
   awake: null,
   chatSettings: null,
   agentCli: {},
-  environment: null,
+  environment: cached.environment ?? null,
   newTaskOpen: false,
   newTaskDraft: null,
   taskLaunchId: null,
@@ -364,12 +366,26 @@ export const useCore = create<CoreState>()(() => ({
   bookmarks: [],
   browserHistoryVersion: 0,
   chatCommands: [],
-  chatCommandsStatus: 'loading',
   skillRepos: [],
   mcpServers: [],
-  modelProviders: [],
+  modelProviders: cached.modelProviders ?? [],
   login: null
-}))
+  }
+})
+
+// Keep the sidebar's summaries and readiness fresh in the background; next launch paints the whole
+// window from them before core answers.
+let bootCacheTimer: ReturnType<typeof setTimeout> | null = null
+useCore.subscribe((state, previous) => {
+  if (state.conversations === previous.conversations && state.tasks === previous.tasks &&
+    state.environment === previous.environment && state.modelProviders === previous.modelProviders) return
+  if (bootCacheTimer) clearTimeout(bootCacheTimer)
+  bootCacheTimer = setTimeout(() => {
+    bootCacheTimer = null
+    const now = useCore.getState()
+    writeBootCache({ conversations: now.conversations, tasks: now.tasks, ...(now.environment ? { environment: now.environment } : {}), modelProviders: now.modelProviders })
+  }, 400)
+})
 
 // A page replacing the chat should get the whole workspace. Tools can still be opened there
 // explicitly, for example the terminal while installing an agent from settings.
@@ -721,19 +737,6 @@ export async function importBookmarks(bookmarks: readonly BookmarkFields[]): Pro
   return total
 }
 
-// A notification contains the whole list and takes precedence over an older snapshot.
-let commandRead = 0
-export async function refreshChatCommands(): Promise<void> {
-  const { rpc } = useCore.getState()
-  if (!rpc?.features.includes('chat-commands')) return
-  const read = ++commandRead
-  useCore.setState({ chatCommandsStatus: 'loading' })
-  const commands = await rpc.call('chatCommands.list', {}).catch(() => null)
-  const state = useCore.getState()
-  if (state.rpc !== rpc || read !== commandRead || state.chatCommandsStatus !== 'loading') return
-  useCore.setState(commands ? { chatCommands: commands, chatCommandsStatus: 'ready' } : { chatCommandsStatus: 'failed' })
-}
-
 // The list updates when core says so, through chatCommands.changed.
 export function saveChatCommand(params: RpcParams<'chatCommands.save'>): Promise<SavedChatCommand | null> {
   return perform((rpc) => rpc.call('chatCommands.save', params))
@@ -971,7 +974,19 @@ export type DraftCarry = { text: string; projects: readonly string[]; agent: Age
 
 // The new page switching between one agent and a group chat, taking along what was written.
 export function switchDraftMode(mode: DraftMode, carry: DraftCarry): void {
-  useCore.setState({ conversationDraftMode: mode, conversationDraftCarry: { ...carry, projects: [...carry.projects] }, discussionDraftFrom: null })
+  useCore.setState((state) => ({
+    // The new-chat home also offers this switch before it owns an explicit draft.
+    ...(!state.conversationDraft ? {
+      conversationDraftProjects: null,
+      conversationDraftIssue: null,
+      conversationDraftFrom: null,
+      draftProfileId: null
+    } : {}),
+    conversationDraft: true,
+    conversationDraftMode: mode,
+    conversationDraftCarry: { ...carry, projects: [...carry.projects] },
+    discussionDraftFrom: null
+  }))
 }
 
 export function useSourceInvestigateSupported(): boolean {
@@ -1240,7 +1255,7 @@ export function openAttentionItem(item: ActionableItem): void {
 export async function refreshAttentionSummaries(): Promise<void> {
   const { rpc, attentionSummaryLoading } = useCore.getState()
   if (!rpc || attentionSummaryLoading) return
-  useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null })
+  useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null, agentCli: {} })
   try {
     const conversations = await fetchAttentionSummaries(rpc)
     if (useCore.getState().rpc !== rpc) return
@@ -1709,8 +1724,17 @@ export function updateTask(id: string, patch: Omit<RpcParams<'tasks.update'>, 'i
   return perform((rpc) => rpc.call('tasks.update', { id, ...patch }))
 }
 
-const RETRY_MS = 1000
+// Quick polls while a cold backend comes up, so the window connects as soon as the core answers.
+const RETRY_MS = 250
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// A small timeline for verification: window.__boot lists [mark, performance.now()].
+function bootMark(label: string): void {
+  try {
+    const w = window as unknown as { __boot?: [string, number][] }
+    ;(w.__boot ??= []).push([label, Math.round(performance.now())])
+  } catch { /* outside the window */ }
+}
 
 // One loop for the app's lifetime; survives core restarts (new port and token). The card of
 // waiting requests needs only tasks and chats: it asks for nothing else, and starts nothing (the
@@ -1718,8 +1742,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
   const full = scope === 'app'
   void (async () => {
+    bootMark('start')
     for (;;) {
       const endpoint = await resolveCoreEndpoint()
+      bootMark(endpoint ? 'endpoint' : 'endpoint:none')
       if (!endpoint) {
         useCore.setState({ connection: 'waiting-for-core', rpc: null })
         await sleep(RETRY_MS)
@@ -1727,7 +1753,8 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
       }
       try {
         useCore.setState({ connection: 'connecting' })
-        const rpc = await connectRpc(coreUrl(endpoint))
+        const rpc = await connectRpc(coreUrl(endpoint), undefined, full ? { historyDesktop: true } : undefined)
+        bootMark('rpc')
         let initialized = false
         const taskChanges = new Map<string, Task | null>()
         const conversationChanges = new Map<string, Conversation | null>()
@@ -1798,9 +1825,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('browser.changed', ({ status }) => useCore.setState({ browser: status }))
         rpc.on('browser.showTab', ({ tabId }) => showBrowserTab(tabId))
         rpc.on('system.awakeChanged', ({ status }) => useCore.setState({ awake: status }))
-        rpc.on('system.chatSettingsChanged', ({ settings }) => {
-          if (useCore.getState().rpc === rpc) useCore.setState({ chatSettings: settings })
-        })
+        rpc.on('system.chatSettingsChanged', ({ settings }) => useCore.setState({ chatSettings: settings }))
         rpc.on('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
         rpc.on('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
         rpc.on('browser.tabsChanged', ({ conversationId, tabs }) => receiveBrowserTabs(conversationId, tabs))
@@ -1829,9 +1854,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         rpc.on('terminalCommands.changed', ({ commands }) => useCore.setState({ terminalCommands: commands }))
         rpc.on('bookmarks.changed', ({ bookmarks }) => useCore.setState({ bookmarks }))
         rpc.on('browserHistory.changed', () => useCore.setState((s) => ({ browserHistoryVersion: s.browserHistoryVersion + 1 })))
-        rpc.on('chatCommands.changed', ({ commands }) => {
-          if (useCore.getState().rpc === rpc) useCore.setState({ chatCommands: commands, chatCommandsStatus: 'ready' })
-        })
+        rpc.on('chatCommands.changed', ({ commands }) => useCore.setState({ chatCommands: commands }))
         rpc.on('skills.changed', ({ repos }) => useCore.setState({ skillRepos: repos }))
         rpc.on('mcpServers.changed', ({ servers }) => useCore.setState({ mcpServers: servers }))
         rpc.on('modelProviders.changed', ({ providers }) => useCore.setState({ modelProviders: providers }))
@@ -1858,11 +1881,10 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           })
         })
         rpc.on('discussions.posts', ({ discussionId, posts }) => receiveDiscussionPosts(discussionId, posts))
-        rpc.on('todos.changed', ({ conversationId, groups }) => {
-          if (useCore.getState().rpc === rpc) receiveTodos(conversationId, groups)
-        })
+        rpc.on('todos.changed', ({ conversationId, groups }) => receiveTodos(conversationId, groups))
         rpc.on('pullRequests.changed', ({ taskId, links }) => useCore.setState((s) => ({ pullRequests: { ...s.pullRequests, [taskId]: links } })))
         const tasks = await rpc.call('tasks.list', {})
+        bootMark('tasks')
         let conversations: Record<string, Conversation> | null = null
         let summaryError: string | null = null
         try {
@@ -1870,6 +1892,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         } catch (error) {
           summaryError = error instanceof Error ? error.message : String(error)
         }
+        bootMark('conversations')
         const usage = full ? await rpc.call('usage.list', { windowKinds: [...USAGE_WINDOW_KINDS] }).catch(() => null) : null
         const modelProviders = full && rpc.features.includes('model-providers') ? await rpc.call('modelProviders.list', {}) : []
         const pullRequestLinks = full && rpc.features.includes('pull-requests') ? await rpc.call('pullRequests.listAll', {}).catch(() => []) : []
@@ -1881,18 +1904,23 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         if (full && rpc.features.includes('browser')) void rpc.call('browser.status', {}).then((status) => useCore.setState({ browser: status })).catch(() => {})
         if (full && rpc.features.includes('bookmarks')) void rpc.call('bookmarks.list', {}).then((bookmarks) => useCore.setState({ bookmarks })).catch(() => {})
         if (full && rpc.features.includes('keep-awake')) void rpc.call('system.awakeStatus', {}).then((awake) => useCore.setState({ awake })).catch(() => {})
+        // What is left to do everywhere, for the overview; todos.changed keeps it current.
+        if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => open.forEach(({ conversationId, groups }) => receiveTodos(conversationId, groups))).catch(() => {})
+        if (full && rpc.features.includes('prompt-suggestions')) void rpc.call('system.chatSettings', {}).then((chatSettings) => useCore.setState({ chatSettings })).catch(() => {})
         const schedules = full && rpc.features.includes('schedules') ? await rpc.call('schedules.list', {}).catch(() => []) : []
         const routines = full && rpc.features.includes('routines') ? await rpc.call('routines.list', {}).catch(() => []) : []
         const activeSquadRuns = full && rpc.features.includes('squads') ? await rpc.call('squads.activeRuns', {}) : []
         const agentProfiles = full && rpc.features.includes('agent-profiles') ? await rpc.call('agentProfiles.list', {}) : []
         const squads = full && rpc.features.includes('squads') ? await rpc.call('squads.list', {}) : []
         const discussions = full && rpc.features.includes('discussions') ? await rpc.call('discussions.list', {}).catch(() => []) : []
+        if (full && rpc.features.includes('chat-commands')) void rpc.call('chatCommands.list', {}).then((chatCommands) => useCore.setState({ chatCommands })).catch(() => {})
         if (full && rpc.features.includes('skills-library')) void rpc.call('skills.list', {}).then((skillRepos) => useCore.setState({ skillRepos })).catch(() => {})
         if (full && rpc.features.includes('mcp-servers')) void rpc.call('mcpServers.list', {}).then((mcpServers) => useCore.setState({ mcpServers })).catch(() => {})
         // A list that answers after a change was announced would be the older of the two.
         if (full && rpc.features.includes('plugins')) void rpc.call('plugins.list', {}).then((plugins) => { if (!pluginsChanged) receivePlugins(plugins) }).catch(() => {})
         const accounts = full && rpc.features.includes('agent-accounts') ? await rpc.call('accounts.list', {}).catch(() => null) : null
         if (full && rpc.features.includes('environment')) void rpc.call('system.environment', {}).then((environment) => useCore.setState({ environment })).catch(() => {})
+        bootMark('loaded')
         useCore.setState((s) => ({
           rpc,
           connection: 'connected',
@@ -1921,17 +1949,8 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
           // A core without pages (an older one, after a restart) has none to show.
           ...(s.section === 'plugin' && !rpc.features.includes('plugin-pages') ? { section: 'conversations' as const, pluginPage: null } : {})
         }))
+        bootMark('rendered')
         initialized = true
-        if (full) {
-          if (rpc.features.includes('prompt-suggestions')) {
-            void rpc.call('system.chatSettings', {}).then(chatSettings => {
-              const current = useCore.getState()
-              if (current.rpc === rpc && current.chatSettings === null) useCore.setState({ chatSettings })
-            }).catch(() => {})
-          }
-          void refreshChatCommands()
-          void refreshOpenTodos()
-        }
         taskChanges.clear()
         conversationChanges.clear()
         await rpc.closed
@@ -1939,8 +1958,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): void {
         // Fall through to retry; the badge already shows we're not connected.
       }
       // A sign-in belongs to the connection that started it; core has dropped it.
-      useCore.setState({ rpc: null, connection: 'connecting', login: null, environment: null, chatSettings: null, chatCommands: [], chatCommandsStatus: 'loading' })
-      resetTodos()
+      useCore.setState({ rpc: null, connection: 'connecting', login: null, environment: null })
       await sleep(RETRY_MS)
     }
   })()

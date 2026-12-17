@@ -12,6 +12,13 @@ export function projectName(projectPath: string): string {
 
 // Only this window's label: the folder, its worktrees and what agents see keep the folder's name.
 // Its own folder name, or nothing, puts that back.
+export function projectCaption(path: string): string | null {
+  const name = projectName(path)
+  return name === 'new-chat' && /(?:^|\/)Codex\/\d{4}-\d{2}-\d{2}\/new-chat$/i.test(projectColorKey(path)) ? null : name
+}
+
+// Only this window's label: the folder, its worktrees and what agents see keep the folder's name.
+// Its own folder name, or nothing, puts that back.
 export function renameProject(projectPath: string, name: string): void {
   const next = { ...usePreferences.getState().projectNames }
   const key = projectColorKey(projectPath)

@@ -135,6 +135,12 @@ export class WindowSlot {
     return this.shown?.tabId ?? null
   }
 
+  // Only the window that currently shows a page may ask for its last frame; an occluded or
+  // parked tab has nothing to freeze (and no view in the window to take it down).
+  isHost(owner: SlotWindow): boolean {
+    return this.host === owner && this.shown !== null && !this.occluded
+  }
+
   // The page's focus stays with the window that shows it. Shortcuts that drive the app go to the
   // main window, which still has the chat.
   sendToRenderer(channel: string, payload: unknown): void {

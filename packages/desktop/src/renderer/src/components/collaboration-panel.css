@@ -1,30 +1,47 @@
-/* The conversation and task inspectors share the discussion roster's quiet rows. */
+/* Match the discussion roster's compact row geometry. */
 .collaboration-calls, .squad-work-panel { font-family: var(--ui-font-family, var(--font)); }
+.inspector-header:has(.inspector-inline-title) .inspector-tabs { margin-inline-end: 0; }
+.inspector-inline-title {
+  flex: 1;
+  min-width: 0;
+  padding-inline-start: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-control-size, 14px);
+}
+.inspector-body:has(> .collaboration-calls [data-history-in-header]) { padding-block-start: 6px; }
 .collaboration-calls .delegation-panel-header { font-size: var(--ui-control-size, 14px); }
-.collaboration-calls .delegation-list { gap: 4px; margin-top: 8px; }
-.delegation-find { display: grid; gap: 8px; min-width: 0; margin: 12px 0; font-size: var(--ui-secondary-size); }
-.delegation-find > .input { min-width: 0; width: 100%; height: 32px; font: inherit; }
-.delegation-find > .task-workspace-view-switch { width: fit-content; max-width: 100%; flex-wrap: wrap; }
-.delegation-find .task-workspace-view-switch button { padding-inline: 8px; font: inherit; }
-.delegation-find .link-button { margin-left: 12px; }
-.collaboration-calls .delegation-record { padding: 8px; font-size: var(--ui-secondary-size, 12px); }
+.collaboration-calls .delegation-list { gap: 0; margin-top: 8px; }
+.collaboration-calls [data-history-in-header] > .delegation-list:first-child { margin-top: 0; }
+.collaboration-calls .delegation-item { position: relative; }
+.collaboration-calls .delegation-item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+.collaboration-calls .delegation-record { padding: 0; font-size: var(--ui-secondary-size, 12px); }
 .collaboration-record-row {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto 14px;
+  grid-template-columns: 22px minmax(0, 1fr) auto 24px;
   align-items: center;
   gap: 8px;
-  padding: 8px 8px;
+  padding: 4px 4px 4px 8px;
+  min-height: 44px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   list-style: none;
 }
 .collaboration-record-row::-webkit-details-marker { display: none; }
 .collaboration-record-row:hover, .collaboration-record-row:focus-visible { background: var(--fill); }
-.collaboration-record-row > :is(svg, .agent-avatar, .model-brand-mark) { width: 20px; height: 20px; }
-.collaboration-record-row > svg:last-child { width: 14px; height: 14px; color: var(--text-muted); transform: rotate(-90deg); }
+.collaboration-record-row > :is(svg, .agent-avatar, .model-brand-mark) { width: 20px; height: 20px; justify-self: center; }
+.collaboration-record-row > svg:last-child { width: 14px; height: 14px; justify-self: center; color: var(--text-muted); transform: rotate(-90deg); }
 .collaboration-record[open] .collaboration-record-row > svg:last-child { transform: none; }
-.collaboration-record-identity { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
-.collaboration-record-identity > strong { font-size: var(--ui-control-size, 14px); font-weight: 400; color: var(--text); }
+.collaboration-record-identity { display: flex; flex-direction: column; min-width: 0; gap: 0; line-height: 1.2; }
+.collaboration-record-identity > strong { font-size: var(--ui-font-size, 16px); font-weight: 400; color: var(--text); }
 .collaboration-record-identity > :is(strong, .muted) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .collaboration-record-detail { padding: 0 8px 4px 36px; overflow-wrap: anywhere; }
 .collaboration-record-detail .delegation-model { display: block; }
@@ -34,11 +51,10 @@
 
 /* A narrow inspector prioritizes identity; status moves below it without hiding either. */
 @container inspector (max-width: 260px) {
-  .collaboration-calls .delegation-record { padding: 4px 0; }
   .collaboration-record-row {
-    grid-template-columns: 20px minmax(0, 1fr) 14px;
+    grid-template-columns: 22px minmax(0, 1fr) 24px;
     gap: 3px 8px;
-    padding: 8px 4px;
+    padding: 4px;
   }
   .collaboration-record-row > :first-child { grid-area: 1 / 1; align-self: start; }
   .collaboration-record-identity { grid-area: 1 / 2; }
@@ -58,8 +74,8 @@
 .squad-work-panel .squad-run-heading > strong { font-weight: 500; font-size: var(--ui-control-size, 14px); }
 .squad-work-panel .squad-members { margin: 0; gap: 2px; }
 .squad-work-panel .squad-member { min-height: 34px; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 8px; border-radius: var(--radius-sm); }
-.squad-work-panel .squad-member > :is(svg, .model-brand-mark) { width: 20px; height: 20px; }
-.squad-work-panel .squad-member-name > strong { font-size: var(--ui-control-size, 14px); font-weight: 400; }
+.squad-work-panel .squad-member > :is(svg, .model-brand-mark) { width: 20px; height: 20px; justify-self: center; }
+.squad-work-panel .squad-member-name > strong { font-size: var(--ui-font-size, 16px); font-weight: 400; }
 .squad-work-panel .squad-member-name > .muted { padding: 0 4px; border-radius: 999px; background: var(--fill-2); white-space: nowrap; }
 .squad-work-panel .squad-member-state, .squad-work-panel .squad-member-detail, .squad-work-panel .squad-state, .squad-work-panel .squad-works-heading { font-size: var(--ui-secondary-size, 12px); }
 .squad-work-panel .squad-works ul { border: 0; }

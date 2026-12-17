@@ -8,7 +8,7 @@ import { CLIPBOARD_TYPE, heldPastePath, isHeldPaste, pathTarget, placeTargets, r
 import { useCore } from './core-store'
 import { canPathFiles, pathForFile, putDropped } from './desktop-bridge'
 import { t } from './i18n'
-import { beginComposerWork, draftReferencesFile, finishComposerWork, subscribeComposerDrafts, useComposerPending, type ComposerDraft } from './composer-drafts'
+import { beginComposerWork, draftReferencesFile, finishComposerWork, useComposerPending, type ComposerDraft } from './composer-drafts'
 import { beginEditPaste, editReferencesFile } from './message-edits'
 
 // Past this many characters a paste goes to the agent as a file it reads rather than in the
@@ -74,25 +74,6 @@ export function lostPastes(value: MentionedText): boolean {
 
 export function hasHeldPastes(value: MentionedText): boolean {
   return value.mentions.some(({ target }) => isHeldPaste(target))
-}
-
-export function temporaryPasteTexts(value: MentionedText): string[] {
-  return value.mentions.flatMap(({ target }) => {
-    const text = target.kind === 'file' && isHeldPaste(target) ? held.get(target.path) : undefined
-    return text === undefined ? [] : [text]
-  })
-}
-
-// Keep the guard active across page changes. Only a boolean crosses into the main process.
-export function watchTemporaryPastes(change: (active: boolean) => void): () => void {
-  let previous: boolean | undefined
-  const sync = () => {
-    const active = [...held.keys()].some(draftReferencesFile)
-    if (active !== previous) change(active)
-    previous = active
-  }
-  sync()
-  return subscribeComposerDrafts(sync)
 }
 
 export function releaseHeldPastes(value: MentionedText): void {

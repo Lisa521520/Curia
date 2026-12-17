@@ -109,6 +109,10 @@ export type ChatStageOptions = {
   fork?: string | null
   // Whether the user lets this conversation run with nothing asked and nothing sandboxed.
   allowBypass?: boolean
+  // Whether the driver takes configuration changes while a turn is in flight (the agent's
+  // optionsWhileBusy capability; DSH reads model/effort from the next model step and switches
+  // permission presets mid-turn). Others wait for the turn to end.
+  optionsWhileBusy?: boolean
   // What the conversation last chose, for a stage that starts with it.
   preferred?: ChatPreferences
   // The stage may only plan: read-only in its folders, and its plan kept rather than carried out,

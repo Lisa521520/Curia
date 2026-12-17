@@ -93,8 +93,8 @@ describe('editable visual styles', () => {
 
   it('resolves both stock palettes with independently persisted custom colors', () => {
     const parsed = parsePreferences({ appearanceColors: { light: { accent: '#336699', ink: 'invalid' }, dark: { ink: '#fffefe' } } })
-    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'light')).toEqual({ accent: '#336699', surface: '#f9f9f7', ink: '#2d2d2b' })
-    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'dark')).toEqual({ accent: '#cc785c', surface: '#262624', ink: '#fffefe' })
+    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'light')).toEqual({ accent: '#336699', surface: '#f8f8f6', ink: '#242424' })
+    expect(appearanceStyle(parsed.palette, parsed.appearanceColors, 'dark')).toEqual({ accent: '#e0e0e0', surface: '#202020', ink: '#fffefe' })
     expect(activeColorMode('system', false)).toBe('light')
     expect(activeColorMode('system', true)).toBe('dark')
     expect(activeColorMode('light', true)).toBe('light')

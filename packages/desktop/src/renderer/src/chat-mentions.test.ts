@@ -7,7 +7,12 @@ describe('mentionQuery', () => {
   it('reads the @word the caret is in, at the start or after a space', () => {
     expect(mentionQuery('@', 1)).toEqual({ start: 0, end: 1, query: '' })
     expect(mentionQuery('look at @src/co', 15)).toEqual({ start: 8, end: 15, query: 'src/co' })
-    expect(mentionQuery('fix\n@comp please', 6)).toEqual({ start: 4, end: 9, query: 'c' })
+    expect(mentionQuery('fix\n@comp please', 6)).toEqual({ start: 4, end: 6, query: 'c' })
+  })
+
+  it('stops at the caret so text already written after it is never part of a pick', () => {
+    expect(mentionQuery('@我在这里打字', 1)).toEqual({ start: 0, end: 1, query: '' })
+    expect(mentionQuery('@通我在这里打字', 2)).toEqual({ start: 0, end: 2, query: '通' })
   })
 
   it('reads one straight after Chinese text or punctuation', () => {
@@ -111,6 +116,10 @@ describe('mentionLabel', () => {
 
 describe('placeMention', () => {
   it('puts the name in for the @word, spaced, and marks it', () => {
+    const team: MentionTarget = { kind: 'squad', id: 'aaaaaaaa-0000-4000-8000-000000000002', name: '通用团队' }
+    expect(placeMention({ text: '@我在这里打字', mentions: [] }, mentionQuery('@我在这里打字', 1)!, team).value).toEqual({
+      text: '通用团队 我在这里打字', mentions: [{ start: 0, end: 4, target: team }]
+    })
     expect(placeMention({ text: '看看@fo', mentions: [] }, { start: 2, end: 5, query: 'fo' }, fontFile)).toEqual({
       value: { text: '看看 font.ts ', mentions: [at(3, 10)] },
       caret: 11

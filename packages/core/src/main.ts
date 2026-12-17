@@ -1,3 +1,4 @@
+import { renameWhenFree } from './patient-rename'
 // Modified for Curia; see MODIFICATIONS.md.
 import { AgentProxyService, setActiveAgentProxy } from './agent-proxy'
 import { MobileStore } from './mobile-store'
@@ -19,7 +20,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
-import { AGENT_KINDS, backendChoice, agentDescriptor, agentResultCallIds, PROTOCOL_VERSION, quotaVerdict, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings } from '@antumi/protocol'
+import { AGENT_KINDS, backendChoice, agentDescriptor, agentResultCallIds, PROTOCOL_VERSION, quotaVerdict, processOwner, usageAccount, usageReadable, type AgentAuthentication, type AgentKind, type AgentUsage, type ChatItem, type ChatSettings } from '@antumi/protocol'
 import packageJson from '../package.json' with { type: 'json' }
 import { removeCoreEndpoint, antumiPaths, writeCoreEndpoint } from '@antumi/protocol/node'
 import { adapterOf } from './agents'
@@ -36,6 +37,8 @@ import { DaemonClient } from './daemon-client'
 import { PullRequestStore } from './pull-request-store'
 import type { PullRequestService } from './pull-request-service'
 import { createRpcHandlers } from './rpc-handlers'
+import { HistoryConsent } from './history-consent'
+import { listHistory, readHistory } from './history-reader'
 import { SessionImports } from './session-imports'
 import { SquadService } from './squad-service'
 import { SquadStore } from './squad-store'
@@ -121,6 +124,7 @@ let delegationDelivery: DelegationDeliveryService | undefined
 const mobileStore = new MobileStore(paths.database)
 let wechat: WechatRemoteService | undefined
 let server: RpcServer | null = null
+let historyConsent: HistoryConsent | undefined
 // The user's own Huawei service account, for pushes to HarmonyOS phones; read once at start.
 const harmonyAccount = readHarmonyPushAccount(path.join(paths.home, 'mobile', 'harmony-push.json'))
 const mobile = new MobileService(mobileStore, {
@@ -166,6 +170,7 @@ const conversations = new ConversationService(
       const task = conversation.taskId ? store.get(conversation.taskId) : null
       const ordinaryTask = conversation.taskId ? Boolean(task && !task.squadId) : undefined
       server?.broadcast('conversations.changed', { conversation, ...(ordinaryTask === undefined ? {} : { ordinaryTask }) })
+      historyConsent?.sweep()
       mobile.conversationChanged(conversation, () => Boolean(task?.squadId))
       // A task's conversation says whether its agent waits on the user.
       service.chatChanged(event.conversation)
@@ -177,6 +182,7 @@ const conversations = new ConversationService(
       delegationDelivery?.tick()
       refreshAwake()
     } else if (event.type === 'deleted') {
+      historyConsent?.cancel(event.id)
       server?.broadcast('conversations.deleted', { id: event.id })
       smallModels.interruptConversation(event.id)
       // 统计行随会话删除级联清理，不留孤儿。
@@ -212,6 +218,7 @@ const conversations = new ConversationService(
       discussions.observe(event.conversationId, event.items)
       squads.observe(event.conversationId, event.items)
       const ended = event.items.some((item) => item.kind === 'turn')
+      if (ended) historyConsent?.sweep()
       if (ended) { profiles.tick(); squadCalls?.tick() }
       // A calling conversation switched to another mode takes its team along.
       else if (event.items.some((item) => item.kind === 'state')) squadCalls?.tick()
@@ -235,7 +242,7 @@ const conversations = new ConversationService(
   projects,
   attachments,
   // Read at each agent start, so turning history or to-dos off holds from the next start.
-  (id) => antumiChatMcpServer(paths.home, id, { history: chatSettings.current().readHistory, todos: chatSettings.current().userTodos }),
+  (id) => antumiChatMcpServer(paths.home, id, { history: chatSettings.current().historyAccess !== 'off', todos: chatSettings.current().userTodos }),
   worktreeRoots,
   wire
 )
@@ -403,6 +410,7 @@ const automation = new UsageAutomation(paths.database, {
 const limits = new UsageLimitResumes(schedules, conversations, standingUsage, notifyChatItems, Date.now, (agent, spent) => accounts.switchFrom(agent, spent, usage.list(), Date.now()))
 // Group chats run their members as conversations; built after them, called only once one changes.
 const discussions = new DiscussionService(paths.database, {
+  terminalRunning: (id) => terminals.list().some((terminal) => terminal.conversationId === id && !terminal.exited),
   conversations, attachments,
   events: {
     changed: (discussion) => server?.broadcast('discussions.changed', { discussion }),
@@ -552,6 +560,7 @@ const chatSettings = new ChatSettingsStore(paths.chatSettings, (settings) => {
   void autoArchive.sweep()
   void worktreeAutoClean.sweep()
   announcements.settingsChanged()
+  historyConsent?.setMode(settings.historyAccess ?? 'off')
   server?.broadcast('system.chatSettingsChanged', { settings })
 }, (root) => worktreeRoots.check(root))
 const initialChatSettings = await chatSettings.load(freshInstall)
@@ -719,6 +728,32 @@ wechat = new WechatRemoteService(wechatStore, {
   })
 })
 
+const historySource = {
+  conversations, tasks: service, discussions,
+  noteRead: (id: string, read: { conversations?: string[]; tasks?: string[] }) => memories.readHistory(id, read)
+}
+historyConsent = new HistoryConsent({
+  changed: () => {
+    for (const connection of server?.connections ?? []) {
+      if (connection.historyDesktop && !connection.mobile && !connection.channelTools) connection.notify('history.pendingChanged', {})
+    }
+  },
+  desktopConnected: (candidate) => [...(server?.connections ?? [])].some((connection) =>
+    (!candidate || connection === candidate) && connection.historyDesktop && !connection.mobile && !connection.channelTools),
+  subject: (id) => conversations.historySubject(id, {
+    squadLeader: (runId) => squads.runOf(runId)?.leaderConversationId ?? null,
+    teamCaller: (taskId) => squadCalls?.callerOf(taskId) ?? null
+  }),
+  owns: async (subject, pid, signal) => (await daemon.request('processUnder', {
+    pid, owner: processOwner({ kind: 'conversation', id: subject.conversationId, stageId: subject.stageId })
+  }, signal)).under,
+  record: (id) => store.historyRecord(id),
+  list: (id, query) => listHistory(historySource, id, query, Date.now()),
+  read: (id, record, query) => readHistory(historySource, id, record, query)
+})
+historyConsent.setMode(chatSettings.current().historyAccess)
+conversations.setHistoryCanceller((id) => historyConsent?.cancel(id))
+
 const token = randomBytes(32).toString('hex')
 server = await startRpcServer({
   port: Number(process.env.ANTUMI_PORT ?? 0),
@@ -728,9 +763,12 @@ server = await startRpcServer({
     uploads: new AttachmentUploads(attachments),
     sweeper: attachmentSweeper
   }, terminals, worktrees, browser, awake, terminalCommands, limits, runs, turns, chatSettings, environment, schedules, chatCommands, undefined, discussions, wire, () => { server?.broadcast('git.changed', {}); profiles.tick() }, squads, todos, undefined, skills, mcpServers, smallModels, projectConfigs, modelProviders, sessionImports, accounts, cliMaintenance, analytics, automation, undefined, profiles, bookmarks, browserHistory, undefined,
-    { store: pullRequestStore, changed: (taskId, links) => server?.broadcast('pullRequests.changed', { taskId, links }), ready: (service) => { pullRequests.current = service } }, browserSites, mobile, undefined, squadCalls, undefined, agentProxy, wechat, memories)
+    { store: pullRequestStore, changed: (taskId, links) => server?.broadcast('pullRequests.changed', { taskId, links }), ready: (service) => { pullRequests.current = service } }, browserSites, mobile, undefined, squadCalls, undefined, agentProxy, wechat, memories, historyConsent)
 })
-await writeCoreEndpoint({ port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version })
+// Windows can briefly hold the previous endpoint open while the desktop polls for this core.
+await writeCoreEndpoint({
+  port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version
+}, undefined, (from, to) => renameWhenFree(from, to, process.platform, 2_000))
 mobile.seed(conversations.list(true, true, true))
 await mobile.start(coreUrl({ port: server.port, token }))
 wechat.start()

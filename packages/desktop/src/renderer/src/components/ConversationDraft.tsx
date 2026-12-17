@@ -9,12 +9,11 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
-import { closeConversationDraft, perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
-import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, temporaryPasteTexts, useComposerFiles } from '../composer-files'
-import { CopyButton } from './CopyButton'
+import { perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, setSettingsOpen, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
+import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
-import { useInstalledAgents } from '../installed-agents'
+import { useInstalledAgents, useScannedAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { agentEntries, antumiEntries, commandQuery } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
@@ -30,17 +29,16 @@ import { MentionField, useMentionedText } from './ChatMentionField'
 import { isHeldPaste, messageReferences, pathTarget, placeTargets, writeMentionedText, type MentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, PermissionPicker, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
-import { AgentIcon, CloseIcon, SendIcon } from './icons'
+import { AgentIcon, SendIcon } from './icons'
 import { ProjectPicker } from './ProjectPicker'
 import { DraftBranchPicker, useNonGitProjects, useProjectBranches } from './DraftBranchPicker'
 import { beginComposerWork, composerDraft, composerPending, EMPTY_DRAFT, finishComposerWork, saveComposerDraft, useComposerPending } from '../composer-drafts'
 import { draftModeKey, rememberedPick, type DraftChoice } from '../draft-choices'
 import { catalogKey, providerFor } from '../model-provider-choice'
-import { ProviderPicker } from './ProviderPicker'
-import { AccountPicker } from './AccountPicker'
 import { ModelsUnavailableNote } from './ModelsUnavailableNote'
 import { DraftModeSwitch } from './DraftModeSwitch'
 import { AgentAvatar } from './AgentAvatar'
+import { DraftHistorySessions } from './ResumableSessions'
 
 type DraftPicks = Record<string, { model?: string; effort?: string }>
 
@@ -90,25 +88,33 @@ export function carryConversationDraft(saved: ReturnType<typeof composerDraft>, 
 
 // A new conversation while chats are the default: the agent and projects are picked on the page,
 // and the first message creates the conversation and starts the agent, so none is left empty.
-export function ConversationDraft() {
+export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const sendKey = useShortcutLabel('send-message')
   const sendLabel = [t('ChatComposer.send'), sendKey].filter(Boolean).join(' · ')
-  const installed = useInstalledAgents()
+  // The list is what a scan actually found: before it answers, say so instead of showing every
+  // agent Curia knows. A core without environment scanning keeps the old full list.
+  const legacyInstalled = useInstalledAgents()
+  const scanned = useScannedAgents()
+  const environment = useCore((s) => s.environment)
+  const coreRpc = useCore((s) => s.rpc)
+  const scansAgents = coreRpc ? coreRpc.features.includes('environment') : true
+  const scanningAgents = scansAgents && environment === null
+  const installed = scanningAgents ? [] : (scansAgents ? scanned : legacyInstalled)
   const recommendation = useRecommendation(installed)
-  const from = useCore((s) => s.conversationDraftFrom)
-  const draftProfileId = useCore((state) => state.draftProfileId)
+  const from = useCore((s) => home ? null : s.conversationDraftFrom)
+  const draftProfileId = useCore((state) => home ? null : state.draftProfileId)
   const profiles = useCore((state) => state.agentProfiles)
   const accounts = useCore((state) => state.accounts)
   const initial = from?.configuration
   const draftProfile = reusableAgentProfile(profiles, draftProfileId, initial?.agent)
   const composerId = from?.key ?? null
   // Back from a group chat draft: its topic, projects and first member come along.
-  const [carry] = useState(() => useCore.getState().conversationDraftCarry)
+  const [carry] = useState(() => home ? null : useCore.getState().conversationDraftCarry)
   // Unset when nothing settles it, for each start to pick.
   const [agent, setAgent] = useState<AgentKind | null>(() => draftProfile?.agent ?? initial?.agent ?? carry?.agent ?? defaultAgent(useCore.getState().tasks, useCore.getState().conversations))
   const profile = draftProfile?.agent === agent ? draftProfile : null
   // Asked for again while the page is open (another project's ＋), it takes the new ones.
-  const requested = useCore((s) => s.conversationDraftProjects)
+  const requested = useCore((s) => home ? null : s.conversationDraftProjects)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...(carry?.projects ?? requested?.paths ?? [])])
   useEffect(() => { if (requested) setProjectPaths([...requested.paths]) }, [requested])
   const [worktree, setWorktree] = useState(false)
@@ -117,25 +123,45 @@ export function ConversationDraft() {
   // A mode handoff is an explicit new value; seed it once before the input is painted.
   useLayoutEffect(() => { if (carry) saveComposerDraft(composerId, draft) }, [composerId, carry, draft])
   const { value, setText, setValue } = useMentionedText(draft, composerId)
-  const temporaryPastes = temporaryPasteTexts(value)
   const { text } = value
   const busy = useComposerPending(composerId).sending > 0
   // The model provider picked, for whichever agent it serves; null is the agent's own account.
   const [pickedProviderId, setProviderId] = useState<string | null>(() => profile ? profile.modelProvider ?? null : initial ? initial.modelProvider ?? null : carry?.modelProvider ?? (agent ? usePreferences.getState().defaultProviders[agent] : null) ?? null)
-  const providerId = profile ? profile.modelProvider ?? null : pickedProviderId
+  const homeReady = useCore((s) => home && s.connection === 'connected' && Boolean(s.environment || !s.rpc?.features.includes('environment')))
+  useLayoutEffect(() => {
+    if (!homeReady || agent || text || value.mentions.length) return
+    const state = useCore.getState()
+    const preferred = defaultAgent(state.tasks, state.conversations)
+    if (!preferred || !installed.includes(preferred)) return
+    setAgent(preferred)
+    setProviderId(usePreferences.getState().defaultProviders[preferred] ?? null)
+  }, [homeReady, agent, installed, text, value.mentions.length])
+  // A selection made before the scan (or carried in) cannot outlive it when that agent is not here.
+  useEffect(() => {
+    if (scanningAgents || installed.length === 0 || !agent || installed.includes(agent)) return
+    const next = installed[0]
+    if (!next) return
+    setAgent(next)
+    setProviderId(usePreferences.getState().defaultProviders[next] ?? null)
+    setPicks({})
+  }, [scanningAgents, installed, agent])
+  // DeepSeek Harness drafts always use DSH's own configuration, never a Curia provider.
+  const providerId = agent === 'dsh' ? null : profile ? profile.modelProvider ?? null : pickedProviderId
   const pickKey = agent ? `${agent}|${providerId ?? ''}` : null
   // Keep selections scoped to their runner and provider, including the initial reused configuration.
   const modeKey = agent ? draftModeKey(agent, providerId) : null
   const [modes, setModes] = useState<Record<string, ChatPermissionMode>>(() => {
     const mode = ChatPermissionMode.safeParse(initial?.permissionMode)
-    return initial && mode.success ? { [draftModeKey(initial.agent, initial.modelProvider)]: mode.data } : {}
+    // DSH drafts ignore the provider a reused older configuration recorded; key the mode the same way.
+    const initialProvider = initial?.agent === 'dsh' ? null : initial?.modelProvider
+    return initial && mode.success ? { [draftModeKey(initial.agent, initialProvider)]: mode.data } : {}
   })
   // A model or effort left unpicked is the agent's own default, which the start does not pass.
   const [picks, setPicks] = useState<DraftPicks>(() => initialDraftPicks(initial, profile, carry, providerId))
   const providers = useCore((s) => s.modelProviders)
   const providerOf = (kind: AgentKind | null) => providerFor(providers, providerId, kind)
   // The account picked for each agent, kept for the conversation; unpicked follows the active one.
-  const [accountPicks, setAccountPicks] = useState<Partial<Record<AgentKind, string>>>(() => {
+  const [accountPicks] = useState<Partial<Record<AgentKind, string>>>(() => {
     const initialAccount = initial ? reusableAgentAccount(useCore.getState().accounts, initial.agent, initial.account, providerId) : null
     return initial && initialAccount ? { [initial.agent]: initialAccount } : {}
   })
@@ -289,11 +315,12 @@ export function ConversationDraft() {
   }
   return (
     <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('ConversationDraft.newConversation')}>
-      <header className="detail-header conversation-header chat-draft-header">
-        <div className="toolbar">
-          <button type="button" className="tool-button" aria-label={t('Common.close')} data-tooltip={t('Common.close')} onClick={closeConversationDraft}><CloseIcon /></button>
-        </div>
-      </header>
+      {!profile && (
+        <header className="detail-header conversation-header chat-draft-heading">
+          <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
+          <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy || attached.uploading > 0 || files.pasting > 0} />
+        </header>
+      )}
       <div className="terminal-body">
         <div className="chat-view" data-width={width} {...typeface}>
           <div className="chat-list chat-draft">
@@ -306,13 +333,15 @@ export function ConversationDraft() {
                     {profile.description && <p className="chat-draft-profile-description muted">{profile.description}</p>}
                   </div>
                 </div>
-              ) : <div className="chat-draft-heading">
-                <h2 className="chat-draft-title">{t('ConversationDraft.newConversation')}</h2>
-                <DraftModeSwitch mode="single" carry={toGroup} blocked={groupBlocked} disabled={busy || attached.uploading > 0 || files.pasting > 0} />
-              </div>}
+              ) : null}
               {!profile && <div className="chat-draft-selection">
                 <h3 className="chat-draft-section-title">{t('AgentProfiles.engine')}</h3>
-                <div className="chat-draft-agents" role="radiogroup" aria-label={t('AgentProfiles.engine')}>
+                {scanningAgents ? <p className="chat-draft-agents-scanning muted" role="status">{t('ConversationDraft.scanningAgents')}</p>
+                : installed.length === 0 ? <div className="chat-draft-agents-empty" role="status">
+                  <span>{t('ConversationDraft.noAgentsFound')}</span>
+                  <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'agents')}>{t('ConversationDraft.checkAgentsInSettings')}</button>
+                </div>
+                : <div className="chat-draft-agents" role="radiogroup" aria-label={t('AgentProfiles.engine')}>
                 {installed.map((kind) => (
                   <button
                     key={kind}
@@ -328,8 +357,9 @@ export function ConversationDraft() {
                     {!providerOf(kind) && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
                   </button>
                 ))}
-                </div>
+                </div>}
               </div>}
+              {!profile && <DraftHistorySessions />}
               {from && <p className="chat-draft-hint muted" title={t('ConversationDraft.usingTheConfigurationOfWithAFreshConversation', { value1: maskedCredentialTitle(from.title) })}>{t('ConversationDraft.reuseShort')}</p>}
               <OtherProjectsHint agent={agent} projectCount={projectPaths.length} />
             </div>
@@ -365,13 +395,6 @@ export function ConversationDraft() {
             >
               {commandMenu.menu}
               {mentionMenu.menu}
-              {temporaryPastes.length > 0 && <div className="temporary-paste-note">
-                <span role="status">{t('composerFiles.onlyInWindow')}</span>
-                {temporaryPastes.map((paste, i) => {
-                  const label = temporaryPastes.length === 1 ? t('composerFiles.copyText') : t('composerFiles.copyPart', { number: i + 1 })
-                  return <CopyButton key={i} text={paste} label={label}>{label}</CopyButton>
-                })}
-              </div>}
               {imagesSupported && <ChatImageStrip images={attached.images} uploading={attached.uploading} onRemove={attached.remove} />}
               <MentionField
                 value={value}
@@ -407,19 +430,6 @@ export function ConversationDraft() {
                       setModes({ ...modes, [modeKey]: picked.data })
                     }}
                   />
-                )}
-                {agent && (
-                  <ProviderPicker agent={agent} value={providerId} hideWhenLocalOnly disabled={busy || Boolean(profile)} onChange={(next) => {
-                    // Models differ between accounts, so what was picked for the old one goes.
-                    setProviderId(next)
-                    setPicks({})
-                  }} />
-                )}
-                {agent && !providerId && (
-                  <AccountPicker agent={agent} value={pickedAccount} disabled={busy} onChange={(next) => {
-                    const { [agent]: _previous, ...rest } = accountPicks
-                    setAccountPicks(next ? { ...rest, [agent]: next } : rest)
-                  }} />
                 )}
                 {agent && optionsSupported && (
                   <>

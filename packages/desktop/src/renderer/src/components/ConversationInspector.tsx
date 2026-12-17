@@ -117,7 +117,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
         {tab === 'helper' ? (
           <HelperPanel key={conversation.id} parent={conversation} />
         ) : tab === 'delegation' && conversation ? (
-          <AgentCalls key={conversation.id} conversation={conversation} />
+          <AgentCalls key={conversation.id} conversation={conversation} historyInHeader />
         ) : tab === 'todos' ? (
           <TodoPanel conversationId={conversation.id} />
         ) : tab === 'wire' ? (

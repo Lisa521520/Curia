@@ -43,9 +43,9 @@
 .sidebar-navigation [data-tooltip-side='right']::after { top: 50%; right: auto; left: calc(100% + 8px); transform: translateY(-50%); }
 .sidebar-navigation-footer [data-tooltip][aria-expanded='true']::after { display: block; }
 
-/* Scrollable menus clip CSS tooltips; native titles keep names available there. */
-.sidebar-navigation-items [data-tooltip]::after { display: none; }
-.sidebar-navigation .sidebar-pinned-agents { margin: 0 8px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); max-height: 30vh; overflow-y: auto; overflow-x: hidden; }
+/* Navigation entries use the same top-layer tooltip as every other control. The CSS ::after
+   fallback must remain available too when the browser has no popover support. */
+.sidebar-navigation .sidebar-pinned-agents { margin: 0 8px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); max-height: none; overflow: visible; }
 .sidebar-navigation .sidebar-pinned-agent::before,
 .sidebar-navigation .sidebar-pinned-agent::after { display: none; }
 .sidebar-navigation .sidebar-pinned-agent-open { height: var(--rail-entry-size); min-height: var(--rail-entry-size); justify-content: center; padding: 8px; }
@@ -59,6 +59,7 @@
   width: var(--conversation-drawer-width);
 }
 .sidebar-conversation-viewport {
+  container: conversation-drawer / inline-size;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -75,9 +76,29 @@
 
 /* The toggle, project marks, conversation marks, and guides use the same axis in both modes. */
 .conversation-list-toolbar:has(.sidebar-list-toggle) {
-  justify-content: flex-end;
+  width: 100cqw;
+  box-sizing: border-box;
   min-height: 44px;
-  padding: 4px 6px 0 4px;
+  padding: 4px 10px 0 4px;
+}
+.conversation-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+.conversation-list-actions > .icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+}
+.conversation-list-actions > .icon-button > svg { width: 16px; height: 16px; }
+@container conversation-drawer (max-width: 112px) {
+  .conversation-list-actions { display: none; }
 }
 .sidebar .sidebar-list-toggle {
   flex-shrink: 0;
@@ -88,7 +109,6 @@
   -webkit-app-region: no-drag;
 }
 .sidebar .sidebar-list-toggle > svg { width: 18px; height: 18px; }
-.conversation-list-toolbar:has(.sidebar-list-toggle) .sidebar-add { margin-right: 0; }
 
 .sidebar-conversation-viewport .conversation-list ul,
 .sidebar-conversation-viewport .conversation-group-title { padding-inline: 4px; }
@@ -104,9 +124,11 @@
   --sidebar-row-height: calc(var(--sidebar-title-line) + 10px);
   --sidebar-meta-line: max(16px, round(calc(var(--ui-secondary-size) * 1.4), 1px));
   --guide-row-mark-size: 16px;
-  --guide-row-mark-top: calc(5px + (var(--sidebar-title-line) - var(--guide-row-mark-size)) / 2);
-  --guide-mark-edge: 3px;
-  --guide-ink: var(--border);
+  --guide-row-mark-top: calc(4px + (var(--sidebar-title-line) - var(--guide-row-mark-size)) / 2);
+  --guide-row-mark-bottom: calc(var(--guide-row-mark-top) + var(--guide-row-mark-size));
+  /* No thread between a folder and its rows: the guide line was called jarring and the user asked
+     to remove it. Keep the token so the ::before/::after rules stay inert rather than needing edits. */
+  --guide-ink: transparent;
   font-family: var(--ui-font-family, var(--font));
   font-size: var(--ui-font-size);
   font-weight: 400;
@@ -127,6 +149,24 @@
   gap: 6px;
 }
 :root .sidebar-conversation-viewport .conversation-list .conversation-group-fold:not(:has(.conversation-group-mark)) { gap: 10px; }
+/* A folder that lives on a server names its place at the right end of the project heading, with a
+   dot for whether the backend is connected. */
+.sidebar-conversation-viewport .conversation-group-place {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--ui-secondary-size);
+  line-height: var(--sidebar-title-line);
+  white-space: nowrap;
+}
+.sidebar-conversation-viewport .conversation-group-place-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-conversation-viewport .project-place-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.sidebar-conversation-viewport .project-place-dot[data-online] { background: var(--status-done); }
 .sidebar-conversation-viewport .conversation-list .conversation-group-mark {
   width: var(--sidebar-icon-size, 20px);
   height: var(--sidebar-icon-size, 20px);
@@ -140,10 +180,32 @@
 .sidebar-conversation-viewport .conversation-list .conversation-row > :is(.agent-status-mark, .discussion-mark) {
   margin-top: calc((var(--sidebar-title-line) - var(--guide-row-mark-size)) / 2);
 }
-.sidebar-conversation-viewport .conversation-list .conversation-row :is(.task-row-meta, .conversation-snippet, .conversation-age) {
+.sidebar-conversation-viewport .conversation-list .conversation-row :is(.task-row-meta, .conversation-age) {
   font-family: inherit;
   font-size: var(--ui-secondary-size);
   line-height: var(--sidebar-meta-line);
+}
+/* Give every entry the same icon, title and age columns. A discussion's
+   second line can use the width below the title and age. */
+.sidebar-conversation-viewport .conversation-row > .conversation-age {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.sidebar-conversation-viewport .conversation-row[data-discussion-id] > .task-row-meta,
+.sidebar-conversation-viewport .conversation-row[data-renaming]:has(> .discussion-mark) > .task-row-meta {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  min-width: 0;
+  margin: 0;
+  text-align: left;
+  padding: 0;
+}
+.sidebar-conversation-viewport .conversation-list :is(.conversation-group-mark, .conversation-row > .discussion-mark) {
+  color: var(--text-muted);
+}
+.sidebar-conversation-viewport .conversation-group-mark .project-icon {
+  color: inherit;
 }
 .sidebar-conversation-viewport .conversation-list .conversation-age {
   line-height: var(--sidebar-title-line);
@@ -166,8 +228,10 @@
   line-height: var(--sidebar-title-line);
 }
 
-/* Join only consecutive marks. Each segment ends at the next mark, never past the last row. */
+/* Join only consecutive marks. Each segment runs from the bottom of one mark to the top of the next,
+   under the marks so it never paints over them. */
 .sidebar-conversation-viewport .conversation-group[data-tree] .conversation-row::before { display: none; }
+.sidebar-conversation-viewport .conversation-list :is(.agent-status-mark, .discussion-mark, .conversation-group-mark) { position: relative; z-index: 1; }
 .sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row) {
   position: relative;
   --guide-clearance: 0px;
@@ -185,20 +249,20 @@
 .sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul > li:first-child > .conversation-row) > .conversation-group-title:has(.conversation-group-mark)::after {
   content: '';
   position: absolute;
-  z-index: 1;
+  z-index: 0;
   width: 1.5px;
   background: var(--guide-ink);
   transform: translateX(-50%);
   pointer-events: none;
-  bottom: calc(-1 * (var(--guide-row-mark-top) + var(--guide-mark-edge) - var(--guide-next-clearance, 0px)));
+  bottom: calc(var(--guide-next-clearance, 0px) - var(--guide-row-mark-top));
 }
 .sidebar-conversation-viewport .conversation-group[data-tree] > ul > li:has(> .conversation-row):has(+ li > .conversation-row)::after {
   left: 18px;
-  top: calc(var(--guide-row-mark-top) + var(--guide-row-mark-size) - var(--guide-mark-edge) + var(--guide-clearance));
+  top: calc(var(--guide-row-mark-bottom) + var(--guide-clearance));
 }
 .sidebar-conversation-viewport .conversation-group[data-tree]:has(> ul > li:first-child > .conversation-row) > .conversation-group-title:has(.conversation-group-mark)::after {
   left: 22px;
-  top: calc(50% + var(--sidebar-icon-size, 20px) / 2 - 4px);
+  top: calc(50% + var(--sidebar-icon-size, 20px) / 2);
 }
 /* More/less keeps a stable icon and row even if both actions are available. */
 .sidebar-conversation-viewport .conversation-group-more-row { flex-direction: column; }
@@ -210,17 +274,27 @@
   gap: 10px;
 }
 
-/* These fields slide left and are masked at their original start, so text never crosses the icon.
-   Their space remains in the layout, including search/filter and the second line of a row. */
+/* In the icon rail, secondary text leaves no empty row behind. */
+.sidebar-conversations[data-icon-list='true'] .conversation-list {
+  --sidebar-title-line: 20px;
+  --sidebar-row-height: 28px;
+}
+.sidebar-conversations[data-icon-list='true'] .conversation-list ul { padding-block-end: 2px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-row > .task-row-meta { display: none; }
+.sidebar-conversations[data-icon-list='true'] .conversation-row > .conversation-trailing { grid-row: 1; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 3px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { padding-block: 2px; }
+
+/* These fields slide left without crossing the icon column. */
 .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-more-label
 ) { clip-path: inset(-4px -4px -4px -4px); }
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-more-label
 ) {
   transform: translateX(-32px);
   clip-path: inset(-4px -4px -4px 28px);
@@ -228,7 +302,7 @@
   visibility: hidden;
 }
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(
-  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search, .conversation-list-filter,
+  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search,
   .task-list-empty, .conversation-group-activity, .conversation-group-new,
   .conversation-group-fold:has(.conversation-group-mark) > svg
 ) {
@@ -242,10 +316,10 @@
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-row > .conversation-snippet, .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-more-label
 ) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
-  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search, .conversation-list-filter,
+  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search,
   .task-list-empty, .conversation-group-activity, .conversation-group-new
 ) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
 :root[data-ui-motion='on'] body.side-panel-resizing .sidebar-conversations,

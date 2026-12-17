@@ -46,7 +46,7 @@ SOFTWARE. */
 .dwf-editzone:disabled{cursor:default;color:var(--text-3)}
 .dwf-pathinput{box-sizing:border-box;flex:1 1 0;min-width:0;height:max(22px,calc(var(--dwf-detail-line) + 2px));padding: 0;border:none;outline:none;background:none;color:var(--text);font-size:var(--dwf-detail-size);line-height:var(--dwf-detail-line)}
 .dwf-content{display:flex;flex-direction:column;flex:1 1 0;min-height:0;padding: 16px 16px 16px 24px;position:relative}
-.dwf-column{display:flex;flex-direction:column;flex:1 1 0;gap: 2px;min-height:0;padding-right: 8px;overflow-y:auto}
+.dwf-column{display:flex;flex-direction:column;flex:1 1 0;gap: 2px;min-height:0;padding-right: 8px;overflow-y:auto; scrollbar-gutter: stable}
 .dwf-row{border-radius:var(--radius-sm);text-align:left;cursor:pointer;background:none;border:none;flex:none;display:flex;align-items:center;gap: 4px;width:100%;height:max(28px,calc(var(--dwf-detail-line) + 8px));padding: 4px}
 .dwf-row:hover{background:var(--fill-2)}
 .dwf-row:disabled{cursor:default}

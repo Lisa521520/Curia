@@ -4,6 +4,7 @@
 export function WindowBrand() {
   return (
     <div className="window-brand">
+      <span className="window-brand-mark" aria-hidden="true" />
       <span className="window-brand-name">Curia</span>
     </div>
   )

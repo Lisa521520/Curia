@@ -22,6 +22,10 @@ export function providerRoute(provider: ModelProvider, endpoint: ProviderEndpoin
 // here goes on as it ran: on its own account if the provider did not serve it, and on the provider
 // only while the provider still serves it, never quietly falling back to its own account.
 export function decideRoute(chosen: string | null, agent: AgentKind, previous: ConversationStage | null, resolved: ResolvedModelProvider | null): RouteDecision {
+  // DeepSeek Harness runs on its own configuration: its providers, keys and accounts are in the
+  // user's DSH home, which Curia's DSH chats load. A Curia provider recorded for a DSH conversation
+  // (older versions let one be picked) is ignored so its models come from DSH itself.
+  if (agent === 'dsh') return { kind: 'own', unsupported: false }
   if (chosen === null) return { kind: 'own', unsupported: false }
   if (previous && !previous.route) return { kind: 'own', unsupported: true }
   if (!resolved) return { kind: 'unavailable', message: '这个会话的服务商已删除或没有 API Key，请在设置里补上后重试' }

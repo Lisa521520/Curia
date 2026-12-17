@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { addQuote, useQuotes } from '../chat-quotes'
-import { placeCommentBox } from '../plan-comment-place'
+import { placeCommentBox, PLAN_COMMENT_BOX } from '../plan-comment-place'
 import { selectedTextIn, type SelectedText } from '../text-selection'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { ChatIcon } from './icons'
@@ -39,7 +39,7 @@ function mark(name: string, ranges: readonly Range[]): void {
 // waits for the user to type, so a selection made to copy still copies. A right-click closes the box
 // for the menu; copyMenu: that menu is this one, copying the passage, for a box that took the focus
 // and with it the live selection.
-export function SelectionComment({ conversationId, container, region, sourceOf, name, label, focus = false, copyMenu = false, hidden = false, onAdded }: {
+export function SelectionComment({ conversationId, container, region, sourceOf, name, label, focus = false, copyMenu = false, hidden = false, onAdded, selectionActions }: {
   conversationId: string
   container: RefObject<HTMLElement | null>
   region: string
@@ -51,6 +51,7 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
   // Kept, but out of sight, while something else (the chat's own menu) is over the passage.
   hidden?: boolean
   onAdded?: () => void
+  selectionActions?: { askInSideChat?: (text: string) => void }
 }) {
   const [draft, setDraft] = useState<SelectedText | null>(null)
   const [comment, setComment] = useState('')
@@ -58,6 +59,7 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
   // Bumped when the container scrolls under a box being written in, which then follows its passage.
   const [, setMoved] = useState(0)
   const input = useRef<HTMLInputElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const quotes = useQuotes(conversationId)
   const draftName = `antumi-${name}-draft`
@@ -106,11 +108,19 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
     const type = (event: KeyboardEvent) => {
       if (!container.current?.getClientRects().length || document.activeElement === input.current || event.metaKey || event.ctrlKey || event.altKey) return
       if (event.key === 'Escape') setDraft(null)
-      else if (event.key.length === 1 || event.key === 'Process') input.current?.focus()
+      else if (selectionActions) {
+        if (!hidden && event.key === 'Tab' && !event.shiftKey && !actions.current?.contains(document.activeElement)) {
+          const first = actions.current?.querySelector('button')
+          if (first) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+      } else if (event.key.length === 1 || event.key === 'Process') input.current?.focus()
     }
     document.addEventListener('keydown', type, true)
     return () => document.removeEventListener('keydown', type, true)
-  }, [container, draft, focus])
+  }, [container, draft, focus, hidden, selectionActions])
 
   useEffect(() => {
     mark(draftName, draft ? [draft.range] : [])
@@ -159,19 +169,36 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
     setDraft(null)
     onAdded?.()
   }
+  const askInSideChat = () => {
+    if (!draft || !selectionActions?.askInSideChat) return
+    const text = draft.text
+    document.getSelection()?.removeAllRanges()
+    setDraft(null)
+    selectionActions.askInSideChat(text)
+  }
   const bounds = container.current?.closest('.side-panel, .chat-view')?.getBoundingClientRect()
+  const toolbarWidth = draft ? Math.max(0, Math.min(selectionActions?.askInSideChat ? 308 : 154, Math.min(bounds?.width ?? window.innerWidth, window.innerWidth) - 16)) : 0
   const passage = draft?.range.getBoundingClientRect()
   const place = draft && passage ? placeCommentBox({
     passage,
     anchorX: draft.x,
     panel: bounds ? { left: bounds.left, right: bounds.right } : null,
-    viewport: { width: window.innerWidth, height: window.innerHeight }
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    box: selectionActions ? { ...PLAN_COMMENT_BOX, width: toolbarWidth } : undefined
   }) : null
   useOccludesBrowser(Boolean(draft && place && !hidden))
   return (
     <>
       {draft && place && !hidden && createPortal(
-        <div className="selection-comment-box" style={{ left: place.left, top: place.top }} role="dialog" aria-label={label}>
+        selectionActions ? (
+          <div ref={actions} className="selection-comment-box selection-reply-actions"
+            style={{ left: place.left, top: place.top, width: toolbarWidth }} role="group" aria-label={label}>
+            <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={add}>{t('SelectionComment.addToConversation')}</button>
+            {selectionActions.askInSideChat && (
+              <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={askInSideChat}>{t('SelectionComment.askInSideChat')}</button>
+            )}
+          </div>
+        ) : <div className="selection-comment-box" style={{ left: place.left, top: place.top }} role="dialog" aria-label={label}>
           <ChatIcon />
           <input
             ref={input}

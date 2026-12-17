@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { CloseBehavior, CloseBehaviorState, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR } from '../../shared/close-behavior'
+import { AutostartState } from '../../shared/autostart'
 import { t } from './i18n'
 import { MAX_WALLPAPER_BYTES, WallpaperAsset, WallpaperResult } from '../../shared/wallpaper'
 import { z } from 'zod'
@@ -15,6 +16,8 @@ import type { WslFolderRequest, WslFolderResponse } from '../../shared/wsl-folde
 declare global {
   interface Window {
     antumi?: {
+      getAutostart?(): Promise<unknown>
+      setAutostart?(enabled: boolean): Promise<unknown>
       getCloseBehavior?(): Promise<unknown>
       setCloseBehavior?(behavior: unknown): Promise<unknown>
       respondCloseConfirm?(response: unknown): Promise<unknown>
@@ -28,7 +31,6 @@ declare global {
       getCoreEndpoint(): Promise<unknown>
       // Absent from a main older than the renderer.
       appVersion?(): Promise<unknown>
-      setTemporaryPastePending?(pending: boolean): void
       devRunnerAvailable?(): Promise<boolean>
       devRunnerRequest?(target: string, method: string, body?: string): Promise<{ status: number; body: string }>
       wallpaperGet?(): Promise<unknown>
@@ -78,6 +80,7 @@ declare global {
       browserHomepage?(): Promise<unknown>
       browserBounds?(bounds: { x: number; y: number; width: number; height: number }): void
       browserOccluded?(occluded: boolean): Promise<unknown>
+      browserSnapshot?(): Promise<unknown>
       syncPanelShortcuts?(settings: ShortcutSettings): void
       // Moves the traffic lights to the lower title bar; absent from a main older than the renderer.
       compactTitleBar?(compact: boolean): void
@@ -188,9 +191,9 @@ export function putDropped(file: File): Promise<z.infer<typeof Dropped>> | null 
 }
 
 // Saves the choice and restarts the app, so a true answer is seldom seen.
-export async function setBackendLocation(location: BackendLocation): Promise<boolean | 'cancelled'> {
+export async function setBackendLocation(location: BackendLocation): Promise<boolean> {
   const done = await window.antumi?.setBackendLocation?.(location).catch(() => false)
-  return done === 'cancelled' ? done : done === true
+  return done === true
 }
 
 export function canPickFolder(): boolean {
@@ -399,6 +402,17 @@ export function setBrowserOccluded(occluded: boolean): void {
   void window.antumi?.browserOccluded?.(occluded).catch(() => {})
 }
 
+// The last frame of the page on show, as a data URL, for painting behind an overlay while main
+// takes the native view down. Null when the page is not ours to freeze or capture failed.
+export async function snapshotBrowserPage(): Promise<string | null> {
+  try {
+    const frame = await window.antumi?.browserSnapshot?.()
+    return typeof frame === 'string' && frame.startsWith('data:image/') ? frame : null
+  } catch {
+    return null
+  }
+}
+
 // Whether main can read other browsers' bookmarks for import.
 export function canImportBookmarks(): boolean {
   return window.antumi?.bookmarkSources !== undefined
@@ -533,6 +547,21 @@ export function forwardPanelShortcut(shortcut: { action: ShortcutAction; address
 
 export function onPanelShortcut(listener: (shortcut: unknown) => void): () => void {
   return window.antumi?.onPanelShortcut?.(listener) ?? (() => {})
+}
+
+const UNSUPPORTED_AUTOSTART: AutostartState = { supported: false, enabled: false }
+
+// Absent from a main older than the renderer: the setting is simply unavailable.
+export async function getAutostartState(): Promise<AutostartState> {
+  const found = await window.antumi?.getAutostart?.().catch(() => null)
+  const parsed = AutostartState.safeParse(found)
+  return parsed.success ? parsed.data : UNSUPPORTED_AUTOSTART
+}
+
+export async function setAutostartEnabled(enabled: boolean): Promise<AutostartState> {
+  const found = await window.antumi?.setAutostart?.(enabled).catch(() => null)
+  const parsed = AutostartState.safeParse(found)
+  return parsed.success ? parsed.data : UNSUPPORTED_AUTOSTART
 }
 
 const UNSUPPORTED_CLOSE_BEHAVIOR: CloseBehaviorState = { supported: false, behavior: DEFAULT_CLOSE_BEHAVIOR }

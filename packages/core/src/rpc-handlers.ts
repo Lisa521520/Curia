@@ -91,6 +91,7 @@ import { PullRequestService } from './pull-request-service'
 import type { PullRequestStore } from './pull-request-store'
 import { SWEEP_GRACE_MS, type AttachmentSweeper } from './attachment-sweep'
 import { stopTurn } from './turn-stop'
+import type { HistoryConsent } from './history-consent'
 
 const OK = { ok: true } as const
 
@@ -145,8 +146,16 @@ export function createRpcHandlers(
   writeback?: SourceWriteback,
   agentProxy?: AgentProxyService,
   wechat?: WechatRemoteService,
-  memories?: AgentMemoryService
+  memories?: AgentMemoryService,
+  history?: HistoryConsent
 ): RpcHandlers {
+  const desktopHistory = (connection: Connection): HistoryConsent => {
+    if (!connection.historyDesktop || connection.mobile || connection.channelTools) {
+      throw new Rejection('history-desktop-only', '请在 Curia 桌面端管理读取权限。')
+    }
+    if (!history) throw new Rejection('history-consent-unavailable')
+    return history
+  }
   const sourceService = (): SourceService => {
     if (!sources) throw new Rejection('sources-unavailable')
     return sources
@@ -180,7 +189,7 @@ export function createRpcHandlers(
     if (!wechat) throw new Rejection('wechat-unavailable')
     return wechat
   }
-  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), features: CORE_FEATURES.filter((feature) => ((sources || !feature.startsWith('source-')) && (plugins || !feature.startsWith('plugin-')) && (mobile || !feature.startsWith('mobile-')) && !feature.startsWith('channel-') && (routines || !['schedules', 'schedule-images', 'dashboard', 'routines', 'task-auto-run'].includes(feature)) && (feature !== 'todo-overview' || Boolean(todos))) && (feature !== 'agent-proxy' || Boolean(agentProxy)) && (feature !== 'agent-profiles' || Boolean(profiles)) && (feature !== 'squad-member-delegation' || Boolean(profiles && squads)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['squads', 'squad-permission-mode'].includes(feature) || Boolean(squads)) && (feature !== 'squad-calls' || Boolean(squadCalls)) && (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages'].includes(feature) || Boolean(plugins)) && (!['skills-library', 'skills-search', 'skills-activation'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (feature !== 'pull-requests' || Boolean(pullRequests)) && (feature !== 'mobile' || Boolean(mobile)) && (feature !== 'mobile-push-harmony' || Boolean(mobile?.pushesToHarmony())) && (feature !== 'wechat-remote' || Boolean(wechat)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
+  const hello = () => ({ protocolVersion: PROTOCOL_VERSION, serverVersion: packageJson.version, home: { path: homedir(), windows: process.platform === 'win32' }, worktreesDefault: worktrees.defaultRoot(), features: CORE_FEATURES.filter((feature) => ((sources || !feature.startsWith('source-')) && (plugins || !feature.startsWith('plugin-')) && (mobile || !feature.startsWith('mobile-')) && !feature.startsWith('channel-') && (routines || !['schedules', 'schedule-images', 'dashboard', 'routines', 'task-auto-run'].includes(feature)) && (feature !== 'todo-overview' || Boolean(todos))) && (feature !== 'history-consent' || Boolean(history)) && (feature !== 'agent-proxy' || Boolean(agentProxy)) && (feature !== 'agent-profiles' || Boolean(profiles)) && (feature !== 'squad-member-delegation' || Boolean(profiles && squads)) && (!['agent-memory', 'agent-memory-review'].includes(feature) || Boolean(memories)) && (feature !== 'project-star' || Boolean(projectStar)) && (feature !== 'bookmarks' || Boolean(bookmarks)) && (feature !== 'browser-history' || Boolean(browserHistory)) && (feature !== 'browser-sites' || Boolean(browserSites)) && (!['squads', 'squad-permission-mode'].includes(feature) || Boolean(squads)) && (feature !== 'squad-calls' || Boolean(squadCalls)) && (!['plugins', 'plugin-recommendations', 'plugin-packages', 'plugin-pages'].includes(feature) || Boolean(plugins)) && (!['skills-library', 'skills-search', 'skills-activation'].includes(feature) || Boolean(skills)) && (feature !== 'mcp-servers' || Boolean(mcpServers)) && (feature !== 'small-model-stats' || Boolean(smallModels)) && (!['model-providers', 'model-provider-models', 'cc-switch-import'].includes(feature) || Boolean(modelProviders)) && (feature !== 'agent-accounts' || Boolean(accounts)) && (feature !== 'pull-requests' || Boolean(pullRequests)) && (feature !== 'mobile' || Boolean(mobile)) && (feature !== 'mobile-push-harmony' || Boolean(mobile?.pushesToHarmony())) && (feature !== 'wechat-remote' || Boolean(wechat)) && (!['channels', 'channel-readiness', 'channel-tasks', 'channel-task-reports', 'channel-task-cards', 'channel-platform-tools'].includes(feature) || Boolean(channels)) && (feature !== 'attachment-sweep' || Boolean(attachments.sweeper)) && (!['source-writeback', 'source-writeback-lanes', 'source-writeback-per-type'].includes(feature) || Boolean(writeback))) })
   // A conversation opened for a chat platform's asker is core's to speak in: the user reads it,
   // may stop or delete it, and changes nothing else of it from here.
   const notChannel = (id: string): void => {
@@ -291,10 +300,21 @@ export function createRpcHandlers(
     failed: (error) => console.error('[antumi-core] memory review failed', error)
   }) : null
   const formatSuggestions = new FormatSuggestions(quick)
-  conversations.setTitleGenerator(async (conversation, prompt) => (await quick.ask(conversation.agent, prompt,
-    chatSettings.current().titleModels[conversation.agent], {
-      kind: 'title', conversationId: conversation.id, baseline: () => conversations.costBaseline(conversation.id)
-    }, conversations.quickProvider(conversation.id))).text)
+  conversations.setTitleGenerator(async (conversation, prompt) => {
+    // DSH native chats have no Curia quick provider and DSH takes no one-off quick requests, so
+    // asking it for a rewritten title failed on every first reply and left long first messages as
+    // the sidebar title. Fall back to the first non-empty line of the first user message; the
+    // caller cleans quotes and truncates to 40 characters.
+    if (conversation.agent === 'dsh' && !conversations.quickProvider(conversation.id)) {
+      const first = conversations.messages(conversation.id).find((message) => message.role === 'user' && message.text.trim())
+      return first?.text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? ''
+    }
+    const { text } = await quick.ask(conversation.agent, prompt,
+      chatSettings.current().titleModels[conversation.agent], {
+        kind: 'title', conversationId: conversation.id, baseline: () => conversations.costBaseline(conversation.id)
+      }, conversations.quickProvider(conversation.id))
+    return text
+  })
   // The small model rewrites an agent's last reply as an issue's summary when it drafted none.
   writeback?.setCondenser(async (conversationId, platform, reply, guidance, audience) => {
     const conversation = conversations.get(conversationId)
@@ -631,8 +651,12 @@ export function createRpcHandlers(
       }, conversationId ? conversations.quickProvider(conversationId) : undefined)
       return { message: cleanCommitMessage(answer.text), model: answer.model }
     },
-    'system.hello': ({ client }, connection) => {
+    'system.hello': ({ client, historyDesktop }, connection) => {
       if (client?.kind === 'mobile') mobileService().authorize(connection, client.deviceId)
+      if (historyDesktop && !client && !connection.mobile && !connection.channelTools && !connection.historyDesktop) {
+        connection.historyDesktop = true
+        connection.onClose(() => history?.sweep())
+      }
       // A chat platform's tool client belongs to the removed channel service.
       if (client?.kind === 'channel-tools') throw new Rejection('channel-tools-unavailable')
       return hello()
@@ -703,8 +727,21 @@ export function createRpcHandlers(
     'system.setAwakeMode': ({ mode }) => awake.setMode(mode),
     'system.agentProxyStatus': ({ refresh }) => { if (!agentProxy) throw new Rejection('agent-proxy-unavailable'); return agentProxy.status(refresh) },
     'system.testAgentProxy': (params) => { if (!agentProxy) throw new Rejection('agent-proxy-unavailable'); return agentProxy.test(params) },
-    'system.chatSettings': () => chatSettings.current(),
-    'system.setChatSettings': (patch) => chatSettings.update(patch),
+    'system.chatSettings': () => chatSettings.historyAccessUpgraded()
+      ? { ...chatSettings.current(), historyAccessUpgraded: true as const } : chatSettings.current(),
+    'system.setChatSettings': (patch, connection) => {
+      if (patch.historyAccess !== undefined) desktopHistory(connection)
+      return chatSettings.update(patch)
+    },
+    'history.pending': (_, connection) => ({ requests: desktopHistory(connection).pending() }),
+    'history.decide': ({ requestId, allow }, connection) => {
+      desktopHistory(connection).decide(requestId, allow, connection)
+      return OK
+    },
+    'history.query': ({ conversationId, pid, query }, connection) => {
+      if (!history || connection.mobile || connection.channelTools) throw new Rejection('history-consent-unavailable')
+      return history.query(connection, conversationId, pid, query)
+    },
     'knowledge.vaults': () => readObsidianVaults(),
     'knowledge.inspect': ({ path }) => inspectKnowledgeFolder(path),
     'skills.list': () => [...skillsLibrary().list()],
@@ -1219,15 +1256,14 @@ export function createRpcHandlers(
     'discussions.list': () => discussions.list(),
     'discussions.get': ({ id }) => discussions.get(id),
     'discussions.create': (fields) => discussions.create(fields),
-    'discussions.parallel': (fields) => discussions.parallel(fields),
-    'discussions.retryOpening': ({ id, postId }) => discussions.retryOpening(id, postId),
     'discussions.suggestFormat': (ask) => formatSuggestions.suggest(ask),
     'discussions.posts': ({ id }) => discussions.posts(id),
     'discussions.post': ({ id, text, mentions, images, files }) => discussions.post(id, text, mentions, { images, files }),
     'discussions.newTopic': ({ id, text, images, files }) => discussions.newTopic(id, text, { images, files }),
-    'discussions.control': ({ id, action, confirmedAttempts }) => discussions.control(id, action, confirmedAttempts),
+    'discussions.control': ({ id, action }) => discussions.control(id, action),
     'discussions.rename': ({ id, title }) => discussions.rename(id, title),
-    'discussions.addMember': ({ id, member }) => discussions.addMember(id, member),
+    'discussions.setPermission': ({ id, permissionMode, allowBypass }) => discussions.setPermission(id, permissionMode, allowBypass),
+    'discussions.addMember': ({ id, member, allowBypass }) => discussions.addMember(id, member, allowBypass),
     'discussions.removeMember': ({ id, memberId }) => discussions.removeMember(id, memberId),
     'discussions.setProjects': ({ id, projectPaths }) => discussions.setProjects(id, projectPaths),
     'discussions.setPinned': ({ id, pinned }) => discussions.setPinned(id, pinned),

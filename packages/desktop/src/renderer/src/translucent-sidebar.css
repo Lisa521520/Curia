@@ -1,14 +1,17 @@
 /* Only paint changes: no opacity on a container (which would fade icons/text), sizing
    changes, backdrop filters on scroll containers or additional layout wrappers. */
 :root[data-translucent-sidebar] {
-  --sidebar-glass: color-mix(in srgb, var(--palette-bg) 76%, transparent);
-  --sidebar-page-glass: color-mix(in srgb, var(--palette-surface) 76%, transparent);
-  --sidebar-list-glass: var(--sidebar-glass);
+  --sidebar-frame-opacity: 52%;
+  /* The rail, conversation list and settings nav share the frame's single material: no extra
+     light/dark wash that would make the sidebar a different colour from the surrounding frame. */
+  --sidebar-glass: transparent;
+  --sidebar-page-glass: transparent;
+  --sidebar-list-glass: transparent;
 }
 
 /* Browser/older Windows fallback: draw a quiet palette-derived background stage.
    A chosen wallpaper already supplies the same stage and is never replaced. */
-:root[data-translucent-sidebar]:not([data-sidebar-material], [data-backdrop]) .app:is([data-framed], :not([data-framed])) {
+html:root[data-translucent-sidebar]:not([data-sidebar-material], [data-backdrop]) .app:is([data-framed], :not([data-framed])) {
   background:
     radial-gradient(ellipse at 12% 10%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 70%),
     radial-gradient(ellipse at 4% 96%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%),
@@ -25,12 +28,6 @@
 
 /* Native Windows Mica is behind the WebContents. The system remains responsible for
    compositing and respecting the OS transparency setting. */
-:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) {
-  --sidebar-glass: color-mix(in srgb, var(--palette-bg) 30%, transparent);
-  --sidebar-page-glass: color-mix(in srgb, var(--surface) 64%, transparent);
-  --sidebar-list-glass: color-mix(in srgb, var(--bg) 64%, transparent);
-}
-
 :root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]),
 :root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) body {
   background: transparent;
@@ -39,8 +36,29 @@
 /* Paint one uninterrupted window frame under the toolbar, navigation rail and
    status bar, exactly as in opaque mode. The rounded work surfaces sit above
    this darker wash, so their silhouette is visible even with a pale wallpaper. */
-:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app:is([data-framed], :not([data-framed])) {
-  background: linear-gradient(var(--fill-2), var(--fill-2)), var(--sidebar-glass);
+html:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app:is([data-framed], :not([data-framed])) {
+  /* One uniform, genuinely translucent fill over the native acrylic substrate. The blur is
+     composed by DWM (native/curia-glass-window.cs); the page only supplies this theme tint. No
+     left/right radial stage: the rail, list, toolbar and status bar reveal one material. */
+  background: color-mix(in srgb, var(--palette-bg) var(--sidebar-frame-opacity), transparent);
+}
+
+/* The Windows caption is outside .app and otherwise paints its own opaque --bg. Give it the same
+   alpha fill so the window controls belong to the same acrylic frame instead of a separate strip. */
+html:root[data-windows-caption][data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .windows-caption {
+  background: color-mix(in srgb, var(--palette-bg) var(--sidebar-frame-opacity), transparent);
+}
+
+/* The native helper asks DWM for rounded corners and a border-less edge; these CSS rules keep the
+   same silhouette if the helper is unavailable. Maximized/fullscreen windows use square edges. */
+:root[data-windows-caption][data-translucent-sidebar][data-sidebar-material='native']:not([data-caption-maximized], [data-caption-fullscreen]) #root {
+  overflow: hidden;
+  border-radius: 10px;
+}
+/* Fixed caption painting is not clipped by #root's overflow in Chromium. Round its own top edge. */
+:root[data-windows-caption][data-translucent-sidebar][data-sidebar-material='native']:not([data-caption-maximized], [data-caption-fullscreen]) .windows-caption {
+  overflow: hidden;
+  border-radius: 10px 10px 0 0;
 }
 
 :root[data-translucent-sidebar] .app .sidebar { background: transparent; }
@@ -52,7 +70,7 @@
 :root[data-translucent-sidebar] .app :is(.settings, .management-workspace) { background: transparent; }
 :root[data-translucent-sidebar] .app :is(.settings-nav, .management-nav) { background: var(--sidebar-page-glass); }
 
-/* The main content and native caption remain opaque. */
+/* The main content remains opaque; the caption shares the frame material above. */
 :root[data-translucent-sidebar]:not([data-backdrop]) .app :is(.settings-content, .management-content) { background: var(--surface); }
 :root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app :is(.sidebar-navigation, .title-bar, .statusbar) {
   background: transparent;
@@ -61,7 +79,13 @@
 /* A low-contrast inset outline keeps the rounded boundary legible when a system
    wallpaper happens to be almost the same colour as the current theme. An
    outline does not change the pane dimensions, gutter or resize hit areas. */
-:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app[data-framed] :is(.settings, .management-workspace, .sidebar-conversations) {
-  outline: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app[data-framed] :is(.settings, .management-workspace) {
+  outline: 1px solid var(--border);
   outline-offset: -1px;
+}
+
+/* No opaque near-white canvas pooled between the rounded panes: the split's gap and corner fillets
+   show the same native frame material as the title/status bars. Content panes stay white. */
+:root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app[data-framed] .conversation-split {
+  background: transparent;
 }

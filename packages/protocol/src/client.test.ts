@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { RpcError, createRpcClient } from './client'
+import { describe, expect, it, vi } from 'vitest'
+import { PROTOCOL_VERSION } from './rpc'
+import { RpcError, connectRpc, createRpcClient } from './client'
 
 describe('createRpcClient', () => {
   it('resolves results and rejects errors by request id', async () => {
@@ -53,5 +54,49 @@ describe('createRpcClient', () => {
     client.on('system.environmentChanged', ({ environment }) => seen.push(environment))
     client.receive(JSON.stringify({ jsonrpc: '2.0', method: 'system.environmentChanged', params: { environment } }))
     expect(seen).toEqual([expected])
+  })
+})
+
+
+describe('connectRpc', () => {
+  it('registers only the connection explicitly configured to receive history requests', async () => {
+    const registrations: unknown[] = []
+    class Socket {
+      onopen?: () => void
+      onmessage?: (event: { data: string }) => void
+      onclose?: () => void
+
+      constructor() {
+        queueMicrotask(() => this.onopen?.())
+      }
+
+      send(frame: string) {
+        const request = JSON.parse(frame)
+        registrations.push(request.params)
+        this.onmessage?.({
+          data: JSON.stringify({
+            jsonrpc: '2.0', id: request.id,
+            result: { protocolVersion: PROTOCOL_VERSION, serverVersion: 'test', features: [] }
+          })
+        })
+      }
+
+      close() {
+        this.onclose?.()
+      }
+    }
+    vi.stubGlobal('WebSocket', Socket)
+    try {
+      const ordinary = await connectRpc('ws://localhost')
+      ordinary.close()
+      const desktop = await connectRpc('ws://localhost', undefined, { historyDesktop: true })
+      desktop.close()
+      expect(registrations).toEqual([
+        { protocolVersion: PROTOCOL_VERSION },
+        { protocolVersion: PROTOCOL_VERSION, historyDesktop: true }
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

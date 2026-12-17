@@ -303,6 +303,10 @@ export class ChatHost {
     return this.liveOf(conversationId)?.driver.activity() ?? null
   }
 
+  activeTurnRef(conversationId: string): string | null {
+    return this.liveOf(conversationId)?.driver.activeTurnRef?.() ?? null
+  }
+
   lastTurn(conversationId: string): Conversation['lastTurn'] {
     return this.liveOf(conversationId)?.lastTurn ?? null
   }

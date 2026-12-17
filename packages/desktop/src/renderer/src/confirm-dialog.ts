@@ -6,6 +6,7 @@ export type ConfirmRequest = {
   // The action itself, as the button names it: 「删除」, not 「确定」.
   confirm: string
   cancel?: string
+  focusCancel?: boolean
   // Losing something the user cannot get back.
   danger?: boolean
   // Something more to do along with it, ticked or not to begin with; askConfirmWithOption reads it back.

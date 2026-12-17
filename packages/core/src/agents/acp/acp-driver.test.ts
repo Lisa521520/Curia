@@ -196,6 +196,19 @@ describe('ACP without a dialect of its own', () => {
     expect(() => driver.setOption('permissionMode', 'readOnly')).toThrow()
   })
 
+  it('takes changes mid-turn only when the stage allows options while busy', () => {
+    const blocked = opened()
+    blocked.apply({ dir: 'out', at: 3, frame: blocked.send('hello').logged })
+    expect(() => blocked.setOption('permissionMode', 'plan')).toThrow(expect.objectContaining({ reason: 'chat-busy' }))
+
+    // DSH announces optionsWhileBusy: its ACP control takes model/effort from the next model step
+    // and its permission presets mid-turn, so the driver sends the change without waiting.
+    const busy = opened({ ...OPTIONS, optionsWhileBusy: true })
+    busy.apply({ dir: 'out', at: 3, frame: busy.send('hello').logged })
+    const [mode] = busy.setOption('permissionMode', 'plan')
+    expect(Request.parse(mode)).toMatchObject({ method: 'session/set_mode', params: { sessionId: 'session', modeId: 'plan' } })
+  })
+
   it('counts a turn\'s tokens as its answer reports them, cache in the input and reasoning in the output', () => {
     const driver = opened()
     const turn = (n: number, usage: unknown, cost?: number) => {
@@ -331,6 +344,37 @@ describe('ACP agents that run a little off the standard', () => {
     due(driver)
     receive(driver, { id: 'plain-session', error: { code: -32000, message: 'Authentication required' } })
     expect(driver.failure()).toBe('Plain 未登录，请先在终端里登录后重试')
+  })
+
+  it('explains a refused session open with the agent’s own error, not its stderr', () => {
+    const driver = new AcpDriver(plain, 'stage', OPTIONS)
+    due(driver)
+    receive(driver, { id: 'plain-init', result: { protocolVersion: 1 } })
+    due(driver)
+    receive(driver, { id: 'plain-session', error: { code: -32603, message: 'Internal error', data: { details: 'session "s1" is already owned by an active write handle' } } })
+    expect(driver.failure()).toBe('session/new: session "s1" is already owned by an active write handle')
+    expect(driver.explainFailure?.('dsh: warning: unrelated startup notice\ninfo: model listing')).toBe('session/new: session "s1" is already owned by an active write handle')
+  })
+
+  it('names same-named models after the group that lists them, leaving unique names alone', () => {
+    const driver = new AcpDriver(plain, 'stage', OPTIONS)
+    due(driver)
+    receive(driver, { id: 'plain-init', result: { protocolVersion: 1 } })
+    due(driver)
+    receive(driver, { id: 'plain-session', result: { sessionId: 'session', configOptions: [{
+      id: 'model', name: 'Model', category: 'model', currentValue: '["api","flash"]', options: [
+        { group: 'api', name: 'DeepSeek API', options: [{ value: '["api","flash"]', name: 'DeepSeek-V4.1-Flash' }, { value: '["api","pro"]', name: 'DeepSeek-V4-Pro' }] },
+        { group: 'account', name: 'DeepSeek Account', options: [{ value: '["account","flash"]', name: 'DeepSeek-V4.1-Flash' }, { value: '["account","pro"]', name: 'DeepSeek-V4-Pro' }] },
+        { group: 'kimi', name: 'Kimi (Moonshot API)', options: [{ value: '["kimi","k1"]', name: 'Kimi K3.1 Pro' }] }
+      ]
+    }] } })
+    expect(items(driver, 'state').at(-1)).toMatchObject({ models: [
+      { id: '["api","flash"]', label: 'DeepSeek-V4.1-Flash · DeepSeek API' },
+      { id: '["api","pro"]', label: 'DeepSeek-V4-Pro · DeepSeek API' },
+      { id: '["account","flash"]', label: 'DeepSeek-V4.1-Flash · DeepSeek Account' },
+      { id: '["account","pro"]', label: 'DeepSeek-V4-Pro · DeepSeek Account' },
+      { id: '["kimi","k1"]', label: 'Kimi K3.1 Pro' }
+    ] })
   })
 
   it('names an untitled approval after the call it announced, and shows a subagent’s brief once it streams in', () => {

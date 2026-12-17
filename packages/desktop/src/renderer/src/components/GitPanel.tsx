@@ -19,7 +19,7 @@ import { Popover } from './Popover'
 // A non-Git folder is a normal selection mistake, not a product issue.
 export function gitPanelFailure(failure: unknown): { message: string; reportable: boolean } {
   const reason = failure instanceof RpcError ? failure.reason : null
-  return { message: failure instanceof Error ? failure.message : String(failure), reportable: reason !== 'repo-not-git' }
+  return { message: failure instanceof Error ? failure.message : String(failure), reportable: reason !== 'repo-not-git' && reason !== 'git-wsl-folder' }
 }
 
 // The last project each path read as, shown while it is read again: reopening the panel or switching

@@ -1,11 +1,11 @@
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelId } from '../discussion-model-identity'
 import { useEffect, useMemo, useState } from 'react'
-import type { AgentKind, ChatCatalog } from '@antumi/protocol'
+import type { AgentKind, ChatCatalog, ModelProvider } from '@antumi/protocol'
 import { resolveModel } from '../agent-models'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
-import { catalogKey, dshRoute, servingProviders } from '../model-provider-choice'
+import { catalogKey, dshRoute } from '../model-provider-choice'
 import { ChatModelPicker, modelMeta, type ModelOption, type PickerSize } from './ChatPicker'
 import { effortLabel } from './ChatOptionsBar'
 
@@ -13,7 +13,7 @@ type ModelSelection = { modelProvider?: string; model?: string; effort?: string 
 type RoutedModel = { option: ModelOption; provider?: string; model?: string }
 const keyOf = (provider?: string, model?: string) => JSON.stringify([provider ?? null, model ?? null])
 
-export function DiscussionModels({ agent, selection, catalog, providersSupported, invalidEffort, busy, placement, size, onChange }: {
+export function DiscussionModels({ agent, selection: incomingSelection, catalog, providersSupported, invalidEffort, busy, placement, size, onChange }: {
   agent: AgentKind
   selection: ModelSelection
   catalog: ChatCatalog | null | undefined
@@ -25,8 +25,10 @@ export function DiscussionModels({ agent, selection, catalog, providersSupported
   onChange: (selection: ModelSelection) => void
 }) {
   const rpc = useCore((state) => state.rpc)
-  const configured = useCore((state) => state.modelProviders)
-  const providers = useMemo(() => agent === 'dsh' && providersSupported ? servingProviders(configured, agent) : [], [agent, configured, providersSupported])
+  // DSH runs on its own configuration: never offer Curia providers here, and treat a legacy
+  // modelProvider on the selection as absent (picking a model then clears it in the caller).
+  const selection = agent === 'dsh' && incomingSelection.modelProvider ? { ...incomingSelection, modelProvider: undefined } : incomingSelection
+  const providers = useMemo<ModelProvider[]>(() => [], [])
   const [catalogs, setCatalogs] = useState<Record<string, ChatCatalog | null>>({})
   useEffect(() => {
     if (!rpc) return

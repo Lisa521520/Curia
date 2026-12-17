@@ -186,6 +186,16 @@ describe('delegation surfaces', () => {
     expect(one).not.toContain('工作中 1')
   })
 
+  it('counts queued, starting and cancelled delegations separately from ongoing and finished work', () => {
+    const states = ['completed', 'running', 'queued', 'queued', 'queued'] as const
+    const calls = states.map((state, index) => ({ ...call, id: String(index), state }))
+    const batch = renderGroup(calls)
+    expect(batch).toContain('aria-label="委派 5 个智能体"')
+    expect(batch).toContain('工作中 1 · 排队 3 · 完成 1')
+    expect(batch).not.toContain('工作中 4')
+    expect(renderGroup([{ ...call, id: 'a', state: 'starting' }, { ...call, id: 'b', state: 'cancelled' }])).toContain('启动中 1 · 已取消 1')
+  })
+
   it('hides delegation tabs and empty inspector entries before the first record arrives', () => {
     useCore.setState({ conversationInspectorTab: 'delegation', taskInspectorTab: 'delegation' })
     for (const calls of [null, []]) {
