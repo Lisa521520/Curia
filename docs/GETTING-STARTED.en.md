@@ -44,7 +44,7 @@ dsh --version
 
 Restart Curia. In Settings → Agents, detect and enable DeepSeek Harness. Click Check local models to list local models; the first check may prepare the runtime and download dependencies. It does not send a chat message.
 
-Detecting the CLI does not prove that an account is signed in, a provider is authorized or a model actually responds. If no models are listed, check your own DSH provider configuration or configure a compatible provider in Curia. If only the DSH desktop application was found, install the standalone npm CLI above. Do not assume an unvalidated alpha release is compatible.
+Detecting the CLI does not prove that an account is signed in, a provider is authorized or a model actually responds. If no models are listed, check your own DSH provider configuration or configure a compatible provider in Curia. DSH desktop 0.2.2-rc.5 and newer can be used directly on Windows; older desktop versions need the standalone npm CLI above. Do not assume an unvalidated alpha release is compatible.
 
 See [the DSH integration notes](DEEPSEEK.md) (Chinese) and the [official DeepSeek Harness repository](https://github.com/deepseek-ai/deepseek-harness). Curia prepares its dedicated profile when needed; do not copy a maintainer's populated profile, credentials or caches.
 

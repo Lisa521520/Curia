@@ -3,7 +3,7 @@
 
 [返回新手指南](GETTING-STARTED.md) · [DSH 官方项目](https://github.com/deepseek-ai/deepseek-harness)
 
-当前 Curia 的 DSH 验证版本是 `0.2.2-rc.5`。新用户先安装 Node.js 24.x（该 DSH 版本要求至少 24.9.0）和 pnpm，再固定安装这个版本。DSH 本身为独立 CLI，不随 Curia 安装。设置 → 智能体 显示检测到的 CLI 版本；能否开启会话取决于实际启动、ACP 握手和服务商授权。
+当前 Curia 的 DSH 验证版本是 `0.2.2-rc.5`。新用户先安装 Node.js 24.x（该 DSH 版本要求至少 24.9.0）和 pnpm，再固定安装这个版本的独立 CLI；Windows 上已安装的 DeepSeek Harness 桌面版 `0.2.2-rc.5` 及以后，Curia 也会直接检测并使用其内置 CLI。设置 → 智能体 显示检测到的 CLI 版本；能否开启会话取决于实际启动、ACP 握手和服务商授权。
 
 ```sh
 node --version
@@ -22,7 +22,7 @@ dsh --version
 新建会话时选不了模型，模型栏旁会写明原因，点「去设置」到 设置 → 智能体 处理：
 
 - **会话启动失败**：新版或预发布版可能改变 ACP 或插件接口；不建议新手直接选择未验证的 alpha 版本。Curia 记着自己验证到的 DSH 版本（现为 `0.2.2-rc.5`）：已装的版本或 npm 的 `latest` 比它新时，设置 → 智能体 会写明，升级照常可用，旁边给出退回的命令。`0.2.3-alpha.2` 目前过不了下面的运行时集成检查。升级后无法使用，可以用 `npm install -g @deepseek-ai/dsh@<版本号>` 退回此前能用的版本。
-- **Windows 只找到桌面版**：用上面的命令安装 npm 版。如果桌面版命令排在 PATH 前面，Curia 会继续查找并使用 PATH 上能正常报告版本的 npm 版。
+- **Windows 只找到较旧的桌面版**：`0.2.2-rc.5` 及以后可直接使用；更旧版本用上面的命令安装 npm 版。如果较旧桌面版命令排在 PATH 前面，Curia 会继续查找并使用 PATH 上能正常报告版本的 npm 版。
 - **DeepSeek Harness 首次准备失败**：首次使用要安装随 Curia 提供的运行时插件，DSH 用 pnpm 从网络下载依赖。请先确认 `pnpm --version` 能运行（`npm install -g pnpm`），网络能访问 npm 源，然后关掉新会话页重新打开即可重试，已有配置不会被清理。
 - **尚未安装 Agent**：执行上面的安装命令后，在 设置 → 智能体 里重新检测。
 

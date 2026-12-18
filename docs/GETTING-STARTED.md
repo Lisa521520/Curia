@@ -49,7 +49,7 @@ dsh --version
 - 重新检测，确保可识别 CLI 版本，并启用该智能体。
 - 可以点击「验证本机模型」，读取模型目录。此操作本身不发送对话消息；首次可能下载并准备运行时，需等待完成。
 - 如果没有模型，先检查自己的 DSH 模型服务商或继续下一节在 Curia 中添加服务商。检测到 CLI 不等于账号已登录、API 可用或模型调用已通过。
-- 如果只装了 DSH 桌面版，仍可按上述方式装独立 npm CLI。运行时准备和版本兼容见 [DSH 接入说明](DEEPSEEK.md)。不要把未验证的 alpha 版本当成兼容版本。
+- Windows 上的 DSH 桌面版 `0.2.2-rc.5` 及以后可以直接使用其内置 CLI；更旧的桌面版仍可按上述方式安装独立 npm CLI。运行时准备和版本兼容见 [DSH 接入说明](DEEPSEEK.md)。不要把未验证的 alpha 版本当成兼容版本。
 
 DSH 的安装与本机配置由 [DeepSeek Harness 官方项目](https://github.com/deepseek-ai/deepseek-harness) 提供。Curia 的专用 profile 会在需要时自动准备，不要复制维护者的 profile、API Key 或运行缓存。
 
