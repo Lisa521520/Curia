@@ -632,6 +632,7 @@ export const MESSAGES = {
   "ResumableSessions.search": {"zh": "搜索历史会话", "en": "Search session history"},
   "ResumableSessions.noMatches": {"zh": "没有匹配的历史会话。", "en": "No matching sessions."},
   "ResumableSessions.empty": {"zh": "暂无可继续的历史会话。", "en": "No sessions available to continue."},
+  "ResumableSessions.loadFailed": {"zh": "未能读取历史会话。", "en": "Couldn’t load session history."},
   "ResumableSessions.title": {"zh": "继续最近的会话", "en": "Continue recent conversations"},
   "ResumableSessions.found": {"zh": "在这台电脑上找到 {count} 个 {agents} 会话，挑一个接着聊吧。", "en": "Found {count} {agents} {count, plural, one {session} other {sessions}} on this computer. Pick one to continue."},
   "ResumableSessions.resume": {"zh": "接着聊", "en": "Continue"},
