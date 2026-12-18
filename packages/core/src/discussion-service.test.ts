@@ -600,12 +600,12 @@ describe('DiscussionService', () => {
   })
 
   it('binds full access to explicit confirmation for the group and every new member', async () => {
-    await expect(discussions.create(fields({ permissionMode: 'bypass' }))).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+    await expect(discussions.create(fields({ permissionMode: 'bypass' }))).rejects.toMatchObject({ reason: 'chat-option-invalid', message: '全部放行需要明确确认' })
     const group = await discussions.create(fields({ maxRounds: 1 }))
     await until(() => state(group.id) === 'done')
-    await expect(discussions.setPermission(group.id, 'bypass')).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+    await expect(discussions.setPermission(group.id, 'bypass')).rejects.toMatchObject({ reason: 'chat-option-invalid', message: '全部放行需要明确确认' })
     await discussions.setPermission(group.id, 'bypass', true)
-    await expect(discussions.addMember(group.id, { agent: 'claude', name: 'Dee' })).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+    await expect(discussions.addMember(group.id, { agent: 'claude', name: 'Dee' })).rejects.toMatchObject({ reason: 'chat-option-invalid', message: '全部放行需要明确确认' })
     const joined = await discussions.addMember(group.id, { agent: 'claude', name: 'Dee' }, true)
     for (const m of joined.members) expect(conversations.allowsBypass(m.conversationId)).toBe(true)
     await discussions.setPermission(group.id, 'ask')
