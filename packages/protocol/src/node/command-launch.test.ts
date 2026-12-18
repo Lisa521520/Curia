@@ -74,6 +74,18 @@ describe('planLaunch on Windows', () => {
     })
   })
 
+  it.each([
+    ['exe', DSH_DESKTOP_SHIM.replace('..\\..\\..\\..\\DeepSeek Harness.exe', '..\\..\\..\\..\\Windows\\System32\\cmd.exe'), 'C:\\DSH\\Windows\\System32\\cmd.exe'],
+    ['script', DSH_DESKTOP_SHIM.replace('..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js', '..\\..\\..\\app.asar\\..\\evil.js'), 'C:\\DSH\\resources\\evil.js']
+  ])('refuses a DeepSeek Harness launcher whose %s points outside the app layout', (_, shim, target) => {
+    const host = windows({
+      'C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd': shim,
+      'C:\\DSH\\DeepSeek Harness.exe': '',
+      [target]: ''
+    })
+    expect(() => planLaunch('C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd', [], 'C:\\work', env, host)).toThrow('command-needs-shell')
+  })
+
   it('runs an npm shim through node, without cmd', () => {
     const host = windows({
       'C:\\npm\\codex': '#!/bin/sh',
@@ -185,12 +197,32 @@ describe('Windows Codex desktop update', () => {
     expect(host.codexMsix.registeredLocation).toHaveBeenCalledOnce()
   })
 
+  it('accepts registered Store packages under Program Files and drive-root WindowsApps', () => {
+    for (const dir of [
+      'C:\\Program Files\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0',
+      'C:\\Program Files (x86)\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0',
+      'C:\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0',
+      'D:\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0'
+    ]) {
+      const installed = dir + '\\app\\resources\\codex.exe'
+      expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, machine({ [installed]: '' }, null, dir))).toBe(installed)
+    }
+  })
+
   it('uses only a real executable from an official registered Codex package as fallback', () => {
     for (const host of [
       machine({}, null, null),
       machine({}, null, 'C:\\untrusted'),
       machine({}, null, current)
     ]) expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, host)).toBeNull()
+  })
+
+  it('refuses a package under a decoy WindowsApps folder outside an official root', () => {
+    const decoy = 'C:\\Temp\\WindowsApps\\OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0'
+    const decoyExe = decoy + '\\app\\resources\\codex.exe'
+    expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, machine({ [decoyExe]: '' }, null, decoy))).toBeNull()
+    // A decoy link target is skipped; the verified registered package is used instead.
+    expect(resolveCommand('codex', 'C:\\work', env, machine({ [executable]: '', [decoyExe]: '' }, decoyExe, current))).toBe(executable)
   })
 })
 

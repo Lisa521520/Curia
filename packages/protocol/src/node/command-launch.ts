@@ -25,12 +25,29 @@ function isFile(file: string): boolean {
 }
 
 const CODEX_PACKAGE_FAMILY = 'OpenAI.Codex_2p2nqsd0c76g0'
-// Only the registered official desktop package, not an arbitrary similarly named folder.
-const CODEX_PACKAGE_DIR = /^[a-z]:\\(?:[^\\]+\\)*WindowsApps\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_(?:x64|arm64|x86)__2p2nqsd0c76g0$/i
+// Only the registered official desktop package under a standard WindowsApps root (Program Files,
+// either architecture, or a drive root where Windows can install Store packages), not an arbitrary
+// similarly named folder elsewhere.
+const CODEX_PACKAGE_DIR = /^([a-z]:\\(?:[^\\]+\\)*WindowsApps)\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_(?:x64|arm64|x86)__2p2nqsd0c76g0$/i
+const STANDARD_WINDOWS_APPS = /^[a-z]:(?:\\Program Files(?: \(x86\))?)?\\WindowsApps$/i
+
+function officialWindowsApps(root: string): boolean {
+  if (STANDARD_WINDOWS_APPS.test(root)) return true
+  return ['ProgramFiles', 'ProgramW6432', 'ProgramFiles(x86)'].some((name) => {
+    const base = process.env[name]?.trim()
+    if (!base || !/^[a-z]:\\/i.test(base)) return false
+    return path.win32.normalize(path.win32.join(base, 'WindowsApps')).toLowerCase() === path.win32.normalize(root).toLowerCase()
+  })
+}
+
+function officialCodexPackageDir(dir: string): boolean {
+  const found = CODEX_PACKAGE_DIR.exec(dir)
+  return found?.[1] !== undefined && officialWindowsApps(found[1])
+}
 
 function registeredCodexBinary(host: LaunchHost): string | null {
   const registered = host.codexMsix?.registeredLocation()
-  if (!registered || !CODEX_PACKAGE_DIR.test(registered)) return null
+  if (!registered || !officialCodexPackageDir(registered)) return null
   const executable = path.win32.join(registered, 'app', 'resources', 'codex.exe')
   return host.isExecutable(executable) ? executable : null
 }
@@ -67,9 +84,9 @@ function resolveStaleCodexLink(file: string, host: LaunchHost): string | null {
   const resources = path.win32.dirname(old)
   const packageDir = path.win32.dirname(path.win32.dirname(resources))
   if (path.win32.join(packageDir, 'app', 'resources', 'codex.exe').toLowerCase() !== old.toLowerCase() ||
-    !CODEX_PACKAGE_DIR.test(packageDir) || host.isExecutable(old)) return null
+    !officialCodexPackageDir(packageDir) || host.isExecutable(old)) return null
   const registered = msix.registeredLocation()
-  if (!registered || !CODEX_PACKAGE_DIR.test(registered)) return null
+  if (!registered || !officialCodexPackageDir(registered)) return null
   const executable = path.win32.join(registered, 'app', 'resources', 'codex.exe')
   return host.isExecutable(executable) ? executable : null
 }
@@ -209,6 +226,8 @@ const UNSAFE_SHIM_PATH = /[%^&|<>":\r\n]/
 
 export type WindowsShim = { kind: 'node'; script: string; nodePath?: string } | { kind: 'direct'; target: string } | { kind: 'dsh-desktop'; exe: string; script: string }
 
+// Generated shims legitimately use `..` (pnpm's `..\@scope\pkg\...` and the DSH desktop launcher's
+// `..\..\..\..\DeepSeek Harness.exe`), so only known shim shapes and the DSH layout are accepted.
 const plainRelative = (spelled: string) => !UNSAFE_SHIM_PATH.test(spelled) && !path.win32.isAbsolute(spelled)
 
 // What a generated shim runs, with paths as it spells them (relative to its own folder); null
@@ -276,9 +295,16 @@ function resolveWindowsShim(file: string, args: readonly string[], env: NodeJS.P
   if (shim?.kind === 'dsh-desktop') {
     const exe = path.win32.resolve(dir, shim.exe)
     const script = path.win32.resolve(dir, shim.script)
+    // The launcher's `..` segments are the DSH install layout: the app exe is four levels above
+    // resources/runtime/cli/bin, and the CLI script is three levels above it inside app.asar.
+    // Anchor both paths to that layout so a crafted shim cannot point them elsewhere.
+    const app = path.win32.resolve(dir, '..', '..', '..', '..')
+    const expectedExe = path.win32.join(app, 'DeepSeek Harness.exe')
+    const expectedScript = path.win32.join(app, 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
+    const same = (left: string, right: string) => path.win32.normalize(left).toLowerCase() === path.win32.normalize(right).toLowerCase()
     // The CLI script sits inside the desktop app's app.asar, which plain Node cannot stat.
     // The shim itself names it and the app executable is the real launch target.
-    return /\.exe$/i.test(exe) && host.isFile(exe)
+    return same(exe, expectedExe) && same(script, expectedScript) && host.isFile(exe)
       ? { file: exe, args: ['--expose-internals', script, ...args], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
       : null
   }

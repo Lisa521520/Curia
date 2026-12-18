@@ -1,9 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { randomBytes } from 'node:crypto'
+import { request as httpRequest } from 'node:http'
 import net from 'node:net'
 import { z } from 'zod'
 import type { AgentKind } from '../agent'
-import type { CoreEndpoint } from '../rpc'
-import { readCoreEndpoint } from './core-endpoint'
+import { PROTOCOL_VERSION, coreUrl, type CoreEndpoint } from '../rpc'
+import { readCoreEndpoint, removeCoreEndpoint } from './core-endpoint'
 import { daemonSchemas } from './daemon-protocol'
 import { antumiPaths } from './paths'
 import { compareVersions } from '../version-order'
@@ -22,23 +24,170 @@ function replaces(running: string | undefined, version: string, rule: ReplaceRul
 // The rules for replacing a running daemon and core with an app's own, on plain Node: the desktop
 // app runs them on this machine, and backend-control inside a WSL distro.
 
-function reachable(port: number): Promise<boolean> {
+// A core.json can outlive its core when the process is killed outright. A port, and the pid
+// beside it, may then belong to something else entirely; only the core that wrote the token can
+// answer system.hello, so nothing is stopped until it has.
+const CORE_HELLO_TIMEOUT_MS = 1500
+const CORE_HANDSHAKE_TIMEOUT_MS = 1000
+const CoreHello = z.object({ protocolVersion: z.number().int().positive(), serverVersion: z.string() })
+const CoreReply = z.object({ id: z.unknown(), result: z.unknown().optional(), error: z.unknown().optional() })
+
+type CoreProbe = 'core' | 'stale' | 'unknown'
+type HelloProbe = 'core' | 'mismatch' | 'timeout' | 'invalid' | 'no-websocket' | 'transport'
+type HandshakeProbe = 'core-like' | 'unrelated' | 'unknown'
+
+function probeHello(endpoint: CoreEndpoint): Promise<HelloProbe> {
   return new Promise((resolve) => {
-    const socket = net.connect({ port, host: '127.0.0.1' })
-    const settle = (ok: boolean) => {
-      socket.destroy()
-      resolve(ok)
+    if (typeof WebSocket !== 'function') {
+      resolve('no-websocket')
+      return
     }
-    socket.setTimeout(800, () => settle(false))
-    socket.once('connect', () => settle(true))
-    socket.once('error', () => settle(false))
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let socket: WebSocket | undefined
+    let opened = false
+    const settle = (probe: HelloProbe) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      try {
+        socket?.close()
+      } catch {
+        // The probe is done either way.
+      }
+      resolve(probe)
+    }
+    try {
+      socket = new WebSocket(coreUrl(endpoint))
+    } catch {
+      settle('invalid')
+      return
+    }
+    timer = setTimeout(() => settle('timeout'), CORE_HELLO_TIMEOUT_MS)
+    socket.onopen = () => {
+      opened = true
+      try {
+        socket?.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'system.hello', params: { protocolVersion: PROTOCOL_VERSION } }))
+      } catch {
+        settle('mismatch')
+      }
+    }
+    socket.onmessage = (event) => {
+      let raw: unknown
+      try {
+        raw = JSON.parse(String(event.data))
+      } catch {
+        settle('mismatch')
+        return
+      }
+      const reply = CoreReply.safeParse(raw)
+      if (!reply.success) {
+        settle('mismatch')
+        return
+      }
+      if (reply.data.id !== 1) return
+      const hello = CoreHello.safeParse(reply.data.result)
+      if (reply.data.error !== undefined || !hello.success ||
+          hello.data.protocolVersion !== endpoint.protocolVersion ||
+          (endpoint.version !== undefined && hello.data.serverVersion !== endpoint.version)) {
+        settle('mismatch')
+        return
+      }
+      settle('core')
+    }
+    socket.onerror = () => settle(opened ? 'mismatch' : 'transport')
+    socket.onclose = () => settle(opened ? 'mismatch' : 'transport')
   })
 }
 
-// The core serving this home, if one answers on its port.
-export async function runningCore(home?: string): Promise<CoreEndpoint | null> {
+// The WebSocket never opened, so ask the same endpoint with an ordinary upgrade request: a Curia
+// core rejecting the stored token (401/403) or accepting an upgrade is core-like and keeps its
+// file; a refused connection or a non-WebSocket answer is something else entirely.
+function probeHandshake(endpoint: CoreEndpoint): Promise<HandshakeProbe> {
+  return new Promise((resolve) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let request: ReturnType<typeof httpRequest> | undefined
+    let closeSocket: (() => void) | null = null
+    const settle = (probe: HandshakeProbe) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      closeSocket?.()
+      try {
+        request?.destroy()
+      } catch {
+        // The probe is done either way.
+      }
+      resolve(probe)
+    }
+    try {
+      const url = new URL(coreUrl(endpoint))
+      request = httpRequest({
+        hostname: url.hostname,
+        port: Number(url.port),
+        path: `${url.pathname}${url.search}`,
+        headers: {
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+          'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+          'Sec-WebSocket-Version': '13'
+        }
+      })
+    } catch {
+      settle('unrelated')
+      return
+    }
+    timer = setTimeout(() => settle('unknown'), CORE_HANDSHAKE_TIMEOUT_MS)
+    request.on('upgrade', (_response, socket) => {
+      socket.on('error', () => {})
+      closeSocket = () => socket.destroy()
+      settle('core-like')
+    })
+    request.on('response', (response) => {
+      response.on('error', () => {})
+      response.resume()
+      settle(response.statusCode === 401 || response.statusCode === 403 ? 'core-like' : 'unrelated')
+    })
+    request.on('error', (error) => {
+      const code = error instanceof Error && 'code' in error ? String(error.code) : ''
+      settle(code === 'ECONNREFUSED' || code === 'ENOENT' || code === 'ECONNRESET' || code === 'EPIPE' || code === 'ECONNABORTED' ? 'unrelated' : 'unknown')
+    })
+    request.end()
+  })
+}
+
+async function probeCore(endpoint: CoreEndpoint): Promise<CoreProbe> {
+  const hello = await probeHello(endpoint)
+  if (hello === 'core') return 'core'
+  if (hello === 'invalid') return 'stale'
+  if (hello === 'transport') {
+    const handshake = await probeHandshake(endpoint)
+    return handshake === 'unrelated' ? 'stale' : 'unknown'
+  }
+  // A timeout, a WebSocket that opened and then failed identity, or no WebSocket implementation
+  // proves nothing: leave the file and pid alone rather than starting a second core.
+  return 'unknown'
+}
+
+export type CoreStatus = { state: 'core'; endpoint: CoreEndpoint } | { state: 'stale' | 'unknown' }
+
+// Whether the core this home's core.json names is still serving it. Only a stale file is removed;
+// a probe that timed out or failed after answering as a core-like service leaves it, so callers do
+// not start a second core or report a live one stopped.
+export async function coreStatus(home?: string): Promise<CoreStatus> {
   const endpoint = await readCoreEndpoint(home)
-  return endpoint !== null && (await reachable(endpoint.port)) ? endpoint : null
+  if (endpoint === null) return { state: 'stale' }
+  const probe = await probeCore(endpoint)
+  if (probe === 'core') return { state: 'core', endpoint }
+  if (probe === 'stale') await removeCoreEndpoint(endpoint.pid, home).catch(() => {})
+  return { state: probe === 'stale' ? 'stale' : 'unknown' }
+}
+
+// The core serving this home, once it proves it is one; unknown leaves the file and pid untouched.
+export async function runningCore(home?: string): Promise<CoreEndpoint | null> {
+  const status = await coreStatus(home)
+  return status.state === 'core' ? status.endpoint : null
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -104,15 +253,21 @@ export async function retireOldDaemon(version: string, home?: string, rule: Repl
 
 // Asks an older core to leave, and waits for it to: it closes its server and removes its endpoint
 // file on SIGTERM. Sessions live in the daemon, so the agents it served run on; the new core takes
-// them up again. True once its process is gone.
-async function retireCore(endpoint: CoreEndpoint, version: string): Promise<boolean> {
+// them up again. The endpoint must already have answered as this home's core. True once its
+// process is gone.
+async function retireCore(endpoint: CoreEndpoint, version: string, home?: string): Promise<boolean> {
   console.log(`[antumi] core ${endpoint.version ?? '(unversioned)'} is older than this app (${version}); replacing it`)
+  let gone: boolean
   try {
     process.kill(endpoint.pid, 'SIGTERM')
+    gone = await exited(endpoint.pid)
   } catch {
-    return !alive(endpoint.pid)
+    gone = !alive(endpoint.pid)
   }
-  return exited(endpoint.pid)
+  // Windows ends a process without letting it remove its core.json; a verified core that is gone
+  // must not leave a pointer another process can be mistaken for.
+  if (gone) await removeCoreEndpoint(endpoint.pid, home).catch(() => {})
+  return gone
 }
 
 // Whether a process still exists: only ESRCH says it does not (EPERM is one of someone else's).
@@ -140,11 +295,17 @@ export async function daemonToStart(version: string, home?: string, rule: Replac
 // Which of daemon and core to start for an app of this version, after asking any older one to leave.
 export async function backendToStart(version: string, home?: string, rule: ReplaceRule = {}): Promise<('daemon' | 'core')[]> {
   const daemon = await daemonToStart(version, home, rule)
-  const running = await runningCore(home)
+  const core = await coreStatus(home)
+  if (core.state === 'unknown') {
+    // A slow or busy core may still be starting or answering; starting another beside it would
+    // open a second core on the same home and database.
+    console.warn('[antumi] core did not answer; keeping its endpoint rather than starting a duplicate')
+    return daemon ? ['daemon'] : []
+  }
   // A core of this build stays, and a newer one where the rule keeps it: it reconnects to a new
   // daemon by itself.
-  if (running !== null && !replaces(running.version, version, rule)) return daemon ? ['daemon'] : []
-  if (running && !await retireCore(running, version)) {
+  if (core.state === 'core' && !replaces(core.endpoint.version, version, rule)) return daemon ? ['daemon'] : []
+  if (core.state === 'core' && !await retireCore(core.endpoint, version, home)) {
     console.warn('[antumi] previous core did not stop; keeping it rather than starting a duplicate')
     return daemon ? ['daemon'] : []
   }
@@ -190,8 +351,10 @@ export async function stopBackendForInstall(version: string, home?: string): Pro
     const gone = pid === null ? await daemonGone(home) : await exited(pid)
     if (!gone) return { stopped: false, blockers: null }
   }
-  const core = await runningCore(home)
-  if (core && !(await retireCore(core, version))) return { stopped: false, blockers: null }
+  const core = await coreStatus(home)
+  // A core that did not answer has not been shown gone; the installer must not replace its files.
+  if (core.state === 'unknown') return { stopped: false, blockers: null }
+  if (core.state === 'core' && !(await retireCore(core.endpoint, version, home))) return { stopped: false, blockers: null }
   return { stopped: true }
 }
 
