@@ -2082,6 +2082,26 @@ export const MESSAGES = {
     "zh": "图片：{value1}",
     "en": "Image: {value1}"
   },
+  "ChatMarkdown.alertNote": {
+    "zh": "说明",
+    "en": "Note"
+  },
+  "ChatMarkdown.alertTip": {
+    "zh": "提示",
+    "en": "Tip"
+  },
+  "ChatMarkdown.alertImportant": {
+    "zh": "重要",
+    "en": "Important"
+  },
+  "ChatMarkdown.alertWarning": {
+    "zh": "警告",
+    "en": "Warning"
+  },
+  "ChatMarkdown.alertCaution": {
+    "zh": "注意",
+    "en": "Caution"
+  },
   "ChatMentionMenu.categories": {"zh": "引用类型", "en": "Reference categories"},
   "ChatMentionMenu.files": {"zh": "文件", "en": "Files"},
   "ChatMentionMenu.planningTeam": {"zh": "只读协作", "en": "Read-only collaboration"},
