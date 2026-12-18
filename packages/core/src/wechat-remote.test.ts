@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Conversation, type ChatItem, type WechatRemoteStatus } from '@antumi/protocol'
 import { CredentialStore } from './credential-store'
+import { Rejection } from './rejection'
 import { TaskStore } from './task-store'
 import { type IlinkCommand, type IlinkMessage, type IlinkResult } from './wechat-ilink'
 import { WechatRemoteService, type WechatOwnerActions } from './wechat-remote'
@@ -553,5 +554,64 @@ describe('WeChat remote control', () => {
     service = setup()
     await vi.waitFor(() => expect(service.status().state).toBe('ready'))
     expect(store.binding()?.context).toMatchObject({ token: 'persisted-context' })
+  })
+
+  it('retries a WeChat resume once after a transient start failure', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
+    let first = true
+    actions.resume.mockImplementation(async () => {
+      if (first) {
+        first = false
+        throw new Rejection('conversation-running')
+      }
+      conversations[0]!.sessionId = 'resumed'
+      conversations[0]!.chat = { turn: 'idle' }
+    })
+    await publish([packet('351', '/resume')], 'cursor-351')
+    await vi.waitFor(() => expect(actions.resume).toHaveBeenCalledTimes(2), { timeout: 5000 })
+    expect(actions.resume).toHaveBeenNthCalledWith(1, FIRST, expect.any(Function), true)
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'))
+  })
+
+  it('treats a resume that started before throwing as successful', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
+    actions.resume.mockImplementation(async () => {
+      conversations[0]!.sessionId = 'resumed'
+      conversations[0]!.chat = { turn: 'idle' }
+      throw new Rejection('wechat-binding-unavailable')
+    })
+    await publish([packet('361', '/resume')], 'cursor-361')
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'))
+    expect(actions.resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a resume alive when the WeChat poller reconnects mid-start', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
+    actions.resume.mockImplementation(async (_id, check) => {
+      closeWorker()
+      check()
+      conversations[0]!.sessionId = 'resumed'
+      conversations[0]!.chat = { turn: 'idle' }
+    })
+    await publish([packet('381', '/resume')], 'cursor-381')
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'), { timeout: 5000 })
+    expect(actions.resume).toHaveBeenCalledTimes(1)
+    expect(service.status().state).toBe('ready')
+  })
+
+  it('does not retry a definitive resume refusal and explains it', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
+    actions.resume.mockRejectedValueOnce(new Rejection('agent-capacity', 'Agent 运行数量已达到上限，请等待其他会话结束，或预约稍后执行'))
+    await publish([packet('371', '/resume')], 'cursor-371')
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('Agent 运行数量已达到上限'))
+    expect(actions.resume).toHaveBeenCalledTimes(1)
   })
 })

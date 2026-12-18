@@ -493,10 +493,10 @@ export class WechatRemoteService {
     if (!text) return this.store.inputState(input.id, 'handled')
     this.store.inputState(input.id, 'acting')
     let waiting = false
-    const notice = (message: string) => { if (this.isCurrent(run)) this.post(`input:${input.id}`, message) }
+    const notice = (message: string) => { if (this.isBound(run)) this.post(`input:${input.id}`, message) }
     const actions = this.controls
     const check = () => {
-      if (!this.isCurrent(run) || this.requireConversation(id).sessionId === null) throw new Rejection('wechat-binding-unavailable')
+      if (!this.isBound(run) || this.requireConversation(id).sessionId === null) throw new Rejection('wechat-binding-unavailable')
     }
     try {
       if (!actions) throw new Rejection('wechat-unavailable')
@@ -572,11 +572,10 @@ export class WechatRemoteService {
         waiting = true
       }
     } catch (error) {
-      if (error instanceof Rejection && error.reason === 'chat-busy') notice('对话正在处理上一轮，请稍后再发。')
-      else if (error instanceof Rejection && error.reason === 'wechat-resume-permission') notice('此对话需要在 Curia 中确认恢复。')
-      else notice('操作未完成，请在 Curia 中查看状态。')
+      this.log(`action (${error instanceof Rejection ? error.reason : error instanceof Error ? error.message : 'unknown'})`)
+      notice(this.actionError(error))
     } finally {
-      if (this.isCurrent(run)) this.store.inputState(input.id, waiting ? 'waiting' : 'handled')
+      if (this.isBound(run)) this.store.inputState(input.id, waiting ? 'waiting' : 'handled')
     }
   }
 
@@ -622,17 +621,51 @@ export class WechatRemoteService {
   }
 
   private async resumeSession(run: Running, conversation: Conversation, notice: (text: string) => void, confirmFullAccess = false, announce = true): Promise<void> {
-    if (!this.isCurrent(run) || !this.controls) return
-    const current = this.requireConversation(conversation.id)
+    if (!this.isBound(run) || !this.controls) return
+    let current = this.requireConversation(conversation.id)
     if (current.sessionId) {
       if (announce) notice('对话已启动。')
       return
     }
-    await this.controls.resume(current.id, () => {
-      if (!this.isCurrent(run)) throw new Rejection('wechat-binding-unavailable')
+    const actions = this.controls
+    const start = () => actions.resume(current.id, () => {
+      if (!this.isBound(run)) throw new Rejection('wechat-binding-unavailable')
       this.requireConversation(current.id)
     }, confirmFullAccess)
-    if (announce) notice(current.chatOptions?.permissionMode === 'bypass' ? '对话已恢复（完全访问），可以发送消息。' : '对话已恢复，可以发送消息。')
+    const resumed = () => {
+      if (announce) notice(current.chatOptions?.permissionMode === 'bypass' ? '对话已恢复（完全访问），可以发送消息。' : '对话已恢复，可以发送消息。')
+    }
+    try {
+      await start()
+    } catch (error) {
+      const after = this.requireConversation(current.id)
+      if (after.sessionId) { current = after; resumed(); return }
+      if (!this.isBound(run) || !this.retryableResume(error)) throw error
+      this.log(`resume (${error instanceof Rejection ? error.reason : error instanceof Error ? error.message : 'unknown'})`)
+      await this.delay(1500)
+      if (!this.isBound(run)) throw error
+      current = this.requireConversation(current.id)
+      if (current.sessionId) { resumed(); return }
+      await start()
+    }
+    current = this.requireConversation(current.id)
+    resumed()
+  }
+
+  private retryableResume(error: unknown): boolean {
+    if (!(error instanceof Rejection)) return true
+    return !['wechat-resume-permission', 'wechat-unavailable', 'agent-capacity', 'model-provider-unavailable',
+      'dsh-cli-missing', 'dsh-standalone-cli-required', 'dsh-runtime-missing'].includes(error.reason)
+  }
+
+  private actionError(error: unknown): string {
+    if (!(error instanceof Rejection)) return '操作未完成，请稍后重试；如仍失败请在 Curia 中查看。'
+    if (error.reason === 'chat-busy') return '对话正在处理上一轮，请稍后再发。'
+    if (error.reason === 'wechat-resume-permission') return '此对话需要在 Curia 中确认恢复。'
+    if (error.reason === 'wechat-binding-unavailable' || error.reason === 'wechat-conversation-unavailable') return '对话状态已变化，请稍后重试。'
+    if (error.reason === 'conversation-running') return '对话正在启动，请稍后再试。'
+    if (/[\u4e00-\u9fff]/.test(error.message)) return `操作未完成：${error.message}`
+    return '操作未完成，请稍后重试；如仍失败请在 Curia 中查看。'
   }
 
   private turn(run: Running, item: Turn): void {
@@ -867,6 +900,14 @@ export class WechatRemoteService {
 
   private isCurrent(run: Running): boolean {
     return !this.closed && this.running === run && this.binding?.version === run.binding.version
+  }
+
+  // A poll worker reconnect replaces Running, not the binding. Work already started for the same
+  // bound conversation must survive a brief iLink reconnect.
+  private isBound(run: Running): boolean {
+    const binding = this.binding
+    if (this.closed || !binding) return false
+    return binding.version === run.binding.version && binding.conversation === run.binding.conversation && binding.enabled && !binding.reauth
   }
 
   private openWorker(): IlinkWorker {
