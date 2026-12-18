@@ -49,9 +49,9 @@ export const MESSAGES = {
   "AgentProfiles.summaryQueued": {"zh": "排队 {count}", "en": "{count} queued"},
   "AgentProfiles.summaryStarting": {"zh": "启动中 {count}", "en": "{count} starting"},
   "DiscussionPermission.groupSetting": {"zh":"在讨论中更改权限","en":"Change permissions in the discussion"},
-  "DiscussionPermission.traePlan": {"zh":"Trae 成员使用计划模式。","en":"Trae members use plan mode."},
-  "DiscussionPermission.confirmNewMember": {"zh":"新成员将获得完全访问权限，可无需审批运行命令，并可访问项目外的文件。是否添加？","en":"The new member will have full access. They can run commands without approval and access files outside the project. Add this member?"},
-  "DiscussionPermission.confirmFullAccess": {"zh":"此讨论的所有成员都将获得完全访问权限。可无需审批运行命令，并可访问项目外的文件。是否继续？","en":"All members of this discussion will gain full access. They can run commands without approval and access files outside the project. Continue?"},
+  "DiscussionPermission.traePlan": {"zh":"TRAE CLI 成员使用计划模式。","en":"TRAE CLI members use plan mode."},
+  "DiscussionPermission.confirmNewMember": {"zh":"新成员将获得全部放行权限，可无需审批运行命令，并可访问项目外的文件。是否添加？","en":"The new member will have full access. They can run commands without approval and access files outside the project. Add this member?"},
+  "DiscussionPermission.confirmFullAccess": {"zh":"此讨论的所有成员都将获得全部放行权限。可无需审批运行命令，并可访问项目外的文件。是否继续？","en":"All members of this discussion will gain full access. They can run commands without approval and access files outside the project. Continue?"},
   "SearchPalette.retryFailed": {"zh": "按 Alt+Enter 重试所有失败的搜索", "en": "Press Alt+Enter to retry all failed searches"},
   "SearchPalette.filesFailed": {"zh": "文件搜索失败", "en": "Couldn’t search files"},
   "SearchPalette.messagesFailed": {"zh": "会话内容搜索失败", "en": "Couldn’t search chat messages"},
@@ -481,7 +481,7 @@ export const MESSAGES = {
   "AgentTemplates.readOnlyHint": {"zh":"仅执行无持久改动的检查。命令、网络和审批由外部智能体决定。","en":"Run only checks known not to make persistent changes. Commands, network access, and approvals depend on the external agent."},
   "AgentTemplates.developHint": {"zh":"沿用主会话权限；同目录修改串行。","en":"Delegated work runs in the calling conversation's permission mode, one edit at a time in the same directories."},
   "AgentTemplates.developModeHint": {"zh":"委派沿用所选权限；主会话只读或计划时强制只读。同目录修改串行。","en":"Delegated work runs in the permission chosen here, whatever the calling conversation's mode, and stays read-only when that conversation is read-only or planning. One edit at a time in the same directories."},
-  "AgentTemplates.developBypassHint": {"zh":"委派不询问审批，不受沙箱限制，可执行任意命令并修改项目外文件。仅在信任任务时使用。主会话只读或规划时仍只读。","en":"Work any conversation delegates to it asks nothing and runs unsandboxed: it can run any command and change files outside the project. Choose this only if you trust the work it will get. It stays read-only when the calling conversation is read-only or planning."},
+  "AgentTemplates.developBypassHint": {"zh":"委派不询问审批，不受沙箱限制，可执行任意命令并修改项目外文件。仅在信任任务时使用。主会话只读或计划时仍只读。","en":"Work any conversation delegates to it asks nothing and runs unsandboxed: it can run any command and change files outside the project. Choose this only if you trust the work it will get. It stays read-only when the calling conversation is read-only or planning."},
   "AgentTemplates.toolsHint": {"zh":"仅配置 Curia 附加技能和 MCP；外部配置可能加载。只读模式仅提供声明为只读的 MCP 工具。","en":"These choices control skills and MCP servers added by Curia. The external agent may still load its own configuration. Read-only agents receive only MCP tools the server marks as read-only."},
   "AgentTemplates.example": {"zh":"例如：{example}","en":"Example: {example}"},
   "AgentTemplates.contextInstructions": {"zh":"先读取适用的仓库指令，围绕调用者给出的目标、文件范围和验收要求工作。\n如果本次是被委派的子任务，不假定自己拥有主会话的聊天历史。信息不足但可以安全继续时明确记录假设；缺失信息会影响目标、授权、环境或结论正确性时，返回“缺少必要信息”及最小所需信息，不猜测、不反复提问等待。直接作为主会话使用时可以正常澄清需求。权限审批仍须遵守。","en":"Read applicable repository instructions first. Work within the caller’s goal, file scope, and acceptance criteria.\nFor a delegated task, do not assume access to the main conversation’s history. If it is safe to proceed, state assumptions. If missing information affects the goal, authorization, environment, or correctness, return “Missing required information” and the minimum information needed. Do not guess or wait on repeated questions. In a direct conversation, clarify requirements normally. Always follow approval requirements."},
@@ -2162,13 +2162,13 @@ export const MESSAGES = {
     "zh": "发下一条消息时按这个启动",
     "en": "Applies when you send the next message"
   },
-  "PermissionPicker.ask": {"zh":"请求批准","en":"Ask for approval"},
+  "PermissionPicker.ask": {"zh":"逐项确认","en":"Ask each time"},
   "PermissionPicker.askEach": {"zh":"操作前询问","en":"Ask before each action"},
   "PermissionPicker.askOutside": {"zh":"越界前询问","en":"Ask before going outside the project"},
-  "PermissionPicker.automatic": {"zh":"自动批准","en":"Automatic approval"},
+  "PermissionPicker.automatic": {"zh":"自动接受编辑","en":"Accept edits"},
   "PermissionPicker.autoConfirm": {"zh":"项目内自动，越界确认","en":"Project edits automatic; confirm outside"},
   "PermissionPicker.autoRefuse": {"zh":"项目内自动，越界拒绝","en":"Project edits automatic; reject outside"},
-  "PermissionPicker.fullAccess": {"zh":"完全访问","en":"Full access"},
+  "PermissionPicker.fullAccess": {"zh":"全部放行","en":"Allow everything"},
   "PermissionPicker.fullAccessDescription": {"zh":"不受沙箱限制，无需确认","en":"No sandbox restrictions or approvals"},
   "PermissionPicker.plan": {"zh":"计划模式","en":"Plan mode"},
   "PermissionPicker.planDescription": {"zh":"先制定计划，确认后执行","en":"Plan first; execute after approval"},
@@ -2230,8 +2230,8 @@ export const MESSAGES = {
     "en": "Not executed"
   },
   "ChatPlan.automaticMode": {
-    "zh": "自动模式",
-    "en": "Automatic mode"
+    "zh": "自动判断",
+    "en": "Automatic"
   },
   "ChatPlan.runSafeActionsDirectlyAskBeforeRiskyOnes": {
     "zh": "安全操作直接执行，风险操作需确认",
