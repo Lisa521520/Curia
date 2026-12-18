@@ -24,6 +24,8 @@ describe('environment check', () => {
     // that has it would add a runtime to the Antigravity check. The user's folder is an empty one here.
     vi.stubEnv('HOME', root)
     vi.stubEnv('USERPROFILE', root)
+    // Keep a real Codex or DSH desktop install on the test machine out of the scan.
+    vi.stubEnv('LOCALAPPDATA', path.join(root, 'local'))
   })
   afterEach(() => { vi.unstubAllEnvs(); rmSync(root, { recursive: true, force: true }) })
   // These agents offer installation even when no companion app is present.

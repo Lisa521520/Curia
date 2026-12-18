@@ -77,7 +77,10 @@ export function inside(candidate: string, parent: string, platform: NodeJS.Platf
 }
 export function desktopCli(file: string, platform: NodeJS.Platform): boolean {
   const normalized = file.replace(/\\/g, '/').toLowerCase()
-  return platform === 'darwin' ? /\.app\/contents\//.test(normalized) : platform === 'win32' && /\/(?:windowsapps|(?:chatgpt|codex)(?: desktop)?\/(?:app\/)?resources)\//.test(normalized)
+  if (platform === 'darwin') return /\.app\/contents\//.test(normalized)
+  if (platform !== 'win32') return false
+  return /\/(?:windowsapps|(?:chatgpt|codex)(?: desktop)?\/(?:app\/)?resources)\//.test(normalized) ||
+    /\/deepseek harness\/resources\/runtime\/cli\/bin\/dsh\.cmd$/.test(normalized)
 }
 
 export async function resolveCliTarget(agent: AgentKind, environment: Environment, host: CliTargetHost = cliTargetHost): Promise<CliTarget | null> {

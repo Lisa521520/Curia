@@ -59,6 +59,8 @@ describe('CLI install identity and release versions', () => {
     expect(inside('C:\\Tools\\Pi\\bin.exe', 'c:\\tools\\pi', 'win32')).toBe(true)
     expect(desktopCli('/Applications/Codex.app/Contents/Resources/codex', 'darwin')).toBe(true)
     expect(desktopCli('C:\\Program Files\\WindowsApps\\Codex\\codex.exe', 'win32')).toBe(true)
+    expect(desktopCli('C:\\Users\\me\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd', 'win32')).toBe(true)
+    expect(desktopCli('C:\\Users\\me\\AppData\\Roaming\\npm\\dsh.cmd', 'win32')).toBe(false)
   })
 
   it('never upgrades a desktop bundle or an arbitrary standalone executable', async () => {
@@ -118,10 +120,17 @@ describe('CLI install identity and release versions', () => {
     expect(unowned?.rollback).toBeUndefined()
   })
 
-  it('treats the Windows DSH desktop launcher as app-managed rather than an unknown installation', async () => {
-    const selected = 'D:\\deepseek-harness\\resources\\runtime\\cli\\bin\\dsh.cmd'
-    const bundled: Environment = { ...environment, checks: [{ tool: 'dsh', status: 'unknown', version: null, path: selected, signedIn: null, requiresStandaloneCli: true }] }
+  it('treats a detected Windows DSH desktop launcher as app-managed rather than an unknown installation', async () => {
+    const selected = 'C:\\Users\\me\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd'
+    const bundled: Environment = { ...environment, checks: [{ tool: 'dsh', status: 'ok', version: '0.2.2-rc.5', path: selected, signedIn: null }] }
     expect(await resolveCliTarget('dsh', bundled, host({ platform: 'win32', run: async () => '0.2.2-rc.5' })))
+      .toMatchObject({ channel: 'desktop', command: null, latestUrl: null })
+  })
+
+  it('keeps a legacy DSH desktop launcher app-managed when it asks for the standalone CLI', async () => {
+    const selected = 'C:\\Users\\me\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd'
+    const bundled: Environment = { ...environment, checks: [{ tool: 'dsh', status: 'unknown', version: null, path: selected, signedIn: null, requiresStandaloneCli: true }] }
+    expect(await resolveCliTarget('dsh', bundled, host({ platform: 'win32', run: async () => '0.2.1-rc.3' })))
       .toMatchObject({ channel: 'desktop', command: null, latestUrl: null })
   })
 
