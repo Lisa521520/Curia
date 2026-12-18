@@ -42,20 +42,27 @@ export type WslBackendOptions = {
 
 export type WslBackendStart = { ok: true; place: WslBackendPlace; endpoint: CoreEndpoint } | { ok: false; problem: WslBackendProblem }
 
+// A distro waking from a cold start can take far longer than a running one to answer its first
+// command; the first look waits as long as a cold core start so it is not taken for missing.
+export const WSL_FIRST_CONTACT_MS = 90_000
+
 // The distro as the backend needs it: there, WSL 2, x64, with a login shell, and a Node new enough:
 // its own, else the one Curia installs there.
 export async function findWslBackendPlace(distro: string, folder: string, host: WslHost = nodeWslHost, fetchNode: FetchNode | null = null): Promise<{ ok: true; place: WslBackendPlace } | { ok: false; problem: WslBackendProblem }> {
   const problem = (found: WslBackendProblem) => ({ ok: false as const, problem: found })
-  const listed = await listDistros(host)
+  const listed = await listDistros(host, WSL_FIRST_CONTACT_MS)
   if (listed.status === 'unavailable') return problem({ kind: 'wsl-unavailable' })
   if (listed.status === 'unknown') return problem({ kind: 'wsl-unknown', detail: listed.reason })
   const entry = listed.distros.find((each) => each.name.toLowerCase() === distro.toLowerCase())
   if (!entry) return problem({ kind: 'distro-missing', distro })
   if (entry.version !== 2) return problem({ kind: 'distro-wsl1', distro: entry.name })
 
-  const arch = (await runInDistro(entry.name, ['/bin/uname', '-m'], { host })).stdout.trim()
-  if (arch !== 'x86_64') return problem(arch ? { kind: 'arch', arch } : { kind: 'wsl-unknown', detail: 'uname gave no answer' })
-  const found = await findLinuxBackendPlace(wslTarget(entry.name, host), folder, { searchPath: linuxSearchPath, arch: 'x64', fetchNode })
+  const probed = await runInDistro(entry.name, ['/bin/uname', '-m'], { host, timeoutMs: WSL_FIRST_CONTACT_MS })
+  const arch = probed.stdout.trim()
+  if (arch !== 'x86_64') {
+    return problem(arch ? { kind: 'arch', arch } : { kind: 'wsl-unknown', detail: probed.timedOut ? 'timed out waiting for the distro to start' : 'uname gave no answer' })
+  }
+  const found = await findLinuxBackendPlace(wslTarget(entry.name, host), folder, { searchPath: linuxSearchPath, arch: 'x64', fetchNode, probeTimeoutMs: WSL_FIRST_CONTACT_MS })
   if (!found.ok) return problem(found.problem.kind === 'start' ? { kind: 'wsl-unknown', detail: found.problem.detail } : found.problem)
   return { ok: true, place: { ...found.place, distro: entry.name } }
 }

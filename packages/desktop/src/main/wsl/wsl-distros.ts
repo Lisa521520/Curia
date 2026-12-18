@@ -41,14 +41,16 @@ function failure(result: WslResult): { status: 'unknown'; reason: string } {
   return { status: 'unknown', reason: `exit ${String(result.code)}${said ? `: ${said}` : ''}` }
 }
 
-async function list(args: string[], host: WslHost): Promise<WslAnswer<{ text: string }>> {
+async function list(args: string[], host: WslHost, timeoutMs: number = LIST_TIMEOUT_MS): Promise<WslAnswer<{ text: string }>> {
   if (!wslExecutable(host)) return { status: 'unavailable' }
-  const result = await runWsl(args, { host, timeoutMs: LIST_TIMEOUT_MS })
+  const result = await runWsl(args, { host, timeoutMs })
   return result.code === 0 ? { status: 'ok', text: result.stdout } : failure(result)
 }
 
-export async function listDistros(host: WslHost = nodeWslHost): Promise<WslAnswer<{ distros: WslDistro[] }>> {
-  const answer = await list(['--list', '--verbose'], host)
+// `timeoutMs` lets the first look after a cold boot wait for wsl.exe and its service to come up;
+// the settings page's check keeps the shorter default.
+export async function listDistros(host: WslHost = nodeWslHost, timeoutMs: number = LIST_TIMEOUT_MS): Promise<WslAnswer<{ distros: WslDistro[] }>> {
+  const answer = await list(['--list', '--verbose'], host, timeoutMs)
   return answer.status === 'ok' ? { status: 'ok', distros: parseDistroList(answer.text) } : answer
 }
 

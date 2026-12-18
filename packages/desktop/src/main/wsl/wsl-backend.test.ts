@@ -5,12 +5,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { describe, expect, it } from 'vitest'
-import { backendFolder, ensureWslBackend, findWslBackendPlace, nodeIsNewEnough, replaceOldWslDaemon } from './wsl-backend'
+import { describe, expect, it, vi } from 'vitest'
+import { backendFolder, ensureWslBackend, findWslBackendPlace, nodeIsNewEnough, replaceOldWslDaemon, WSL_FIRST_CONTACT_MS } from './wsl-backend'
+import { nextPollDelayMs } from '../linux-backend/linux-backend'
 import { MANAGED_NODE } from '../linux-backend/managed-node'
 import type { WslHost } from './wsl-command'
 
-type Reply = { code?: number; stdout?: string; stderr?: string }
+type Reply = { code?: number; stdout?: string; stderr?: string } | 'hang'
 // What a call asked of the distro: the program and its arguments after --exec, the Linux env set
 // for it, and what it was fed.
 type Call = { argv: string[]; env: Record<string, string>; input: string; options: SpawnOptions; launching: boolean }
@@ -19,6 +20,9 @@ class FakeChild extends ChildProcess {
   unreffed = false
   override unref(): void {
     this.unreffed = true
+  }
+  override kill(): boolean {
+    return true
   }
 }
 
@@ -53,7 +57,9 @@ function windows(answer: (call: Call) => Reply | undefined) {
       stdin.on('finish', () => {
         call.input = Buffer.concat(chunks).toString()
         if (launching) Object.assign(call, command(JSON.parse(call.input).args))
-        const reply = answer(call) ?? {}
+        const answered = answer(call)
+        if (answered === 'hang') return
+        const reply = answered ?? {}
         child.stdout?.emit('data', Buffer.from(reply.stdout ?? ''))
         child.stderr?.emit('data', Buffer.from(reply.stderr ?? ''))
         child.emit('close', reply.code ?? 0, null)
@@ -142,6 +148,26 @@ describe('findWslBackendPlace', () => {
   it('is unavailable without wsl.exe', async () => {
     const { host } = distro()
     expect(await findWslBackendPlace('Ubuntu', 'x', { ...host, platform: 'darwin' })).toEqual({ ok: false, problem: { kind: 'wsl-unavailable' } })
+  })
+
+  it('gives a cold distro time to boot before calling it unknown', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host } = distro((call) => (call.argv[0] === '/bin/uname' ? 'hang' : undefined))
+      const found = findWslBackendPlace('Ubuntu', 'x', host)
+      let settled = false
+      void found.then(() => { settled = true })
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(settled).toBe(false)
+      await vi.advanceTimersByTimeAsync(WSL_FIRST_CONTACT_MS - 20_000)
+      expect(await found).toEqual({ ok: false, problem: { kind: 'wsl-unknown', detail: 'timed out waiting for the distro to start' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps polling a slow core less and less often', () => {
+    expect([500, 1000, 2000, 4000].map(nextPollDelayMs)).toEqual([1_000, 2_000, 2_000, 2_000])
   })
 })
 
