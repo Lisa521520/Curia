@@ -110,7 +110,7 @@ export function opencodeConfig(launch: Pick<AgentLaunch, 'skills' | 'allowBypass
       },
       ...(bypass ? {
         [OPENCODE_BYPASS_AGENT]: {
-          description: 'Allow everything: nothing is asked (Curia)',
+          description: 'Full access: nothing is asked (Curia)',
           mode: 'primary',
           permissions: [rule('*', 'allow'), ...fenced]
         }
