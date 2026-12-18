@@ -30,6 +30,11 @@ const npmShim = [
 
 const desktopExe = path.win32.join('D:\\DeepSeek Harness', 'DeepSeek Harness.exe')
 const desktopScript = path.win32.join('D:\\DeepSeek Harness', 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
+const standardLocal = 'C:\\Users\\user\\AppData\\Local'
+const standardBin = path.win32.join(standardLocal, 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin')
+const standardDsh = path.win32.join(standardBin, 'dsh.cmd')
+const standardExe = path.win32.join(standardLocal, 'Programs', 'DeepSeek Harness', 'DeepSeek Harness.exe')
+const standardScript = path.win32.join(standardLocal, 'Programs', 'DeepSeek Harness', 'resources', 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'cli.js')
 function windowsProbe(shim = npmShim, extraFiles: [string, string][] = [], desktopVersion = '0.3.0-rc.2\r\n', withDesktop = true) {
   const files = new Map<string, string>([
     [npmDsh, shim], [cliScript, ''], [manifestPath(npmBin), manifest()],
@@ -41,10 +46,19 @@ function windowsProbe(shim = npmShim, extraFiles: [string, string][] = [], deskt
   const output = vi.fn(async (launch: Launch) => launch.file === desktopExe ? desktopVersion : '0.2.2-rc.5\r\n')
   return { host, output }
 }
+function standardProbe(desktopVersion: string, extraFiles: [string, string][] = []) {
+  const files = new Map<string, string>([
+    [standardDsh, desktopShim], [standardExe, ''], [standardScript, ''],
+    ...extraFiles
+  ])
+  const host: LaunchHost = { platform: 'win32', isFile: (file) => files.has(file), isExecutable: (file) => files.has(file), read: (file) => files.get(file) ?? null }
+  const output = vi.fn(async (launch: Launch) => launch.file === standardExe ? desktopVersion + '\r\n' : '0.2.2-rc.5\r\n')
+  return { host, output }
+}
 
 describe('Windows DSH detection', () => {
   it.each([[desktopBin, npmBin, nodeBin], [npmBin, desktopBin, nodeBin]].map((dirs) => dirs.join(';')))(
-    'prefers the DeepSeek Harness desktop CLI from 0.2.2 on %s',
+    'prefers the DeepSeek Harness desktop CLI from 0.2.2-rc.5 on %s',
     async (searchPath) => {
       const probe = windowsProbe()
       expect(await detectDsh(searchPath, 'win32', probe)).toMatchObject({ status: 'ok', path: desktopDsh, version: '0.3.0-rc.2' })
@@ -61,13 +75,18 @@ describe('Windows DSH detection', () => {
     expect(await detectDsh([npmBin, desktopBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: desktopDsh, version: '0.2.2-rc.5' })
   })
 
-  it.each(['0.2.2-rc.5', '0.3.0-rc.2', '0.3.1', 'v1.0.0+build.7'])('accepts the desktop CLI reporting %s', async (version) => {
+  it.each(['0.2.2-rc.5', '0.2.2-rc.10', '0.2.2', '0.3.0-rc.2', '0.3.1', 'v1.0.0+build.7'])('accepts the desktop CLI reporting %s', async (version) => {
     const probe = windowsProbe(npmShim, [], version + '\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe))
       .toEqual({ status: 'ok', path: desktopDsh, version: version.replace(/^v/, ''), signedIn: null })
   })
 
-  it('uses the standalone npm CLI when the desktop CLI is older than 0.2.2', async () => {
+  it.each(['0.2.2-rc.1', '0.2.2-rc.4'])('rejects the desktop CLI reporting %s, below the 0.2.2-rc.5 floor', async (version) => {
+    const probe = windowsProbe(npmShim, [], version + '\r\n')
+    expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
+  })
+
+  it('uses the standalone npm CLI when the desktop CLI is older than 0.2.2-rc.5', async () => {
     const probe = windowsProbe(npmShim, [], '0.2.1-rc.3\r\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
   })
@@ -77,6 +96,33 @@ describe('Windows DSH detection', () => {
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({
       status: 'unknown', path: desktopDsh, problem: 'probe-failed', requiresStandaloneCli: true
     })
+  })
+
+  it('finds a supported desktop CLI in the standard install directory without it on PATH', async () => {
+    vi.stubEnv('LOCALAPPDATA', standardLocal)
+    const probe = standardProbe('0.2.2-rc.5')
+    expect(await detectDsh('C:\\nodejs', 'win32', probe)).toMatchObject({ status: 'ok', path: standardDsh, version: '0.2.2-rc.5' })
+    expect(probe.output).toHaveBeenCalledWith(expect.objectContaining({
+      file: standardExe,
+      args: ['--expose-internals', standardScript, '--version']
+    }))
+  })
+
+  it('offers the standalone CLI for an old desktop in the standard install directory', async () => {
+    vi.stubEnv('LOCALAPPDATA', standardLocal)
+    const probe = standardProbe('0.2.1-rc.3')
+    expect(await detectDsh('C:\\nodejs', 'win32', probe)).toMatchObject({
+      status: 'unknown', path: standardDsh, problem: 'probe-failed', requiresStandaloneCli: true
+    })
+  })
+
+  it('still prefers a standalone npm CLI over an old desktop in the standard install directory', async () => {
+    vi.stubEnv('LOCALAPPDATA', standardLocal)
+    const probe = standardProbe('0.2.1-rc.3', [
+      [npmDsh, npmShim], [cliScript, ''], [manifestPath(npmBin), manifest()],
+      [path.win32.join(npmBin, 'dsh'), '#!/bin/sh'], [path.win32.join(nodeBin, 'node.exe'), '']
+    ])
+    expect(await detectDsh([npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
   })
 
   it.each(['0.2.2-rc.2', '0.2.3-alpha.2', 'v0.9.0+build.7'])('accepts the npm CLI reporting version %s', async (version) => {
@@ -110,7 +156,7 @@ describe('Windows DSH detection', () => {
   })
 })
 const roots: string[] = []
-afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))) })
+afterEach(async () => { vi.unstubAllEnvs(); await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))) })
 
 async function fixture(failOnce = false, failRemove = false) {
   const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-install-'))

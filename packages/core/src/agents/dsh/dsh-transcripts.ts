@@ -53,10 +53,10 @@ export const parseDshTranscript: FileTranscriptParser = async (lines, _file, mod
 export function dshTranscripts(root: () => string = () => dshSessionsRoot()) {
   return fileTranscriptSource(root, (name) => /^session(?:\.v[1-9]\d*)?\.jsonl(?:\.zstd)?$/.test(name), parseDshTranscript, (files) => {
     const generations = new Map<string, typeof files[number]>()
+    const generation = (file: string) => Number(/\.v(\d+)\./.exec(path.basename(file))?.[1] ?? 0)
     for (const file of files) {
       const previous = generations.get(path.dirname(file.file))
-      const generation = (name: string) => Number(/\.v(\d+)\./.exec(name)?.[1] ?? 0)
-      if (!previous || generation(file.file) > generation(previous.file) || (generation(file.file) === generation(previous.file) && file.file.endsWith('.jsonl'))) generations.set(path.dirname(file.file), file)
+      if (!previous || generation(file.file) > generation(previous.file) || (generation(file.file) === generation(previous.file) && path.basename(file.file).endsWith('.jsonl'))) generations.set(path.dirname(file.file), file)
     }
     return [...generations.values()]
   })
