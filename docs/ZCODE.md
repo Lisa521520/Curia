@@ -35,7 +35,7 @@ ZCode Protocol 是它桌面端私有的协议，`@zcode/shared` 没有发布，C
 | 审批 | ZCode 发 `interaction/requestPermission`，Curia 回所选选项的 `response`（拒绝时回 `{ decision: 'deny', reason }`） |
 | 提问、计划审批 | ZCode 发 `interaction/requestUserInput`；计划审批回 `{ action: 'accept', content: { answer: 'approve' } }`，其他文字作为意见让它继续规划 |
 
-恢复会话时，Curia 依次切到会话选定的权限模式、模型和思考强度，每次等 ZCode 报回新状态再切下一项；最后权限模式不对（比如会话原来是全部放行，切不回「修改前询问」），阶段拒绝启动，不会比用户选的更宽松地跑。
+恢复会话时，Curia 依次切到会话选定的权限模式、模型和思考强度，每次等 ZCode 报回新状态再切下一项；最后权限模式不对（比如会话原来是完全访问，切不回「修改前询问」），阶段拒绝启动，不会比用户选的更宽松地跑。
 
 在 createSession 时给出的 MCP 服务器只活在那个进程里，冷恢复的会话要在 `session/resume` 里再给一次，否则 Curia 的工具会消失。ZCode 不带模式新建会话时用工作区默认值 `yolo`，所以 Curia 总是写明模式。
 

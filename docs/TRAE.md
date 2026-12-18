@@ -31,7 +31,7 @@ TRAE 不提供额度查询，Curia 读不到各账号还剩多少，所以换号
 | 工作区编辑（Workspace Edit） | `default` | 在项目里自由修改，越出工作区的写入先询问 |
 | 计划模式（Plan） | `plan` | 只读代码、给出计划，批准后执行 |
 | 自动审查（Auto） | `auto` | 权限同工作区编辑，需要确认的操作交给 TRAE 的 AI 审查；无人值守运行用它 |
-| 全部放行（Full Access） | `bypass_permissions` | 不受沙箱和审批限制，仅在 Curia 允许全部放行时可选 |
+| 完全访问（Full Access） | `bypass_permissions` | 不受沙箱和审批限制，仅在 Curia 允许完全访问时可选 |
 
 命令是 `traecli acp serve`，权限通过会话配置设置。TRAE 第一次进入一个项目时会问是否信任这个目录，这个提问只在它的终端界面里出现，ACP 里看不到；没被信任的项目里它把所有命令都放进只读沙箱，连工作区编辑也写不了文件。所以 Curia 启动时在命令行上把会话的工作目录标成受信任（`-c projects={"<真实路径>"={trust_level="trusted"}}`），只对这个进程生效：不写进用户的 `~/.trae/traecli.toml`，也不像设 `sandbox_mode` 那样让 TRAE 自己把目录记成受信任。额外项目通过 `additionalDirectories` 传入，不需要另外信任。项目外的写入照样被沙箱拦下，模型申请越界时再按会话模式询问。
 
