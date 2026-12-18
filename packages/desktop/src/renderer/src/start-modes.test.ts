@@ -28,11 +28,11 @@ describe('startModes', () => {
   it('offers backend-specific native modes for Antigravity without cross-backend leakage', () => {
     const agyModes = startModes('antigravity', model(), 'agy-cli')
     expect(agyModes).toEqual(['ask', 'acceptEdits', 'auto', 'plan', 'bypass'])
-    expect(agyModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['逐项确认', '自动接受编辑', '自动判断', '计划模式', '全部放行'])
+    expect(agyModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['请求批准', '自动批准', '自动判断', '计划模式', '完全访问'])
 
     const managedModes = startModes('antigravity', model(), 'managed-acp')
     expect(managedModes).toEqual(['ask', 'acceptEdits', 'bypass'])
-    expect(managedModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['逐项确认', '自动接受编辑', '全部放行'])
+    expect(managedModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['请求批准', '自动批准', '完全访问'])
 
     // Stopped existing conversations keep their last stage's modes even if global runtime changed.
     expect(nextStartModes('antigravity', ['ask', 'acceptEdits', 'auto', 'plan', 'bypass'], model(), 'managed-acp', false)).toEqual(['ask', 'acceptEdits', 'auto', 'plan', 'bypass'])

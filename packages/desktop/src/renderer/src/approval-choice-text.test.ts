@@ -18,7 +18,7 @@ describe('approval choice text', () => {
     })
     expect(choiceText(choice([grant({ kind: 'prefix', values: ['cat', 'plan.md'], scope: 'agent' })])).label).toBe('允许，以后以 cat plan.md 开头的命令不再问')
     expect(choiceText(choice([grant({ kind: 'command', values: ['ls'] })]))).toEqual({ label: '允许，这次运行内这条命令不再问', note: 'Agent 停下或重启后就失效' })
-    expect(choiceText(choice([grant({ kind: 'mode', values: ['acceptEdits'] })])).label).toBe('允许，这次运行内改用「自动接受编辑」模式')
+    expect(choiceText(choice([grant({ kind: 'mode', values: ['acceptEdits'] })])).label).toBe('允许，这次运行内改用「自动批准」模式')
     expect(choiceText(choice([grant({ kind: 'host', values: ['example.com'], scope: 'agent', behavior: 'deny' })], 'deny')).label).toBe('拒绝，以后都不许访问 example.com')
   })
 
