@@ -41,6 +41,30 @@
       "value": "这台电脑已经撤销了这部手机，需要重新配对。"
     },
     {
+      "name": "phone_access_off",
+      "value": "这台电脑已关闭手机接入。重新开启后点「刷新」，或回到本应用会自动重试。"
+    },
+    {
+      "name": "connect_failed",
+      "value": "连接失败：%s。已尝试：%s"
+    },
+    {
+      "name": "connect_unreachable",
+      "value": "无法连接"
+    },
+    {
+      "name": "connect_timeout",
+      "value": "等待超时"
+    },
+    {
+      "name": "connect_wrong_computer",
+      "value": "对方不是已配对的电脑"
+    },
+    {
+      "name": "connect_protocol",
+      "value": "连接协议不匹配"
+    },
+    {
       "name": "view_only",
       "value": "这部手机只能查看。在电脑上的 设置 → 手机 里可以改成「操作」。"
     },
