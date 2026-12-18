@@ -13,8 +13,8 @@ export const codearts: AgentDescriptor = {
   translations: { en: {
     modes: {
       ask: { label: 'Build', description: 'CodeArts’s own Build: edits files without asking, runs commands in its sandbox and asks before risky ones' },
-      acceptEdits: { label: 'Automatic', description: 'Edit and run commands in the project; anything outside it, or a command CodeArts finds risky, is refused, not asked' },
-      plan: { label: 'Plan', description: 'Read code and propose a plan; edits nothing and runs no commands' },
+      acceptEdits: { label: 'Accept edits', description: 'Edit and run commands in the project; anything outside it, or a command CodeArts finds risky, is refused, not asked' },
+      plan: { label: 'Plan mode', description: 'Read code and propose a plan; edits nothing and runs no commands' },
       readOnly: { label: 'Read only', description: 'Read files and answer; edits nothing and runs no commands' },
       bypass: { label: 'Allow everything', description: 'No approval prompts; commands still run as CodeArts’s run mode says' }
     },
@@ -31,8 +31,8 @@ export const codearts: AgentDescriptor = {
   proxyPolicy: 'noProxy',
   modes: {
     ask: { label: 'Build', description: '码道自己的 Build：改文件不问，命令在它的沙箱里运行，有风险的先问你' },
-    acceptEdits: { label: '自动', description: '在项目里自由修改、运行命令；项目外的操作和码道认为有风险的命令直接拒绝，不会停下来问' },
-    plan: { label: '规划', description: '读代码、给出计划；不修改文件，也不运行命令' },
+    acceptEdits: { label: '自动接受编辑', description: '在项目里自由修改、运行命令；项目外的操作和码道认为有风险的命令直接拒绝，不会停下来问' },
+    plan: { label: '计划模式', description: '读代码、给出计划；不修改文件，也不运行命令' },
     readOnly: { label: '只读', description: '只读文件、回答问题；不修改文件，也不运行命令' },
     bypass: { label: '全部放行', description: '什么都不问；命令仍按码道的运行模式执行' }
   },

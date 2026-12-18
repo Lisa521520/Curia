@@ -8,8 +8,8 @@ export const pi: AgentDescriptor = {
   translations: { en: {
     modes: {
       ask: { label: 'Default', description: 'Pi as it comes: runs every tool without asking' },
-      acceptEdits: { label: 'Automatic', description: 'Edit and run commands in the project; edits to files outside it are refused, not asked' },
-      plan: { label: 'Plan', description: 'Read code and propose a plan; execute after your approval' },
+      acceptEdits: { label: 'Accept edits', description: 'Edit and run commands in the project; edits to files outside it are refused, not asked' },
+      plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       readOnly: { label: 'Read only', description: 'Read and search files; edits and commands that change things are refused, not asked' },
       bypass: { label: 'Allow everything', description: 'Pi as it comes: nothing asked, whatever the project' }
     },
@@ -21,8 +21,8 @@ export const pi: AgentDescriptor = {
   setup: 'provider',
   modes: {
     ask: { label: '默认', description: 'Pi 原本的工作方式：所有工具直接运行，不会停下来问' },
-    acceptEdits: { label: '自动', description: '在项目里自由修改、运行命令；改项目外的文件直接拒绝，不会停下来问' },
-    plan: { label: '规划', description: '只读代码、给出计划，你确认后才动手' },
+    acceptEdits: { label: '自动接受编辑', description: '在项目里自由修改、运行命令；改项目外的文件直接拒绝，不会停下来问' },
+    plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     readOnly: { label: '只读', description: '只能读和搜索文件；改文件和会改东西的命令直接拒绝，不会问' },
     bypass: { label: '全部放行', description: '和默认一样，什么都不问，项目外也照样改' }
   },

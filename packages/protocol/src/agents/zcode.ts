@@ -9,10 +9,10 @@ export const zcode: AgentDescriptor = {
     modes: {
       ask: { label: 'Ask before changes', description: 'Ask before each file change or risky command' },
       acceptEdits: { label: 'Edit freely', description: 'Edit files in the project without asking; other actions still ask' },
-      plan: { label: 'Plan', description: 'Read code and propose a plan; carry it out after your approval' },
+      plan: { label: 'Plan mode', description: 'Read code and propose a plan; carry it out after your approval' },
       auto: { label: 'Autonomous', description: 'Work on its own; ask only where there is risk' },
       readOnly: { label: 'Read only', description: 'Read files without modifying them; ask before risky commands' },
-      bypass: { label: 'Full access', description: 'Edit and run commands with no approval prompts' }
+      bypass: { label: 'Allow everything', description: 'Edit and run commands with no approval prompts' }
     },
     environment: { role: 'Runs with `zcode app-server` in chat. Other Agents can be used without it.', install: 'Install the ZCode desktop app, or npm install -g zcode-app-cli', signIn: 'Run zcode login in a terminal, or set up a model provider in ZCode' },
     usageWhere: 'Check in the Z.ai console'
@@ -23,7 +23,7 @@ export const zcode: AgentDescriptor = {
   modes: {
     ask: { label: '修改前询问', description: '每次修改文件或运行有风险的命令前先问你' },
     acceptEdits: { label: '自由编辑', description: '直接修改项目里的文件，其他操作仍会询问' },
-    plan: { label: '规划', description: '只读代码、给出计划，你确认后才动手' },
+    plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     auto: { label: '自主', description: '自己往下做，有风险时才问你' },
     readOnly: { label: '只读', description: '只能读，不能修改文件；运行有风险的命令前先问你' },
     bypass: { label: '全部放行', description: '修改和运行命令都不再询问' }

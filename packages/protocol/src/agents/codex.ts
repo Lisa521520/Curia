@@ -8,14 +8,14 @@ export const CODEX_CHAT_COMMANDS = {
   review: { name: 'review', description: '审查未提交的改动，或与给定分支之间的改动', argumentHint: '[分支]', argumentMode: 'single' }
 } as const satisfies Record<string, ChatCommand>
 
-// Its default mode reads "auto" to Codex users.
+// Its default mode accepts workspace changes and asks before going beyond the project.
 export const codex: AgentDescriptor = {
   quotaAutomation: { model: 'gpt-6-luna', resetCredits: true },
   translations: { en: {
     modes: {
       ask: { label: 'Ask each time', description: 'Ask before every action' },
-      acceptEdits: { label: 'Automatic', description: 'Work freely in the project; ask before going beyond it' },
-      plan: { label: 'Plan', description: 'Read code and propose a plan; execute after your approval' },
+      acceptEdits: { label: 'Accept edits', description: 'Work freely in the project; ask before going beyond it' },
+      plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       readOnly: { label: 'Read only', description: 'Read files without modifying them' },
       bypass: { label: 'Allow everything', description: 'No approval prompts or sandbox restrictions' }
     },
@@ -29,8 +29,8 @@ export const codex: AgentDescriptor = {
   setup: 'account',
   modes: {
     ask: { label: '逐项确认', description: '每一步都先问你' },
-    acceptEdits: { label: '自动', description: '在项目里自由修改，越界时才问' },
-    plan: { label: '规划', description: '只读代码、给出计划，你确认后才动手' },
+    acceptEdits: { label: '自动接受编辑', description: '在项目里自由修改，越界时才问' },
+    plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     readOnly: { label: '只读', description: '只能读，不能修改文件' },
     bypass: { label: '全部放行', description: '什么都不问，也不受沙箱限制' }
   },

@@ -8,9 +8,9 @@ export const dsh: AgentDescriptor = {
   cli: 'dsh',
   setup: 'provider',
   modes: {
-    ask: { label: '默认', description: '在项目沙箱内编辑和运行命令；扩大权限前先问你' },
-    acceptEdits: { label: '自动', description: '在项目里编辑和运行命令；越界操作直接拒绝，不会停下来问' },
-    plan: { label: '规划', description: '只读探索并提交计划，你批准后才执行' },
+    ask: { label: '逐项确认', description: '在项目沙箱内编辑和运行命令；扩大权限前先问你' },
+    acceptEdits: { label: '自动接受编辑', description: '在项目里编辑和运行命令；越界操作直接拒绝，不会停下来问' },
+    plan: { label: '计划模式', description: '只读探索并提交计划，你批准后才执行' },
     readOnly: { label: '只读', description: '只读和搜索文件，拒绝修改及有副作用的工具' },
     bypass: { label: '全部放行', description: '不限制文件访问，也不请求工具审批' }
   },
@@ -28,9 +28,9 @@ export const dsh: AgentDescriptor = {
   usageWhere: '在所用模型服务商处查看',
   translations: { en: {
     modes: {
-      ask: { label: 'Default', description: 'Edit and run commands in project sandboxes; ask before widening permissions' },
-      acceptEdits: { label: 'Automatic', description: 'Edit and run commands in projects; refuse operations outside them without prompting' },
-      plan: { label: 'Plan', description: 'Explore read-only and submit a plan; execute after approval' },
+      ask: { label: 'Ask each time', description: 'Edit and run commands in project sandboxes; ask before widening permissions' },
+      acceptEdits: { label: 'Accept edits', description: 'Edit and run commands in projects; refuse operations outside them without prompting' },
+      plan: { label: 'Plan mode', description: 'Explore read-only and submit a plan; execute after approval' },
       readOnly: { label: 'Read only', description: 'Read and search files; refuse edits and tools with side effects' },
       bypass: { label: 'Allow everything', description: 'Unrestricted file access without tool approval prompts' }
     },

@@ -11,7 +11,7 @@ export const antigravity: AgentDescriptor = {
       ask: { label: 'Ask each time', description: 'Ask before edits and commands, per your permission settings' },
       acceptEdits: { label: 'Accept edits', description: 'Approve file edits in the workspace without asking' },
       auto: { label: 'Automatic', description: 'Approve edits and safe commands; ask before irreversible actions' },
-      plan: { label: 'Plan', description: 'Plan carefully before executing a task' },
+      plan: { label: 'Plan mode', description: 'Plan carefully before executing a task' },
       bypass: { label: 'Allow everything', description: 'Run every tool without asking' }
     },
     environment: {
@@ -30,7 +30,7 @@ export const antigravity: AgentDescriptor = {
     ask: { label: '逐项确认', description: '按权限设置执行，改文件、运行命令前先问你' },
     acceptEdits: { label: '自动接受编辑', description: '直接批准工作区内的文件修改，其他操作仍会问' },
     auto: { label: '自动判断', description: '自动批准文件修改和安全命令，不可逆操作前先问你' },
-    plan: { label: '规划', description: '先分析并制定执行计划，再开始动手' },
+    plan: { label: '计划模式', description: '先分析并制定执行计划，再开始动手' },
     bypass: { label: '全部放行', description: '所有工具直接运行，不再询问' }
   },
   startModes: ['ask', 'acceptEdits'],

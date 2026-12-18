@@ -7,7 +7,7 @@ export const claude: AgentDescriptor = {
     modes: {
       ask: { label: 'Ask each time', description: 'Ask before editing files or running commands' },
       acceptEdits: { label: 'Accept edits', description: 'Edit files directly; ask before running commands' },
-      plan: { label: 'Plan', description: 'Read code and propose a plan; execute after your approval' },
+      plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       auto: { label: 'Automatic', description: 'Let the model decide which actions need approval' },
       bypass: { label: 'Allow everything', description: 'No approval prompts or restrictions' }
     },
@@ -20,7 +20,7 @@ export const claude: AgentDescriptor = {
   modes: {
     ask: { label: '逐项确认', description: '改文件、运行命令前都先问你' },
     acceptEdits: { label: '自动接受编辑', description: '改文件不再问，运行命令仍会问' },
-    plan: { label: '规划', description: '只读代码、给出计划，你确认后才动手' },
+    plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     auto: { label: '自动判断', description: '由模型判断哪些操作要先问你' },
     bypass: { label: '全部放行', description: '什么都不问，也不受限制' }
   },

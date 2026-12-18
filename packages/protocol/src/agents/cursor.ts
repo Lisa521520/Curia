@@ -7,7 +7,7 @@ export const cursor: AgentDescriptor = {
   translations: { en: {
     modes: {
       ask: { label: 'Agent', description: 'Native Cursor Agent mode, using approval choices from its CLI' },
-      plan: { label: 'Plan', description: 'Explore code and plan first; execute after approval' },
+      plan: { label: 'Plan mode', description: 'Explore code and plan first; execute after approval' },
       readOnly: { label: 'Ask', description: 'Native Cursor Ask mode for questions and code understanding' }
     },
     nativePlanRun: { hint: 'Execute in native Cursor Agent mode' },
@@ -19,7 +19,7 @@ export const cursor: AgentDescriptor = {
   setup: 'account',
   modes: {
     ask: { label: 'Agent', description: 'Cursor 原生 Agent 模式，审批按 CLI 提供的选项处理' },
-    plan: { label: 'Plan', description: '先探索代码并制定计划，确认后执行' },
+    plan: { label: '计划模式', description: '先探索代码并制定计划，确认后执行' },
     readOnly: { label: 'Ask', description: 'Cursor 原生 Ask 模式，用于提问和理解代码' }
   },
   startModes: ['ask', 'plan', 'readOnly'],
