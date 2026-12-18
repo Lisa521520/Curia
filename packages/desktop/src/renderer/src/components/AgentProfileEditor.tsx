@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { agentDescriptor, agentSupportsReadOnly, AgentProfileFields, DELEGATION_MODES, forChannels, type AgentKind, type AgentProfile, type DelegationMode, type SkillRef, type SkillRepo } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { agentProfileTemplateModel, type AgentProfileTemplate } from '../agent-profile-templates'
@@ -54,7 +54,14 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const formId = useId()
   const installed = useInstalledAgents()
   const draft = useAgentProfileDraft(profile, seed, template?.id, installed[0] ?? 'claude')
-  const { fields, setFields } = draft
+  const { fields, setFields: applyFields } = draft
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // Editing a field makes an earlier validation or save error stale.
+  const setFields: typeof applyFields = useCallback((next: Parameters<typeof applyFields>[0]) => {
+    setError(null)
+    applyFields(next)
+  }, [applyFields])
   const [picked, setSection] = useState<ProfileEditorSection>(initialSection)
   const [saved, setSaved] = useState(false)
   const profiles = useCore((state) => state.agentProfiles)
@@ -79,8 +86,6 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     setFields((current) => ({ ...current, ...agentProfileTemplateModel(template, current.agent, catalog, provider?.smallModel ?? quickPreference, Boolean(provider)) }))
     setModelPending(false)
   }, [template, modelPending, catalog, provider, quickPreference])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const save = async () => {
     if (modelPending || readOnlyUnsupported || busy) return
     if (!fields.name.trim()) { setError(t('ProfileEditor.nameRequired')); setSection('basics'); requestAnimationFrame(() => document.getElementById(`${formId}-name`)?.focus()); return }
@@ -115,7 +120,20 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   // A section this agent does not have, or no longer has, shows the first.
   const section = sections.some((item) => item.id === picked) ? picked : 'basics'
   const content = useRef<HTMLDivElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const nav = useRef<HTMLElement>(null)
+  const initialOpenSection = useRef(section).current
   useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [section])
+  // Editing an existing profile starts from a list row that unmounts; put focus in the editor rather
+  // than letting it fall back to the page. New profiles already get the name field's autoFocus.
+  useEffect(() => {
+    if (!profile) return
+    const frame = requestAnimationFrame(() => {
+      if (initialOpenSection === 'basics') nameInput.current?.focus()
+      else nav.current?.querySelector<HTMLElement>('button[aria-current="page"]')?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
   const discard = async () => {
     if (!draft.dirty || !await askConfirm({ message: t('ProfileEditor.discardQuestion'), confirm: t('ProfileEditor.discard'), danger: true })) return
     draft.reset()
@@ -130,7 +148,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
         onChange={(avatarId) => setFields((current) => ({ ...current, avatarId }))} />
     </header>
     <div className="profile-editor-layout">
-      <nav className="profile-editor-nav" aria-label={t('ProfileEditor.navigation')}>
+      <nav ref={nav} className="profile-editor-nav" aria-label={t('ProfileEditor.navigation')}>
         {sections.map(({ id, title, detail, icon: Icon }) => <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)} title={detail}><Icon /><span><strong>{title}</strong>{id === 'memory' && (waiting > 0 || memory?.enabled === false) && <small>{detail}</small>}</span></button>)}
       </nav>
       <div className="profile-editor-content" ref={content}>
@@ -140,7 +158,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     <div hidden={section !== 'basics'} className="profile-editor-basics">
       {template && <p className="agent-template-origin">{t('AgentTemplates.fromTemplate', { name: template.name })}</p>}
       <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><PersonIcon /></span><div><h3>{t('AgentProfiles.sectionIdentity')}</h3></div></header>
-      <div className="squad-field"><label htmlFor={`${formId}-name`}>{t('AgentProfiles.name')}</label><input id={`${formId}-name`} className="input" required autoFocus={!profile} maxLength={60} value={fields.name} onChange={(event) => setFields({ ...fields, name: event.target.value })} /></div>
+      <div className="squad-field"><label htmlFor={`${formId}-name`}>{t('AgentProfiles.name')}</label><input ref={nameInput} id={`${formId}-name`} className="input" required autoFocus={!profile} maxLength={60} value={fields.name} onChange={(event) => setFields({ ...fields, name: event.target.value })} /></div>
       <div className="squad-field"><label htmlFor={`${formId}-description`}>{t('AgentProfiles.expertise')}</label><textarea id={`${formId}-description`} className="input" rows={2} maxLength={2000} value={fields.description ?? ''} onChange={(event) => setFields({ ...fields, description: event.target.value })} /></div>
       <div className="squad-field"><label htmlFor={`${formId}-instructions`}>{t('AgentProfiles.instructions')}</label><textarea id={`${formId}-instructions`} className="input" rows={6} maxLength={20000} value={fields.instructions ?? ''} onChange={(event) => setFields({ ...fields, instructions: event.target.value })} /></div>
       </section>

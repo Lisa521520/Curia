@@ -17,7 +17,7 @@ export function SidebarTasks() {
         <button type="button" className="inbox-entry" aria-current={open} aria-label={label} data-tooltip={label} data-tooltip-side="right" onClick={() => selectTask(null)}>
           <BoardIcon />
           <span className="sidebar-navigation-label">{t('sidebar.tasks')}</span>
-          <CountBadge count={waiting} title={t('SidebarTasks.tasksNeedYourResponse', { waiting: waiting })} />
+          <CountBadge count={waiting} />
         </button>
       </div>
     </nav>

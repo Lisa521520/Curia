@@ -5,6 +5,7 @@ import { createRpcClient, Task, type RpcConnection } from '@antumi/protocol'
 import { ChatMarkdown } from './ChatMarkdown'
 import { TaskPlanCard } from './TaskPlanCard'
 import { FileMarkdown } from './FileMarkdown'
+import { setLocale } from '../i18n'
 import { usePreferences } from '../preferences'
 import { useCore } from '../core-store'
 import { MARKDOWN_THEMES } from '../markdown-themes'
@@ -28,10 +29,41 @@ vi.mock('../core-store', async (load) => {
 })
 
 const originalPreferences = usePreferences.getState()
-afterEach(() => usePreferences.setState(originalPreferences))
+afterEach(() => {
+  usePreferences.setState(originalPreferences)
+  setLocale('zh-CN')
+})
 
 const render = (text: string) => renderToStaticMarkup(createElement(ChatMarkdown, { text, highlight: false }))
 const url = 'https://example.com/design'
+
+describe('localized alert labels', () => {
+  const text = '> [!NOTE]\n> Note body\n\n> [!TIP]\n> Tip body\n\n> [!IMPORTANT]\n> Important body\n\n> [!WARNING]\n> Warning body\n\n> [!CAUTION]\n> Caution body'
+
+  it('labels each callout kind in Chinese with data-alert-label while keeping data-alert', () => {
+    setLocale('zh-CN')
+    const html = render(text)
+    for (const [kind, label] of [['note', '说明'], ['tip', '提示'], ['important', '重要'], ['warning', '警告'], ['caution', '注意']] as const) {
+      expect(html).toContain(`data-alert="${kind}"`)
+      expect(html).toContain(`data-alert-label="${label}"`)
+    }
+    expect(html).not.toContain('[!NOTE]')
+    expect(html).not.toContain('[!CAUTION]')
+  })
+
+  it('labels each callout kind in English and leaves plain quotes unlabelled', () => {
+    setLocale('en')
+    const html = render(text)
+    for (const [kind, label] of [['note', 'Note'], ['tip', 'Tip'], ['important', 'Important'], ['warning', 'Warning'], ['caution', 'Caution']] as const) {
+      expect(html).toContain(`data-alert-label="${label}"`)
+      expect(html).toContain(`data-alert="${kind}"`)
+    }
+    expect(html).not.toContain('说明')
+    expect(html).not.toContain('警告')
+    expect(render('> Plain quote')).not.toContain('data-alert-label')
+    expect(render('> [!tip] Inline body')).toContain('data-alert-label="Tip"')
+  })
+})
 
 describe('inline visualization replies', () => {
   const text = '\uE200visualize\uE202{"path":"/work/status-preview.html"}\uE201'

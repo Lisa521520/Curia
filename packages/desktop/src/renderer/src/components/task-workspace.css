@@ -95,7 +95,7 @@
   padding-bottom: 24px;
 }
 .task-workspace-inner[data-view='board'] .task-board-columns { padding: 0 0 12px; }
-.task-workspace-inner[data-view='board'] .task-board-columns[data-single] { grid-auto-columns: minmax(180px, min(100%, 360px)); justify-content: start; }
+.task-workspace-inner[data-view='board'] .task-board-columns[data-single] { grid-auto-columns: minmax(240px, min(100%, 400px)); justify-content: start; }
 .task-workspace-inner[data-view='board'] .task-board-column {
   background: var(--bg);
   border: 1px solid var(--management-line);

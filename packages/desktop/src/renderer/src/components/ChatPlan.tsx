@@ -9,7 +9,7 @@ import { PlanComments } from './PlanComments'
 import { useChatSurface } from './chat-surface'
 import { ChatMarkdown } from './ChatMarkdown'
 import { TranslateButton, useTranslated } from './TranslateButton'
-import { useResponder } from './ChatRequestCards'
+import { requestTakesFocus, useResponder } from './ChatRequestCards'
 import { ChatPicker } from './ChatPicker'
 import { perform, useCore, usePlanModesSupported } from '../core-store'
 import { setPreference, usePreferences, type Preferences } from '../preferences'
@@ -151,6 +151,7 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
   const modesSupported = usePlanModesSupported() && runModes.length > 0
   const choices: PlanChoice[] = squadStart ? (savePlan ? ['squad', 'save', 'revise', 'stop'] : ['squad', 'revise', 'stop']) : savePlan ? ['save', 'revise', 'stop'] : modesSupported ? ['run', 'revise', 'stop'] : ['allow', 'allowForSession', 'revise', 'stop']
   const [choice, setChoice] = useState<PlanChoice>(choices[0] ?? 'revise')
+  const card = useRef<HTMLDivElement>(null)
   const noteInput = useRef<HTMLInputElement>(null)
   const preview = useRef<HTMLDivElement>(null)
   const long = (item.detail ?? '').split('\n').length > PREVIEW_LINES
@@ -167,6 +168,11 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
   useEffect(() => {
     if (commented) setChoice('revise')
   }, [commented, quotes.length])
+  // Take keys from an idle composer in this chat or the page, so the numbered choices, Enter and Esc
+  // work on arrival; never while the user is typing elsewhere or in another split pane.
+  useEffect(() => {
+    if (requestTakesFocus(card.current)) card.current?.focus()
+  }, [])
   // Ends the turn: what waits is turned down on the way, so the plan reads as not carried out.
   const stop = async () => {
     setSaving(true)
@@ -200,6 +206,7 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
   const pick = (next: PlanChoice) => {
     setChoice(next)
     if (next === 'revise') noteInput.current?.focus()
+    else card.current?.focus()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
@@ -222,11 +229,10 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
       const at = choices.indexOf(choice)
       const next = choices[(at + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length]
       if (next) pick(next)
-      if (next !== 'revise') noteInput.current?.blur()
     }
   }
   return (
-    <div className="chat-request chat-plan" data-waiting onKeyDown={onKeyDown}>
+    <div ref={card} className="chat-request chat-plan" data-waiting tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="chat-request-title">{tr('ChatPlan.planAwaitingYourApproval', { value1: inView
           ? null
           : <button type="button" className="link-button" onClick={() => surface.showPlan(key)}>{t('ChatPlan.viewFullPlanInInspector')}</button>, value2: surface.handoffPlan && <button type="button" className="link-button" disabled={busy || saving} onClick={() => surface.handoffPlan?.(item)}>{t('ChatPlan.assignToSquad')}</button>, value3: null, value4: !inView && translated.foreign && <TranslateButton translated={translated} what={t('ChatPlan.thisPlan')} /> })}</div>
@@ -254,10 +260,11 @@ export function ChatPlanCard({ conversationId, item, modes }: { conversationId: 
           <div
             key={each}
             role="radio"
-            tabIndex={each === 'revise' ? -1 : 0}
+            tabIndex={each === 'revise' ? -1 : choice === each ? 0 : -1}
             aria-checked={choice === each}
             className="chat-approve-option"
             onClick={() => pick(each)}
+            onKeyDown={(event) => { if (event.key === ' ' && each !== 'revise') { event.preventDefault(); pick(each) } }}
           >
             <span className="chat-approve-number">{index + 1}.</span>
             {each === 'revise' ? (

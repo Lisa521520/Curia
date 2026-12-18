@@ -116,6 +116,21 @@ it.each([[2, '3'], [8, '9'], [9, '0'], [10, '0']] as const)('shows a usable Othe
   expect(html.slice(html.indexOf('class="chat-ask-other"'))).toContain(`class="chat-ask-key">${key}</span>`)
 })
 
+it('wraps question tab labels for ellipsis and keeps the full label in a tooltip', () => {
+  const item: Extract<ChatItem, { kind: 'question' }> = {
+    id: 'q:tabs', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'tabs',
+    questions: [
+      { id: 'a', header: '检查结算模块在所有边界条件下的错误处理', question: '第一问？', options: [{ label: '是', description: null }], multiSelect: false },
+      { id: 'b', header: '第二问', question: '第二问？', options: [{ label: '否', description: null }], multiSelect: false }
+    ],
+    answers: null, resolution: null
+  }
+  const html = renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item }))
+  expect(html).toContain('title="检查结算模块在所有边界条件下的错误处理"')
+  expect(html).toContain('<span class="chat-ask-tab-label">检查结算模块在所有边界条件下的错误处理</span>')
+  expect(html).toContain('class="chat-ask-count muted">1/2</span>')
+})
+
 it('keeps the full pending question in its tooltip and card, not as a duplicate timeline sentence', () => {
   const item: Extract<ChatItem, { kind: 'question' }> = {
     id: 'q:copy', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'copy',

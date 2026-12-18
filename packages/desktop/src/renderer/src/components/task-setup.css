@@ -35,9 +35,9 @@
 .new-task-dialog .task-field-heading { color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
 .new-task-dialog .task-field-heading:not(:first-child) { margin-top: 10px; }
 .new-task-dialog .new-task-title { width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: var(--ui-font-size); font-weight: 400; line-height: 1.4; background: var(--surface); }
-.new-task-dialog .new-task-title:focus-visible { border-color: var(--focus); outline: 2px solid var(--focus); outline-offset: 1px; }
+.new-task-dialog .new-task-title:focus-visible { border-color: var(--accent); outline: none; }
 .new-task-dialog .md-editor.new-task-details { flex: none; min-height: 150px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
-.new-task-dialog .md-editor.new-task-details:focus-within { border: 1px solid var(--focus); }
+.new-task-dialog .md-editor.new-task-details:focus-within { border: 1px solid var(--accent); }
 .new-task-dialog .new-task-properties { display: block; padding: 6px 28px 0; }
 .new-task-dialog .task-form-section-title { margin: 0; padding: 0 0 10px; border-bottom: 1px solid var(--task-form-line); color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
 .new-task-dialog .task-form-row { display: grid; grid-template-columns: minmax(112px, 1fr) minmax(0, 1.65fr); align-items: center; width: 100%; gap: 12px; min-height: 52px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--task-form-line); }

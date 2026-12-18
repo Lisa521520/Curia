@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { PullRequestEligibility, Task } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { perform, useCore } from '../core-store'
@@ -22,6 +22,7 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
   useOccludesBrowser()
   const rpc = useCore((s) => s.rpc)
   const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   const [sections, setSections] = useState<Section[] | null>(null)
   const [draftPr, setDraftPr] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -101,9 +102,9 @@ export function CreatePullRequestDialog({ task, close }: { task: Task; close: ()
     if (created === creatable.length) close()
   }
 
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog pr-dialog" onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog pr-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) close() }}>
     <form className="modal-body" onSubmit={(event) => { event.preventDefault(); if (enabled) void create() }}>
-      <h2>{t('PullRequest.create')}</h2>
+      <h2 id={titleId}>{t('PullRequest.create')}</h2>
       <p className="muted">{task.title}</p>
       {createError && <p className="pr-note" role="alert">{createError}</p>}
       {loadError !== null ? <p className="pr-note" role="alert">{t('PullRequest.checkFailed')}：{loadError} <button type="button" className="link-button" onClick={() => setRetry((value) => value + 1)}>{t('Common.retry')}</button></p> : sections === null ? <p className="muted">{t('PullRequest.checking')}</p> : sections.map(({ eligibility, draft, branches, branchesFailed }) => {

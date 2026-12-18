@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { AgentProfile, Conversation, ModelProvider, Task, RpcRequest, createRpcClient, type ChatImage, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { chooseHandoffModel, chooseHandoffProvider, proposeHandoff, useHandoffs } from '../chat-handoff'
-import { useComposerHandoff, type ComposerHandoff } from './ChatHandoff'
+import { HandoffProviderPicker, useComposerHandoff, type ComposerHandoff } from './ChatHandoff'
 
 vi.mock('zustand', async (load) => {
   const zustand = await load<typeof import('zustand')>()
@@ -69,6 +69,16 @@ it.each([false, true])('sends composer images in a handoff (task: %s) and keeps 
   client.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]!.id, result: taskChat ? { ...task, agent: 'codex' } : { ...chat, agent: 'codex' } }))
   expect(await retrying).toBe(true)
   expect(useHandoffs.getState()[chat.id]).toBeUndefined()
+})
+
+it('offers the target agent a provider picker during a handoff when the core supports it', () => {
+  const gateway = ModelProvider.parse({ id: 'gateway', name: 'Gateway', preset: 'custom', anthropic: { baseUrl: 'https://gateway.example.com', auth: 'auth_token', env: {} }, openai: null, models: [{ id: 'gw', label: null, contextWindow: null, maxOutput: null, efforts: [] }], defaultModel: 'gw', smallModel: 'gw', agents: ['claude'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0 })
+  const rpc: RpcConnection = { ...createRpcClient(() => {}), features: ['handoff-provider'], close() {}, closed: new Promise(() => {}) }
+  useCore.setState({ rpc, modelProviders: [gateway] })
+  const html = renderToStaticMarkup(createElement(HandoffProviderPicker, { conversationId: 'conversation', agent: 'claude' }))
+  expect(html).toContain('本机配置')
+  useCore.setState({ rpc: { ...rpc, features: [] } })
+  expect(renderToStaticMarkup(createElement(HandoffProviderPicker, { conversationId: 'conversation', agent: 'claude' }))).toBe('')
 })
 
 it('blocks image handoffs on older cores while still allowing a text-only handoff', async () => {

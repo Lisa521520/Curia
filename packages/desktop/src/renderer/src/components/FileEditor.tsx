@@ -171,8 +171,8 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
         {state.tabs.map((tab) => <div className="file-editor-tab" key={tab.file.path} data-active={tab.file.path === state.active || undefined} data-dirty={tab.dirty || undefined}>
           <FileMenu scope={scope} file={tab.file} inPanel>
             <button type="button" role="tab" aria-selected={tab.file.path === state.active} title={tab.dirty ? t('FileEditor.unsaved', { value1: tab.file.path }) : tab.file.path} onClick={() => selectTab(tab)}>
-              {name(tab)}
-              {state.tabs.some((other) => other.file.path !== tab.file.path && name(other) === name(tab)) && <span className="muted"> · {tab.file.relative ?? tab.file.path}</span>}
+              <span className="file-editor-tab-name">{name(tab)}</span>
+              {state.tabs.some((other) => other.file.path !== tab.file.path && name(other) === name(tab)) && <span className="file-editor-tab-path muted"> · {tab.file.relative ?? tab.file.path}</span>}
             </button>
           </FileMenu>
           <button type="button" className="file-editor-tab-close" aria-label={t('FileEditor.closeFile', { value1: tab.file.path, value2: tab.dirty ? t('FileEditor.unsaved_948') : '' })} onClick={() => close(tab)}>

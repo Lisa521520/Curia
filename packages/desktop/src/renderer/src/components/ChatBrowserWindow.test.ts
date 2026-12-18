@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { describeBrowserPage, describeClosedTab, type BrowserTab, type ChatItem, type ChatToolStatus } from '@antumi/protocol'
-import { ChatBrowserWindow } from './ChatBrowserWindow'
+import { ChatBrowserWindow, tabScrollShift } from './ChatBrowserWindow'
 import { ChatBrowserTabs } from '../browser-state'
 
 vi.mock('../core-store', () => ({ showBrowserTab: vi.fn() }))
@@ -19,6 +19,17 @@ const page = (id: string, tab: string, title: string): ToolItem => ({ kind: 'too
   output: describeBrowserPage({ id: tab, title, url: `http://localhost/${id}` }, 'snapshot') })
 const close = (id: string, tab: string): ToolItem => ({ ...page(id, tab, ''), name: 'antumi.browser_tabs', output: describeClosedTab(tab) })
 const render = (tools: ToolItem[], live?: readonly BrowserTab[]) => renderToStaticMarkup(createElement(ChatBrowserTabs.Provider, { value: live }, createElement(ChatBrowserWindow, { tools })))
+
+describe('tab scrolling', () => {
+  it('keeps a tab already inside the strip still and scrolls one that runs past either edge into view', () => {
+    expect(tabScrollShift({ left: 10, right: 110 }, { left: 20, right: 60 })).toBe(0)
+    expect(tabScrollShift({ left: 10, right: 110 }, { left: -30, right: 20 })).toBe(-40)
+    expect(tabScrollShift({ left: 10, right: 110 }, { left: 90, right: 150 })).toBe(40)
+    // A tab wider than the strip settles at its start.
+    expect(tabScrollShift({ left: 10, right: 110 }, { left: 30, right: 180 })).toBe(20)
+    expect(tabScrollShift({ left: 10, right: 110 }, { left: -30, right: 120 })).toBe(-40)
+  })
+})
 
 describe('the browser window', () => {
   it('follows the running action, and offers no way to open a browser that is not Curia\'s', () => {

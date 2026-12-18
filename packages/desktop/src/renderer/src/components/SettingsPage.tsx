@@ -8,6 +8,8 @@ import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-stor
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
+import { PALETTES, PALETTE_LABEL } from '../palettes'
+import { useBackendLocation } from '../backend-location-state'
 import { CloudIcon, PhoneIcon, LaptopIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon, GearIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
@@ -237,51 +239,73 @@ const SECTIONS: readonly Section[] = localized(() => ([
 
 // Search the labels of unmounted sections without starting their effects or fetching their data.
 const terms = (...labels: string[]) => labels.map(messageSearchText).join(' ')
-const GENERAL_TAB_TERMS: Record<GeneralTab, string> = {
-  appearance: terms('外观 视觉 主题 颜色 字体 字号 界面 透明 侧栏 appearance theme typography color colour font sidebar transparency',
-    appearanceSearchText, t('SettingsPage.theme'), t('SettingsPage.appearance')),
-  'session-bell': terms('通知 铃声 回合 提问 审批 桌面通知 普通会话提醒事件 notification bell approval question Desktop notifications Session events',
-    t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'), t('SessionBell.title')),
-  autostart: terms('后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 startup launch at login launch at startup autostart boot warm', t('SettingsPage.launchAtStartup'))
+// Read on every query so option labels follow the current language, and include the labels users
+// actually see on each tab (mode, palette and notification choices) rather than only row headings.
+function generalTabTerms(): Record<GeneralTab, string> {
+  return {
+    appearance: terms('外观 视觉 主题 颜色 配色 配色方案 字体 字号 界面 透明 侧栏 浅色 深色 跟随系统 appearance theme typography color colour palette font sidebar transparency light dark system',
+      appearanceSearchText, t('SettingsPage.theme'), t('SettingsPage.appearance'),
+      t('SettingsPage.light'), t('SettingsPage.dark'), t('SettingsPage.system'),
+      ...PALETTES.map((palette) => PALETTE_LABEL[palette].name)),
+    'session-bell': terms('通知 铃声 回合 提问 审批 桌面通知 普通会话提醒事件 仅后台 始终 notification bell approval question desktop notifications session events in background always',
+      t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'), t('SessionBell.title')),
+    autostart: terms('后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 startup launch at login launch at startup autostart boot warm', t('SettingsPage.launchAtStartup'))
+  }
+}
+// A whole label or keyword outweighs the same text inside another word, so 后台 still opens 开机自启动
+// while 仅后台 opens 会话通知.
+function hasSearchPhrase(text: string, phrase: string): boolean {
+  for (let at = text.indexOf(phrase); at !== -1; at = text.indexOf(phrase, at + 1)) {
+    const before = at === 0 || /\s/.test(text.charAt(at - 1))
+    const after = at + phrase.length === text.length || /\s/.test(text.charAt(at + phrase.length))
+    if (before && after) return true
+  }
+  return false
 }
 export function generalTabForSearch(query: string): GeneralTab | null {
   const needle = query.trim().toLowerCase()
   if (!needle) return null
-  return GENERAL_TABS.find((tab) => GENERAL_TAB_TERMS[tab.value].toLowerCase().includes(needle))?.value ?? null
+  const search = generalTabTerms()
+  const matches = GENERAL_TABS.filter((tab) => search[tab.value].toLowerCase().includes(needle))
+  const phrase = matches.find((tab) => hasSearchPhrase(search[tab.value].toLowerCase(), needle))
+  return (phrase ?? matches[0])?.value ?? null
 }
 // What a search result opens: 常规's terms pick the matching tab inside it.
 export function settingsSearchTarget(sectionId: string, query: string): string {
   return sectionId === 'general' ? generalTabForSearch(query) ?? 'general' : sectionId
 }
-const SEARCH_TERMS: Record<string, string> = {
-  general: terms('常规 General', ...Object.values(GENERAL_TAB_TERMS)),
-  'model-providers': terms('服务商 模型 接口 导入 API Key providers models endpoint',
-    t('ModelProviderSettings.plan'), t('ModelProviderSettings.addresses'), t('ModelProviderSettings.smallJobs'), t('SettingsPage.providerAdvanced')),
-  agents: terms('安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
-    t('InstalledAgentsSettings.backend'), t('InstalledAgentsSettings.installed'), t('InstalledAgentsSettings.availableToInstall'), t('InstalledAgentsSettings.notSupportedYet')),
-  accounts: terms('账号 登录 额度 切换 account login quota', t('AgentAccounts.autoSwitch'), t('AgentAccounts.optionalName'), t('AgentAccounts.apiKey')),
-  'agent-proxy': terms('代理 连接 网络 系统 手动 proxy network connection 配置方式 Configuration HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY',
-    t('AgentProxy.globalTitle'), t('AgentProxy.mode'), t('AgentProxy.systemDetected'), t('AgentProxy.address'), t('AgentProxy.testTitle'), t('AgentProxy.cliTitle')),
-  permissions: terms('权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
-    t('ComposerPredictions.setting'), t('SettingsPage.maximumConcurrentAgents'), t('SettingsPage.perAgentLimits'),
-    t('SettingsPage.letClaudeCodeUseYourChrome'), t('SettingsPage.letAgentsReadYourAntumiRecords'), t('SettingsPage.alwaysAllowedSites')),
-  'backend-location': terms('运行位置 远程 Linux SSH WSL 服务器 backend remote',
-    t('BackendLocation.running'), t('BackendLocation.choose'), t('BackendLocation.sshHost')),
-  mobile: terms('手机 微信 配对 安卓 鸿蒙 远程 WiFi Tailscale WireGuard mobile wechat',
-    t('MobileSettings.ways'), t('MobileSettings.app'), t('MobileSettings.allow'), t('MobileSettings.state'), t('MobileSettings.guide'),
-    t('MobileSettings.devices'), t('MobileSettings.addPhone'), t('MobileSettings.push'), t('MobileSettings.pushUrl'), t('MobileSettings.download'),
-    t('MobileSettings.android'), t('MobileSettings.harmony'), t('MobileSettings.port'), t('MobileSettings.wifi'), t('MobileSettings.extraHosts'),
-    t('MobileSettings.relay'), t('MobileSettings.bridge'), t('WechatRemote.title'), t('WechatRemote.connection'), t('WechatRemote.account'),
-    t('WechatRemote.conversation'), t('WechatRemote.enabled'), t('WechatRemote.authorizedConversations')),
-  history: terms('引导 历史 会话 导入 恢复 history sessions import resume guide', t('ResumableSessions.search')),
-  shortcuts: terms('引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide',
-    ...Object.values(SHORTCUT_GROUP_LABELS).map((label) => t(label)), ...Object.values(SHORTCUTS).map(({ label }) => t(label)))
+function searchTerms(): Record<string, string> {
+  return {
+    general: terms('常规 General', ...Object.values(generalTabTerms())),
+    'model-providers': terms('服务商 模型 接口 导入 API Key providers models endpoint',
+      t('ModelProviderSettings.plan'), t('ModelProviderSettings.addresses'), t('ModelProviderSettings.smallJobs'), t('SettingsPage.providerAdvanced')),
+    agents: terms('安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
+      t('InstalledAgentsSettings.backend'), t('InstalledAgentsSettings.installed'), t('InstalledAgentsSettings.availableToInstall'), t('InstalledAgentsSettings.notSupportedYet')),
+    accounts: terms('账号 登录 额度 切换 account login quota', t('AgentAccounts.autoSwitch'), t('AgentAccounts.optionalName'), t('AgentAccounts.apiKey')),
+    'agent-proxy': terms('代理 连接 网络 系统 手动 proxy network connection 配置方式 Configuration HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY',
+      t('AgentProxy.globalTitle'), t('AgentProxy.mode'), t('AgentProxy.systemDetected'), t('AgentProxy.address'), t('AgentProxy.testTitle'), t('AgentProxy.cliTitle')),
+    permissions: terms('权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
+      t('ComposerPredictions.setting'), t('SettingsPage.maximumConcurrentAgents'), t('SettingsPage.perAgentLimits'),
+      t('SettingsPage.letClaudeCodeUseYourChrome'), t('SettingsPage.letAgentsReadYourAntumiRecords'), t('SettingsPage.alwaysAllowedSites')),
+    'backend-location': terms('运行位置 远程 Linux SSH WSL 服务器 backend remote',
+      t('BackendLocation.running'), t('BackendLocation.choose'), t('BackendLocation.sshHost')),
+    mobile: terms('手机 微信 配对 安卓 鸿蒙 远程 WiFi Tailscale WireGuard mobile wechat',
+      t('MobileSettings.ways'), t('MobileSettings.app'), t('MobileSettings.allow'), t('MobileSettings.state'), t('MobileSettings.guide'),
+      t('MobileSettings.devices'), t('MobileSettings.addPhone'), t('MobileSettings.push'), t('MobileSettings.pushUrl'), t('MobileSettings.download'),
+      t('MobileSettings.android'), t('MobileSettings.harmony'), t('MobileSettings.port'), t('MobileSettings.wifi'), t('MobileSettings.extraHosts'),
+      t('MobileSettings.relay'), t('MobileSettings.bridge'), t('WechatRemote.title'), t('WechatRemote.connection'), t('WechatRemote.account'),
+      t('WechatRemote.conversation'), t('WechatRemote.enabled'), t('WechatRemote.authorizedConversations')),
+    history: terms('引导 历史 会话 导入 恢复 history sessions import resume guide', t('ResumableSessions.search')),
+    shortcuts: terms('引导 键盘 快捷键 改键 keyboard shortcuts keybinding guide',
+      ...Object.values(SHORTCUT_GROUP_LABELS).map((label) => t(label)), ...Object.values(SHORTCUTS).map(({ label }) => t(label)))
+  }
 }
 
 export function matchingSettingsSections(query: string): readonly Section[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return SECTIONS
-  return SECTIONS.filter((section) => [GROUPS[section.group], section.title, SEARCH_TERMS[section.id]]
+  const search = searchTerms()
+  return SECTIONS.filter((section) => [GROUPS[section.group], section.title, search[section.id]]
     .some((text) => text?.toLowerCase().includes(needle)))
 }
 
@@ -297,10 +321,15 @@ export function SettingsPage() {
   const sidebarWidth = usePreferences((p) => p.sidebarWidth)
   const content = useRef<HTMLElement>(null)
   const requestedId = useCore((state) => state.settingsSection)
+  const backendLocation = useBackendLocation((state) => state.state)
+  // The page cannot switch where the backend runs; keep the category out where neither target exists.
+  const sections = backendLocation && !backendLocation.wsl && !backendLocation.ssh
+    ? SECTIONS.filter((section) => section.id !== 'backend-location')
+    : SECTIONS
   // Old links (appearance / session-bell / autostart) open the matching tab inside 常规.
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : generalTabOf(requestedId) ? 'general' : requestedId
-  const active = SECTIONS.find((section) => section.id === activeId) ?? SECTIONS[0]!
-  const matches = matchingSettingsSections(query)
+  const active = sections.find((section) => section.id === activeId) ?? sections[0]!
+  const matches = matchingSettingsSections(query).filter((section) => sections.includes(section))
   useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
   useEffect(() => {
     if (!open) {
@@ -311,8 +340,13 @@ export function SettingsPage() {
   useEffect(() => { content.current?.scrollTo({ top: 0 }) }, [active.id])
   useEffect(() => {
     if (!locate || locate.id !== active.id) return
+    // Option labels (深色, 仅后台…) live on buttons' aria-label/title inside a row, not in its text.
+    const textOf = (element: HTMLElement) => [
+      element.textContent ?? '',
+      ...Array.from(element.querySelectorAll<HTMLElement>('[aria-label], [title]')).flatMap((each) => [each.getAttribute('aria-label') ?? '', each.getAttribute('title') ?? ''])
+    ].join(' ').toLowerCase()
     const location = Array.from(content.current?.querySelectorAll<HTMLElement>('.settings-inner:not([hidden]) .settings-row') ?? [])
-      .find((row) => row.textContent?.toLowerCase().includes(locate.query))
+      .find((row) => textOf(row).includes(locate.query))
     location?.scrollIntoView({ block: 'center' })
     setLocate(null)
   }, [active.id, locate])
@@ -346,19 +380,21 @@ export function SettingsPage() {
               ))}
             </div>
           ))}
+          {matches.length === 0 && <p className="settings-note settings-nav-empty" role="status">{getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}</p>}
         </nav>
-        {matches.length === 0 && <p className="settings-note" role="status">{getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}</p>}
       </aside>
 
       <main className="settings-content" ref={content}>
         <div className="titlebar-drag" aria-hidden="true" />
-        {SECTIONS.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
+        {sections.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
         <div key={section.id} className="settings-inner" data-section={section.id} data-settings-hidden={section.id !== active.id} hidden={section.id !== active.id} inert={section.id !== active.id}>
           <section aria-labelledby={`settings-${section.id}`}>
             <header className="settings-section-header">
               <h2 id={`settings-${section.id}`}>{section.title}</h2>
             </header>
-            <section.Body />
+            {section.id === 'backend-location' && backendLocation === null
+              ? <SettingsEmptyState icon={<LaptopIcon />} title={t('BackendLocation.title')}>{t('SettingsPage.connecting')}</SettingsEmptyState>
+              : <section.Body />}
           </section>
         </div>
         ))}

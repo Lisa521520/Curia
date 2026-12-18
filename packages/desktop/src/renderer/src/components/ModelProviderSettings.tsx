@@ -127,9 +127,15 @@ function addressesOf(draft: Draft): string {
   return JSON.stringify([anthropic?.baseUrl ?? null, openai?.chatUrl ?? null, openai?.responsesUrl ?? null])
 }
 
-function urlProblems(draft: Draft): string[] {
-  if (draft.preset !== 'custom') return []
-  return [draft.anthropicUrl, draft.chatUrl, draft.responsesUrl].map((url) => url.trim()).filter((url) => url && providerUrlProblem(url) !== null)
+type UrlField = 'anthropicUrl' | 'chatUrl' | 'responsesUrl'
+function urlProblems(draft: Draft): Partial<Record<UrlField, string>> {
+  if (draft.preset !== 'custom') return {}
+  const problems: Partial<Record<UrlField, string>> = {}
+  for (const field of ['anthropicUrl', 'chatUrl', 'responsesUrl'] as const) {
+    const url = draft[field].trim()
+    if (url && providerUrlProblem(url) !== null) problems[field] = url
+  }
+  return problems
 }
 
 function PresetPicker({ value, onPick }: { value: Choice; onPick: (choice: Choice) => void }) {
@@ -202,7 +208,7 @@ function ModelListing({ listing, current, onChange, onTake }: { listing: Listing
       <div className="plugin-actions">
         {total > MODEL_LIMIT && <span className="settings-note warning">{t('ModelProviderSettings.tooManyModels', { value1: MODEL_LIMIT })}</span>}
         <button type="button" className="button ghost" onClick={() => onChange(null)}>{t('Common.cancel')}</button>
-        {result.models.length > 0 && <button type="button" className="button primary" disabled={total === 0 || total > MODEL_LIMIT} onClick={() => onTake(listing)}>{t('ModelProviderSettings.listedTake', { value1: total })}</button>}
+        {result.models.length > 0 && <button type="button" className="button" disabled={total === 0 || total > MODEL_LIMIT} onClick={() => onTake(listing)}>{t('ModelProviderSettings.listedTake', { value1: total })}</button>}
       </div>
     </div>
   )
@@ -263,6 +269,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const ids = models.map((model) => model.id)
   const servable = AGENT_KINDS.filter((agent) => providerWireFor(endpoints, agent))
   const badUrls = urlProblems(draft)
+  const badUrlCount = Object.keys(badUrls).length
   const presetId = draft.preset === 'custom' ? null : draft.preset
   const preset = presetId ? MODEL_PROVIDER_PRESETS[presetId] : null
   // Saved as the preset's own list, core keeps it following the preset (model-providers.ts).
@@ -275,8 +282,8 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const { headers: typedHeaders, bad: badHeaders } = parseProviderHeaders(draft.headers)
   const keyReady = Boolean(draft.apiKey.trim() || (draft.hasKey && !moved))
   const ready = connected && draft.name.trim() && keyReady && ids.includes(draft.defaultModel) && ids.includes(draft.smallModel)
-    && draft.agents.some((agent) => servable.includes(agent)) && badUrls.length === 0 && hasEndpoint && problems.size === 0 && ids.length <= MODEL_LIMIT && !(canExtras && badHeaders.length)
-  const canFetch = connected && canList && hasEndpoint && badUrls.length === 0 && keyReady && listing !== 'running'
+    && draft.agents.some((agent) => servable.includes(agent)) && badUrlCount === 0 && hasEndpoint && problems.size === 0 && ids.length <= MODEL_LIMIT && !(canExtras && badHeaders.length)
+  const canFetch = connected && canList && hasEndpoint && badUrlCount === 0 && keyReady && listing !== 'running'
   const usesSmallModel = !canExtras || draft.smallJobs === 'provider'
   const saveNeedsTest = draft.id === null || Boolean(draft.apiKey.trim()) || addressesOf(draft) !== addressesOf(initial) || draft.anthropicAuth !== initial.anthropicAuth
     || draft.defaultModel !== initial.defaultModel || draft.smallModel !== initial.smallModel || draft.headers !== initial.headers || draft.smallJobs !== initial.smallJobs
@@ -360,8 +367,8 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
           <>
             <label className="chat-command-field">
               <span>{t('ModelProviderSettings.anthropicUrl')}</span>
-              <input className="input mono" value={draft.anthropicUrl} onChange={(event) => set({ anthropicUrl: event.target.value })} placeholder="https://api.example.com/anthropic" spellCheck={false} />
-              <span className="chat-command-hint">{t('ModelProviderSettings.anthropicUrlHint')}</span>
+              <input className="input mono" value={draft.anthropicUrl} aria-invalid={badUrls.anthropicUrl ? true : undefined} onChange={(event) => set({ anthropicUrl: event.target.value })} placeholder="https://api.example.com/anthropic" spellCheck={false} />
+              <span className="chat-command-hint">{badUrls.anthropicUrl ? <span className="warning">{t('ModelProviderSettings.badUrl')}</span> : t('ModelProviderSettings.anthropicUrlHint')}</span>
             </label>
             {draft.anthropicUrl.trim() && (
               <div className="chat-command-field">
@@ -371,12 +378,13 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
             )}
             <label className="chat-command-field">
               <span>{t('ModelProviderSettings.responsesUrl')}</span>
-              <input className="input mono" value={draft.responsesUrl} onChange={(event) => set({ responsesUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
+              <input className="input mono" value={draft.responsesUrl} aria-invalid={badUrls.responsesUrl ? true : undefined} onChange={(event) => set({ responsesUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
+              {badUrls.responsesUrl && <span className="chat-command-hint"><span className="warning">{t('ModelProviderSettings.badUrl')}</span></span>}
             </label>
             <label className="chat-command-field">
               <span>{t('ModelProviderSettings.chatUrl')}</span>
-              <input className="input mono" value={draft.chatUrl} onChange={(event) => set({ chatUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
-              <span className="chat-command-hint">{badUrls.length ? t('ModelProviderSettings.badUrl') : t('ModelProviderSettings.openaiUrlHint')}</span>
+              <input className="input mono" value={draft.chatUrl} aria-invalid={badUrls.chatUrl ? true : undefined} onChange={(event) => set({ chatUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
+              <span className="chat-command-hint">{badUrls.chatUrl ? <span className="warning">{t('ModelProviderSettings.badUrl')}</span> : t('ModelProviderSettings.openaiUrlHint')}</span>
             </label>
           </>
         )}
@@ -387,7 +395,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
             <span id={modelsId}>{t('ModelProviderSettings.models')}</span>
             {canList && <button type="button" className="link-button" disabled={!canFetch} onClick={() => void fetchModels()}>{listing === 'running' ? t('ModelProviderSettings.fetchingModels') : t('ModelProviderSettings.fetchModels')}</button>}
           </div>
-          {canList && connected && !canFetch && listing !== 'running' && badUrls.length === 0 && <span className="chat-command-hint">{t('ModelProviderSettings.fetchModelsNeeds')}</span>}
+          {canList && connected && !canFetch && listing !== 'running' && badUrlCount === 0 && <span className="chat-command-hint">{t('ModelProviderSettings.fetchModelsNeeds')}</span>}
           {listing && listing !== 'running' && <ModelListing listing={listing} current={ids} onChange={setListing} onTake={takeListed} />}
           <div className="provider-model-table" role="table" aria-labelledby={modelsId} data-images={canImages}>
             <div className="provider-model-row provider-model-row-head" role="row">
@@ -411,7 +419,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
               <textarea className="input mono mcp-args" rows={4} value={pasting} onChange={(event) => setPasting(event.target.value)} placeholder={t('ModelProviderSettings.pasteHint')} aria-label={t('ModelProviderSettings.pasteModels')} spellCheck={false} autoFocus />
               <div className="plugin-actions">
                 <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('Common.cancel')}</button>
-                <button type="button" className="button primary" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
+                <button type="button" className="button" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
               </div>
             </div>
           )}

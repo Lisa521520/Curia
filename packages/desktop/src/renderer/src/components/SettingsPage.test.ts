@@ -2,10 +2,11 @@ import type { HistoryAccessRequest } from '@antumi/protocol'
 import { HistoryRequestDetails, LegacyHistoryNotice } from './HistoryConsent'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { setSettingsOpen, useCore } from '../core-store'
+import { useBackendLocation } from '../backend-location-state'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { generalTabForSearch, matchingSettingsSections, settingsSearchTarget, SettingsPage } from './SettingsPage'
@@ -42,7 +43,12 @@ beforeEach(() => {
     sources: [{ provider: 'tracker', name: 'External tracker', settings: [], instances: [] }]
   }, true)
   usePreferences.setState(DEFAULT_PREFERENCES, true)
+  useBackendLocation.setState({ state: null, reading: false, dismissed: false })
   setLocale('zh-CN')
+})
+
+afterEach(() => {
+  useBackendLocation.setState({ state: null, reading: false, dismissed: false })
 })
 
 describe('Lite settings', () => {
@@ -89,6 +95,27 @@ describe('Lite settings', () => {
     expect(ids('  rEaDiNg FoNt SiZe ')).toEqual(['general'])
     expect(ids('remote access')).toEqual(['backend-location', 'mobile'])
     expect(ids('maximum concurrent agents')).toEqual(['permissions'])
+  })
+
+  it('indexes visible option labels and lands search on the tab that owns them', () => {
+    for (const term of ['深色', '浅色', '跟随系统', '灰绿色', '暖橙色']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('appearance')
+    }
+    for (const term of ['仅后台', '始终']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('session-bell')
+    }
+    expect(generalTabForSearch('后台')).toBe('autostart')
+    setLocale('en')
+    for (const term of ['Dark', 'Light', 'Gray green']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('appearance')
+    }
+    for (const term of ['In background', 'Always']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('session-bell')
+    }
   })
 
   it('opens 常规 (appearance tab) by default', () => {
@@ -254,6 +281,23 @@ describe('Lite settings', () => {
     useCore.setState({ settingsSection: 'about' })
     const page = render()
     expect(page).toContain('data-section="agents"')
+  })
+
+  it('shows a loading state for runtime location and hides it when neither target is supported', () => {
+    useCore.setState({ settingsSection: 'backend-location' })
+    const loading = render()
+    expect(loading).toContain('data-section="backend-location"')
+    expect(loading).toContain(t('SettingsPage.connecting'))
+
+    useBackendLocation.setState({
+      state: { wsl: false, ssh: false, chosen: { kind: 'local' }, running: 'local', distros: null, problem: null },
+      reading: false,
+      dismissed: false
+    })
+    const unsupported = render()
+    expect(unsupported).not.toContain('data-section="backend-location"')
+    expect(unsupported).toContain('data-section="general"')
+    expect(unsupported).not.toContain(t('BackendLocation.title'))
   })
 })
 

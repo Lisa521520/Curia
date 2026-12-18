@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react'
 import { openTodoCount, type RepoChanges, type Task, type SquadRun } from '@antumi/protocol'
 import { pathShortener, type PlanItem } from '../chat-state'
 import { clearInspectorFile, setInspectorOpen, setTaskInspectorTab, showInspectorFile, showTaskPlan, useCore } from '../core-store'
-import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
+import { ProjectGroups, ProjectRow, loadErrorText, useProjectHeadsState } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
 import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
@@ -22,28 +22,40 @@ import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
 
 // Read again whenever the task changes (every agent turn and exit), the window regains focus,
-// or the user refreshes. An older core without the method has nothing to show.
-function useTaskChanges(taskId: string, updatedAt: number, refreshCount: number): RepoChanges[] | null {
+// or the user refreshes. An older core without the method has nothing to show; a failed read
+// keeps its reason so the panel does not claim there is no worktree or no change.
+function useTaskChanges(taskId: string, updatedAt: number, refreshCount: number): { changes: RepoChanges[] | null; error: string | null } {
   const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const focusCount = useFocusCount()
-  const [changes, setChanges] = useState<{ taskId: string; changes: RepoChanges[] } | null>(null)
+  const [state, setState] = useState<{ taskId: string; changes: RepoChanges[] | null; error: string | null } | null>(null)
   useEffect(() => {
     if (!rpc) return
     let current = true
-    void rpc.call('tasks.changes', { id: taskId })
-      .catch(() => [])
-      .then((found) => {
-        if (current) setChanges({ taskId, changes: found })
-      })
+    void rpc.call('tasks.changes', { id: taskId }).then(
+      (found) => {
+        if (current) setState({ taskId, changes: found, error: null })
+      },
+      (failure: unknown) => {
+        if (current) setState({ taskId, changes: null, error: loadErrorText(failure) })
+      }
+    )
     return () => {
       current = false
     }
   }, [rpc, taskId, updatedAt, focusCount, refreshCount, gitRevision])
-  return changes?.taskId === taskId ? changes.changes : null
+  return state?.taskId === taskId ? { changes: state.changes, error: state.error } : { changes: null, error: null }
 }
 
-function ChangeList({ changes, onOpen }: { changes: RepoChanges[] | null; onOpen: (repo: string, file: string) => void }) {
+function ChangeList({ changes, error, onRetry, onOpen }: { changes: RepoChanges[] | null; error: string | null; onRetry: () => void; onOpen: (repo: string, file: string) => void }) {
+  if (error) {
+    return (
+      <div className="inspector-empty" role="alert">
+        <p>{error}</p>
+        <button type="button" className="button" onClick={onRetry}>{t('Common.retry')}</button>
+      </div>
+    )
+  }
   if (changes === null) return <p className="inspector-empty muted">{t('ConversationInspector.loadingChanges')}</p>
   const compared = changes.filter((repo) => repo.base)
   if (compared.length === 0) return <p className="inspector-empty muted">{t('TaskInspector.thisTaskHasNoWorktreeYetAgentChanges')}</p>
@@ -103,9 +115,10 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
 
   const selected = useCore((state) => state.inspectorFile?.kind === 'task' && state.inspectorFile.id === task.id ? state.inspectorFile : null)
   const selectedFolder = task.repos.find((repo) => repo.path === selected?.project)?.worktreePath
-  const changes = useTaskChanges(task.id, task.updatedAt, refreshCount)
-  const heads = useProjectHeads({ kind: 'task', id: task.id }, task.updatedAt, refreshCount)
+  const { changes, error: changesError } = useTaskChanges(task.id, task.updatedAt, refreshCount)
+  const { heads, error: headsError, loading: headsLoading } = useProjectHeadsState({ kind: 'task', id: task.id }, task.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, repo) => sum + repo.files.length, 0) ?? 0
+  const retry = () => setRefreshCount((count) => count + 1)
   return (
     <InspectorPanel
       shown={shown}
@@ -119,7 +132,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
       helperAwaiting={helper?.chat?.turn === 'awaiting'}
       fileCount={fileCount}
       todoCount={openTodoCount(todos)}
-      onRefresh={() => setRefreshCount((count) => count + 1)}
+      onRefresh={retry}
       onClose={() => setInspectorOpen(false)}
     >
       <DiffCommentConversation.Provider value={task.conversationId}>
@@ -138,7 +151,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
         ) : tab === 'plan' ? (
           <ChatPlanView conversationId={task.conversationId ?? null} plans={plans} selected={selectedPlan} onSelect={showTaskPlan} note={planNote} />
         ) : tab === 'branch' ? (
-          <GitInspector target={{ kind: 'task', id: task.id }} heads={heads} updatedAt={task.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          <GitInspector target={{ kind: 'task', id: task.id }} heads={heads} error={headsError} loading={headsLoading} onRetry={retry} updatedAt={task.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
         ) : selected && rpc ? (
           <FileDiffView
             file={selectedFolder ? pathShortener([selectedFolder])(selected.file) : selected.file}
@@ -149,7 +162,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
             edit={selected.edit}
           />
         ) : (
-          <ChangeList changes={changes} onOpen={(repo, file) => showInspectorFile('task', task.id, repo, file)} />
+          <ChangeList changes={changes} error={changesError} onRetry={retry} onOpen={(repo, file) => showInspectorFile('task', task.id, repo, file)} />
         )}
       </DiffCommentConversation.Provider>
     </InspectorPanel>

@@ -1,8 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { ProjectHead } from '@antumi/protocol'
+import { RpcError, type ProjectHead } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { reasonText } from '../labels'
 import { ConversationBranches } from './ConversationBranches'
 import { Popover } from './Popover'
 import { ArrowDownIcon, ArrowUpIcon, BranchIcon, CheckIcon, CopyIcon, FolderIcon } from './icons'
@@ -10,13 +11,27 @@ import { projectName } from './ProjectPicker'
 
 export type BranchTarget = { kind: 'task' | 'conversation'; id: string }
 
+// A failed branch/changes read says why, in the app's words for that reason, instead of
+// looking like an empty panel. Callers show this beside a retry.
+export function loadErrorText(failure: unknown): string {
+  const message = failure instanceof Error ? failure.message : ''
+  if (failure instanceof RpcError && failure.reason) {
+    const text = reasonText(failure.reason, message).trim()
+    if (text) return text
+  }
+  return message.trim() || t('labels.gitOperationFailed')
+}
+
+type ProjectHeadsState = { heads: ProjectHead[]; loading: boolean; error: string | null }
+
 // Asked again on open, when the window regains focus, whenever the task or conversation changes
-// (every agent turn and exit) and when the panel opens. An older core without the method shows nothing.
-export function useProjectHeads(target: BranchTarget, updatedAt: number, opened: number): ProjectHead[] {
+// (every agent turn and exit) and when the panel opens. An older core without the method shows
+// nothing; a failed read stays distinct from "not loaded yet" and from "no heads".
+export function useProjectHeadsState(target: BranchTarget, updatedAt: number, opened: number): ProjectHeadsState {
   const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const key = `${target.kind}:${target.id}`
-  const [heads, setHeads] = useState<{ key: string; heads: ProjectHead[] }>({ key: '', heads: [] })
+  const [state, setState] = useState<{ key: string; heads: ProjectHead[]; error: string | null }>({ key: '', heads: [], error: null })
   const [focusCount, setFocusCount] = useState(0)
   useEffect(() => {
     const onFocus = () => setFocusCount((count) => count + 1)
@@ -28,16 +43,24 @@ export function useProjectHeads(target: BranchTarget, updatedAt: number, opened:
     let current = true
     const { kind, id } = target
     const request = kind === 'task' ? rpc.call('tasks.branches', { id }) : rpc.call('conversations.branches', { id })
-    void request
-      .catch(() => [])
-      .then((found) => {
-        if (current) setHeads({ key, heads: found })
-      })
+    void request.then(
+      (found) => {
+        if (current) setState({ key, heads: found, error: null })
+      },
+      (failure: unknown) => {
+        if (current) setState({ key, heads: [], error: loadErrorText(failure) })
+      }
+    )
     return () => {
       current = false
     }
   }, [rpc, key, updatedAt, focusCount, opened, gitRevision])
-  return heads.key === key ? heads.heads : []
+  const settled = state.key === key
+  return { heads: settled ? state.heads : [], loading: !settled, error: settled ? state.error : null }
+}
+
+export function useProjectHeads(target: BranchTarget, updatedAt: number, opened: number): ProjectHead[] {
+  return useProjectHeadsState(target, updatedAt, opened).heads
 }
 
 function headLabel(head: ProjectHead): string {

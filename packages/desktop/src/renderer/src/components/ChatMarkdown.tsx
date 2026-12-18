@@ -208,6 +208,19 @@ function languageOf(code: HastElement | undefined): string | null {
   return fence ? fence.slice('language-'.length) : null
 }
 
+// A GitHub alert's kind is assigned by markdown-syntax; its visible label is translated here so
+// English replies do not show the Chinese labels the stylesheet used to hard-code.
+function alertLabel(kind: unknown): string | undefined {
+  switch (kind) {
+    case 'note': return t('ChatMarkdown.alertNote')
+    case 'tip': return t('ChatMarkdown.alertTip')
+    case 'important': return t('ChatMarkdown.alertImportant')
+    case 'warning': return t('ChatMarkdown.alertWarning')
+    case 'caution': return t('ChatMarkdown.alertCaution')
+    default: return undefined
+  }
+}
+
 // Raw HTML in a reply stays text (react-markdown does not render it without rehype-raw). A web link
 // opens a new window, which main hands to the browser for http(s) and refuses otherwise; a file's
 // link and image are Curia's to show. A code block carries its language and a copy button above it.
@@ -243,6 +256,11 @@ const components: Components = {
       {children}
       <LinkedImages node={node} />
     </li>
+  ),
+  // An alert carries its localized type name for the stylesheet's ::before rule; a plain quote has
+  // no data-alert and gets no label.
+  blockquote: ({ node, ...props }) => (
+    <blockquote {...props} data-alert-label={alertLabel(node?.properties.dataAlert)} />
   ),
   // Inline code is a string with no newline and no language; a block's always ends in one.
   code: ({ node: _node, className, children, ...props }) => {

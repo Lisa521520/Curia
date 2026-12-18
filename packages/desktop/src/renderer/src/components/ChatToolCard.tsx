@@ -170,6 +170,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
   const finished = useJustFinished(status === 'running')
   const background = isBackgroundCommand(tool)
   const limit = status === 'running' ? limitAt(tool) : null
+  const label = memoryRowLabel(tool, status, { agent: notedFor, standing: held?.standing }) ?? toolLabel(tool.name, tool.display, status)
   return (
     <ChatCopyRegion text={copyTextForItem(tool)}>
     <div className="chat-tool-line" data-status={status} data-open={open || undefined} data-finished={finished || undefined} data-stoppable={canStop(tool) || undefined} data-tool-key={itemKey(tool)}>
@@ -186,7 +187,7 @@ function ToolLine({ tool }: { tool: ToolItem }) {
           <span className="chat-tool-description" title={tool.title}>{tool.description}</span>
         ) : (
           <>
-            <span className="chat-tool-name">{memoryRowLabel(tool, status, { agent: notedFor, standing: held?.standing }) ?? toolLabel(tool.name, tool.display, status)}</span>
+            <span className="chat-tool-name" title={label}>{label}</span>
             {/* A memory's words are prose, not a command or a path. */}
             <span className={isMemoryTool(tool.name) ? 'chat-tool-title' : 'chat-tool-title mono'} data-file-path={fileReference(title)?.path} title={title}>{shorten(title)}</span>
           </>
@@ -270,6 +271,7 @@ export function ChatToolCard({ item }: { item: ToolItem }) {
   const details = Boolean(item.diffs.length || item.input || item.output || (code !== null && code !== 0))
   const status = toolDisplayStatus(item)
   const title = toolTitle(item)
+  const label = toolLabel(item.name, item.display, status)
   // A command the agent runs in a terminal of its own: the card opens the panel on it.
   const terminal = terminalToolKind(item.name) === 'run' ? TERMINAL_ID.exec(item.output ?? '')?.[1] ?? null : null
   const finished = useJustFinished(status === 'running')
@@ -283,7 +285,7 @@ export function ChatToolCard({ item }: { item: ToolItem }) {
         onClick={() => setOpen(!open)}
       >
         <ChatToolIcon name={item.name} display={item.display} status={status} />
-        <span className="chat-tool-name">{toolLabel(item.name, item.display, status)}:</span>
+        <span className="chat-tool-name" title={label}>{label}:</span>
         {item.diffs.length > 0 && <ChatFileIcon path={item.diffs[0]?.path ?? item.title} />}
         <span className="chat-tool-title" data-file-path={item.diffs[0]?.path ?? fileReference(title)?.path} title={title}>{shorten(title)}</span>
         <DiffCount diffs={item.diffs} />

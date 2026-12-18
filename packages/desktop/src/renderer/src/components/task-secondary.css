@@ -101,3 +101,14 @@
     margin-top: max(0px, calc((var(--chat-primary-title-size) * 1.35 - 30px) / 2));
   }
 }
+
+/* On macOS the page draws its own title bar. The task detail's sticky header must
+   keep the section's 32px inset and the 1140px reading column, not the generic
+   detail header's 20px full-bleed offsets, so its breadcrumb and actions line up
+   with the layout beside it. */
+:root[data-titlebar='inset'] .task-detail .task-detail-header {
+  width: auto;
+  max-width: none;
+  margin-inline: -32px;
+  padding-inline: max(32px, calc(32px + (100% - 1140px) / 2));
+}

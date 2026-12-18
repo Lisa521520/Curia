@@ -2,10 +2,12 @@
 import { getLocale, localized, t } from '../i18n'
 import { agentDescriptor, agentModeText, discussionMemberMode, helperAllowsMode, isHelper, startModes, type AgentKind, type ChatItem, type ChatModel, type ChatOption, type Conversation } from '@antumi/protocol'
 import { perform, useCore } from '../core-store'
+import { askConfirm } from '../confirm-dialog'
 import { useAgentCatalog } from '../agent-models'
 import { providerFor } from '../model-provider-choice'
 import { beginPermissionSwitch, endPermissionSwitch, usePermissionSwitching } from '../permission-switching'
 import { ChatModelPicker, ChatPicker, modelMeta, type PickerOption } from './ChatPicker'
+import { ProviderPicker } from './ProviderPicker'
 
 type StateItem = Extract<ChatItem, { kind: 'state' }>
 
@@ -98,11 +100,12 @@ function withCurrent(values: readonly string[], current: string | null): string[
   return current && !values.includes(current) ? [current, ...values] : [...values]
 }
 
-// Whether the toolbar lets the provider be switched. A conversation that inherits it from a profile,
-// squad, discussion or parent shows the composer's route badge instead.
+// Whether the toolbar lets the provider be switched. DSH runs on its own configuration, and a
+// conversation that inherits its route from a profile, squad, discussion or parent shows the
+// composer's route badge instead.
 export function switchesProvider(conversation: Pick<Conversation, 'agent' | 'squadRunId' | 'parentConversationId' | 'workspaceReadOnly' | 'profile' | 'discussionId' | 'helperOf'>, features: readonly string[]): boolean {
   const inherits = Boolean(conversation.squadRunId || conversation.parentConversationId || conversation.workspaceReadOnly || conversation.profile || conversation.discussionId) || isHelper(conversation)
-  return features.includes('provider-selection-v2') && agentDescriptor(conversation.agent).capabilities.modelProviders.length > 0 && !inherits
+  return features.includes('provider-selection-v2') && conversation.agent !== 'dsh' && agentDescriptor(conversation.agent).capabilities.modelProviders.length > 0 && !inherits
 }
 
 // The composer's toolbar, inside its box after the ＋: how freely the agent may act on the left; on
@@ -119,6 +122,8 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
   const running = conversation.sessionId !== null
   const switchingPermission = usePermissionSwitching(id) !== null
   const providers = useCore((s) => s.modelProviders)
+  const features = useCore((s) => s.rpc?.features ?? [])
+  const providerSwitchable = switchesProvider(conversation, features)
   const activeBackend = useAgentBackend(agent)
   // DeepSeek Harness runs on its own configuration (its providers live in the user's DSH home):
   // its model menu lists every model DSH itself offers, whatever provider an older Curia setting
@@ -149,6 +154,12 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
     void perform((rpc) => rpc.call('conversations.setOption', { id, option, value }))
       .finally(() => { if (running) endPermissionSwitch(id) })
   }
+  // Switching the provider restarts an idle agent on the new route and keeps the chat history.
+  const changeProvider = async (modelProvider: string | null) => {
+    if ((conversation.modelProvider ?? null) === modelProvider) return
+    if (!await askConfirm({ message: t('ProviderPicker.switchConfirm'), confirm: t('ProviderPicker.switch') })) return
+    await perform((rpc) => rpc.call('conversations.setModelProvider', { id, modelProvider }))
+  }
   const permissionMode = memberMode ?? ((running ? state?.permissionMode : next?.permissionMode ?? state?.permissionMode) ?? null)
   const rememberedModel = (conversation.providerChangePending ? next?.model : running ? state?.model : next?.model ?? state?.model) ?? null
   // Older DSH conversations saved a Curia-provider model id (["antumi-…","…"]); under DSH's own
@@ -170,6 +181,9 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
   const later = running ? null : t('ChatOptionsBar.appliesWhenYouSendTheNextMessage')
   return (
     <>
+      {providerSwitchable && (
+        <ProviderPicker agent={agent} value={conversation.modelProvider ?? null} hideWhenLocalOnly remember={false} onChange={(modelProvider) => void changeProvider(modelProvider)} />
+      )}
       {modes.length > 0 && (
         <PermissionPicker
           value={permissionMode}

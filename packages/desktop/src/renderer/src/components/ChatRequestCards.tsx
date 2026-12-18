@@ -69,6 +69,27 @@ export function useResponder(conversationId: string, requestId: string) {
   return { busy, respond }
 }
 
+// Whether a request card arriving should take the keys: from the page's idle focus or an empty
+// composer in its own chat, never from someone typing or from another split pane's composer.
+export function requestTakesFocus(card: HTMLElement | null): boolean {
+  if (!card || typeof document === 'undefined') return false
+  const active = document.activeElement
+  if (!active || active === document.body) return true
+  let editing = false
+  if (active instanceof HTMLTextAreaElement) {
+    editing = true
+    if (active.value !== '') return false
+  } else if (active instanceof HTMLElement && active.isContentEditable) {
+    editing = true
+    if (!active.querySelector('.cm-placeholder') && active.textContent !== '') return false
+  }
+  if (card.contains(active) || card.closest('[data-pending-hotkey-scope]')?.contains(active)) return true
+  if (!editing) return false
+  // An idle composer of the same chat; another pane keeps its own focus.
+  const view = card.closest('.chat-view')
+  return !view || view.contains(active)
+}
+
 // Where a request sits in the conversation: one line, pointing down to its card while it waits,
 // and saying how it went once answered. An answered question leaves what was asked and answered.
 export function ChatRequestLine({ item, tool }: { item: RequestItem; tool?: ToolItem }) {
@@ -145,12 +166,9 @@ export function ChatApprovalCard({ conversationId, item, tool, singleApproval = 
   const reasonInput = useRef<HTMLInputElement>(null)
   const card = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const active = document.activeElement
-    const editor = active instanceof HTMLElement && active.isContentEditable
-    const writing = active instanceof HTMLTextAreaElement ? active.value !== '' : editor && !active.querySelector('.cm-placeholder') && active.textContent !== ''
-    const within = active === document.body || (active !== null && card.current?.closest('[data-pending-hotkey-scope]')?.contains(active))
-    // Take keys from an idle composer or the request tabs, without interrupting typing elsewhere.
-    if (!writing && (within || active instanceof HTMLTextAreaElement || editor)) card.current?.focus()
+    // Take keys from an idle composer in this chat or the request tabs, without interrupting
+    // typing elsewhere or another split pane's composer.
+    if (requestTakesFocus(card.current)) card.current?.focus()
   }, [])
   const shorten = useContext(ChatPaths)
   const command = isCommandTool(item.tool)
@@ -298,11 +316,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
   // The card takes the keys when it comes up, unless the user is writing something; and it keeps
   // them from one question to the next.
   useEffect(() => {
-    const active = document.activeElement
-    const editor = active instanceof HTMLElement && active.isContentEditable
-    const writing = active instanceof HTMLTextAreaElement ? active.value !== '' : editor && !active.querySelector('.cm-placeholder') && active.textContent !== ''
-    const within = active === document.body || (active !== null && card.current?.contains(active))
-    if (!writing && (within || active instanceof HTMLTextAreaElement || editor)) {
+    if (requestTakesFocus(card.current)) {
       card.current?.querySelector<HTMLElement>('[data-option]')?.focus()
     }
   }, [index])
@@ -387,19 +401,23 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
     <div className="chat-request chat-ask" data-waiting ref={card} onKeyDown={onKeyDown}>
       <div className="chat-ask-head">
         <div className="chat-ask-tabs" role="tablist" aria-label={t('ChatRequestCards.question')}>
-          {questions.map((each, at) => (
-            <button
-              key={each.id}
-              type="button"
-              role="tab"
-              aria-selected={!free && at === index}
-              className="chat-ask-tab"
-              onClick={() => { setMode('question'); setIndex(at) }}
-            >
-              {answered(each) && !replying && <CheckIcon />}
-              {questions.length > 1 ? (each.header || `Q${at + 1}`) : (each.header || t('ChatRequestCards.question'))}
-            </button>
-          ))}
+          {questions.map((each, at) => {
+            const label = questions.length > 1 ? (each.header || `Q${at + 1}`) : (each.header || t('ChatRequestCards.question'))
+            return (
+              <button
+                key={each.id}
+                type="button"
+                role="tab"
+                aria-selected={!free && at === index}
+                className="chat-ask-tab"
+                title={label}
+                onClick={() => { setMode('question'); setIndex(at) }}
+              >
+                {answered(each) && !replying && <CheckIcon />}
+                <span className="chat-ask-tab-label">{label}</span>
+              </button>
+            )
+          })}
           <button type="button" role="tab" aria-selected={mode === 'note'} className="chat-ask-tab chat-ask-tab-alt" onClick={() => setMode('note')}>{tr('ChatRequestCards.additionalNotes', { value1: note.trim() && <CheckIcon /> })}</button>
           <button type="button" role="tab" aria-selected={replying} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && reply.trim() && <CheckIcon /> })}</button>
         </div>

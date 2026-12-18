@@ -24,7 +24,7 @@
 .chat-delegation-goal { margin: 4px 16px 12px; font-size: var(--chat-font-size); line-height: 1.6; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .chat-delegation-model { min-width: 0; color: var(--text-muted); font-size: var(--chat-font-small); font-weight: 400; }
 .chat-delegation-worktree { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 16px 12px; font-size: var(--ui-secondary-size); color: var(--text-muted); overflow-wrap: anywhere; }
-.chat-delegation-worktree[data-warn] { color: var(--warning); }
+.chat-delegation-worktree[data-warn] { color: var(--warning-text); }
 .chat-delegation-badge, .delegation-badge { padding: 1px 8px; border-radius: var(--radius-sm); background: var(--fill); color: var(--text-muted); font-size: var(--chat-font-small); white-space: nowrap; }
 .chat-delegation-preview { display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 12px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--text-muted); }
 .chat-delegation-preview > svg { width: 14px; height: 14px; margin-top: 2px; flex-shrink: 0; color: var(--delegation-tone); }
@@ -103,5 +103,5 @@
 .chat-delegation-attempt { margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--fill-2); color: var(--text-muted); }
 /* What going on with a call would mean now, before the user goes on. */
 .agent-call-resume-warning { display: flex; gap: 8px; align-items: flex-start; margin: 0; color: var(--text-muted); font-size: var(--chat-font-small); }
-.agent-call-resume-warning svg { flex-shrink: 0; width: 14px; height: 14px; margin-top: 2px; color: var(--warning); }
+.agent-call-resume-warning svg { flex-shrink: 0; width: 14px; height: 14px; margin-top: 2px; color: var(--warning-text); }
 

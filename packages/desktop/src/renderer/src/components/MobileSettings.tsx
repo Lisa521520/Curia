@@ -273,8 +273,14 @@ function RelayForm({ relay, onStatus, onDone }: { relay: MobileRelay | null; onS
       <p className="settings-row-description">{problem ? <span className="mobile-field-error" role="alert">{problem}</span> : t('MobileSettings.relayServerDescription')}</p>
       <div className="mobile-inline-form">
         <input className="input mobile-hosts" aria-label={t('MobileSettings.relayServer')} placeholder="8.8.8.8" value={server} onChange={(event) => setServer(event.target.value)} />
-        <input className="input mobile-port" aria-label={t('MobileSettings.relayPort')} title={t('MobileSettings.relayPort')} inputMode="numeric" value={port} onChange={(event) => setPort(event.target.value.replace(/\D/g, ''))} />
-        <input className="input mobile-port" aria-label={t('MobileSettings.relayBandwidth')} title={t('MobileSettings.relayBandwidth')} placeholder={t('MobileSettings.relayBandwidthPlaceholder')} inputMode="decimal" value={bandwidth} onChange={(event) => setBandwidth(event.target.value.replace(/[^\d.]/g, ''))} />
+        <label className="mobile-inline-form">
+          <span className="settings-row-description">{t('MobileSettings.relayPort')}</span>
+          <input className="input mobile-port" aria-label={t('MobileSettings.relayPort')} title={t('MobileSettings.relayPort')} placeholder={String(MOBILE_RELAY_DEFAULT_PORT)} inputMode="numeric" value={port} onChange={(event) => setPort(event.target.value.replace(/\D/g, ''))} />
+        </label>
+        <label className="mobile-inline-form">
+          <span className="settings-row-description">{t('MobileSettings.relayBandwidth')}</span>
+          <input className="input mobile-port" aria-label={t('MobileSettings.relayBandwidth')} title={t('MobileSettings.relayBandwidth')} placeholder={t('MobileSettings.relayBandwidthPlaceholder')} inputMode="decimal" value={bandwidth} onChange={(event) => setBandwidth(event.target.value.replace(/[^\d.]/g, ''))} />
+        </label>
         <button type="submit" className="button primary" disabled={!host.success || !portValid || !bandwidthValid}>{relay ? t('MobileSettings.save') : t('MobileSettings.relayCreate')}</button>
         {relay && <button type="button" className="button ghost" onClick={onDone}>{t('MobileSettings.cancel')}</button>}
       </div>

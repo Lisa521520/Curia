@@ -122,6 +122,14 @@
   align-items: center;
   border-bottom: 1px solid var(--border);
 }
+/* A task chat's header carries a second row (its status, source and task actions)
+   under the title, so it grows past the shared 49px bar instead of hiding that row
+   beneath the chat. The min-height keeps it aligned with the panes beside it. */
+:root .app[data-framed] .conversation-view.task-chat-view > .conversation-header.task-terminal-header {
+  height: auto;
+  min-height: var(--pane-header-height);
+  padding-block: 8px;
+}
 :root .app[data-framed] .conversation-view:has(> .conversation-header) { padding-top: 0; }
 :root .app[data-framed] .conversation-view > .conversation-header {
   flex: 0 0 auto;

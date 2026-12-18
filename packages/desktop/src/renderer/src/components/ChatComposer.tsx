@@ -31,7 +31,7 @@ import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar, switchesProvider } from './ChatOptionsBar'
 import { RouteBadge } from './RouteBadge'
 import { ConversationHeaderContext } from './conversation-header-context'
-import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, useComposerHandoff } from './ChatHandoff'
+import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, HandoffProviderPicker, useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, CloseIcon, EnterIcon, PencilIcon, SendIcon, StopIcon } from './icons'
 import { beginComposerWork, composerDraft, composerPending, EMPTY_DRAFT, finishComposerWork, invalidateComposerWork, saveComposerDraft, updateComposerDraft, useComposerPending, useQueuedEdits } from '../composer-drafts'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -731,6 +731,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
           <>
             <HandoffModePicker conversationId={id} handoff={handoff} />
             <span className="chat-dock-spacer" />
+            <HandoffProviderPicker conversationId={id} agent={handingOff} />
             <HandoffModelPicker conversationId={id} agent={handingOff} />
           </>
         ) : optionsBar ? <ChatOptionsBar compact={compact} conversation={conversation} state={state} /> : compact ? <HelperStartOptions conversation={conversation} /> : null}

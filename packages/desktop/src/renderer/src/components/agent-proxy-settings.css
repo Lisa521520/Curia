@@ -115,7 +115,7 @@
 .proxy-cli-row .agent-row-icon { align-self: center; }
 .proxy-cli-row[data-off] .settings-row-label { color: var(--text-muted); }
 .proxy-cli-row[data-off] .agent-row-icon { opacity: 0.5; }
-.proxy-cli-row .settings-row-description[data-warning] { color: var(--warning); }
+.proxy-cli-row .settings-row-description[data-warning] { color: var(--warning-text); }
 .settings .proxy-settings .chat-picker { min-width: min(160px, 100%); max-width: 100%; text-align: left; }
 .proxy-cli-row .settings-row-control { min-width: 0; }
 

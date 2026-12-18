@@ -14,6 +14,18 @@ import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 // Narrower than this a column cannot hold the chat's toolbar: below two of them, only the one in
 // front shows, the other a keystroke (or a click in the list) away.
 const MIN_PANE_WIDTH = 400
+// `.conversation-split` gives the separator this width; two panes only get what is left.
+const PANE_SEPARATOR_WIDTH = 12
+
+// The share bounds for the right column, and whether both columns fit at all.
+export function splitPaneRatioBounds(width: number): { narrow: boolean; low: number; high: number } {
+  const usable = Math.max(0, width - PANE_SEPARATOR_WIDTH)
+  return {
+    narrow: width > 0 && usable < MIN_PANE_WIDTH * 2,
+    low: usable > 0 ? MIN_PANE_WIDTH / usable : 0.25,
+    high: usable > 0 ? 1 - MIN_PANE_WIDTH / usable : 0.75
+  }
+}
 
 // Two conversations side by side. The one in front is the selected conversation: it has the full
 // composer, the keys and the inspector, which sits at the far right and names its column.
@@ -44,10 +56,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   })), [left, right, active, getLocale()])
   const frontIndex = panes.indexOf(active)
   // Each side keeps room for a chat toolbar: the stored ratio is clamped to what both panes can hold.
-  const usable = Math.max(0, width - 8)
-  const narrow = width > 0 && usable < MIN_PANE_WIDTH * 2
-  const low = usable > 0 ? MIN_PANE_WIDTH / usable : 0.25
-  const high = usable > 0 ? 1 - MIN_PANE_WIDTH / usable : 0.75
+  const { narrow, low, high } = splitPaneRatioBounds(width)
   const share = Math.min(high, Math.max(low, ratio))
   return (
     <div className="conversation-split" data-narrow={narrow || undefined}>

@@ -136,8 +136,8 @@ function AccountRow({ account, active }: { account: AgentAccount; active: boolea
       )}
       {removing && <div className="account-remove-confirm">
         <p>{t('AgentAccounts.removeWarning')}</p>
-        <button type="button" className="button" disabled={busy} onClick={() => void act(() => removeAccount(account.agent, account.id))}>{t('Common.confirmDeletion')}</button>
         <button type="button" className="button ghost" disabled={busy} onClick={() => setRemoving(false)}>{t('Common.cancel')}</button>
+        <button type="button" className="button danger" disabled={busy} onClick={() => void act(() => removeAccount(account.agent, account.id))}>{t('Common.confirmDeletion')}</button>
       </div>}
     </article>
   )

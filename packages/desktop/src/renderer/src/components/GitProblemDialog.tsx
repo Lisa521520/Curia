@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { handGitProblemToAgent, type GitProblem } from '../git-handoff'
 import { t } from '../i18n'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -9,11 +9,12 @@ import { useOccludesBrowser } from '../browser-occlusion'
 export function GitProblemDialog({ problem, where, close }: { problem: GitProblem; where: { directory: string; branch: string | null }; close: () => void }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   useEffect(() => { dialog.current?.showModal() }, [])
   const conflicted = problem.conflicts.length > 0
-  return <dialog ref={dialog} className="modal branch-dialog git-dialog git-problem-dialog" onCancel={(event) => { event.preventDefault(); close() }}>
+  return <dialog ref={dialog} className="modal branch-dialog git-dialog git-problem-dialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); close() }}>
     <div className="modal-body">
-      <h2>{conflicted ? t('GitHandoff.conflictTitle') : t('GitHandoff.failedTitle')}</h2>
+      <h2 id={titleId}>{conflicted ? t('GitHandoff.conflictTitle') : t('GitHandoff.failedTitle')}</h2>
       {conflicted
         ? <>
           <p>{t('GitHandoff.conflictBody', { operation: problem.operation, count: problem.conflicts.length })}</p>

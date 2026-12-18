@@ -1,4 +1,9 @@
 /* Modified for Curia; see MODIFICATIONS.md. */
+.files-panel { container: files-panel / inline-size; }
+@container files-panel (max-width: 430px) {
+  .file-editor-tab-path, .open-with-name { display: none; }
+  .file-editor-tab { min-width: 72px; }
+}
 .files-panel-header { gap: 4px; }
 .files-panel-where { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; }
 .files-panel-name { padding: 4px 8px; font-size: var(--ui-secondary-size); font-weight: 500; color: var(--text); }

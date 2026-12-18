@@ -285,6 +285,21 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 3px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { padding-block: 2px; }
 
+/* In the icon rail an entry is only as wide as the rail itself, so its card, focus ring and
+   awaiting wash stay complete and centred instead of running into the drawer's clipped edge. */
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row {
+  width: calc(var(--conversation-rail-width) - 8px);
+  padding-inline: 9px;
+}
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold {
+  flex: 0 0 auto;
+  width: calc(var(--conversation-rail-width) - 8px);
+}
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more,
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more[data-beside] {
+  width: calc(var(--conversation-rail-width) - 8px);
+}
+
 /* These fields slide left without crossing the icon column. */
 .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
@@ -328,9 +343,6 @@
 /* Keep the active/hover card rounded as its visible width moves, without touching its grid. */
 .sidebar-conversation-viewport .conversation-row:is([aria-current='true'], :hover, :focus-visible, [data-menu-open]) {
   clip-path: inset(-2px -2px -2px -2px round var(--radius-sm));
-}
-.sidebar-conversations[data-icon-list='true'] .conversation-row:is([aria-current='true'], :hover, :focus-visible, [data-menu-open]) {
-  clip-path: inset(-2px calc(var(--conversation-drawer-width) - var(--conversation-rail-width) - 2px) -2px -2px round var(--radius-sm));
 }
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-row[aria-current='true'] {
   transition: clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);

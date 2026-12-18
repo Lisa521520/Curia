@@ -1,13 +1,23 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_KINDS, agentDescriptor, type ChatItem, type Conversation } from '@antumi/protocol'
+import { AGENT_KINDS, agentDescriptor, createRpcClient, ModelProvider, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { useCore } from '../core-store'
 import { ChatOptionsBar, modeLabel, permissionLabel, permissionOptions, switchesProvider } from './ChatOptionsBar'
 
 vi.mock('../agent-models', () => ({ useAgentCatalog: vi.fn() }))
+// Server rendering reads a store's initial state; read the live state so tests can set providers
+// and features before rendering.
+vi.mock('zustand', async (load) => {
+  const zustand = await load<typeof import('zustand')>()
+  return { ...zustand, create: <T>() => (initializer: StateCreator<T>) => {
+    const store = zustand.create(initializer)
+    return Object.assign((selector: (state: T) => unknown) => selector(store.getState()), store)
+  } }
+})
 
 const conversation: Conversation = {
   id: 'imported', title: 'Imported session', titleLocked: false, agent: 'zcode',
@@ -93,6 +103,30 @@ describe('models before an imported session resumes', () => {
   })
 })
 
+describe('provider picker', () => {
+  const gateway = ModelProvider.parse({
+    id: 'gateway', name: 'Gateway', preset: 'custom',
+    anthropic: { baseUrl: 'https://gateway.example.com', auth: 'auth_token', env: {} }, openai: null,
+    models: [{ id: 'gw', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+    defaultModel: 'gw', smallModel: 'gw', agents: ['claude'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0
+  })
+  const rpc: RpcConnection = { ...createRpcClient(() => {}), features: ['provider-selection-v2'], close() {}, closed: new Promise(() => {}) }
+
+  it('offers the provider choice in an ordinary conversation when providers can be switched', () => {
+    useCore.setState({ rpc, modelProviders: [gateway] })
+    const html = renderToStaticMarkup(createElement(ChatOptionsBar, { conversation: { ...conversation, agent: 'claude' }, state: null }))
+    expect(html).toContain('本机配置')
+    expect([...html.matchAll(/<button[^>]*class="chat-picker"/g)]).toHaveLength(3)
+  })
+
+  it('leaves inherited conversations without a provider picker', () => {
+    useCore.setState({ rpc, modelProviders: [gateway] })
+    const html = renderToStaticMarkup(createElement(ChatOptionsBar, { conversation: { ...conversation, agent: 'claude', squadRunId: 'run' }, state: null }))
+    expect(html).not.toContain('本机配置')
+    expect([...html.matchAll(/<button[^>]*class="chat-picker"/g)]).toHaveLength(2)
+  })
+})
+
 describe('switchesProvider', () => {
   const features = ['provider-selection-v2']
   const own = { ...conversation, agent: 'claude' as const }
@@ -106,6 +140,7 @@ describe('switchesProvider', () => {
     expect(switchesProvider({ ...own, helperOf: 'parent' }, features)).toBe(false)
     expect(switchesProvider({ ...own, discussionId: 'talk' }, features)).toBe(false)
     expect(switchesProvider({ ...own, agent: 'cursor' }, features)).toBe(false)
+    expect(switchesProvider({ ...own, agent: 'dsh' }, features)).toBe(false)
     expect(switchesProvider(own, [])).toBe(false)
   })
 })

@@ -26,7 +26,7 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
   const box = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const more = useRef<HTMLButtonElement>(null)
-  const [fit, setFit] = useState(pinned.length)
+  const [fit, setFit] = useState({ count: pinned.length, more: true })
   const [at, setAt] = useState<MenuPoint | null>(null)
   const close = useCallback(() => setAt(null), [])
 
@@ -45,7 +45,10 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
       }
       let count = pinned.length
       while (count > 0 && width(count) > room) count--
-      setFit(count)
+      // No room even for the folded row: keep the dock's spacer empty rather than overlap its neighbours.
+      const more = width(0) <= room
+      if (!more) setAt(null)
+      setFit((current) => current.count === count && current.more === more ? current : { count, more })
     }
     update()
     const observer = new ResizeObserver(update)
@@ -53,8 +56,8 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
     return () => observer.disconnect()
   }, [pinned])
 
-  const visible = pinned.slice(0, fit)
-  const folded = pinned.slice(fit)
+  const visible = fit.more ? pinned.slice(0, fit.count) : []
+  const folded = fit.more ? pinned.slice(fit.count) : []
   const run = (command: SavedChatCommand) => runInComposer(conversation.id, command)
   return (
     <div ref={box} className="chat-dock-spacer chat-pinned-commands">

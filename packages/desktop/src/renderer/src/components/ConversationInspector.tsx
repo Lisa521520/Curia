@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { openTodoCount, type Conversation, type FolderChanges } from '@antumi/protocol'
 import { pathShortener, usePlans } from '../chat-state'
 import { clearInspectorFile, setConversationInspectorOpen, setConversationInspectorTab, showConversationPlan, showInspectorFile, useCore } from '../core-store'
-import { ProjectGroups, ProjectRow, useProjectHeads } from './BranchStatus'
+import { ProjectGroups, ProjectRow, loadErrorText, useProjectHeadsState } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
 import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
@@ -20,28 +20,44 @@ import { DiffCommentConversation } from './DiffComments'
 
 // Read again whenever the conversation changes (every agent turn and exit), the window regains
 // focus, or the user refreshes. An older core without the method has nothing to show; nor does
-// no conversation (null).
-export function useFolderChanges(id: string | null, updatedAt: number, refreshCount: number): FolderChanges[] | null {
+// no conversation (null). A failed read keeps its reason so the panel does not claim the
+// project is not in Git or that there are no changes.
+export function useFolderChangesState(id: string | null, updatedAt: number, refreshCount: number): { changes: FolderChanges[] | null; error: string | null } {
   const gitRevision = useCore((state) => state.gitRevision)
   const rpc = useCore((state) => state.rpc)
   const focusCount = useFocusCount()
-  const [changes, setChanges] = useState<{ id: string; changes: FolderChanges[] } | null>(null)
+  const [state, setState] = useState<{ id: string; changes: FolderChanges[] | null; error: string | null } | null>(null)
   useEffect(() => {
     if (!rpc || id === null) return
     let current = true
-    void rpc.call('conversations.changes', { id })
-      .catch(() => [])
-      .then((found) => {
-        if (current) setChanges({ id, changes: found })
-      })
+    void rpc.call('conversations.changes', { id }).then(
+      (found) => {
+        if (current) setState({ id, changes: found, error: null })
+      },
+      (failure: unknown) => {
+        if (current) setState({ id, changes: null, error: loadErrorText(failure) })
+      }
+    )
     return () => {
       current = false
     }
   }, [rpc, id, updatedAt, focusCount, refreshCount, gitRevision])
-  return changes?.id === id ? changes.changes : null
+  return state?.id === id ? { changes: state.changes, error: state.error } : { changes: null, error: null }
 }
 
-function ChangeList({ changes, onOpen }: { changes: FolderChanges[] | null; onOpen: (project: string, file: string) => void }) {
+export function useFolderChanges(id: string | null, updatedAt: number, refreshCount: number): FolderChanges[] | null {
+  return useFolderChangesState(id, updatedAt, refreshCount).changes
+}
+
+function ChangeList({ changes, error, onRetry, onOpen }: { changes: FolderChanges[] | null; error: string | null; onRetry: () => void; onOpen: (project: string, file: string) => void }) {
+  if (error) {
+    return (
+      <div className="inspector-empty" role="alert">
+        <p>{error}</p>
+        <button type="button" className="button" onClick={onRetry}>{t('Common.retry')}</button>
+      </div>
+    )
+  }
   if (changes === null) return <p className="inspector-empty muted">{t('ConversationInspector.loadingChanges')}</p>
   const repos = changes.filter((folder) => folder.head !== null || folder.files.length > 0)
   if (repos.length === 0) return <p className="inspector-empty muted">{t('ConversationInspector.thisConversationSProjectIsNotInA')}</p>
@@ -93,9 +109,10 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
   useEffect(() => { setGitMaximized(false) }, [wanted, conversation.id])
 
   const selected = useCore((state) => state.inspectorFile?.kind === 'conversation' && state.inspectorFile.id === conversation.id ? state.inspectorFile : null)
-  const changes = useFolderChanges(conversation.id, conversation.updatedAt, refreshCount)
-  const heads = useProjectHeads({ kind: 'conversation', id: conversation.id }, conversation.updatedAt, refreshCount)
+  const { changes, error: changesError } = useFolderChangesState(conversation.id, conversation.updatedAt, refreshCount)
+  const { heads, error: headsError, loading: headsLoading } = useProjectHeadsState({ kind: 'conversation', id: conversation.id }, conversation.updatedAt, refreshCount)
   const fileCount = changes?.reduce((sum, folder) => sum + folder.files.length, 0) ?? 0
+  const retry = () => setRefreshCount((count) => count + 1)
   return (
     <InspectorPanel
       shown={shown}
@@ -110,7 +127,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
       helperAwaiting={helper?.chat?.turn === 'awaiting'}
       fileCount={fileCount}
       todoCount={openTodoCount(todos)}
-      onRefresh={() => setRefreshCount((count) => count + 1)}
+      onRefresh={retry}
       onClose={() => setConversationInspectorOpen(false)}
     >
       <DiffCommentConversation.Provider value={conversation.id}>
@@ -125,7 +142,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
         ) : tab === 'plan' ? (
           <ChatPlanView conversationId={conversation.id} plans={plans} selected={selectedPlan} onSelect={showConversationPlan} />
         ) : tab === 'branch' ? (
-          <GitInspector target={{ kind: 'conversation', id: conversation.id }} heads={heads} updatedAt={conversation.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
+          <GitInspector target={{ kind: 'conversation', id: conversation.id }} heads={heads} error={headsError} loading={headsLoading} onRetry={retry} updatedAt={conversation.updatedAt} refresh={refreshCount} maximized={gitMaximized} onMaximize={() => setGitMaximized((value) => !value)} />
         ) : selected && rpc ? (
           <FileDiffView
             file={pathShortener([selected.project])(selected.file)}
@@ -136,7 +153,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
             edit={selected.edit}
           />
         ) : (
-          <ChangeList changes={changes} onOpen={(project, file) => showInspectorFile('conversation', conversation.id, project, file)} />
+          <ChangeList changes={changes} error={changesError} onRetry={retry} onOpen={(project, file) => showInspectorFile('conversation', conversation.id, project, file)} />
         )}
       </DiffCommentConversation.Provider>
     </InspectorPanel>

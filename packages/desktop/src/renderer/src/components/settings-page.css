@@ -82,7 +82,7 @@
 .settings-state-pill { display: inline-flex; padding: 2px 8px; border-radius: var(--radius-xs); background: var(--fill); color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 400; }
 .settings-state-pill[data-state='ok'] { color: var(--status-done); }
 .settings-state-pill[data-state='error'] { color: var(--danger); }
-.settings-state-pill[data-state='warning'] { color: var(--warning); }
+.settings-state-pill[data-state='warning'] { color: var(--warning-text); }
 
 .settings-list-toolbar, .settings-inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .settings-list-toolbar { justify-content: space-between; gap: 12px; margin: 20px 0 12px; }
@@ -204,6 +204,7 @@
 .settings .provider-entry .button, .settings .settings-section-toolbar .button { font-size: var(--settings-text); font-weight: 400; }
 .provider-entry .plugin-actions { padding-bottom: 0; }
 .provider-entry .agent-row-head { flex-wrap: wrap; }
+.settings .provider-settings-form .chat-command-field .input[aria-invalid='true'] { border-color: var(--warning); }
 
 @media (max-width: 760px) {
   .settings-empty-state { padding: 20px; gap: 12px; }
@@ -222,7 +223,7 @@
 .backend-location-block p { margin: 0; }
 .backend-location-block[data-failed] { color: var(--danger); }
 .backend-location-block code { font-family: var(--mono); color: var(--text); overflow-wrap: anywhere; }
-.backend-location-problem-title { display: flex; align-items: center; gap: 8px; font-size: var(--ui-control-size); font-weight: 500; color: var(--warning); }
+.backend-location-problem-title { display: flex; align-items: center; gap: 8px; font-size: var(--ui-control-size); font-weight: 500; color: var(--warning-text); }
 .backend-location-problem-title svg { width: 16px; height: 16px; flex-shrink: 0; }
 .backend-location-command { display: flex; align-items: center; gap: 4px; max-width: 100%; }
 .backend-location-command code { min-width: 0; padding: 2px 8px; border-radius: var(--radius-xs); background: var(--fill); user-select: text; }
@@ -230,7 +231,7 @@
 .backend-location-running { display: inline-flex; align-items: center; gap: 8px; }
 .backend-location-host { display: flex; align-items: center; gap: 8px; }
 .backend-location-host .input { width: 190px; }
-.backend-location-running[data-fell-back] { color: var(--warning); }
+.backend-location-running[data-fell-back] { color: var(--warning-text); }
 .backend-location-running svg { width: 14px; height: 14px; }
 
 /* Image controls span a row so drop targets remain easy to reach in a narrow pane. */
@@ -310,6 +311,9 @@
 .settings .button.primary:hover:not(:disabled) { background: var(--fill); }
 .settings .button.ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
 .settings .button.ghost:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+/* The settings card neutralizes buttons; destructive confirmations keep their danger colour. */
+.settings .button.danger { border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 500; }
+.settings .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 .settings .button.small { height: auto; min-height: var(--settings-control-height); padding: 4px 10px; font-size: var(--settings-text); }
 .settings .button svg { width: 16px; height: 16px; }
 .settings .input { line-height: 1.4; min-height: var(--settings-control-height); padding: 4px 10px; border-radius: 8px; font-size: var(--ui-control-size); }
@@ -371,3 +375,5 @@
 
 .settings .general-settings-tabs { display: flex; margin: 0 0 20px; }
 .settings .general-settings-tabs .segmented { flex-wrap: wrap; }
+/* Search empty state sits under the search box, aligned with group labels and nav rows. */
+.settings .settings-groups > .settings-nav-empty { padding: 8px 12px 0; }

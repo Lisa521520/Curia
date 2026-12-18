@@ -69,4 +69,16 @@ describe('file editor', () => {
     expect(folded).not.toContain('file-editor-tree')
     expect(render(true)).toContain('aria-label="收起文件树"')
   })
+
+  it('marks duplicate open file names and their paths so a narrow tab strip can shorten them', () => {
+    const first = { path: '/work/app/src/index.ts', root: '/work/app', relative: 'src/index.ts', kind: 'file' as const }
+    const second = { path: '/work/app/test/index.ts', root: '/work/app', relative: 'test/index.ts', kind: 'file' as const }
+    useFileTabs.setState({ [KEY]: openedFile(openedFile(EMPTY_FILE_TABS, first, null), second, null) })
+    const html = renderToStaticMarkup(createElement(FileEditor, { scope: SCOPE, updatedAt: 0, editor: true }))
+    expect(html).toContain('class="file-editor-tab-name"')
+    expect(html).toContain('class="file-editor-tab-path muted"')
+    expect(html).toContain('src/index.ts')
+    expect(html).toContain('test/index.ts')
+    expect((html.match(/file-editor-tab-close/g) ?? []).length).toBe(2)
+  })
 })

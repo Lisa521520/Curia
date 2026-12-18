@@ -6,7 +6,7 @@ import type { StateCreator } from 'zustand'
 import { AGENT_KINDS, createRpcClient, DEFAULT_AGENT_PROXY_SETTINGS, type AgentKind, type ChatSettings, type Environment, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { setLocale } from '../i18n'
-import { AgentProxySettings, isGlobalProxyEffective, partitionProxyAgents, proxySummaryLines, proxyTestErrorText } from './AgentProxySettings'
+import { AgentProxySettings, isGlobalProxyEffective, partitionProxyAgents, proxySummaryLines, proxyTestErrorText, withAdvancedProxy } from './AgentProxySettings'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -127,6 +127,36 @@ describe('AgentProxySettings', () => {
     expect(html).toContain('No proxy')
     expect(html).toContain('Per-CLI proxy policies')
     expect(html).toContain('Test proxy')
+  })
+
+  it('round-trips manual basic and per-protocol addresses without losing the latest edit', () => {
+    const single = { ...DEFAULT_AGENT_PROXY_SETTINGS.manual, url: 'http://127.0.0.1:7897', advanced: false, noProxy: 'localhost,.corp' }
+    const advanced = withAdvancedProxy(single, true)
+    expect(advanced).toMatchObject({
+      advanced: true,
+      url: '',
+      httpProxy: 'http://127.0.0.1:7897',
+      httpsProxy: 'http://127.0.0.1:7897',
+      allProxy: '',
+      noProxy: 'localhost,.corp'
+    })
+    const edited = { ...advanced, httpsProxy: 'https://proxy.example:8443' }
+    const back = withAdvancedProxy(edited, false)
+    expect(back).toMatchObject({ advanced: false, url: 'https://proxy.example:8443', httpProxy: '', httpsProxy: '', allProxy: '', noProxy: 'localhost,.corp' })
+    expect(withAdvancedProxy(back, true)).toMatchObject({
+      advanced: true, url: '', httpProxy: 'https://proxy.example:8443', httpsProxy: 'https://proxy.example:8443', allProxy: ''
+    })
+  })
+
+  it('keeps a SOCKS single address in ALL_PROXY and does not resurrect a cleared address', () => {
+    const socks = { ...DEFAULT_AGENT_PROXY_SETTINGS.manual, url: 'socks5://127.0.0.1:1080', advanced: false }
+    const advanced = withAdvancedProxy(socks, true)
+    expect(advanced).toMatchObject({ advanced: true, url: '', httpProxy: '', httpsProxy: '', allProxy: 'socks5://127.0.0.1:1080' })
+    expect(withAdvancedProxy(advanced, false)).toMatchObject({ advanced: false, url: 'socks5://127.0.0.1:1080', httpProxy: '', httpsProxy: '', allProxy: '' })
+
+    const seeded = withAdvancedProxy({ ...socks, url: 'http://127.0.0.1:7897' }, true)
+    const cleared = { ...seeded, httpProxy: '', httpsProxy: '', allProxy: '' }
+    expect(withAdvancedProxy(cleared, false).url).toBe('')
   })
 
   it('partitions registered CLIs dynamically and evaluates global proxy readiness accurately', () => {

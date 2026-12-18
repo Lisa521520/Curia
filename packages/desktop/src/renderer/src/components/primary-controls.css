@@ -45,6 +45,7 @@
 }
 
 :root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):focus-visible,
+:root .sidebar :is(.sidebar-navigation, .conversation-list) .icon-button:focus-visible,
 :root .sidebar .conversation-list-toolbar :is(.sidebar-tool, .sidebar-add):focus-visible,
 :root :is(.title-bar, .statusbar) .utility-panel-button:focus-visible,
 :root .settings .settings-nav-item:focus-visible {

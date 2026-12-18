@@ -98,6 +98,30 @@ export function partitionProxyAgents(environment: { checks: readonly { tool: str
   return { installed, missing }
 }
 
+// Switching how the manual proxy is configured keeps only the fields the new mode reads, seeded from
+// the fields the old mode read, so edits made in either mode survive the round trip. NO_PROXY is
+// shared by both modes and is never cleared.
+export function withAdvancedProxy(manual: ManualProxyConfig, advanced: boolean): ManualProxyConfig {
+  if (advanced) {
+    const hasAny = Boolean(manual.httpProxy.trim() || manual.httpsProxy.trim() || manual.allProxy.trim())
+    const seed = manual.url.trim()
+    if (!hasAny && seed) {
+      const isSocks = /^socks(?:5h?)?:\/\//i.test(seed)
+      return {
+        ...manual,
+        advanced: true,
+        url: '',
+        httpProxy: isSocks ? '' : seed,
+        httpsProxy: isSocks ? '' : seed,
+        allProxy: isSocks ? seed : ''
+      }
+    }
+    return { ...manual, advanced: true, url: '' }
+  }
+  const derived = manual.httpsProxy.trim() || manual.httpProxy.trim() || manual.allProxy.trim() || manual.url.trim()
+  return { ...manual, advanced: false, url: derived, httpProxy: '', httpsProxy: '', allProxy: '' }
+}
+
 function CliPolicyRow({
   agent,
   policy,
@@ -162,6 +186,7 @@ export function AgentProxySettings() {
   const [manual, setManual] = useState<ManualProxyConfig>(saved.manual)
   const [status, setStatus] = useState<AgentProxyStatus | null>(null)
   const [checkingStatus, setCheckingStatus] = useState(false)
+  const [statusFailed, setStatusFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedNotice, setSavedNotice] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -190,9 +215,11 @@ export function AgentProxySettings() {
   const loadStatus = async (refresh = false) => {
     if (!connected) return
     setCheckingStatus(true)
+    setStatusFailed(false)
     try {
       const next = await fetchAgentProxyStatus(refresh)
       if (next) setStatus(next)
+      else setStatusFailed(true)
     } finally {
       setCheckingStatus(false)
     }
@@ -202,8 +229,11 @@ export function AgentProxySettings() {
     if (!connected) return
     let active = true
     setCheckingStatus(true)
+    setStatusFailed(false)
     void fetchAgentProxyStatus(false).then((next) => {
-      if (active && next) setStatus(next)
+      if (!active) return
+      if (next) setStatus(next)
+      else setStatusFailed(true)
     }).finally(() => {
       if (active) setCheckingStatus(false)
     })
@@ -253,25 +283,7 @@ export function AgentProxySettings() {
   const toggleAdvanced = (advanced: boolean) => {
     setSavedNotice(false)
     invalidateTest()
-    if (advanced) {
-      const hasAny = Boolean(manual.httpProxy.trim() || manual.httpsProxy.trim() || manual.allProxy.trim())
-      const seed = manual.url.trim()
-      if (!hasAny && seed) {
-        const isSocks = /^socks(?:5h?)?:\/\//i.test(seed)
-        setManual({
-          ...manual,
-          advanced: true,
-          httpProxy: isSocks ? '' : seed,
-          httpsProxy: isSocks ? '' : seed,
-          allProxy: isSocks ? seed : ''
-        })
-        return
-      }
-      setManual({ ...manual, advanced: true })
-      return
-    }
-    const derived = manual.url.trim() || manual.httpsProxy.trim() || manual.httpProxy.trim() || manual.allProxy.trim()
-    setManual({ ...manual, advanced: false, url: derived })
+    setManual((current) => withAdvancedProxy(current, advanced))
   }
 
   const saveManual = async (event: FormEvent) => {
@@ -321,6 +333,10 @@ export function AgentProxySettings() {
 
   const osLines = status?.os.available ? proxySummaryLines(status.os) : []
   const envSummary = status?.env.present ? proxySummaryLines({ httpProxy: status.env.httpProxy, httpsProxy: status.env.httpsProxy, allProxy: status.env.allProxy }).join(' · ') : ''
+  // Before the first answer there is nothing to call "not detected" yet; a failed read is its own
+  // state instead of the empty-OS-proxy hint.
+  const systemChecking = !status && !statusFailed
+  const systemFailed = statusFailed
   const fieldError = (field: 'url' | 'httpProxy' | 'httpsProxy' | 'allProxy' | 'noProxy') => (!validation.ok && validation.field === field ? proxyValidationText(field, validation.error) : null)
   const visibleFields = manual.advanced ? new Set(['httpProxy', 'httpsProxy', 'allProxy', 'noProxy']) : new Set(['url'])
   const hiddenFieldError = !validation.ok && !visibleFields.has(validation.field) ? proxyValidationText(validation.field, validation.error) : null
@@ -360,8 +376,8 @@ export function AgentProxySettings() {
             <div className="proxy-status-head">
               <div className="settings-entry-title">
                 <span className="settings-row-label">{t('AgentProxy.systemDetected')}</span>
-                <span className="settings-state-pill" data-state={status?.os.available ? 'ok' : 'warning'}>
-                  {checkingStatus && !status ? t('AgentProxy.systemRefreshing') : status?.os.available ? t('AgentProxy.systemAvailable') : t('AgentProxy.systemNotFound')}
+                <span className="settings-state-pill" data-state={systemFailed ? 'error' : status?.os.available ? 'ok' : 'warning'}>
+                  {systemChecking ? t('AgentProxy.systemRefreshing') : systemFailed ? t('AgentProxy.testErrNetwork') : status?.os.available ? t('AgentProxy.systemAvailable') : t('AgentProxy.systemNotFound')}
                 </span>
               </div>
               <button type="button" className="button ghost proxy-refresh-button" disabled={checkingStatus} onClick={() => void loadStatus(true)}>
@@ -369,7 +385,9 @@ export function AgentProxySettings() {
                 {checkingStatus ? t('AgentProxy.systemRefreshing') : t('AgentProxy.systemRefresh')}
               </button>
             </div>
-            {status?.os.available ? (
+            {systemFailed ? null : systemChecking ? (
+              <p className="settings-row-description" role="status">{t('AgentProxy.systemRefreshing')}</p>
+            ) : status?.os.available ? (
               <div className="proxy-status-values">
                 {proxySourceLabel(status.os.source) && <p className="settings-row-description">{proxySourceLabel(status.os.source)}</p>}
                 <ul className="proxy-summary-list mono">

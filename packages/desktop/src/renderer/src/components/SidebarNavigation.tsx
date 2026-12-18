@@ -3,7 +3,6 @@ import { useCore } from '../core-store'
 import { attentionSummaryMode } from '../attention-summaries'
 import { taskArchived } from '../conversation-list-items'
 import { t } from '../i18n'
-import { setPreference } from '../preferences'
 import { isListedConversation } from '../search-palette'
 import { ChatIcon } from './icons'
 import { CountBadge } from './CountBadge'
@@ -16,8 +15,8 @@ import './sidebar-navigation.css'
 import './primary-controls.css'
 
 export function openSidebarConversations(): void {
-  setPreference('sidebarHidden', false)
-  // Return without clearing the selected chat, draft or split panes.
+  // Return without clearing the selected chat, draft or split panes, or the list's collapsed choice.
+  // The list hides on its own on pages that have no room for it; the preference is the user's.
   useCore.setState((s) => ({
     section: s.section === 'discussions' ? 'discussions' : 'conversations',
     settingsOpen: false, worktreesOpen: false

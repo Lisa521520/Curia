@@ -50,6 +50,14 @@ export function metaProjects(paths: readonly string[], underProject: boolean): s
   return names.length ? (underProject ? '+' : '') + names.join('、') : null
 }
 
+// The compact icon rail keeps the title in aria-label, so the status the mark shows must be said
+// there too; the full list gets it from the mark inside the row.
+export function rowStatusText(conversation: Conversation, unseen: boolean): string {
+  return conversationGlyph(conversation, unseen) === 'unseen'
+    ? t('ConversationStatus.newActivity')
+    : conversationState(conversation).label
+}
+
 // A saved agent's name stays beside the topic, including when a source mark leads the row.
 function ConversationIdentity({ profile }: { profile: Conversation['profile'] }) {
   if (!profile) return null
@@ -142,12 +150,14 @@ function useMinute(): number {
 export function ConversationList() {
   const listHidden = useConversationListHidden()
   const searchHint = useShortcutHint('search', t('SearchPalette.label'))
+  const newChatHint = useShortcutHint('new-chat', t('ConversationList.newConversation'))
   const backend = useBackendLocation((s) => s.state)
   const connected = useCore((s) => s.connection === 'connected')
   const now = useMinute()
   const conversations = useCore((s) => s.conversations)
   const discussions = useCore((s) => s.discussions)
   const tasks = useCore((s) => s.tasks)
+  const unseen = useCore((s) => s.unseen)
   const selected = useCore((s) => s.selectedConversationId)
   const selectedDiscussion = useCore((s) => s.selectedDiscussionId)
   const selectedTask = useCore((s) => s.selectedId)
@@ -221,6 +231,7 @@ export function ConversationList() {
 
   // heading: what the group the row is listed under is named after (its primary project, its agent).
   const conversationRow = (conversation: Conversation, heading: GroupHeading) => {
+    const compactLabel = `${maskedCredentialTitle(conversation.title)} · ${rowStatusText(conversation, Boolean(unseen[conversation.id]))}`
     return <li key={conversation.id}>
       {renamingId === conversation.id
         ? <div className="task-row conversation-row" data-renaming>
@@ -237,7 +248,7 @@ export function ConversationList() {
           data-conversation-id={conversation.id}
           data-menu-open={menu?.id === conversation.id || undefined}
           aria-current={section === 'conversations' && selected === conversation.id}
-          aria-label={listHidden ? maskedCredentialTitle(conversation.title) : undefined}
+          aria-label={listHidden ? compactLabel : undefined}
           title={listHidden ? maskedCredentialTitle(conversation.title) : undefined}
           draggable={canSplit(conversation)}
           {...rowProps(conversation.id)}
@@ -277,7 +288,7 @@ export function ConversationList() {
           data-discussion-id={discussion.id}
           data-menu-open={menu?.id === discussion.id || undefined}
           aria-current={section === 'discussions' && selectedDiscussion === discussion.id}
-          aria-label={listHidden ? maskedCredentialTitle(discussion.title) : undefined}
+          aria-label={listHidden ? `${maskedCredentialTitle(discussion.title)} · ${discussionProgress(discussion)}` : undefined}
           title={maskedCredentialTitle(discussion.title)}
           {...rowProps(discussion.id)}
           onClick={() => selectDiscussion(discussion.id)}
@@ -294,6 +305,7 @@ export function ConversationList() {
   // A task's row opens the task on its chat, where the task's own header and toolbar are; it is not
   // dragged into a split, as its chat cannot stand beside a conversation.
   const taskRow = (task: Task, conversation: Conversation, heading: GroupHeading) => {
+    const compactLabel = `${task.title} · ${STATUS_LABEL[task.status]} · ${rowStatusText(conversation, Boolean(unseen[conversation.id]))}`
     return <li key={task.id}>
       {renamingId === task.id
         ? <div className="task-row conversation-row" data-renaming>
@@ -309,7 +321,7 @@ export function ConversationList() {
           data-task-id={task.id}
           data-menu-open={menu?.id === task.id || undefined}
           aria-current={section === 'tasks' && selectedTask === task.id}
-          aria-label={listHidden ? task.title : undefined}
+          aria-label={listHidden ? compactLabel : undefined}
           title={listHidden ? task.title : undefined}
           {...rowProps(task.id)}
           onClick={() => selectTask(task.id, 'chat')}
@@ -346,7 +358,7 @@ export function ConversationList() {
             <SearchIcon />
           </button>
           <button type="button" className="icon-button task-list-add sidebar-add"
-            aria-label={t('ConversationList.newConversation')} onClick={() => newConversation()}><PlusIcon /></button>
+            aria-label={t('ConversationList.newConversation')} data-tooltip={newChatHint} onClick={() => newConversation()}><PlusIcon /></button>
         </div>}
       </header>
       <div id="sidebar-conversations" className="sidebar-section-content">
