@@ -487,7 +487,7 @@ export class AcpDriver implements ChatDriver {
       return this.modePrompt(id, mode)
     }
     if (option === 'permissionMode' && this.dialect.processBypass && (this.inProcessBypass() || value === 'bypass')) {
-      throw new Rejection('chat-option-invalid', `${this.name} 切换全部放行模式需要重启会话进程`)
+      throw new Rejection('chat-option-invalid', `${this.name} 切换完全访问模式需要重启会话进程`)
     }
     if (option === 'effort') return this.changeEffort(value, id)
     const category = option === 'permissionMode' ? 'mode' : 'model'
