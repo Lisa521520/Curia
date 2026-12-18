@@ -165,7 +165,7 @@ describe('DeepSeek Harness ACP', () => {
     receive({ id: 'plan', method: '_antumi/plan', params: { sessionId: 'session', toolCallId: 'p', plan: '# Plan' } })
     const plan = items(driver, 'approval').find(isPlanApproval)
     expect(plan).toMatchObject({ runModes: ['acceptEdits'] })
-    expect(() => driver.respond('string:plan', { decision: 'allow', mode: 'ask' })).toThrow(expect.objectContaining({ reason: 'chat-option-invalid', message: expect.stringContaining('自动接受编辑') }))
+    expect(() => driver.respond('string:plan', { decision: 'allow', mode: 'ask' })).toThrow(expect.objectContaining({ reason: 'chat-option-invalid', message: expect.stringContaining('自动批准') }))
     const [switchMode] = driver.respond('string:plan', { decision: 'allow' })
     expect(switchMode).toMatchObject({ method: 'session/set_config_option', params: { configId: 'antumi.permissionMode', value: 'acceptEdits' } })
   })

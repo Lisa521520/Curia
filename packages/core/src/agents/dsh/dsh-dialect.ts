@@ -20,7 +20,7 @@ export const dshDialect: AcpDialect = {
   isSessionLostError: (message) => /already owned by an active write handle|session\/writer-held/i.test(message),
   requests: {
     question: '_antumi/question',
-    plan: { method: '_antumi/plan', approvalTool: 'plan', runMode: 'acceptEdits', runModeLabel: '自动接受编辑', prompt: '计划已批准，请开始实施。' }
+    plan: { method: '_antumi/plan', approvalTool: 'plan', runMode: 'acceptEdits', runModeLabel: '自动批准', prompt: '计划已批准，请开始实施。' }
   },
   startNote: (options) => options.extraDirs.length ? `此会话还包含以下项目，请按绝对路径访问；命令分别指定各项目的工作目录：\n${options.extraDirs.map((dir) => `- ${dir}`).join('\n')}` : null
 }
