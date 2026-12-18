@@ -2,10 +2,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChatItem, Conversation } from '@antumi/protocol'
+import { AGENT_KINDS, agentDescriptor, type ChatItem, type Conversation } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { useCore } from '../core-store'
-import { ChatOptionsBar, permissionOptions, switchesProvider } from './ChatOptionsBar'
+import { ChatOptionsBar, modeLabel, permissionLabel, permissionOptions, switchesProvider } from './ChatOptionsBar'
 
 vi.mock('../agent-models', () => ({ useAgentCatalog: vi.fn() }))
 
@@ -110,12 +110,39 @@ describe('switchesProvider', () => {
   })
 })
 
-it('simplifies only the visible approval labels without changing runner permissions', () => {
-  const modes = ['ask', 'acceptEdits', 'plan', 'readOnly', 'bypass']
-  const codex = permissionOptions('codex', modes)
-  expect(codex.map((option) => option.value)).toEqual(modes)
-  expect(codex.map((option) => option.label)).toEqual(['请求批准', '自动批准', '计划模式', '只读', '完全访问'])
-  expect(permissionOptions('dsh', ['ask', 'acceptEdits'], ['ask'])).toMatchObject([
-    { value: 'ask', disabled: false }, { value: 'acceptEdits', disabled: true }
-  ])
+describe('permission names', () => {
+  it('uses the descriptor labels for every agent and mode on every permission surface', () => {
+    for (const agent of AGENT_KINDS) {
+      for (const [mode, text] of Object.entries(agentDescriptor(agent).modes)) {
+        expect(modeLabel(agent, mode), `${agent} ${mode} modeLabel`).toBe(text.label)
+        expect(permissionLabel(agent, mode), `${agent} ${mode} permissionLabel`).toBe(text.label)
+        expect(permissionOptions(agent, [mode])[0]?.label, `${agent} ${mode} permissionOptions`).toBe(text.label)
+      }
+    }
+  })
+
+  it('shows the same names for Claude Code, Codex and DeepSeek Harness approval modes', () => {
+    for (const mode of ['ask', 'acceptEdits', 'plan', 'bypass'] as const) {
+      const labels = (['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, mode))
+      expect(new Set(labels).size, `${mode}: ${labels.join(' / ')}`).toBe(1)
+    }
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'ask'))).toEqual(['逐项确认', '逐项确认', '逐项确认'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'acceptEdits'))).toEqual(['自动接受编辑', '自动接受编辑', '自动接受编辑'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'plan'))).toEqual(['计划模式', '计划模式', '计划模式'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'bypass'))).toEqual(['全部放行', '全部放行', '全部放行'])
+  })
+
+  it('keeps distinct native modes and leaves runner mode values unchanged', () => {
+    const modes = ['ask', 'acceptEdits', 'plan', 'readOnly', 'bypass']
+    const codex = permissionOptions('codex', modes)
+    expect(codex.map((option) => option.value)).toEqual(modes)
+    expect(codex.map((option) => option.label)).toEqual(['逐项确认', '自动接受编辑', '计划模式', '只读', '全部放行'])
+    expect(permissionLabel('cursor', 'ask')).toBe('Agent')
+    expect(permissionLabel('cursor', 'readOnly')).toBe('Ask')
+    expect(permissionLabel('pi', 'ask')).toBe('默认')
+    expect(permissionLabel('trae', 'acceptEdits')).toBe('工作区编辑')
+    expect(permissionOptions('dsh', ['ask', 'acceptEdits'], ['ask'])).toMatchObject([
+      { value: 'ask', disabled: false }, { value: 'acceptEdits', disabled: true }
+    ])
+  })
 })

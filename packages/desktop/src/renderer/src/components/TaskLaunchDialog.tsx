@@ -1,9 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { usePreferences } from '../preferences'
 import { SupportActions } from './ContactAuthor'
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { agentDescriptor, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
+import { agentDescriptor, agentModeText, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog, type ModelChoice } from '../agent-models'
 import { dismissError, loadConversation, openChatWhileStarting, perform, updateTask, useCore } from '../core-store'
 import { useInstalledAgents } from '../installed-agents'
@@ -90,6 +90,11 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const requestedMode = (agent ? modes[agent] : undefined) ?? 'plan'
   const mode = supported && offered.includes(requestedMode) && !checkStartMode(dependencies, requestedMode) ? requestedMode : 'plan'
   const options = agent ? permissionOptions(agent, ['plan', ...offered.filter((each) => each !== 'plan')]) : []
+  // The permission menu stays terse; the description under it and the placeholder name the mode
+  // the agent descriptor describes, not the empty option description.
+  const modeText = agent ? agentModeText(agent, mode, getLocale()) : undefined
+  const selectedModeLabel = modeText?.label ?? (agent ? mode : t('PermissionPicker.plan'))
+  const selectedModeDescription = modeText?.description ?? (mode === 'plan' ? t('TaskLaunchDialog.planFirstThenExecuteAfterApproval') : selectedModeLabel)
   const blocker = checkStart({ ...task, agent }, dependencies)
   const label = mode === 'plan' ? t('SquadLaunchDialog.startPlanning') : mode === 'readOnly' ? t('TaskActions.startAnalysis') : t('TaskActions.startExecution')
   const choose = (next: ModelChoice) => {
@@ -162,7 +167,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
                   hideHeading
                   tone={modeTone(mode)}
                   value={mode}
-                  placeholder={t('SettingsPage.planning')}
+                  placeholder={selectedModeLabel}
                   size="field"
                   placement="below"
                   options={options.map((each) => ({ ...each, disabled: each.disabled || checkStartMode(dependencies, each.value) !== null }))}
@@ -175,7 +180,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
             </>}
           </fieldset>
           <p className="task-launch-description muted">
-            {checkStartMode(dependencies, 'ask') ? t('TaskLaunchDialog.dependenciesAreUnfinishedOnlyPlanningIsAvailableNow') : options.find((each) => each.value === mode)?.description ?? t('TaskLaunchDialog.planFirstThenExecuteAfterApproval')}
+            {checkStartMode(dependencies, 'ask') ? t('TaskLaunchDialog.dependenciesAreUnfinishedOnlyPlanningIsAvailableNow') : selectedModeDescription}
           </p>
           {inPlace && mode !== 'plan' && mode !== 'readOnly' && <p className="task-launch-description muted">{t('SquadLaunchDialog.thisProjectIsNotAGitRepositoryChanges')}</p>}
           <OtherProjectsHint agent={agent} projectCount={task.repos.length} />

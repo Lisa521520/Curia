@@ -135,7 +135,7 @@ describe('new conversation from current settings', () => {
     expect(composerDraft(current.key)).toEqual(EMPTY_DRAFT)
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).not.toContain('aria-label="账号：')
-    expect(html).toContain('aria-label="权限模式：自动批准"')
+    expect(html).toContain('aria-label="权限模式：自动接受编辑"')
     expect(html).not.toContain('old composer')
   })
 

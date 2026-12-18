@@ -23,21 +23,10 @@ export function modeOptions(agent: AgentKind, modes: readonly string[], offered:
   }))
 }
 
-// Concise labels for the common approval settings. Keep the runner's actual mode values and
-// semantics; unsupported or distinct runner modes remain separate.
+// Every surface takes the permission names from the agent descriptors, so switching agents never
+// renames the same approval setting. The menu is deliberately terse: just the mode names.
 export function permissionOptions(agent: AgentKind, modes: readonly string[], offered: readonly string[] = modes): PickerOption[] {
-  return modeOptions(agent, modes, offered).map((option) => {
-    if (option.value === 'plan') return { ...option, label: t('PermissionPicker.plan'), description: t('PermissionPicker.planDescription') }
-    if (agent !== 'codex' && agent !== 'dsh') return option
-    switch (option.value) {
-      case 'ask': return { ...option, label: t('PermissionPicker.ask'), description: t(agent === 'codex' ? 'PermissionPicker.askEach' : 'PermissionPicker.askOutside') }
-      case 'acceptEdits': return { ...option, label: t('PermissionPicker.automatic'), description: t(agent === 'codex' ? 'PermissionPicker.autoConfirm' : 'PermissionPicker.autoRefuse') }
-      case 'bypass': return { ...option, label: t('PermissionPicker.fullAccess'), description: t('PermissionPicker.fullAccessDescription') }
-      case 'readOnly': return { ...option, description: t('PermissionPicker.readOnlyDescription') }
-      default: return option
-    }
-  // The permission menu is deliberately terse: just the mode names, no small print, in a narrower box.
-  }).map((option) => ({ ...option, tone: modeTone(option.value), compact: true, description: null }))
+  return modeOptions(agent, modes, offered).map((option) => ({ ...option, tone: modeTone(option.value), compact: true, description: null }))
 }
 
 export function permissionLabel(agent: AgentKind, mode: string): string {

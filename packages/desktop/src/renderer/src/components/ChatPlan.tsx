@@ -15,8 +15,7 @@ import { perform, useCore, usePlanModesSupported } from '../core-store'
 import { setPreference, usePreferences, type Preferences } from '../preferences'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { CheckIcon, ChevronDownIcon, CopyIcon, DownloadIcon } from './icons'
-import { permissionLabel } from './ChatOptionsBar'
-import { agentDescriptor, type AgentKind } from '@antumi/protocol'
+import { agentDescriptor, agentModeText, type AgentKind } from '@antumi/protocol'
 
 // A plan Claude proposes from plan mode reads beside the conversation, in the inspector; the
 // list and the dock only point to it, and the dock takes the answer.
@@ -43,10 +42,17 @@ function isRunMode(mode: string): mode is RunMode {
   return RUN_MODES.some((each) => each === mode)
 }
 
-function status(plan: PlanItem): string {
+// The active agent names the modes it has; a mode it lacks falls back to the generic name.
+function runModeLabel(agent: AgentKind | null | undefined, mode: RunMode): string {
+  return (agent ? agentModeText(agent, mode, getLocale())?.label : undefined) ?? RUN_MODE[mode].label
+}
+
+function status(plan: PlanItem, agent?: AgentKind): string {
   if (plan.resolution === null) return t('ChatPlan.awaitingYourApproval')
   if ((plan.resolution === 'allowed' || plan.resolution === 'allowedForSession') && plan.mode && isRunMode(plan.mode)) {
-    return t('ChatPlan.implementPlan', { value1: plan.tool === 'cursor/create_plan' ? 'Agent' : RUN_MODE[plan.mode].label })
+    // Cursor's native plan has always read as its Agent mode; keep that when no conversation is known.
+    const label = plan.tool === 'cursor/create_plan' && !agent ? 'Agent' : runModeLabel(agent, plan.mode)
+    return t('ChatPlan.implementPlan', { value1: label })
   }
   return RESOLUTION[plan.resolution]
 }
@@ -57,9 +63,10 @@ function RunModeButton({ modes, mode, disabled, onRun, agent }: { modes: readonl
   const arrow = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<MenuPoint | null>(null)
   const close = useCallback(() => setAt(null), [])
+  const native = agentDescriptor(agent, getLocale()).nativePlanRun
   return (
     <span className="plan-run">
-      <button type="button" className="button primary plan-run-main" disabled={disabled} onClick={onRun}>{tr('ChatPlan.run', { value1: agentDescriptor(agent, getLocale()).nativePlanRun ? permissionLabel(agent, mode) : RUN_MODE[mode].label, value2: <kbd>↵</kbd> })}</button>
+      <button type="button" className="button primary plan-run-main" disabled={disabled} onClick={onRun}>{tr('ChatPlan.run', { value1: runModeLabel(agent, mode), value2: <kbd>↵</kbd> })}</button>
       <button
         ref={arrow}
         type="button"
@@ -91,8 +98,8 @@ function RunModeButton({ modes, mode, disabled, onRun, agent }: { modes: readonl
               }}
             >
               <span className="plan-run-mode-text">
-                <span className="menu-item-title">{agentDescriptor(agent, getLocale()).nativePlanRun ? permissionLabel(agent, each) : RUN_MODE[each].label}</span>
-                <span className="menu-item-path">{agentDescriptor(agent, getLocale()).nativePlanRun?.hint ?? RUN_MODE[each].hint}</span>
+                <span className="menu-item-title">{runModeLabel(agent, each)}</span>
+                <span className="menu-item-path">{native?.hint ?? RUN_MODE[each].hint}</span>
               </span>
               {each === mode && <span className="menu-check"><CheckIcon /></span>}
             </button>
@@ -103,13 +110,13 @@ function RunModeButton({ modes, mode, disabled, onRun, agent }: { modes: readonl
   )
 }
 
-export function ChatPlanLine({ item }: { item: PlanItem }) {
+export function ChatPlanLine({ item, agent }: { item: PlanItem; agent?: AgentKind }) {
   const surface = useChatSurface()
   const waiting = item.resolution === null
   const note = surface.planNote(item)
   return (
     <button type="button" className="chat-request-line chat-plan-line" data-waiting={waiting || undefined} title={waiting ? t('ChatPlan.awaitingYourApproval') : undefined} onClick={() => surface.showPlan(itemKey(item))}>
-      {waiting ? t('ChatPlan.viewFullPlanInInspector') : t('ChatPlan.planView', { value1: note ?? status(item) })}
+      {waiting ? t('ChatPlan.viewFullPlanInInspector') : t('ChatPlan.planView', { value1: note ?? status(item, agent) })}
     </button>
   )
 }
@@ -327,8 +334,9 @@ function PlanMarkdownActions({ markdown, filename }: { markdown: string; filenam
 // The inspector's plan tab: the newest plan, or an earlier version the user picked. It shows beside
 // the chat rather than in it, so it is told how to pick a version and what its owner kept.
 // Text selected in it takes a comment, where the chat it belongs to is known.
-export function ChatPlanView({ conversationId, plans, selected, onSelect, note = () => null }: {
+export function ChatPlanView({ conversationId, agent: givenAgent, plans, selected, onSelect, note = () => null }: {
   conversationId: string | null
+  agent?: AgentKind
   plans: readonly PlanItem[]
   selected: string | null
   onSelect: (key: string) => void
@@ -337,8 +345,10 @@ export function ChatPlanView({ conversationId, plans, selected, onSelect, note =
   const body = useRef<HTMLDivElement>(null)
   const quotes = useQuotes(conversationId ?? '')
   const plan = plans.find((each) => itemKey(each) === selected) ?? plans.at(-1)
+  const storedAgent = useCore((s) => (conversationId ? s.conversations[conversationId]?.agent : undefined))
+  const agent = givenAgent ?? storedAgent
   const translated = useTranslated(conversationId, plan ? planTranslationKey(itemKey(plan)) : '', plan?.detail ?? '', plan !== undefined, body)
-  const said = (each: PlanItem) => note(each) ?? status(each)
+  const said = (each: PlanItem) => note(each) ?? status(each, agent)
   if (!plan) return <p className="inspector-empty muted">{t('ChatPlan.agentHasNotProposedAPlanYet')}</p>
   const planKey = itemKey(plan)
   const comments = quotes.filter((quote) => quote.source === planKey).length

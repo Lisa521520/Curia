@@ -1,10 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { t, tr } from '../i18n'
+import { getLocale, t, tr } from '../i18n'
 import { usePlans } from '../chat-state'
 import { useHelper, useHelperSupported } from '../helper-conversations'
 import { useAgentCalls, useAgentCallsSupported } from '../agent-calls'
 import { useCallback, useState, type ReactElement } from 'react'
 import {
+  agentModeText,
   type Conversation,
   type PullRequestLink,
   checkAcceptOnMerge,
@@ -381,7 +382,7 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
     )
   }
   const direct = launch.offered.filter((mode) => mode !== 'plan' && mode !== 'readOnly')
-  const described = option(launch.mode)
+  const described = agentModeText(agent, launch.mode, getLocale())
   return (
     <>
       <span className="split-button">

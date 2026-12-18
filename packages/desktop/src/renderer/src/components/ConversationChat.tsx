@@ -524,6 +524,7 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
   const ending = useContext(Endings).get(blockKey)
   const tools = useContext(ToolItems)
   const compact = useContext(ChatVariant) === 'compact'
+  const planAgent = useContext(ChatAgent).current.agent
   switch (item.kind) {
     case 'user':
       if (isAgentCallResult(item)) return <AgentDelegationResult conversationId={conversationId} item={item} />
@@ -537,7 +538,7 @@ function Item({ conversationId, item, completedAt, blockKey }: { conversationId:
       if (isBrowserTool(item.name)) return <ChatBrowserCard item={item} />
       return item.images?.length || toolImagePath(item) || item.name === CODEX_IMAGE_GENERATION ? <ChatShotCard item={item} /> : <ChatToolCard item={item} />
     case 'approval':
-      return isPlanApproval(item) ? <ChatPlanLine item={item} /> : <ChatRequestLine item={item} tool={item.toolItemId ? tools.get(item.toolItemId) : undefined} />
+      return isPlanApproval(item) ? <ChatPlanLine item={item} agent={planAgent} /> : <ChatRequestLine item={item} tool={item.toolItemId ? tools.get(item.toolItemId) : undefined} />
     case 'question':
       return <ChatRequestLine item={item} />
     case 'turn':
