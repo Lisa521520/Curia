@@ -37,7 +37,7 @@ export function codeartsConfig(launch: Pick<AgentLaunch, 'allowBypass' | 'planOn
       },
       ...(bypass ? {
         [CODEARTS_AGENTS.bypass]: {
-          description: 'Allow everything: nothing is asked (Curia)',
+          description: 'Full access: nothing is asked (Curia)',
           mode: 'primary',
           permission: { question: 'deny' }
         }
