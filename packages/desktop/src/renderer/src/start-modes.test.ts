@@ -8,7 +8,7 @@ describe('startModes', () => {
   it('shows Cursor native modes, without auto or bypass', () => {
     const modes = startModes('cursor', model(true))
     expect(modes).toEqual(['ask', 'plan', 'readOnly'])
-    expect(modes.map((mode) => modeLabel('cursor', mode))).toEqual(['Agent', 'Plan', 'Ask'])
+    expect(modes.map((mode) => modeLabel('cursor', mode))).toEqual(['Agent', '计划模式', 'Ask'])
     expect(defaultStartMode('cursor', modes)).toBe('ask')
   })
   it('offers auto where the model takes it, and bypass where the agent has it', () => {
@@ -28,7 +28,7 @@ describe('startModes', () => {
   it('offers backend-specific native modes for Antigravity without cross-backend leakage', () => {
     const agyModes = startModes('antigravity', model(), 'agy-cli')
     expect(agyModes).toEqual(['ask', 'acceptEdits', 'auto', 'plan', 'bypass'])
-    expect(agyModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['逐项确认', '自动接受编辑', '自动判断', '规划', '全部放行'])
+    expect(agyModes.map((mode) => modeLabel('antigravity', mode))).toEqual(['逐项确认', '自动接受编辑', '自动判断', '计划模式', '全部放行'])
 
     const managedModes = startModes('antigravity', model(), 'managed-acp')
     expect(managedModes).toEqual(['ask', 'acceptEdits', 'bypass'])
