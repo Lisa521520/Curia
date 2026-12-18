@@ -75,13 +75,24 @@ export const HISTORY_TOOL_SPECS = [
 
 const DEFAULT_LIMIT = 100
 const DEFAULT_CHARS = 24_000
+// A local day as midnight, or null when the calendar has no such day (2026-02-30, 2026-13-01).
+function calendarDay(year: number, month: number, date: number): Date | null {
+  const day = new Date(year, month - 1, date)
+  return day.getFullYear() === year && day.getMonth() === month - 1 && day.getDate() === date ? day : null
+}
+
 // A local day or moment as a timestamp; a bare day ends at its last moment when it is the end.
 export function parseWhen(text: string, end: boolean): number | null {
   const day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text)
   if (day) {
-    const [, year, month, date] = day.map(Number)
-    return end ? new Date(year!, month! - 1, date! + 1).getTime() - 1 : new Date(year!, month! - 1, date!).getTime()
+    const year = Number(day[1]), month = Number(day[2]), date = Number(day[3])
+    const start = calendarDay(year, month, date)
+    if (!start) return null
+    return end ? new Date(year, month - 1, date + 1).getTime() - 1 : start.getTime()
   }
+  // A date-time names the same day; an impossible one must not roll into the next month either.
+  const leading = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ]/.exec(text)
+  if (leading && !calendarDay(Number(leading[1]), Number(leading[2]), Number(leading[3]))) return null
   const at = new Date(text).getTime()
   return Number.isNaN(at) ? null : at
 }

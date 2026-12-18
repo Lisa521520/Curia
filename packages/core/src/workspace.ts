@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { mkdir, readdir, rmdir, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rmdir, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { isFinished, shortTaskId, type RepoStartOptions, type Task, type TaskRepo, type TaskStart } from '@antumi/protocol'
@@ -80,6 +80,57 @@ export async function gitTopLevel(dir: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+async function gitCommonDir(dir: string): Promise<string | null> {
+  const commonDir = async (args: string[]): Promise<string | null> => {
+    try {
+      const { stdout } = await execFileAsync('git', ['-C', dir, ...args])
+      return stdout.trim() || null
+    } catch {
+      return null
+    }
+  }
+  // --path-format=absolute needs Git 2.31; the plain form works back to worktrees and resolves
+  // relative to the checkout we asked about.
+  const common = await commonDir(['rev-parse', '--path-format=absolute', '--git-common-dir'])
+    ?? await commonDir(['rev-parse', '--git-common-dir'])
+  if (common === null) return null
+  return path.normalize(path.isAbsolute(common) ? common : path.resolve(dir, common))
+}
+
+async function realPath(target: string): Promise<string> {
+  const value = await realpath(target).catch(() => path.resolve(target))
+  return process.platform === 'win32' ? value.toLowerCase() : value
+}
+
+// A linked worktree's .git file names its gitdir; Git records the worktree's own path in that
+// gitdir's `gitdir` file. A copied worktree keeps the original pointer but cannot change that
+// record, so the copy is not registered and must not be adopted.
+async function isRegisteredWorktree(dir: string): Promise<boolean> {
+  const dotGit = path.join(dir, '.git')
+  const file = await readFile(dotGit, 'utf8').catch(() => null)
+  const target = file === null ? undefined : /^gitdir:\s*(.+?)\s*$/m.exec(file)?.[1]
+  if (!target) return false
+  const gitdir = path.resolve(dir, target)
+  const listed = (await readFile(path.join(gitdir, 'gitdir'), 'utf8').catch(() => null))?.trim()
+  if (!listed) return false
+  // Older Git writes an absolute path there; relative paths are relative to the gitdir.
+  return await realPath(path.resolve(gitdir, listed)) === await realPath(dotGit)
+}
+
+// The main checkout itself counts as a workspace; otherwise a linked worktree's .git is a file
+// pointing back into the repo, and its common directory names that repo. A plain folder, another
+// repository's worktree, or a copy of a worktree is never picked up as ours.
+async function isWorktreeOf(dir: string, repo: string): Promise<boolean> {
+  const [realDir, realRepo] = await Promise.all([realPath(dir), realPath(repo)])
+  if (realDir === realRepo) return true
+  const dotGit = await stat(path.join(dir, '.git')).catch(() => null)
+  if (!dotGit?.isFile()) return false
+  const [actual, expected] = await Promise.all([gitCommonDir(dir), gitCommonDir(repo)])
+  if (actual === null || expected === null) return false
+  if (await realPath(actual) !== await realPath(expected)) return false
+  return isRegisteredWorktree(dir)
 }
 
 export type ProjectStatus = {
@@ -218,6 +269,9 @@ export async function prepareWorkspace(
     if (reference) {
       entries.push({ name, source: repo.path, dir: repo.path, branch: null, base: null, startRef: null, start: null, topLevel, created: false, reference })
     } else if (repo.worktreePath && (await isDirectory(repo.worktreePath))) {
+      if (!topLevel || !(await isWorktreeOf(repo.worktreePath, topLevel))) {
+        throw new Rejection('worktree-failed', `existing folder is not a worktree of ${topLevel ?? repo.path}: ${repo.worktreePath}`)
+      }
       entries.push({ name, source: repo.path, dir: repo.worktreePath, branch: repo.branch, base: null, startRef, start: repo.start, topLevel, created: false, reference })
     } else if (!topLevel) {
       entries.push({ name, source: repo.path, dir: repo.path, branch: null, base: null, startRef, start: null, topLevel, created: false, reference })
@@ -227,9 +281,14 @@ export async function prepareWorkspace(
       const worktreePath = repo.worktreePath ?? path.join(taskDir, name)
       const repoBranch = repo.branch ?? branch
       let start = repo.start
-      const created = !(await isDirectory(worktreePath))
-      // A leftover from a run that failed part-way is picked up as is, and a branch left by an
-      // earlier, since-removed worktree is checked out again rather than recreated.
+      const exists = await isDirectory(worktreePath)
+      if (exists && !(await isWorktreeOf(worktreePath, topLevel))) {
+        throw new Rejection('worktree-failed', `existing folder is not a worktree of ${topLevel}: ${worktreePath}`)
+      }
+      const created = !exists
+      // A leftover from a run that failed part-way is picked up when it is a worktree of this
+      // repository, and a branch left by an earlier, since-removed worktree is checked out again
+      // rather than recreated.
       if (created) {
         if (await branchExists(topLevel, repoBranch)) {
           await addWorktree(topLevel, worktreePath, [worktreePath, repoBranch])
@@ -304,6 +363,8 @@ export async function prepareConversationWorktrees(conversationId: string, proje
     for (const topLevel of topLevels) {
       const dir = path.join(worktreesRoot, shortId, uniqueName(path.basename(topLevel), taken))
       if (await isDirectory(dir)) {
+        // A start tried again finds what it laid out; anything else at that path is not ours.
+        if (!(await isWorktreeOf(dir, topLevel))) throw new Rejection('worktree-failed', `existing folder is not a worktree of ${topLevel}: ${dir}`)
         made.push({ topLevel, dir, branched: false, created: false })
         continue
       }
@@ -383,9 +444,12 @@ export async function restartBranches(
       repos.push(repo)
       continue
     }
+    const dir = repo.worktreePath && (await isDirectory(repo.worktreePath)) ? repo.worktreePath : null
+    if (dir !== null && !(await isWorktreeOf(dir, topLevel))) {
+      throw new Rejection('worktree-failed', `existing folder is not a worktree of ${topLevel}: ${dir}`)
+    }
     const branch = await keepAttemptWork(topLevel, { ...repo, branch: repo.branch }, attempt)
     if (branch) kept.push({ path: repo.path, branch })
-    const dir = repo.worktreePath && (await isDirectory(repo.worktreePath)) ? repo.worktreePath : null
     if (!dir) {
       repos.push({ ...repo, start: null })
       continue
@@ -471,6 +535,9 @@ export async function prepareRefineWorkspace(
     }
     const checkout = path.join(root, uniqueName(path.basename(topLevel), taken))
     const exists = await isDirectory(checkout)
+    if (exists && !(await isWorktreeOf(checkout, topLevel))) {
+      throw new Rejection('worktree-failed', `existing folder is not a worktree of ${topLevel}: ${checkout}`)
+    }
     if (exists && !refresh) {
       dirs.push(checkout)
       continue

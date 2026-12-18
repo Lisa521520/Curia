@@ -40,6 +40,7 @@ import { agentDescriptor, AgentProfile, ALLOW_SITE_ALWAYS, branchSwitchMessage, 
 import * as chatCatalog from './chat-catalog'
 import { codex } from './agents/codex/codex-adapter'
 import { launchDir } from './stage-launch'
+import { listHistory } from './history-reader'
 
 // The store an image a message names is looked up in; made on the way in.
 function attachmentsAt(root: string): AttachmentStore {
@@ -1915,6 +1916,45 @@ describe('ConversationService', () => {
     expect(service.search('LOGIN')).toEqual([{ conversationId: first.id, snippet: 'The login page now redirects home' }])
     expect(service.search('周报')).toEqual([{ conversationId: second.id, snippet: '整理这周的周报' }])
     expect(service.search('nothing like it')).toEqual([])
+  })
+
+  it('scopes message search to the approved range, in the service and through history_list', async () => {
+    const early = await service.create('claude', [root])
+    const late = await service.create('claude', [root])
+    const owner = tasks.create('Task chat')
+    const taskChat = store.create('claude', root, [root], undefined, {}, { id: owner.id, title: owner.title })
+    store.startStage(taskChat.id, 'claude', null, 0)
+    say(early.id, 'user', 'needle early')
+    say(late.id, 'user', 'needle late')
+    say(taskChat.id, 'user', 'needle task')
+    const at = Date.now()
+    const database = new DatabaseSync(path.join(root, 'antumi.db'))
+    database.prepare('UPDATE conversation_messages SET created_at = ? WHERE conversation_id = ?').run(at - 10_000, early.id)
+    database.prepare('UPDATE conversation_messages SET created_at = ? WHERE conversation_id = ?').run(at - 500, late.id)
+    database.prepare('UPDATE conversation_messages SET created_at = ? WHERE conversation_id = ?').run(at - 100, taskChat.id)
+    database.close()
+    const range = { from: at - 2_000, to: at + 1_000 }
+    expect(service.search('needle', false, range).map((hit) => hit.conversationId)).toEqual([late.id])
+    expect(service.search('needle', true, range).map((hit) => hit.conversationId).sort()).toEqual([late.id, taskChat.id].sort())
+    expect(service.search('needle', false, { from: at - 500, to: at - 500 }).map((hit) => hit.conversationId)).toEqual([late.id])
+    expect(service.search('needle', false, { from: at - 499, to: at + 1_000 })).toEqual([])
+    const history = {
+      conversations: service,
+      tasks: {
+        list: () => tasks.list(),
+        get: (id: string) => {
+          const task = tasks.get(id)
+          if (!task) throw new Error(`no task ${id}`)
+          return task
+        }
+      },
+      discussions: { list: () => [], get: () => { throw new Error('no discussion') }, posts: () => [] },
+      noteRead: () => {}
+    }
+    const listed = listHistory(history, early.id, { kind: 'list', query: 'needle', from: range.from, to: range.to, limit: 100 }, at)
+    expect(listed.text).toContain(`- 会话 ${late.id}`)
+    expect(listed.text).toContain(`- 任务 ${owner.id}`)
+    expect(listed.text).not.toContain(early.id)
   })
 
   it('keeps a task\'s conversation out of the free list and their search unless asked for', async () => {

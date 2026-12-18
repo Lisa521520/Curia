@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
-import { Conversation, ConversationMessage, Discussion, DiscussionMember, Task, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { Conversation, ConversationMessage, Discussion, DiscussionMember, DiscussionPost, Task, createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { clipMiddle, listHistory, readHistory, type HistoryReadTarget } from './history-reader'
 import { historyToolsOverCore, parseWhen } from './mcp-history-tools'
 import { createMcpHandler, serveMcpLines } from './mcp-server'
@@ -77,6 +77,33 @@ describe('history tools', () => {
     expect(source.conversations.search).toHaveBeenCalledWith('redis', true, expect.objectContaining({ to: day(6) }))
   })
 
+  it('finds group chats by topic and by finished posts within the approved dates', () => {
+    const post = (id: string, text: string, state: 'done' | 'failed' | 'pending', at: number) => DiscussionPost.parse({
+      id, discussionId: GROUP, sequence: 1, round: 1, memberId: MEMBER, kind: 'reply', text, mentions: [], state, error: null, createdAt: at, updatedAt: at
+    })
+    const posts = [
+      post('00000000-0000-4000-8000-000000000011', 'oldredis note', 'done', day(5)),
+      post('00000000-0000-4000-8000-000000000012', 'failedredis note', 'failed', day(9)),
+      post('00000000-0000-4000-8000-000000000013', 'pendingredis note', 'pending', day(9)),
+      post('00000000-0000-4000-8000-000000000014', 'redis answer', 'done', day(9))
+    ]
+    const groupSource = {
+      ...source,
+      conversations: { ...source.conversations, search: vi.fn(() => []) },
+      discussions: { list: () => [group], get: () => group, posts: () => posts },
+      noteRead: vi.fn()
+    }
+    const range = { ...list, from: day(8), to: day(10) }
+    for (const term of ['缓存', 'redis', '甲']) {
+      expect(listHistory(groupSource, CHAT, { ...range, query: term }, day(10)).text).toContain('- 群聊 ' + GROUP + '「选型」')
+    }
+    for (const term of ['oldredis', 'failedredis', 'pendingredis']) {
+      expect(listHistory(groupSource, CHAT, { ...range, query: term }, day(10)).text).toContain('没有会话、任务或群聊')
+    }
+    // The group itself is outside the range, so its topic must not surface it.
+    expect(listHistory(groupSource, CHAT, { ...list, from: day(10), query: '缓存' }, day(10)).text).toContain('没有会话、任务或群聊')
+  })
+
   it('reads chat messages within the approved dates and a task with its linked chat', () => {
     source.noteRead.mockClear()
     const chat = readHistory(source, CHAT, record(CHAT, 'conversation'), { ...read, to: day(8, 23) }).text
@@ -100,6 +127,17 @@ describe('history tools', () => {
     expect(parseWhen('2026-10-05', true)).toBe(new Date(2026, 9, 6).getTime() - 1)
   })
 
+  it('rejects impossible calendar dates instead of rolling them into another day', () => {
+    expect(parseWhen('2026-02-29', false)).toBeNull()
+    expect(parseWhen('2026-02-30', false)).toBeNull()
+    expect(parseWhen('2026-13-01', false)).toBeNull()
+    expect(parseWhen('2026-04-31', true)).toBeNull()
+    expect(parseWhen('2026-02-30T10:00', false)).toBeNull()
+    expect(parseWhen('2026-02-30T10:00:00Z', false)).toBeNull()
+    expect(parseWhen('2024-02-29', false)).toBe(new Date(2024, 1, 29).getTime())
+    expect(parseWhen('2026-12-31', true)).toBe(new Date(2027, 0, 1).getTime() - 1)
+  })
+
   it('only calls the consent-enforcing Core method, preserving explicit URLs and validating ranges', async () => {
     const sent: unknown[] = []
     const tools = historyToolsOverCore(fakeCore(['history-consent'], sent), CHAT, 9001, () => day(10))
@@ -110,6 +148,8 @@ describe('history tools', () => {
     })])
     expect(await tools.call('list', { since: 'last week' })).toMatchObject({ isError: true })
     expect(await tools.call('list', { since: '2026-10-10', until: '2026-10-09' })).toMatchObject({ isError: true })
+    expect(await tools.call('list', { since: '2026-02-30' })).toMatchObject({ isError: true })
+    expect(await tools.call('read', { id, until: '2026-13-01' })).toMatchObject({ isError: true })
     expect(sent).toHaveLength(1)
     const older = historyToolsOverCore(fakeCore([], sent), CHAT, 9001)
     expect(await older.call('read', { id })).toMatchObject({ isError: true })

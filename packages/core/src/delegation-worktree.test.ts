@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -43,6 +43,16 @@ describe('a delegated member\'s worktree', () => {
     writeFileSync(path.join(source, 'b.txt'), 'b'); git(source, 'add', 'b.txt'); git(source, 'commit', '-q', '-m', 'b')
     const again = await layOutDelegationWorktree(id, source, root)
     expect(again).toMatchObject({ dir: laid.dir, base: head, created: false })
+  })
+
+  it('refuses a plain folder left at the member\'s worktree path and keeps its files', async () => {
+    const { source, root } = repo()
+    const id = '0000000c-0000-4000-8000-000000000000'
+    const dir = path.join(root, id.slice(0, 8), path.basename(source))
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(path.join(dir, 'mine.txt'), 'mine')
+    await expect(layOutDelegationWorktree(id, source, root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(readFileSync(path.join(dir, 'mine.txt'), 'utf8')).toBe('mine')
   })
 
   it('reads what the member left from git, null where git could not say', async () => {

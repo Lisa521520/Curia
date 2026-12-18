@@ -819,9 +819,10 @@ export class ConversationService {
     if (!this.get(id).projectPaths.includes(project)) throw new Rejection('repo-not-found', `${project} is not one of the conversation's projects`)
     return folderDiff(project, file)
   }
-  // Tasks' chats are opt-in, as in list(): older clients have no row to show a hit on.
-  search(query: string, includeTasks = false): ConversationSearchHit[] {
-    return this.store.searchMessages(query, includeTasks).map(({ conversationId, text }) => ({ conversationId, snippet: searchSnippet(text, query) }))
+  // Tasks' chats are opt-in, as in list(): older clients have no row to show a hit on. A range
+  // narrows the search to messages written inside it, for history_list's approved dates.
+  search(query: string, includeTasks = false, range?: { from: number; to: number }): ConversationSearchHit[] {
+    return this.store.searchMessages(query, includeTasks, range).map(({ conversationId, text }) => ({ conversationId, snippet: searchSnippet(text, query) }))
   }
 
   private reusableProfile(conversation: Conversation): AgentProfile | null {

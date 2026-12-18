@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WebSocketServer } from 'ws'
 import { antumiPaths, writeCoreEndpoint } from '@antumi/protocol/node'
 import { BACKEND_CONTROL_USAGE, backendControl, coreRuns } from './backend-control'
 
@@ -20,12 +21,22 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true })
 })
 
-// A core.json naming a port that answers, for a core of this version and pid.
+// A core.json naming a port whose authenticated RPC answers system.hello, for a core of this
+// version and pid.
 async function fakeCore(version: string, pid: number): Promise<number> {
-  const server = net.createServer((socket) => socket.destroy())
-  server.listen(0, '127.0.0.1')
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
-  cleanup.push(() => new Promise((resolve) => server.close(resolve)))
+  server.on('connection', (socket) => {
+    socket.on('error', () => {})
+    socket.on('message', (data) => {
+      const frame = JSON.parse(data.toString())
+      socket.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { protocolVersion: 1, serverVersion: version, features: [] } }))
+    })
+  })
+  cleanup.push(async () => {
+    for (const client of server.clients) client.terminate()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  })
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('no port')
   await writeCoreEndpoint({ port: address.port, token: 't', pid, protocolVersion: 1, version }, home)

@@ -713,7 +713,7 @@ describe('reusable agent roles and delegated work', () => {
     await waitFor(() => [simulation, host, bench].every((call) => store.call(call.id).state === 'running'))
     expect(simulation.scope).toEqual([path.join(repo, 'sim')])
     expect(sent(chats.get(simulation.conversationId).sessionId!).at(-1)).toContain('你只能修改这些目录里的文件：sim。')
-    expect(sent(chats.get(bench.conversationId).sessionId!).at(-1)).toContain('你只能修改这些目录里的文件：sim/tb。')
+    expect(sent(chats.get(bench.conversationId).sessionId!).at(-1)).toContain(`你只能修改这些目录里的文件：${path.join('sim', 'tb')}。`)
     const elsewhere = await chats.create('claude', [path.join(repo, 'docs')], false, { permissionMode: 'ask' })
     await chats.send(elsewhere.id, 'Write the guide', [], false, false, undefined, undefined, true)
     expect(sent(chats.get(elsewhere.id).sessionId!).at(-1)).toBe('Write the guide')

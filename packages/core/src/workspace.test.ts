@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { branchKey, branchSlug, normalizeRepoPath, prepareRefineWorkspace, prepareWorkspace, projectHead, removePlanningCheckouts, withKnownWorktrees } from './workspace'
+import { branchKey, branchSlug, normalizeRepoPath, prepareConversationWorktrees, prepareRefineWorkspace, prepareWorkspace, projectHead, removePlanningCheckouts, withKnownWorktrees } from './workspace'
 
 describe('branchKey', () => {
   it('keeps an issue key as it is, and strips what a branch name should not carry', () => {
@@ -228,5 +228,76 @@ describe('prepareWorkspace', () => {
     rmSync(committed!, { recursive: true, force: true })
     await removePlanningCheckouts(planning.id, root)
     expect(existsSync(path.join(root, '76b8c0de'))).toBe(false)
+  })
+
+  it('refuses a plain folder at a task worktree\'s path and leaves it alone', async () => {
+    const source = repo()
+    const root = tempDir()
+    const worktree = path.join(root, '76b8c0de', path.basename(git(source, 'rev-parse', '--show-toplevel')))
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(path.join(worktree, 'mine.txt'), 'mine')
+    await expect(prepareWorkspace(task(source), [], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(path.join(worktree, 'mine.txt'))).toBe(true)
+    expect(registered(source).replaceAll('\\', '/')).not.toContain(worktree.replaceAll('\\', '/'))
+  })
+
+  it('accepts the main checkout as the same workspace', async () => {
+    const source = repo()
+    const root = tempDir()
+    const workspace = await prepareWorkspace({ ...task(source), repos: [{ ...task(source).repos[0]!, worktreePath: source }] }, [], root)
+    expect(workspace.cwd).toBe(source)
+    expect(workspace.repos[0]?.worktreePath).toBeNull()
+  })
+
+  it('refuses a copied worktree whose .git still points at the original', async () => {
+    const source = repo()
+    const root = tempDir()
+    const first = await prepareWorkspace(task(source), [], root)
+    const copy = path.join(tempDir(), 'copied')
+    cpSync(first.cwd, copy, { recursive: true })
+    await expect(prepareWorkspace({ ...task(source), repos: [{ ...first.repos[0]!, worktreePath: copy }] }, [], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(path.join(copy, '.git'))).toBe(true)
+    expect(existsSync(first.cwd)).toBe(true)
+  })
+
+  it('refuses a plain folder at a planning checkout\'s path and leaves it alone', async () => {
+    const source = clone(repo(), 'app')
+    const root = tempDir()
+    const checkout = path.join(root, '76b8c0de', '.planning', 'app')
+    mkdirSync(checkout, { recursive: true })
+    writeFileSync(path.join(checkout, 'mine.txt'), 'mine')
+    await expect(prepareRefineWorkspace(task(source), [], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(path.join(checkout, 'mine.txt'))).toBe(true)
+  })
+
+  it('reuses a conversation worktree only when it is a worktree of the project', async () => {
+    const source = repo()
+    const root = tempDir()
+    const topLevel = git(source, 'rev-parse', '--show-toplevel')
+    const id = '0000000c-0000-4000-8000-000000000000'
+    const worktree = path.join(root, id.slice(0, 8), path.basename(topLevel))
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(path.join(worktree, 'mine.txt'), 'mine')
+    await expect(prepareConversationWorktrees(id, [source], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(path.join(worktree, 'mine.txt'))).toBe(true)
+    expect(registered(source).replaceAll('\\', '/')).not.toContain(worktree.replaceAll('\\', '/'))
+
+    const other = repo()
+    const foreignId = '0000000d-0000-4000-8000-000000000000'
+    const foreign = path.join(root, foreignId.slice(0, 8), path.basename(topLevel))
+    mkdirSync(path.dirname(foreign), { recursive: true })
+    git(other, 'worktree', 'add', '-q', '-b', 'foreign', foreign)
+    await expect(prepareConversationWorktrees(foreignId, [source], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(git(foreign, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('foreign')
+  })
+
+  it('reuses its own conversation worktree when tried again', async () => {
+    const source = repo()
+    const root = tempDir()
+    const id = '0000000e-0000-4000-8000-000000000000'
+    const [first] = await prepareConversationWorktrees(id, [source], root)
+    const [again] = await prepareConversationWorktrees(id, [source], root)
+    expect(first?.created).toBe(true)
+    expect(again).toMatchObject({ dir: first?.dir, created: false })
   })
 })
