@@ -2,7 +2,7 @@
 import { execFile, fork, type ChildProcess } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
-import { homedir, hostname, networkInterfaces } from 'node:os'
+import { homedir, hostname, networkInterfaces, release } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -203,7 +203,8 @@ export class MobileService {
     await this.relay.configure(server, port, bandwidth)
     if (this.link) {
       this.relay.stop()
-      this.relay.start(this.settings.port)
+      // The gateway starts the tunnel again once it is listening.
+      if (this.state === 'running') this.relay.start(this.settings.port)
     }
     this.link?.send({ type: 'hosts', hosts: this.hosts() })
     return this.notify()
@@ -545,7 +546,9 @@ export class MobileService {
   // What phones are told to try, at most 16: the interfaces' addresses, then the relay's and the
   // user's own, which keep their place however many the interfaces have.
   private hosts(): string[] {
-    const relay = this.relay.address()
+    // A failed tunnel is not an address a phone can use; neither is one behind a failed gateway.
+    const relayStatus = this.relay.status()
+    const relay = this.state !== 'failed' && relayStatus !== null && relayStatus.state !== 'failed' ? this.relay.address() : null
     const added = [...new Set([...(relay ? [relay] : []), ...this.settings.extraHosts])]
     const own = this.known.filter((host) => !added.includes(host)).slice(0, Math.max(0, 16 - added.length))
     return [...own, ...added].slice(0, 16)
@@ -591,6 +594,7 @@ export class MobileService {
     link = launcher((message) => this.onGateway(message), () => {
       if (this.link !== link) return
       this.link = null
+      this.relay.stop()
       this.closePairing('shutdown')
       if (this.stopping || !this.settings.enabled) {
         this.state = 'off'
@@ -610,7 +614,6 @@ export class MobileService {
     link.send({ type: 'hosts', hosts: this.hosts() })
     link.send({ type: 'bridge', bridge: this.bridge.gatewayConfig() })
     if (this.bridge.gatewayConfig()) this.bridge.setState('connecting', null)
-    this.relay.start(this.settings.port)
     this.notify()
   }
 
@@ -631,7 +634,9 @@ export class MobileService {
       this.state = 'running'
       this.error = null
       this.attempts = 0
+      this.relay.start(this.settings.port)
     } else if (message.type === 'failed') {
+      this.relay.stop()
       this.state = 'failed'
       this.error = message.reason === 'port-in-use' ? 'port-in-use' : message.message
     } else if (message.type === 'bridge') {
@@ -686,14 +691,23 @@ async function defaultWebPush(endpoint: string, headers: Record<string, string>,
   return response.status
 }
 
+// Whether this process is a Linux backend inside WSL. WSL1 shares the Windows network; WSL2's
+// default NAT addresses belong to the distro and are not reachable from a phone on the computer's
+// LAN (mirrored networking exposes the host's own addresses and stays usable).
+function isWsl(): boolean {
+  return process.platform === 'linux' && (process.env.WSL_DISTRO_NAME !== undefined || release().toLowerCase().includes('microsoft'))
+}
+
 // This machine's private IPv4 addresses, Wi-Fi and Ethernet before the rest, then Tailscale's DNS
 // name for it, which keeps working when the addresses change.
 export async function localAddresses(): Promise<string[]> {
   const found: { address: string; rank: number }[] = []
+  const wsl = isWsl()
   for (const [name, entries] of Object.entries(networkInterfaces())) {
     for (const entry of entries ?? []) {
       if (entry.internal || entry.family !== 'IPv4' || !isPrivateAddress(entry.address) || entry.address.startsWith('169.254.')) continue
       const tailscale = entry.address.startsWith('100.')
+      if (wsl && !tailscale && entry.address.startsWith('172.')) continue
       found.push({ address: entry.address, rank: tailscale ? 2 : /^(en|eth|wl|wi)/i.test(name) ? 0 : 1 })
     }
   }

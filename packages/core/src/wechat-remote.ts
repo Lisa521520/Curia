@@ -17,8 +17,9 @@ const APPROVAL_LIFE = 5 * 60_000
 const CONTEXT_LIFE = 30 * 60_000
 const HELP = [
   '直接发文字给绑定的对话。',
+  '发送 /help 查看本说明。',
   '发送 /status 查看当前动作和待确认请求。',
-  '发送 /sessions 查看已授权对话，用 /use <编号> 切换，发送 /resume 恢复当前已停止的对话。',
+  '发送 /sessions 查看已授权对话，复制 /use 后的完整编号切换；已停止的普通对话直接发消息会自动恢复，完全访问模式发送 /resume 确认恢复。',
   '发送 /stop 打断正在运行的轮次。',
   '收到问题或审批码时，只回复提醒中的一条命令，带上对应的编号或验证码。其他请求请在桌面处理。'
 ].join('\n')
@@ -26,7 +27,9 @@ const FILE_TOOLS = new Map([['Read', '读取文件'], ['Edit', '编辑文件'], 
 
 function statusLine(conversation: Conversation): string {
   if (conversation.starting) return '对话正在启动。'
-  if (!conversation.sessionId) return '对话已停止。发送 /resume 恢复。'
+  if (!conversation.sessionId) return conversation.chatOptions?.permissionMode === 'bypass'
+    ? '对话已停止（完全访问）。发送 /resume 确认恢复，或到 Curia 桌面恢复。'
+    : '对话已停止。直接发消息会自动恢复，或发送 /resume。'
   if (conversation.chat?.turn === 'awaiting') return '对话等待确认。'
   if (conversation.chat?.turn !== 'running' || conversation.chat.betweenTurns) return '对话空闲，可以发送消息。'
   const action = conversation.chat.doing
@@ -54,8 +57,9 @@ type RequestCode = { code: string; item: RemoteRequest; fingerprint: string }
 
 export type WechatOwnerActions = {
   send(id: string, text: string, ref: string, check: () => void): Promise<unknown>
+  queue(id: string, text: string, ref: string, check: () => void): Promise<unknown>
   interrupt(id: string, check: () => void): Promise<unknown>
-  resume(id: string, check: () => void): Promise<unknown>
+  resume(id: string, check: () => void, confirmFullAccess?: boolean): Promise<unknown>
   respond(id: string, requestId: string, answer: ChatAnswer): Promise<unknown>
 }
 type Options = {
@@ -105,6 +109,7 @@ export class WechatRemoteService {
   private reconnect: NodeJS.Timeout | undefined
   private tick: NodeJS.Timeout | undefined
   private failures = 0
+  private windowBlocked = false
   private closed = false
   private settings = Promise.resolve<unknown>(undefined)
   private readonly requests = new Map<string, RequestCode>()
@@ -188,7 +193,7 @@ export class WechatRemoteService {
       try {
         this.currentPairing(id)
         this.requireConversation(conversationId)
-        this.replace({ credential, version: randomUUID(), conversation: conversationId, allowed: [conversationId], enabled: true, since: this.now(), cursor: '', reauth: false, notifications: this.binding?.notifications ?? WechatRemoteNotifications.parse({}) })
+        this.replace({ credential, version: randomUUID(), conversation: conversationId, allowed: [conversationId], enabled: true, since: this.now(), cursor: '', reauth: false, notifications: this.binding?.notifications ?? WechatRemoteNotifications.parse({}), context: null })
       } catch (error) {
         await this.options.credentials.delete(CREDENTIAL, credential)
         throw error
@@ -306,6 +311,11 @@ export class WechatRemoteService {
       if (result.type !== 'qr') return this.pairingFailed(this.pairingError(result))
       const ticket = result.value.qrcode
       pairing.qr = result.value.qrcode_img_content
+      // A refreshed QR lives its own ten minutes, not the first one's.
+      clearTimeout(pairing.timer)
+      pairing.timer = setTimeout(() => {
+        if (this.pairing?.id === pairing.id) this.pairingFailed('expired')
+      }, FRESH)
       origin = 'ilinkai.weixin.qq.com'
       this.setPhase('pairing')
       let failures = 0
@@ -354,7 +364,8 @@ export class WechatRemoteService {
   }
 
   private pairingError(result: IlinkResult): WechatRemoteStatus['error'] {
-    return result.type === 'error' && result.code !== 'auth' ? result.code : 'protocol'
+    if (result.type !== 'error' || result.code === 'auth') return 'protocol'
+    return result.code === 'window' ? 'rejected' : result.code
   }
 
   private pairingFailed(error: WechatRemoteStatus['error']): void {
@@ -373,8 +384,13 @@ export class WechatRemoteService {
     this.setPhase('connecting')
     let worker: IlinkWorker
     try { worker = this.openWorker() } catch { this.retryWorker(); return }
-    const run: Running = { binding, account: account.data, worker, context, contextAfter: this.now() - 1, busy: false }
+    const reply = context ?? binding.context ?? undefined
+    const run: Running = { binding, account: account.data, worker, context: reply, contextAfter: this.now() - 1, busy: false }
     this.running = run
+    if (reply && (binding.context?.token !== reply.token || binding.context?.at !== reply.at)) {
+      binding.context = reply
+      this.store.setContext(binding.version, reply)
+    }
     if (this.context(run)) this.setPhase('ready')
     this.tick = setInterval(() => {
       if (!this.isCurrent(run)) return
@@ -405,7 +421,6 @@ export class WechatRemoteService {
       if (!this.isCurrent(run)) return
       if (result.type !== 'poll') {
         if (result.type === 'error' && result.code === 'auth') return this.requireReauth()
-        this.contextLost(run)
         if (result.type === 'error' && result.code === 'limited') {
           this.setPhase('error', 'limited')
           await this.delay(30_000)
@@ -417,21 +432,44 @@ export class WechatRemoteService {
       }
       this.failures = 0
       const now = this.now()
-      const messages = result.value.messages.filter((item) => this.ownerMessage(run, item, now))
+      const inbound = result.value.messages.filter((item) => this.ownerInbound(run, item, now))
+      const messages = inbound.filter((item) => item.message_type === 1)
       const inputs = messages.flatMap((item) => {
         const text = item.item_list?.filter((part) => part.type === 1).map((part) => part.text_item?.text ?? '').join('\n').trim()
         if (!text || !item.message_id || item.create_time_ms === undefined) return []
         return [{ id: inboxRef(run.account.bot, item.message_id), text: text.slice(0, 6001), received: item.create_time_ms }]
       })
+      for (const item of inbound) {
+        if (!item.message_id || item.create_time_ms === undefined) continue
+        const parts = item.item_list ?? []
+        const text = parts.filter((part) => part.type === 1).map((part) => part.text_item?.text ?? '').join('\n').trim()
+        if (text && item.message_type === 1 && parts.every((part) => part.type === 1)) continue
+        if (!parts.length) continue
+        this.post(`unsupported:${inboxRef(run.account.bot, item.message_id)}`, '目前只支持文字消息，图片、语音和文件请在 Curia 桌面查看。')
+      }
       this.store.receive(run.binding.version, result.value.cursor, inputs)
       if (result.value.cursor) run.binding.cursor = cursor = result.value.cursor
       if (result.value.timeout) timeout = Math.max(5000, Math.min(result.value.timeout + 5000, 65_000))
-      for (const item of messages) {
-        if (item.context_token && item.create_time_ms !== undefined && item.create_time_ms > Math.max(run.contextAfter, run.context?.at ?? 0)) {
-          run.context = { token: item.context_token, at: item.create_time_ms }
+      let contextChanged = false
+      for (const item of inbound) {
+        if (item.context_token && item.create_time_ms !== undefined && item.create_time_ms >= run.binding.since &&
+            (!run.context || item.create_time_ms > run.context.at)) {
+          // Start the 30-minute lifetime when we receive the message: a message queued through a
+          // sleep may be hours old, while its context_token is still what we can reply with now.
+          run.context = { token: item.context_token, at: now }
+          contextChanged = true
         }
       }
+      if (contextChanged && run.context) {
+        run.binding.context = run.context
+        if (this.binding?.version === run.binding.version) this.binding.context = run.context
+        this.store.setContext(run.binding.version, run.context)
+      }
       if (run.context && !this.context(run)) this.contextLost(run)
+      if (this.windowBlocked && inbound.length > 0 && this.context(run)) {
+        this.windowBlocked = false
+        this.post(`window:${run.binding.version}:${now}`, '微信回复窗口已恢复，刚才未能送达的提醒可在 Curia 查看。')
+      }
       this.setPhase(this.context(run) ? 'ready' : 'waiting')
       for (const input of this.store.inbox('queued')) {
         if (!this.isCurrent(run)) return
@@ -443,16 +481,16 @@ export class WechatRemoteService {
     }
   }
 
-  private ownerMessage(run: Running, item: IlinkMessage, now: number): boolean {
-    return item.message_type === 1 && item.from_user_id === run.account.owner && !item.group_id && !item.delete_time_ms &&
+  private ownerInbound(run: Running, item: IlinkMessage, now: number): boolean {
+    return item.from_user_id === run.account.owner && !item.group_id && !item.delete_time_ms &&
       (item.message_state === undefined || item.message_state === 2) &&
       Boolean(item.message_id) && item.create_time_ms !== undefined &&
-      item.create_time_ms >= Math.max(run.binding.since, now - FRESH) && item.create_time_ms <= now + 60_000
+      item.create_time_ms >= run.binding.since && item.create_time_ms <= now + 60_000
   }
 
   private async action(run: Running, id: string, input: { id: string; text: string | null; received: number }): Promise<void> {
     const text = input.text ?? ''
-    if (!text || input.received < this.now() - FRESH) return this.store.inputState(input.id, 'handled')
+    if (!text) return this.store.inputState(input.id, 'handled')
     this.store.inputState(input.id, 'acting')
     let waiting = false
     const notice = (message: string) => { if (this.isCurrent(run)) this.post(`input:${input.id}`, message) }
@@ -462,11 +500,11 @@ export class WechatRemoteService {
     }
     try {
       if (!actions) throw new Rejection('wechat-unavailable')
-      const conversation = this.requireConversation(id)
-      const activity = conversation.chat?.turn ?? 'idle'
+      let conversation = this.requireConversation(id)
+      let activity = conversation.chat?.turn ?? 'idle'
       if (text === '/sessions') notice(this.sessionList(run))
       else if (text.startsWith('/use ')) await this.switchSession(run, text.slice(5).trim(), input.id, notice)
-      else if (text === '/resume') await this.resumeSession(run, conversation, notice)
+      else if (text === '/resume') await this.resumeSession(run, conversation, notice, true)
       else if (text === '/status') {
         notice(statusLine(conversation))
         const pending = this.latestRequest(conversation)
@@ -489,9 +527,42 @@ export class WechatRemoteService {
         else if (response) await this.answerQuestion(run, conversation, response[1]!.toLowerCase(), response[2]!, notice)
         else if (text === '/answer' || text.startsWith('/answer ')) notice('请发送 /answer 回答码 选项编号。多选用英文逗号分隔。')
         else notice(HELP)
-      } else if (!conversation.sessionId) notice('对话已停止。发送 /resume 恢复。')
-      else if (activity !== 'idle' && !conversation.chat?.betweenTurns || conversation.starting) notice('对话正在处理上一轮，请稍后再发。')
-      else if (text.length > 6000) notice('消息过长，请分段发送。')
+      } else if (text.length > 6000) notice('消息过长，请分段发送。')
+      else if (conversation.starting) notice('对话正在启动，请稍后再发。')
+      else if (!conversation.sessionId) {
+        if (conversation.chatOptions?.permissionMode === 'bypass') {
+          notice('此对话已停止，且处于完全访问模式。发送 /resume 确认恢复，或到 Curia 桌面恢复。')
+        } else {
+          // Match the phone: a plain message brings a stopped conversation back, without making the
+          // user discover / first; full access stays behind the explicit /resume confirmation above.
+          await this.resumeSession(run, conversation, notice, false, false)
+          conversation = this.requireConversation(id)
+          activity = conversation.chat?.turn ?? 'idle'
+          if (activity !== 'idle' && !conversation.chat?.betweenTurns) {
+            await actions.queue(id, text, input.id, () => {
+              check()
+              const current = this.options.get(id)
+              if (current.sessionId !== conversation.sessionId || current.starting) throw new Rejection('chat-busy')
+            })
+            notice('对话已恢复；上一轮还在处理，消息已排队，本轮结束后发送。')
+          } else {
+            await actions.send(id, text, input.id, () => {
+              check()
+              const current = this.options.get(id)
+              if (current.sessionId !== conversation.sessionId || current.starting || ((current.chat?.turn ?? 'idle') !== 'idle' && !current.chat?.betweenTurns)) throw new Rejection('chat-busy')
+            })
+          }
+          waiting = true
+        }
+      } else if (activity !== 'idle' && !conversation.chat?.betweenTurns) {
+        await actions.queue(id, text, input.id, () => {
+          check()
+          const current = this.options.get(id)
+          if (current.sessionId !== conversation.sessionId || current.starting) throw new Rejection('chat-busy')
+        })
+        notice('对话正在处理上一轮，消息已排队，本轮结束后发送。')
+        waiting = true
+      }
       else {
         await actions.send(id, text, input.id, () => {
           check()
@@ -502,7 +573,7 @@ export class WechatRemoteService {
       }
     } catch (error) {
       if (error instanceof Rejection && error.reason === 'chat-busy') notice('对话正在处理上一轮，请稍后再发。')
-      else if (error instanceof Rejection && error.reason === 'wechat-resume-permission') notice('此对话需要在 Curia 中恢复。')
+      else if (error instanceof Rejection && error.reason === 'wechat-resume-permission') notice('此对话需要在 Curia 中确认恢复。')
       else notice('操作未完成，请在 Curia 中查看状态。')
     } finally {
       if (this.isCurrent(run)) this.store.inputState(input.id, waiting ? 'waiting' : 'handled')
@@ -550,16 +621,18 @@ export class WechatRemoteService {
     })
   }
 
-  private async resumeSession(run: Running, conversation: Conversation, notice: (text: string) => void): Promise<void> {
+  private async resumeSession(run: Running, conversation: Conversation, notice: (text: string) => void, confirmFullAccess = false, announce = true): Promise<void> {
     if (!this.isCurrent(run) || !this.controls) return
     const current = this.requireConversation(conversation.id)
-    if (current.sessionId) return notice('对话已启动。')
-    if (current.chatOptions?.permissionMode === 'bypass') return notice('此对话需要在 Curia 中恢复。')
+    if (current.sessionId) {
+      if (announce) notice('对话已启动。')
+      return
+    }
     await this.controls.resume(current.id, () => {
       if (!this.isCurrent(run)) throw new Rejection('wechat-binding-unavailable')
       this.requireConversation(current.id)
-    })
-    notice('对话已恢复，可以发送消息。')
+    }, confirmFullAccess)
+    if (announce) notice(current.chatOptions?.permissionMode === 'bypass' ? '对话已恢复（完全访问），可以发送消息。' : '对话已恢复，可以发送消息。')
   }
 
   private turn(run: Running, item: Turn): void {
@@ -685,6 +758,7 @@ export class WechatRemoteService {
     if (run.busy || !this.isCurrent(run)) return
     run.busy = true
     try {
+      if (this.windowBlocked) return
       while (this.isCurrent(run) && run.binding.conversation && this.conversation(run.binding.conversation)) {
         const contextUsed = run.context
         const context = this.context(run)
@@ -703,6 +777,11 @@ export class WechatRemoteService {
         else if (result.type === 'error' && result.code === 'auth') return this.requireReauth()
         else if (result.type === 'error' && result.code === 'limited') {
           this.store.replyState(next.id, 'queued', this.now() + 30_000)
+          return
+        } else if (result.type === 'error' && result.code === 'window') {
+          this.windowBlocked = true
+          this.store.replyState(next.id, 'rejected')
+          this.log('delivery (window)')
           return
         } else if (result.type === 'error' && result.code === 'rejected') {
           this.store.rejectPart(next.id, '上一条分段回复未完整送达，请在 Curia 中查看完整内容。')
@@ -735,6 +814,11 @@ export class WechatRemoteService {
   private contextLost(run: Running): void {
     run.contextAfter = Math.max(run.contextAfter, run.context?.at ?? 0)
     run.context = undefined
+    if (run.binding.context) {
+      run.binding.context = null
+      if (this.binding?.version === run.binding.version) this.binding.context = null
+      this.store.setContext(run.binding.version, null)
+    }
   }
 
   private requestKey(item: RemoteRequest): string { return `${item.kind}:${item.stageId}:${item.requestId}` }
@@ -756,7 +840,7 @@ export class WechatRemoteService {
   }
 
   private requireReauth(): void {
-    if (this.binding && !this.binding.reauth) this.replace({ ...this.binding, enabled: false, reauth: true, version: randomUUID(), since: this.now() })
+    if (this.binding && !this.binding.reauth) this.replace({ ...this.binding, enabled: false, reauth: true, version: randomUUID(), since: this.now(), context: null })
     this.setPhase('reauth')
   }
 
@@ -776,6 +860,7 @@ export class WechatRemoteService {
   private replace(binding: WechatBinding | null, switching = false): void {
     this.store.replace(binding, switching)
     this.binding = binding
+    if (!switching) this.windowBlocked = false
     this.phase = 'off'
     this.disconnect()
   }

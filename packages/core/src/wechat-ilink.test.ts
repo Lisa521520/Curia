@@ -34,6 +34,7 @@ describe('iLink protocol', () => {
       .mockResolvedValueOnce(Response.json({}))
       .mockResolvedValueOnce(new Response(''))
       .mockResolvedValueOnce(Response.json({ ret: 1 }))
+      .mockResolvedValueOnce(Response.json({ ret: -2 }))
     const api = new IlinkApi(fetch)
     const send = () => api.run({ type: 'send', account, context: 'context', id: 'stable', text: 'hello' })
     expect(await send()).toEqual({ type: 'send' })
@@ -46,6 +47,7 @@ describe('iLink protocol', () => {
     expect(await send()).toEqual({ type: 'send' })
     expect(await send()).toEqual({ type: 'error', code: 'protocol' })
     expect(await send()).toEqual({ type: 'error', code: 'rejected' })
+    expect(await send()).toEqual({ type: 'error', code: 'window' })
   })
 
   it('permits only Tencent iLink origins and handles idle long polls', async () => {

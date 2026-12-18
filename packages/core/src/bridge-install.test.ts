@@ -2,7 +2,7 @@
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { MOBILE_BRIDGE_DEFAULT_PORT } from '@antumi/protocol'
-import { bridgeInstallScript } from './bridge-install'
+import { BRIDGE_NODE, bridgeInstallScript } from './bridge-install'
 import { BRIDGE_DEFAULT_PORT } from './bridge-protocol'
 
 describe('the bridge\'s install script', () => {
@@ -26,5 +26,24 @@ describe('the bridge\'s install script', () => {
     expect(script).not.toContain('/opt/antumi-bridge')
     expect(script).not.toContain('/var/lib/antumi-bridge')
     expect(script).toMatch(/^bash <<'CURIA_BRIDGE'\n[\s\S]*\nCURIA_BRIDGE\n$/)
+  })
+
+  it('installs a pinned Node.js beside the bridge when the server has none 14 or later', () => {
+    const script = bridgeInstallScript(Buffer.from('x'))
+    // The apt/dnf Node of Ubuntu 20.04/22.04 and Debian 11 is older than the bridge accepts; the
+    // script must not stop at telling the user to upgrade it.
+    expect(script).not.toContain('Upgrade it, then run this again')
+    expect(script).toContain('node_ok()')
+    expect(script).toContain('/opt/curia-bridge/node-download')
+    expect(script).toContain('/opt/curia-bridge/node/bin/node')
+    expect(script).toContain(`node-${BRIDGE_NODE.version}-linux-$node_arch.tar.gz`)
+    expect(script).toContain('https://nodejs.org/dist')
+    expect(script).toContain('https://npmmirror.com/mirrors/node')
+    expect(script).toContain(BRIDGE_NODE.files.x64.sha256)
+    expect(script).toContain(BRIDGE_NODE.files.arm64.sha256)
+    expect(script).toContain('x86_64|amd64) node_arch=x64')
+    expect(script).toContain('aarch64|arm64) node_arch=arm64')
+    expect(script).toContain('sha256sum -c -')
+    expect(script).toContain('ExecStart=${node_bin} /opt/curia-bridge/bridge-server.mjs')
   })
 })

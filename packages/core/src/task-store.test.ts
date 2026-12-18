@@ -77,7 +77,7 @@ describe('TaskStore migrations', () => {
       ])
       expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
       expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
-      expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(111)
+      expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(112)
     } finally { db.close() }
   })
 

@@ -2,11 +2,15 @@ import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { WechatRemoteNotification, WechatRemoteNotifications } from '@antumi/protocol'
 
+const ReplyContext = z.object({ token: z.string(), at: z.number() })
+export type WechatReplyContext = z.infer<typeof ReplyContext>
+
 const BindingRow = z.object({
   credential: z.string(), version: z.string(), conversation: z.string().nullable(),
   enabled: z.number().transform(Boolean), since: z.number(), cursor: z.string(), reauth: z.number().transform(Boolean),
   allowed: z.string().transform((value) => z.array(z.string().uuid()).parse(JSON.parse(value))),
-  notifications: z.string().transform((value) => WechatRemoteNotifications.parse(JSON.parse(value)))
+  notifications: z.string().transform((value) => WechatRemoteNotifications.parse(JSON.parse(value))),
+  context: z.string().nullable().transform((value) => value ? ReplyContext.parse(JSON.parse(value)) : null)
 })
 export type WechatBinding = z.infer<typeof BindingRow>
 export type WechatInput = { id: string; text: string; received: number }
@@ -33,13 +37,17 @@ export class WechatRemoteStore {
       // Keep only receipts across /use so a replayed batch cannot run in the new conversation.
       if (switching) this.db.exec("UPDATE wechat_remote_inbox SET state = 'handled', text = NULL")
       else this.db.exec('DELETE FROM wechat_remote_inbox')
-      if (binding) this.db.prepare('INSERT INTO wechat_remote_binding (singleton, credential, version, conversation, enabled, since, cursor, reauth, allowed, notifications) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        binding.credential, binding.version, binding.conversation, Number(binding.enabled), binding.since, binding.cursor, Number(binding.reauth), JSON.stringify(binding.allowed), JSON.stringify(binding.notifications))
+      if (binding) this.db.prepare('INSERT INTO wechat_remote_binding (singleton, credential, version, conversation, enabled, since, cursor, reauth, allowed, notifications, context) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+        binding.credential, binding.version, binding.conversation, Number(binding.enabled), binding.since, binding.cursor, Number(binding.reauth), JSON.stringify(binding.allowed), JSON.stringify(binding.notifications), binding.context ? JSON.stringify(binding.context) : null)
     })
   }
 
   setAllowed(version: string, allowed: readonly string[]): void {
     this.db.prepare('UPDATE wechat_remote_binding SET allowed = ? WHERE version = ?').run(JSON.stringify(allowed), version)
+  }
+
+  setContext(version: string, context: WechatReplyContext | null): void {
+    this.db.prepare('UPDATE wechat_remote_binding SET context = ? WHERE version = ?').run(context ? JSON.stringify(context) : null, version)
   }
 
   setNotification(version: string, notifications: WechatRemoteNotifications, kind: WechatRemoteNotification): void {

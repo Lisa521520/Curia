@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
-import { bridgePhoneUrl } from './bridge-protocol'
+import { bridgePaths, bridgePhoneUrl, bridgeUrl } from './bridge-protocol'
 import { BridgeServer, type BridgeRecord } from './bridge-server'
 import { until } from './fake-connection'
 
@@ -14,9 +14,9 @@ describe('the bridge', () => {
     for (const stop of stops.splice(0).reverse()) await stop()
   })
 
-  async function bridge(records?: Record<string, BridgeRecord>) {
+  async function bridge(records?: Record<string, BridgeRecord>, limits?: { streamsPerComputer?: number }) {
     const saved: Record<string, BridgeRecord>[] = []
-    const server = new BridgeServer({ port: 0, host: '127.0.0.1', records, persist: (next) => saved.push(next) })
+    const server = new BridgeServer({ port: 0, host: '127.0.0.1', records, persist: (next) => saved.push(next), ...(limits ? { limits } : {}) })
     const port = await server.start()
     stops.push(() => server.stop())
     return { address: `127.0.0.1:${port}`, saved }
@@ -79,5 +79,51 @@ describe('the bridge', () => {
       socket.on('open', () => resolve(101))
     })
     expect(status).toBe(404)
+  })
+
+  it('closes the phones it carried when the computer stops the link', async () => {
+    const { address } = await bridge()
+    const states: BridgeLinkState[] = []
+    const link = new BridgeLink({
+      address, id: ID, secret: SECRET,
+      onSocket: (socket) => socket.on('message', (data, binary) => socket.send(data, { binary })),
+      onState: (state) => states.push(state)
+    })
+    link.start()
+    stops.push(() => link.stop())
+    await until(() => states.at(-1)?.state === 'connected' || undefined)
+    const { socket, received } = phone(address)
+    await until(() => socket.readyState === WebSocket.OPEN || undefined)
+    socket.send('hello')
+    await until(() => received.includes('text:hello') || undefined)
+    link.stop()
+    await until(() => socket.readyState === WebSocket.CLOSED || undefined)
+    expect(socket.readyState).toBe(WebSocket.CLOSED)
+  })
+
+  it('counts phones waiting for their computer against the per-computer stream limit', async () => {
+    const { address } = await bridge(undefined, { streamsPerComputer: 2 })
+    const control = new WebSocket(`${bridgeUrl(address)}${bridgePaths.computer(ID)}`)
+    stops.push(() => control.close())
+    control.on('error', () => {})
+    const ready = new Promise<void>((resolve) => {
+      control.on('message', (data) => {
+        if ((JSON.parse(data.toString()) as { type?: string }).type === 'ready') resolve()
+      })
+    })
+    control.on('open', () => control.send(JSON.stringify({ secret: SECRET })))
+    await ready
+    // Neither phone is answered: both stay waiting for the computer.
+    const first = phone(address)
+    const second = phone(address)
+    await until(() => first.socket.readyState === WebSocket.OPEN && second.socket.readyState === WebSocket.OPEN ? true : undefined)
+    const third = new WebSocket(bridgePhoneUrl(address, ID))
+    third.on('error', () => {})
+    stops.push(() => third.close())
+    const status = await new Promise<number>((resolve) => {
+      third.on('unexpected-response', (_request, response) => resolve(response.statusCode ?? 0))
+      third.on('open', () => resolve(101))
+    })
+    expect(status).toBe(429)
   })
 })

@@ -11,6 +11,8 @@ import type { HarmonyNotice } from './harmony-push'
 import { MobileStore } from './mobile-store'
 import type { Connection } from './rpc-server'
 import { TaskStore } from './task-store'
+import { until } from './fake-connection'
+import { WireproxyUnavailable } from './wireproxy'
 
 const conversation = (chat: Conversation['chat'], extra: Partial<Conversation> = {}): Conversation => ({
   id: '11111111-1111-4111-8111-111111111111', title: 'Fix the export', titleLocked: false, agent: 'claude', workspacePath: '/w', projectPaths: ['/w'],
@@ -58,6 +60,9 @@ describe('MobileService', () => {
   let launches: number
   let sent: CoreToGateway[]
   let service: MobileService
+  let gatewayFailure: 'error' | 'port-in-use' | null
+  let relayUnavailable: boolean
+  let relayLaunches: number
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(os.tmpdir(), 'antumi-mobile-service-'))
@@ -71,9 +76,15 @@ describe('MobileService', () => {
     replies = {}
     launches = 0
     sent = []
+    gatewayFailure = null
+    relayUnavailable = false
+    relayLaunches = 0
     const launch: GatewayLauncher = (onMessage) => {
       launches += 1
-      setImmediate(() => onMessage({ type: 'listening', port: 7820 }))
+      const failure = gatewayFailure
+      setImmediate(() => (failure === null
+        ? onMessage({ type: 'listening', port: 7820 })
+        : onMessage({ type: 'failed', reason: failure, message: 'bind failed' })))
       return { send: (message) => sent.push(message), stop() {} }
     }
     service = new MobileService(store, {
@@ -82,7 +93,15 @@ describe('MobileService', () => {
       webPush: async (endpoint, headers, body) => { pushes.push({ endpoint, headers, body }); return pushStatus },
       harmonyPush: async (token, notice) => { harmony.push({ token, notice }); return harmonyAnswer },
       turnReply: (conversationId, turn) => replies[`${conversationId}/${turn.stageId}/${turn.id}`] ?? '',
-      relay: { obtain: async () => '/bin/wireproxy', launch: () => ({ stop() {} }), probe: async () => null, port: async () => 40000 }
+      relay: {
+        obtain: async () => {
+          if (relayUnavailable) throw new WireproxyUnavailable('download-failed', 'offline')
+          return '/bin/wireproxy'
+        },
+        launch: () => { relayLaunches += 1; return { stop() {} } },
+        probe: async () => null,
+        port: async () => 40000
+      }
     })
   })
 
@@ -129,6 +148,28 @@ describe('MobileService', () => {
     expect(service.relaySetup().phoneConfig).toContain('Endpoint = 8.159.153.95:51820')
     await service.removeRelay()
     expect(service.status()).toMatchObject({ addresses: ['192.168.1.2'], relay: null })
+  })
+
+  it('starts the relay only after the gateway listens, and never when the gateway failed', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setRelay('8.159.153.95', 51820)
+    gatewayFailure = 'port-in-use'
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'failed' ? true : undefined))
+    expect(service.status().addresses).toEqual(['192.168.1.2'])
+    expect(service.status().relay?.state).toBe('off')
+    expect(relayLaunches).toBe(0)
+  })
+
+  it('does not advertise the relay address while its tunnel has failed', async () => {
+    relayUnavailable = true
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    await service.setRelay('8.159.153.95', 51820)
+    await until(() => (service.status().relay?.state === 'failed' ? true : undefined))
+    expect(service.status().addresses).toEqual(['192.168.1.2'])
+    expect(decodePairingCode((await service.beginPairing()).uri)?.hosts).toEqual(['192.168.1.2'])
   })
 
   it('gives phones the bridge in the code once it is set up, and tells the gateway where it is', async () => {

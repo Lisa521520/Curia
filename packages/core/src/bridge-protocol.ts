@@ -48,7 +48,9 @@ export function bridgeControl(text: string): BridgeControl | null {
   return null
 }
 
-// host or host:port, as the user gave it, to the bridge's base URL.
+// host or host:port, as the user gave it, to the bridge's base URL. The link is plain ws://:
+// the computer's secret and the phone's address are readable on the path, so keep the bridge on a
+// private network (Tailscale, WireGuard) or another trusted path; there is no wss until it learns TLS.
 export function bridgeUrl(address: string): string {
   return /:\d+$/.test(address) ? `ws://${address}` : `ws://${address}:${BRIDGE_DEFAULT_PORT}`
 }

@@ -101,7 +101,7 @@ export class BridgeServer {
     if (kind === 'phone') {
       // Turned away before the socket opens, so a phone trying several addresses moves on at once.
       if (!this.computers.has(id)) return refuse(404)
-      if ((this.streams.get(id) ?? 0) >= this.limits.streamsPerComputer) return refuse(429)
+      if (this.phoneStreams(id) >= this.limits.streamsPerComputer) return refuse(429)
       return accept((ws) => this.phone(ws, id, from))
     }
     if (kind === 'accept' && isBridgeStream(stream) && this.waiting.get(stream)?.id === id) {
@@ -118,6 +118,14 @@ export class BridgeServer {
       for (const [address, times] of this.hits) if (times.every((at) => this.now() - at >= 60_000)) this.hits.delete(address)
     }
     return recent.length > this.limits.connectionsPerMinute
+  }
+
+  // Active streams plus phones still waiting for their computer to answer: both take a slot, or a
+  // burst of waiting phones could all be answered after passing the limit together.
+  private phoneStreams(id: string): number {
+    let waiting = 0
+    for (const each of this.waiting.values()) if (each.id === id) waiting += 1
+    return (this.streams.get(id) ?? 0) + waiting
   }
 
   // The first message on a computer's socket proves it is that computer.

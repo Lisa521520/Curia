@@ -254,6 +254,27 @@ describe('the phone link', () => {
       .rejects.toMatchObject({ reason: 'wrong-computer' })
   })
 
+  it('tries the next address when one is another computer', async () => {
+    const phone = generateKeyPair()
+    const { connection, computerKey } = await pair(phone)
+    connection.close()
+    const other = new Gateway({
+      port: 0, host: '127.0.0.1', staticKey: generateKeyPair(), computerName: 'Other',
+      coreUrl: 'ws://127.0.0.1:1/?token=none', onPairing: () => {}
+    })
+    const otherPort = await other.start()
+    try {
+      const again = await connectMobile({
+        urls: [`ws://127.0.0.1:${otherPort}/`, ...url()], mode: 'connect', staticKey: phone, computerKey,
+        hello: { name: 'Pixel', platform: 'android', app: 'test' }
+      })
+      open.push(again)
+      expect(again.url).toBe(url()[0])
+    } finally {
+      await other.stop()
+    }
+  })
+
   it('keeps the code for the right phone when another tries a wrong secret, and spends it once used', async () => {
     const pairing = await mobile.beginPairing()
     const code = decodePairingCode(pairing.uri)!

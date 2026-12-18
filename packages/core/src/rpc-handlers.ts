@@ -436,12 +436,14 @@ export function createRpcHandlers(
   }
   wechat?.setActions({
     send: (id, text, ref, check) => sendUserMessage({ id, text, ref, queue: false, steer: false }, check),
+    queue: (id, text, ref, check) => sendUserMessage({ id, text, ref, queue: true, steer: false }, check),
     interrupt: interruptUserTurn,
-    resume: (id, check) => {
+    resume: (id, check, confirmFullAccess = false) => {
       const beforeStart = () => {
         check()
-        if (conversations.allowsBypass(id) || conversations.get(id).chatOptions?.permissionMode === 'bypass' ||
-            !conversations.stages(id).length) throw new Rejection('wechat-resume-permission')
+        // Fully automatic remote starts need an explicit confirmation from an owner already bound to
+        // this conversation; every other stopped conversation is safe to resume from WeChat.
+        if (conversations.get(id).chatOptions?.permissionMode === 'bypass' && !confirmFullAccess) throw new Rejection('wechat-resume-permission')
       }
       beforeStart()
       return continueAsUser(id, undefined, true, beforeStart)

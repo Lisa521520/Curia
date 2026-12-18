@@ -29,7 +29,7 @@ const Message = z.object({
 })
 export type IlinkMessage = z.infer<typeof Message>
 
-const ErrorCode = z.enum(['network', 'protocol', 'auth', 'limited', 'rejected'])
+const ErrorCode = z.enum(['network', 'protocol', 'auth', 'limited', 'window', 'rejected'])
 export class IlinkError extends Error {
   constructor(readonly code: z.infer<typeof ErrorCode>) { super(code) }
 }
@@ -63,6 +63,9 @@ export type IlinkResult = z.infer<typeof IlinkResult>
 function checkCodes(raw: unknown): void {
   const { ret, errcode } = Codes.parse(raw)
   if (ret === -14 || errcode === -14) throw new IlinkError('auth')
+  // -2: the 24h reply window or per-conversation send count is exhausted; a new owner message
+  // reopens it, so this must not be mistaken for a broken context or retried in a loop.
+  if (ret === -2 || errcode === -2) throw new IlinkError('window')
   if (ret || errcode) throw new IlinkError('rejected')
 }
 

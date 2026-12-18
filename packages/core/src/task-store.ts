@@ -605,7 +605,9 @@ export const MIGRATIONS = [
       AND EXISTS (SELECT 1 FROM discussion_members m JOIN discussions d ON d.id = m.discussion_id
                   WHERE m.conversation_id = conversations.id AND m.discussion_id = conversations.discussion_id);`,
   // Keep the unused nullable column at version 111 for database compatibility.
-  `ALTER TABLE discussions ADD COLUMN parallel_request TEXT;`
+  `ALTER TABLE discussions ADD COLUMN parallel_request TEXT;`,
+  // A WeChat reply context belongs to the owner chat and outlives one core process.
+  `ALTER TABLE wechat_remote_binding ADD COLUMN context TEXT;`
 ]
 
 

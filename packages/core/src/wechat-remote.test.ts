@@ -88,6 +88,7 @@ describe('WeChat remote control', () => {
     replyText = 'private-token final text'
     actions = {
       send: vi.fn<WechatOwnerActions['send']>().mockImplementation(async (_id, _text, _ref, check) => check()),
+      queue: vi.fn<WechatOwnerActions['queue']>().mockImplementation(async (_id, _text, _ref, check) => check()),
       interrupt: vi.fn<WechatOwnerActions['interrupt']>(),
       resume: vi.fn<WechatOwnerActions['resume']>(),
       respond: vi.fn<WechatOwnerActions['respond']>()
@@ -345,10 +346,10 @@ describe('WeChat remote control', () => {
 
     conversations[1]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
     since = await publish([packet('27', '/resume')], 'cursor-27', since)
-    expect(actions.resume).not.toHaveBeenCalled()
+    expect(actions.resume).toHaveBeenCalledExactlyOnceWith(SECOND, expect.any(Function), true)
     conversations[1]!.chatOptions.permissionMode = 'ask'
     await publish([packet('28', '/resume')], 'cursor-28', since)
-    expect(actions.resume).toHaveBeenCalledExactlyOnceWith(SECOND, expect.any(Function))
+    expect(actions.resume).toHaveBeenLastCalledWith(SECOND, expect.any(Function), true)
     await service.setConversationAccess(SECOND, false)
     expect(service.status()).toMatchObject({ conversationId: FIRST, authorizedConversationIds: [FIRST] })
   })
@@ -491,5 +492,66 @@ describe('WeChat remote control', () => {
     await expect(service.setEnabled(true)).rejects.toThrow()
     const status: WechatRemoteStatus = await service.beginPairing()
     expect(status.state).toBe('pairing')
+  })
+
+  it('auto-resumes a stopped ordinary conversation when a message arrives', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'ask', model: null, effort: null }
+    actions.resume.mockImplementation(async () => {
+      conversations[0]!.sessionId = 'resumed'
+      conversations[0]!.chat = { turn: 'idle' }
+    })
+    await publish([packet('301', 'resume me')], 'cursor-301')
+    await vi.waitFor(() => expect(actions.send).toHaveBeenCalled())
+    expect(actions.resume).toHaveBeenCalledExactlyOnceWith(FIRST, expect.any(Function), false)
+    expect(actions.send).toHaveBeenCalledExactlyOnceWith(FIRST, 'resume me', expect.stringMatching(/^wechat-/), expect.any(Function))
+  })
+
+  it('asks for /resume before starting a stopped full-access conversation', async () => {
+    await pair()
+    conversations[0]!.sessionId = null
+    conversations[0]!.chatOptions = { permissionMode: 'bypass', model: null, effort: null }
+    let since = await publish([packet('311', 'are you there')], 'cursor-311')
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('完全访问'))
+    expect(actions.resume).not.toHaveBeenCalled()
+    expect(actions.send).not.toHaveBeenCalled()
+    actions.resume.mockImplementation(async () => {
+      conversations[0]!.sessionId = 'resumed'
+      conversations[0]!.chat = { turn: 'idle' }
+    })
+    since = await publish([packet('312', '/resume')], 'cursor-312', since)
+    await vi.waitFor(() => expect(actions.resume).toHaveBeenCalled())
+    expect(actions.resume).toHaveBeenCalledExactlyOnceWith(FIRST, expect.any(Function), true)
+    expect(sent().join(' ')).toContain('对话已恢复（完全访问）')
+  })
+
+  it('queues a message while the agent is running instead of dropping it', async () => {
+    await pair()
+    conversations[0]!.chat = { turn: 'running' }
+    await publish([packet('321', 'follow-up')], 'cursor-321')
+    await vi.waitFor(() => expect(actions.queue).toHaveBeenCalled())
+    expect(actions.send).not.toHaveBeenCalled()
+    expect(actions.queue).toHaveBeenCalledExactlyOnceWith(FIRST, 'follow-up', expect.stringMatching(/^wechat-/), expect.any(Function))
+    expect(sent().join(' ')).toContain('已排队')
+    expect(store.isWaiting(actions.queue.mock.calls[0]![2])).toBe(true)
+  })
+
+  it('answers an owner image message with a text-only notice', async () => {
+    await pair()
+    await publish([packet('331', '', { message_type: 2, item_list: [{ type: 2 }] })], 'cursor-331')
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('只支持文字消息'))
+  })
+
+  it('keeps the owner reply context across a core restart', async () => {
+    await pair()
+    await publish([packet('341', 'remember this', { context_token: 'persisted-context' })], 'cursor-341')
+    await vi.waitFor(() => expect(store.binding()?.context).toMatchObject({ token: 'persisted-context' }))
+    service.stop()
+    store.close()
+    store = new WechatRemoteStore(join(folder, 'antumi.db'))
+    service = setup()
+    await vi.waitFor(() => expect(service.status().state).toBe('ready'))
+    expect(store.binding()?.context).toMatchObject({ token: 'persisted-context' })
   })
 })

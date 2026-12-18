@@ -25,6 +25,9 @@ export class BridgeLink {
   private pinger: NodeJS.Timeout | null = null
   private attempts = 0
   private stopped = false
+  // The phone sockets the bridge paired with us. A control socket may drop and come back while
+  // they keep working; stop() is how the bridge is turned off, and it takes them with it.
+  private readonly phones = new Set<WebSocket>()
 
   constructor(private readonly options: BridgeLinkOptions) {}
 
@@ -37,6 +40,8 @@ export class BridgeLink {
     this.stopped = true
     if (this.retry) clearTimeout(this.retry)
     if (this.pinger) clearInterval(this.pinger)
+    for (const socket of this.phones) socket.terminate()
+    this.phones.clear()
     this.control?.close()
     this.control = null
   }
@@ -91,6 +96,8 @@ export class BridgeLink {
   private answer(stream: string, from: string): void {
     const { address, id, secret } = this.options
     const socket = new WebSocket(`${bridgeUrl(address)}${bridgePaths.accept(id, stream)}`, { handshakeTimeout: 10_000, maxPayload: 66 * 1024 })
+    this.phones.add(socket)
+    socket.once('close', () => this.phones.delete(socket))
     socket.on('error', () => socket.terminate())
     socket.once('open', () => {
       socket.send(JSON.stringify({ secret }))
