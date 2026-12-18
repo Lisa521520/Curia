@@ -50,8 +50,8 @@ export const MESSAGES = {
   "AgentProfiles.summaryStarting": {"zh": "启动中 {count}", "en": "{count} starting"},
   "DiscussionPermission.groupSetting": {"zh":"在讨论中更改权限","en":"Change permissions in the discussion"},
   "DiscussionPermission.traePlan": {"zh":"TRAE CLI 成员使用计划模式。","en":"TRAE CLI members use plan mode."},
-  "DiscussionPermission.confirmNewMember": {"zh":"新成员将获得全部放行权限，可无需审批运行命令，并可访问项目外的文件。是否添加？","en":"The new member will have full access. They can run commands without approval and access files outside the project. Add this member?"},
-  "DiscussionPermission.confirmFullAccess": {"zh":"此讨论的所有成员都将获得全部放行权限。可无需审批运行命令，并可访问项目外的文件。是否继续？","en":"All members of this discussion will gain full access. They can run commands without approval and access files outside the project. Continue?"},
+  "DiscussionPermission.confirmNewMember": {"zh":"新成员将获得完全访问权限，可无需审批运行命令，并可访问项目外的文件。是否添加？","en":"The new member will have full access. They can run commands without approval and access files outside the project. Add this member?"},
+  "DiscussionPermission.confirmFullAccess": {"zh":"此讨论的所有成员都将获得完全访问权限。可无需审批运行命令，并可访问项目外的文件。是否继续？","en":"All members of this discussion will gain full access. They can run commands without approval and access files outside the project. Continue?"},
   "SearchPalette.retryFailed": {"zh": "按 Alt+Enter 重试所有失败的搜索", "en": "Press Alt+Enter to retry all failed searches"},
   "SearchPalette.filesFailed": {"zh": "文件搜索失败", "en": "Couldn’t search files"},
   "SearchPalette.messagesFailed": {"zh": "会话内容搜索失败", "en": "Couldn’t search chat messages"},
@@ -2162,13 +2162,13 @@ export const MESSAGES = {
     "zh": "发下一条消息时按这个启动",
     "en": "Applies when you send the next message"
   },
-  "PermissionPicker.ask": {"zh":"逐项确认","en":"Ask each time"},
+  "PermissionPicker.ask": {"zh":"请求批准","en":"Ask for approval"},
   "PermissionPicker.askEach": {"zh":"操作前询问","en":"Ask before each action"},
   "PermissionPicker.askOutside": {"zh":"越界前询问","en":"Ask before going outside the project"},
-  "PermissionPicker.automatic": {"zh":"自动接受编辑","en":"Accept edits"},
+  "PermissionPicker.automatic": {"zh":"自动批准","en":"Automatic approval"},
   "PermissionPicker.autoConfirm": {"zh":"项目内自动，越界确认","en":"Project edits automatic; confirm outside"},
   "PermissionPicker.autoRefuse": {"zh":"项目内自动，越界拒绝","en":"Project edits automatic; reject outside"},
-  "PermissionPicker.fullAccess": {"zh":"全部放行","en":"Allow everything"},
+  "PermissionPicker.fullAccess": {"zh":"完全访问","en":"Full access"},
   "PermissionPicker.fullAccessDescription": {"zh":"不受沙箱限制，无需确认","en":"No sandbox restrictions or approvals"},
   "PermissionPicker.plan": {"zh":"计划模式","en":"Plan mode"},
   "PermissionPicker.planDescription": {"zh":"先制定计划，确认后执行","en":"Plan first; execute after approval"},
@@ -2214,12 +2214,12 @@ export const MESSAGES = {
     "en": "Reasoning effort"
   },
   "ChatPlan.implementPlanAskBeforeEachAction": {
-    "zh": "按计划执行，逐项确认",
-    "en": "Implement plan, ask before each action"
+    "zh": "按计划执行，请求批准",
+    "en": "Implement plan, ask for approval"
   },
   "ChatPlan.implementPlanAcceptEditsAutomatically": {
-    "zh": "按计划执行，自动接受编辑",
-    "en": "Implement plan, accept edits automatically"
+    "zh": "按计划执行，自动批准",
+    "en": "Implement plan, automatic approval"
   },
   "ChatPlan.continuePlanning": {
     "zh": "继续规划",
@@ -2238,16 +2238,16 @@ export const MESSAGES = {
     "en": "Run safe actions directly; ask before risky ones"
   },
   "ChatPlan.acceptEditsAutomatically": {
-    "zh": "自动接受编辑",
-    "en": "Accept edits automatically"
+    "zh": "自动批准",
+    "en": "Automatic approval"
   },
   "ChatPlan.editFilesDirectlyAskBeforeRunningCommands": {
     "zh": "改文件不问，跑命令前问",
     "en": "Edit files directly; ask before running commands"
   },
   "ChatPlan.askEachTime": {
-    "zh": "逐项确认",
-    "en": "Ask each time"
+    "zh": "请求批准",
+    "en": "Ask for approval"
   },
   "ChatPlan.askBeforeEditingFilesOrRunningCommands": {
     "zh": "改文件、跑命令前都问",
@@ -2258,8 +2258,8 @@ export const MESSAGES = {
     "en": "Careful"
   },
   "ChatPlan.allowEverything": {
-    "zh": "全部放行",
-    "en": "Allow everything"
+    "zh": "完全访问",
+    "en": "Full access"
   },
   "ChatPlan.askNothingUseOnlyWhenYouTrustThis": {
     "zh": "无需确认，仅用于可信任务",
@@ -2298,12 +2298,12 @@ export const MESSAGES = {
     "en": "Implement plan"
   },
   "ChatPlan.implementPlanAskBeforeEditingFilesOrRunning": {
-    "zh": "按计划执行，改文件、跑命令前逐项确认",
-    "en": "Implement plan; ask before editing files or running commands"
+    "zh": "按计划执行，改文件、跑命令前请求批准",
+    "en": "Implement plan; ask for approval before editing files or running commands"
   },
   "ChatPlan.implementPlanAcceptFileEditsAutomatically": {
-    "zh": "按计划执行，文件改动自动接受",
-    "en": "Implement plan; accept file edits automatically"
+    "zh": "按计划执行，文件改动自动批准",
+    "en": "Implement plan; automatic approval for file edits"
   },
   "ChatPlan.savePlanFirstExecuteAfterDependenciesFinish": {
     "zh": "保存计划，依赖完成后执行",
