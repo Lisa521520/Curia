@@ -606,11 +606,11 @@
     },
     {
       "name": "mode_claude_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_claude_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_claude_plan",
@@ -622,15 +622,15 @@
     },
     {
       "name": "mode_claude_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_codex_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_codex_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_codex_plan",
@@ -642,7 +642,7 @@
     },
     {
       "name": "mode_codex_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_cursor_ask",
@@ -662,7 +662,7 @@
     },
     {
       "name": "mode_opencode_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_opencode_plan",
@@ -674,7 +674,7 @@
     },
     {
       "name": "mode_opencode_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_pi_ask",
@@ -682,7 +682,7 @@
     },
     {
       "name": "mode_pi_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_pi_plan",
@@ -694,15 +694,15 @@
     },
     {
       "name": "mode_pi_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_dsh_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_dsh_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_dsh_plan",
@@ -714,15 +714,15 @@
     },
     {
       "name": "mode_dsh_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_antigravity_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_antigravity_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_antigravity_auto",
@@ -734,7 +734,7 @@
     },
     {
       "name": "mode_antigravity_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_zcode_ask",
@@ -758,11 +758,11 @@
     },
     {
       "name": "mode_zcode_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_kimi_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_kimi_plan",
@@ -774,15 +774,15 @@
     },
     {
       "name": "mode_kimi_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_gemini_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_gemini_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_gemini_plan",
@@ -790,15 +790,15 @@
     },
     {
       "name": "mode_gemini_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_codebuddy_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_codebuddy_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_codebuddy_plan",
@@ -810,7 +810,7 @@
     },
     {
       "name": "mode_codebuddy_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_codearts_ask",
@@ -818,7 +818,7 @@
     },
     {
       "name": "mode_codearts_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_codearts_plan",
@@ -830,7 +830,7 @@
     },
     {
       "name": "mode_codearts_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_trae_acceptedits",
@@ -846,15 +846,15 @@
     },
     {
       "name": "mode_trae_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "mode_omp_ask",
-      "value": "逐项确认"
+      "value": "请求批准"
     },
     {
       "name": "mode_omp_acceptedits",
-      "value": "自动接受编辑"
+      "value": "自动批准"
     },
     {
       "name": "mode_omp_plan",
@@ -866,7 +866,7 @@
     },
     {
       "name": "mode_omp_bypass",
-      "value": "全部放行"
+      "value": "完全访问"
     },
     {
       "name": "chat_image",
