@@ -2411,7 +2411,7 @@ export class ConversationService {
           if (this.launching.has(id)) throw new Rejection('conversation-running')
           if (this.chats.activity(id) !== 'idle') throw new Rejection('chat-busy', '请在回合结束后切换模式或模型')
           if (conversation.planOnly && value !== 'plan') throw new Rejection('plan-only', '此阶段只能规划')
-          if (value === 'bypass' && !this.allowsBypass(id)) throw new Rejection('chat-option-invalid', '当前会话未开启全部放行授权')
+          if (value === 'bypass' && !this.allowsBypass(id)) throw new Rejection('chat-option-invalid', '当前会话未开启完全访问授权')
           const allowed = state?.kind === 'state' && state.permissionModes.length
             ? state.permissionModes
             : (adapter.permissionModesFor?.(stage.backend) ?? adapter.permissionModes)

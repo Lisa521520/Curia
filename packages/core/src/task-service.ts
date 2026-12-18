@@ -769,7 +769,7 @@ export class TaskService {
       const permissionMode = unattended ? await chats.unattendedStartMode(agent, unattended, launch.model, provider) : launch.permissionMode ?? 'plan'
       const modeBlocker = checkStartMode(dependencies, permissionMode)
       if (modeBlocker) throw new Rejection(modeBlocker)
-      if (permissionMode === 'bypass' && !allowBypass && unattended !== 'bypass') throw new Rejection('chat-option-invalid', '全部放行需要先在设置中开启')
+      if (permissionMode === 'bypass' && !allowBypass && unattended !== 'bypass') throw new Rejection('chat-option-invalid', '完全访问需要先在设置中开启')
       await chats.validateStartOptions(agent, { ...launch, permissionMode: coordinator ? agentDescriptor(agent).readOnlyMode : permissionMode }, provider)
       if (!unattended) {
         const saved = this.store.update(task.id, { launch: { ...launch, permissionMode } })

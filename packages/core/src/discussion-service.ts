@@ -54,7 +54,7 @@ function checkedPermission(agents: readonly AgentKind[], mode: DiscussionPermiss
   if (!discussionPermissionModes(agents).includes(mode)) {
     throw new Rejection('chat-option-invalid', '部分成员不支持此权限')
   }
-  if (mode === 'bypass' && allowBypass !== true) throw new Rejection('chat-option-invalid', '全部放行需要明确确认')
+  if (mode === 'bypass' && allowBypass !== true) throw new Rejection('chat-option-invalid', '完全访问需要明确确认')
   return mode
 }
 
