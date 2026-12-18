@@ -318,7 +318,8 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
 }
 
 // The first address that answers as the paired computer, the handshake run on that one alone. A
-// refusal or a wrong computer stops at once; an address whose handshake fails gives way to the rest.
+// refusal stops at once; a wrong computer stops a pairing, while a paired phone tries its other
+// addresses (a host can be stale and now answer for another machine).
 export async function connectMobile(options: MobileConnectOptions): Promise<MobileConnection> {
   let left = [...options.urls]
   let last: unknown = new MobileConnectError('no address to try', 'unreachable')
@@ -337,7 +338,9 @@ export async function connectMobile(options: MobileConnectOptions): Promise<Mobi
       return await secure(opened, options)
     } catch (error) {
       last = error
-      if (options.signal?.aborted || error instanceof MobileConnectError && (error.reason === 'rejected' || error.reason === 'wrong-computer')) throw error
+      if (options.signal?.aborted || (error instanceof MobileConnectError && (error.reason === 'rejected' || (error.reason === 'wrong-computer' && options.mode === 'pair')))) throw error
+      // Keep which address failed for the final message; the next candidate is still tried.
+      if (error instanceof MobileConnectError && !error.message.includes(opened.url)) last = new MobileConnectError(`${error.message} (${opened.url})`, error.reason)
     }
   }
   throw last
