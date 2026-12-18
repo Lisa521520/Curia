@@ -63,6 +63,11 @@ describe('Codex channel launch', () => {
     expect(existsSync(path.join(root, 'conversation'))).toBe(false)
   })
 
+  it('accepts the Store app prerelease that is newer than the stable floor', async () => {
+    const prepared = await prepareCodexLockdown(stage, launch, async () => 'codex-cli 0.178.0-alpha.5\n')
+    expect(prepared.env?.CODEX_HOME).toBe(path.join(root, 'conversation', 'launch', 'stage', 'codex-home'))
+  })
+
   it('leaves ordinary Codex starts alone', async () => {
     const { lockdown: _lockdown, ...ordinary } = launch
     expect(await prepareCodexLockdown(stage, ordinary, async () => { throw new Error('should not run') })).toEqual({})

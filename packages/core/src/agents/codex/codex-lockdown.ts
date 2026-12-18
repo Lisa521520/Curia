@@ -4,6 +4,7 @@ import { link, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { RESERVED_MCP_SERVER_NAME } from '@antumi/protocol'
+import { planLaunch } from '@antumi/protocol/node'
 import type { AgentCommand } from '../../agent-command'
 import { Rejection } from '../../rejection'
 import { launchDir, privateDir, type CommandRunner } from '../../stage-launch'
@@ -53,15 +54,22 @@ export function lockedCodexCommand(launch: AgentLaunch, lockdown: NonNullable<Ag
 const execute = promisify(execFile)
 const run: CommandRunner = async (command, args) => {
   await refreshActiveAgentProxy()
-  return (await execute(command, [...args], { env: buildActiveAgentChildEnv('codex'), timeout: 10_000, windowsHide: true })).stdout
+  const env = buildActiveAgentChildEnv('codex')
+  // Resolve through the same command lookup as ordinary starts, so a Store-installed Codex
+  // (which has no codex on PATH) can still report its version for channel lockdown.
+  const prepared = planLaunch(command, [...args], process.cwd(), env)
+  return (await execute(prepared.file, prepared.args, { env: prepared.env, timeout: 10_000, windowsHide: true })).stdout
 }
 
 export async function prepareCodexLockdown(stage: AgentStage, launch: AgentLaunch, version: CommandRunner = run): Promise<{ env?: Record<string, string> }> {
   if (!launch.lockdown) return {}
   const printed = await version('codex', ['--version'])
-  const match = /^codex-cli (\d+)\.(\d+)\.(\d+)(?:\s|$)/.exec(printed.trim())
+  const match = /^codex-cli (\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?(?:\s|$)/.exec(printed.trim())
   const major = Number(match?.[1]), minor = Number(match?.[2]), patch = Number(match?.[3])
-  if (!match || !(major > 0 || minor > 160 || (minor === 160 && patch >= 1))) {
+  const prerelease = Boolean(match?.[4])
+  // 0.160.1-alpha is still before the stable 0.160.1 floor; a prerelease of a newer release, such
+  // as the Store app's 0.178.0-alpha.5, is newer than the floor and is allowed.
+  if (!match || !(major > 0 || minor > 160 || (minor === 160 && (patch > 1 || (patch === 1 && !prerelease))))) {
     throw new Rejection('agent-no-lockdown', '聊天平台需要 Codex CLI 0.160.1 或更新版本')
   }
   const home = path.join(launchDir(stage), 'codex-home')
