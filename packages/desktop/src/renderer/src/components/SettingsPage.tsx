@@ -204,8 +204,11 @@ function generalTabOf(id: string | null): GeneralTab | null {
 
 function GeneralSettings() {
   const requestedId = useCore((state) => state.settingsSection)
-  const [tab, setTab] = useState<GeneralTab>(() => generalTabOf(requestedId) ?? 'appearance')
-  useEffect(() => { const next = generalTabOf(requestedId); if (next) setTab(next) }, [requestedId])
+  const requestedTab = generalTabOf(requestedId)
+  const [pickedTab, setTab] = useState<GeneralTab>(() => requestedTab ?? 'appearance')
+  // A requested general tab wins in the same render, so opening one can locate its row immediately.
+  const tab = requestedTab ?? pickedTab
+  useEffect(() => { if (requestedTab) setTab(requestedTab) }, [requestedTab])
   const labelId = useId()
   return <>
     <span id={labelId} style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{t('SettingsPage.general')}</span>
@@ -234,10 +237,24 @@ const SECTIONS: readonly Section[] = localized(() => ([
 
 // Search the labels of unmounted sections without starting their effects or fetching their data.
 const terms = (...labels: string[]) => labels.map(messageSearchText).join(' ')
+const GENERAL_TAB_TERMS: Record<GeneralTab, string> = {
+  appearance: terms('外观 视觉 主题 颜色 字体 字号 界面 透明 侧栏 appearance theme typography color colour font sidebar transparency',
+    appearanceSearchText, t('SettingsPage.theme'), t('SettingsPage.appearance')),
+  'session-bell': terms('通知 铃声 回合 提问 审批 桌面通知 普通会话提醒事件 notification bell approval question Desktop notifications Session events',
+    t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'), t('SessionBell.title')),
+  autostart: terms('后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 startup launch at login launch at startup autostart boot warm', t('SettingsPage.launchAtStartup'))
+}
+export function generalTabForSearch(query: string): GeneralTab | null {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return null
+  return GENERAL_TABS.find((tab) => GENERAL_TAB_TERMS[tab.value].toLowerCase().includes(needle))?.value ?? null
+}
+// What a search result opens: 常规's terms pick the matching tab inside it.
+export function settingsSearchTarget(sectionId: string, query: string): string {
+  return sectionId === 'general' ? generalTabForSearch(query) ?? 'general' : sectionId
+}
 const SEARCH_TERMS: Record<string, string> = {
-  general: terms('常规 外观 视觉 主题 颜色 字体 字号 界面 透明 侧栏 通知 铃声 回合 提问 审批 后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 桌面通知 普通会话提醒事件 General appearance theme typography color colour font sidebar transparency notification bell approval question Desktop notifications Session events startup launch at login autostart boot warm',
-    appearanceSearchText, t('SettingsPage.theme'), t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'),
-    t('SettingsPage.launchAtStartup'), t('SettingsPage.appearance'), t('SessionBell.title')),
+  general: terms('常规 General', ...Object.values(GENERAL_TAB_TERMS)),
   'model-providers': terms('服务商 模型 接口 导入 API Key providers models endpoint',
     t('ModelProviderSettings.plan'), t('ModelProviderSettings.addresses'), t('ModelProviderSettings.smallJobs'), t('SettingsPage.providerAdvanced')),
   agents: terms('安装 检测 外部智能体 智能体 CLI Git Codex DSH agents install',
@@ -318,7 +335,7 @@ export function SettingsPage() {
                   className="settings-nav-item"
                   aria-current={section.id === active.id ? 'page' : undefined}
                   onClick={() => {
-                    setSettingsOpen(true, section.id)
+                    setSettingsOpen(true, settingsSearchTarget(section.id, query))
                     if (query.trim()) setLocate({ id: section.id, query: query.trim().toLowerCase() })
                   }}
                 >

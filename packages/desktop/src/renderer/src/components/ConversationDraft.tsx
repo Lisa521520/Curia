@@ -42,6 +42,12 @@ import { DraftHistorySessions } from './ResumableSessions'
 
 type DraftPicks = Record<string, { model?: string; effort?: string }>
 
+// A new-chat draft may start only an agent the scan found; before it answers nothing is available, and
+// a core without environment scanning keeps the old all-agents behavior.
+export function draftAgentAvailable(agent: AgentKind | null, installed: readonly AgentKind[], scansAgents: boolean): boolean {
+  return agent !== null && (!scansAgents || installed.includes(agent))
+}
+
 export function initialDraftPicks(initial: ConversationConfiguration | undefined, profile: AgentProfile | null, carry: DraftCarry | null, providerId: string | null): DraftPicks {
   return initial ? {
     [`${initial.agent}|${providerId ?? ''}`]: profile && (profile.modelProvider ?? null) !== (initial.modelProvider ?? null)
@@ -112,7 +118,10 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const [carry] = useState(() => home ? null : useCore.getState().conversationDraftCarry)
   // Unset when nothing settles it, for each start to pick.
   const [agent, setAgent] = useState<AgentKind | null>(() => draftProfile?.agent ?? initial?.agent ?? carry?.agent ?? defaultAgent(useCore.getState().tasks, useCore.getState().conversations))
-  const profile = draftProfile?.agent === agent ? draftProfile : null
+  const available = draftAgentAvailable(agent, installed, scansAgents)
+  // A profile whose agent is not available degrades to the ordinary draft picker, as archived or
+  // changed profiles do; while scanning it appears once the scan confirms its agent.
+  const profile = draftProfile?.agent === agent && available ? draftProfile : null
   // Asked for again while the page is open (another project's ＋), it takes the new ones.
   const requested = useCore((s) => home ? null : s.conversationDraftProjects)
   const [projectPaths, setProjectPaths] = useState<string[]>(() => [...(carry?.projects ?? requested?.paths ?? [])])
@@ -240,7 +249,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const written = writtenMessage.text
 
   const settingsLoading = Boolean(initial && agent && optionsSupported && catalog === undefined)
-  const canSend = agent !== null && !busy && !settingsLoading && !lostPastes(value) && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0)
+  const canSend = available && !busy && !settingsLoading && !lostPastes(value) && attached.uploading === 0 && files.pasting === 0 && (text.trim() !== '' || attached.images.length > 0)
   const prediction = useComposerPrediction({ route: agent ? { agent, modelProvider: providerId, account: pickedAccount, model: selectedModel } : null,
     draft: text, input: mentionMenu.inputProps.input,
     allowed: !profile && !busy && !settingsLoading && !value.mentions.length && !attached.images.length && !attached.uploading && !files.pasting })
@@ -279,7 +288,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const where = { projectPaths, ...(inWorktree ? { worktree: true } : {}), ...(startBranch ? { branch: startBranch } : {}) }
   // The page is how a chat start begins, as settings choose; a terminal start has its dialog.
   const create = async () => {
-    if (!agent || !await quotaAllows(agent)) return null
+    if (!agent || !draftAgentAvailable(agent, installed, scansAgents) || !await quotaAllows(agent)) return null
     return perform((rpc) => rpc.call('conversations.create', { agent, ...where, ...(deferStart ? { deferStart: true, ...(rpc.features.includes('deferred-workspace') ? { deferWorkspace: true } : {}) } : {}), ...startOptions(), ...chosen }))
   }
   // Open before launching; the first message keeps its own delivery and retry state.
@@ -405,7 +414,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                 readOnly={busy}
                 prediction={prediction.current}
                 aria-label={t('ConversationDraft.firstMessage')}
-                placeholder={!agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ChatComposer.messagePlaceholder')}
+                placeholder={!available ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ChatComposer.messagePlaceholder')}
                 onPasteCapture={(event) => {
                   if (imagesSupported && !busy) attached.handlers.onPaste(event)
                   files.onPasteCapture(event)

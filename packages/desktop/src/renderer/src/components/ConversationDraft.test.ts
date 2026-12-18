@@ -3,13 +3,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { draftModeKey } from '../draft-choices'
 import { usePreferences } from '../preferences'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
 import { DiscussionDraft } from './DiscussionDraft'
-import { ConversationDraft, carryConversationDraft, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
+import { ConversationDraft, carryConversationDraft, draftAgentAvailable, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -28,6 +28,132 @@ beforeEach(() => {
   const rpc: RpcConnection = { ...client, features: ['chat-images', 'source-investigate', 'source-investigate-images'], close() {}, closed: new Promise(() => {}) }
   useCore.setState({ ...useCore.getInitialState(), rpc, conversationDraftIssue: { provider: 'demo', instance: 'default', source: 'Demo', key: 'D-1', title: 'Issue', url: 'https://example.test/issues/D-1' } }, true)
   saveComposerDraft(null, { ...EMPTY_DRAFT, images: [{ id: `${'a'.repeat(64)}.png`, width: 8, height: 6 }] })
+})
+
+const check = (tool: EnvironmentCheck['tool'], status: EnvironmentCheck['status']): EnvironmentCheck => ({ tool, status, version: null, path: null, signedIn: null })
+const environment = (...checks: EnvironmentCheck[]): Environment => ({ checks, searchPath: [], checkedAt: 0 })
+const sendButton = (html: string) => /<button[^>]*class="chat-input-button"[^>]*>/.exec(html)?.[0] ?? ''
+
+function scanningCore(value: Environment | null): void {
+  const rpc = useCore.getState().rpc
+  if (!rpc) throw new Error('missing test connection')
+  useCore.setState({ rpc: { ...rpc, features: [...new Set([...rpc.features, 'environment'])] }, environment: value, conversationDraftIssue: null })
+}
+
+function carriedDraft(agent: 'codex' | 'claude', text = 'hello'): string {
+  useCore.setState({ conversationDraftCarry: { text, projects: [], agent, model: null } })
+  return renderToStaticMarkup(createElement(ConversationDraft))
+}
+
+function profileDraft(agent: 'codex' | 'claude', name = '审查助手'): string {
+  const profile = AgentProfile.parse({ id: '22222222-2222-4222-8222-222222222222', name, agent, archivedAt: null, createdAt: 1, updatedAt: 1 })
+  useCore.setState({ draftProfileId: profile.id, agentProfiles: { [profile.id]: profile } })
+  return renderToStaticMarkup(createElement(ConversationDraft))
+}
+
+describe('draft agent availability', () => {
+  it('allows only scanned agents when the core scans, and any agent on a legacy core', () => {
+    expect(draftAgentAvailable('codex', ['codex'], true)).toBe(true)
+    expect(draftAgentAvailable('codex', ['claude'], true)).toBe(false)
+    expect(draftAgentAvailable('codex', [], true)).toBe(false)
+    expect(draftAgentAvailable('codex', [], false)).toBe(true)
+    expect(draftAgentAvailable(null, ['codex'], false)).toBe(false)
+  })
+
+  it('refuses an agent while the scan is still running', () => {
+    scanningCore(null)
+    const html = carriedDraft('codex')
+    expect(html).toContain('chat-draft-agents-scanning')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('refuses an agent when the scan found none', () => {
+    scanningCore(environment(check('codex', 'missing'), check('claude', 'missing')))
+    const html = carriedDraft('codex')
+    expect(html).toContain('chat-draft-agents-empty')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('refuses an agent the scan did not find even when another is installed', () => {
+    scanningCore(environment(check('codex', 'ok'), check('claude', 'missing')))
+    const html = carriedDraft('claude')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('allows a scanned agent', () => {
+    scanningCore(environment(check('codex', 'ok'), check('claude', 'missing')))
+    const html = carriedDraft('codex')
+    expect(sendButton(html)).not.toContain('disabled=""')
+    expect(html).toContain('aria-checked="true"')
+  })
+
+  it('keeps legacy-core drafts submittable without an environment scan', () => {
+    const html = carriedDraft('codex')
+    expect(sendButton(html)).not.toContain('disabled=""')
+    expect(html).not.toContain('chat-draft-agents-scanning')
+  })
+
+  it('keeps a reused profile draft submittable when its scanned agent is installed', () => {
+    scanningCore(environment(check('codex', 'ok')))
+    const profile = AgentProfile.parse({ id: '11111111-1111-4111-8111-111111111111', name: '代码审查', agent: 'codex', archivedAt: null, createdAt: 1, updatedAt: 1 })
+    useCore.setState({ draftProfileId: profile.id, agentProfiles: { [profile.id]: profile } })
+    const html = renderToStaticMarkup(createElement(ConversationDraft))
+    expect(html).toContain('代码审查</h2>')
+    expect(html).not.toContain('role="radiogroup"')
+    expect(sendButton(html)).not.toContain('disabled=""')
+  })
+
+  it('degrades an unavailable profile to the ordinary agent picker', () => {
+    scanningCore(environment(check('codex', 'ok'), check('claude', 'missing')))
+    const html = profileDraft('claude', 'Claude 审查')
+    expect(html).not.toContain('chat-draft-profile')
+    expect(html).not.toContain('Claude 审查')
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('aria-label="外部智能体"')
+    expect(html).toContain('aria-checked="false"')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('degrades a profile whose agent is turned off', () => {
+    scanningCore(environment(check('codex', 'ok'), check('claude', 'ok')))
+    const previous = usePreferences.getState().disabledAgents
+    try {
+      usePreferences.setState({ disabledAgents: ['claude'] })
+      const html = profileDraft('claude', 'Claude 审查')
+      expect(html).not.toContain('chat-draft-profile')
+      expect(html).toContain('role="radiogroup"')
+      expect(sendButton(html)).toContain('disabled=""')
+    } finally {
+      usePreferences.setState({ disabledAgents: previous })
+    }
+  })
+
+  it('shows scanning status instead of an unavailable profile while the scan runs', () => {
+    scanningCore(null)
+    const html = profileDraft('codex', 'Codex 审查')
+    expect(html).not.toContain('chat-draft-profile')
+    expect(html).not.toContain('Codex 审查')
+    expect(html).toContain('chat-draft-agents-scanning')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('shows the empty-agent guidance for an unavailable profile when the scan found none', () => {
+    scanningCore(environment(check('codex', 'missing'), check('claude', 'missing')))
+    const html = profileDraft('claude', 'Claude 审查')
+    expect(html).not.toContain('chat-draft-profile')
+    expect(html).not.toContain('Claude 审查')
+    expect(html).toContain('chat-draft-agents-empty')
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('keeps a reused configuration draft submittable when its scanned agent is installed', () => {
+    scanningCore(environment(check('codex', 'ok')))
+    saveComposerDraft('reused', { ...EMPTY_DRAFT, text: 'hello' })
+    useCore.setState({ conversationDraftFrom: { key: 'reused', title: 'Original', configuration: { agent: 'codex', projectPaths: [], permissionMode: 'plan', model: null, effort: null } } })
+    const html = renderToStaticMarkup(createElement(ConversationDraft))
+    expect(html).toContain('沿用配置')
+    expect(sendButton(html)).not.toContain('disabled=""')
+  })
 })
 
 describe('conversation draft images', () => {

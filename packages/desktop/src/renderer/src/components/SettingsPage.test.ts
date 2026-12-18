@@ -8,7 +8,7 @@ import { createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { setSettingsOpen, useCore } from '../core-store'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { matchingSettingsSections, SettingsPage } from './SettingsPage'
+import { generalTabForSearch, matchingSettingsSections, settingsSearchTarget, SettingsPage } from './SettingsPage'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -93,6 +93,43 @@ describe('Lite settings', () => {
 
   it('opens 常规 (appearance tab) by default', () => {
     expect(render()).toContain('data-section="general"')
+  })
+
+  it('lands a general search result on the tab its term belongs to', () => {
+    for (const [query, tab] of [
+      ['开机自启动', 'autostart'],
+      ['普通会话提醒事件', 'session-bell'],
+      ['阅读字号', 'appearance'],
+      ['launch at startup', 'autostart'],
+      ['session events', 'session-bell'],
+      ['visual style', 'appearance']
+    ] as const) {
+      expect(matchingSettingsSections(query).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(query)).toBe(tab)
+      expect(settingsSearchTarget('general', query)).toBe(tab)
+    }
+    expect(generalTabForSearch('   ')).toBeNull()
+    expect(generalTabForSearch('no such setting')).toBeNull()
+    expect(settingsSearchTarget('general', '')).toBe('general')
+    expect(settingsSearchTarget('agents', '开机自启动')).toBe('agents')
+  })
+
+  it('renders the matching general tab instead of appearance when search opens it', () => {
+    setSettingsOpen(true, settingsSearchTarget('general', '开机自启动'))
+    const autostart = render()
+    expect(autostart).toContain('data-section="general"')
+    expect(autostart).toContain(t('SettingsPage.launchAtStartup'))
+    expect(autostart).not.toContain('class="lite-mode-button"')
+    expect(autostart).not.toContain('普通会话提醒事件')
+    setSettingsOpen(true, settingsSearchTarget('general', '普通会话提醒事件'))
+    const bell = render()
+    expect(bell).toContain('普通会话提醒事件')
+    expect(bell).not.toContain('class="lite-mode-button"')
+    setSettingsOpen(true, settingsSearchTarget('general', '阅读字号'))
+    const appearance = render()
+    expect(appearance).toContain('阅读字号')
+    expect(appearance).toContain('class="lite-mode-button"')
+    expect(appearance).not.toContain('普通会话提醒事件')
   })
 
   it('remembers the last page and lets a context-specific link override it', () => {

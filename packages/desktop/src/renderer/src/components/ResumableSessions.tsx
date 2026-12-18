@@ -56,8 +56,14 @@ export function useResumableSessions() {
   const probes = useProviderProbes((state) => state.probes)
   const sessions = useExternalSessions((state) => state.sessions)
   const loading = useExternalSessions((state) => state.loading)
+  const failed = useExternalSessions((state) => state.failed)
   const history = resumableSessions(sessions ?? [], (agent) => canResume(agent, environment, disabled, providers, probes))
-  return { sessions, loading, history, environment }
+  return { sessions, loading, failed, history, environment }
+}
+
+// A scan that failed offered no sessions, not an empty machine: say so and let the user ask again.
+function HistoryLoadFailed({ className }: { className?: string }) {
+  return <p className={className} role="status">{t('ResumableSessions.loadFailed')} <button type="button" className="link-button" onClick={() => void loadExternalSessions()}>{t('Common.retry')}</button></p>
 }
 
 // A history row as the rest of Curia lists one: a menu item, the whole row is the action.
@@ -80,7 +86,7 @@ function DraftHistoryRow({ session, busy, onResume }: { session: ExternalSession
 // chats sit flat on the page meanwhile, in the same row style as the sidebar.
 export function DraftHistorySessions() {
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, history, environment } = useResumableSessions()
+  const { sessions, loading, failed, history, environment } = useResumableSessions()
   const coreRpc = useCore((state) => state.rpc)
   const scansEnvironment = coreRpc ? coreRpc.features.includes('environment') : true
   // Still looking (no cache yet, or the agent scan/refresh has not answered): don't say "none".
@@ -128,9 +134,11 @@ export function DraftHistorySessions() {
       </div>
       {all.length > 0
         ? (!expanded && <div className="chat-draft-history-rows">{rows(all.slice(0, RESUMABLE_SHOWN))}</div>)
-        : sessions !== null && !pendingScan
-          ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
-          : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
+        : failed && !loading
+          ? <HistoryLoadFailed className="chat-draft-history-note muted" />
+          : sessions !== null && !pendingScan
+            ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
+            : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
     </section>
   )
 }
@@ -138,7 +146,7 @@ export function DraftHistorySessions() {
 export function HistorySessionsSettings() {
   const open = useCore((state) => state.settingsOpen)
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, history } = useResumableSessions()
+  const { sessions, loading, failed, history } = useResumableSessions()
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const matches = history.all.filter((session) => [
@@ -153,7 +161,8 @@ export function HistorySessionsSettings() {
         <input type="search" className="input" value={query} placeholder={t('ResumableSessions.search')}
           aria-label={t('ResumableSessions.search')} onChange={(event) => setQuery(event.target.value)} />
       </div>
-      {sessions === null ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'SetupGuide.disconnected')}</p>
+      {history.count === 0 && failed && !loading ? <HistoryLoadFailed />
+        : history.count === 0 && (loading || sessions === null) ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'SetupGuide.disconnected')}</p>
         : history.count === 0 ? <p role="status">{t('ResumableSessions.empty')}</p>
         : matches.length === 0 ? <p role="status">{t('ResumableSessions.noMatches')}</p>
         : <>
