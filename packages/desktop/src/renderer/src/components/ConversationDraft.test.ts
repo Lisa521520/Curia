@@ -186,7 +186,7 @@ it('uses the shared discussion permission picker with a compatible core', () => 
   expect(render()).toContain('group-draft-permission')
   useCore.setState({ rpc: { ...state.rpc, features: [...state.rpc.features, 'discussions', 'squads', 'discussion-permission'] } })
   const html = render()
-  expect(html).toContain('逐项确认')
+  expect(html).toContain('请求批准')
   expect(html).not.toContain('group-draft-permission')
   expect(html).not.toContain('chat-draft-header')
 })
@@ -299,7 +299,7 @@ it.each([
       defaultProviders: {}
     })
     const html = renderToStaticMarkup(createElement(ConversationDraft))
-    expect(html).toContain('aria-label="权限模式：逐项确认"')
+    expect(html).toContain('aria-label="权限模式：请求批准"')
     expect(html).not.toContain('data-tone="plan"')
   } finally {
     usePreferences.setState({ draftPermissionModes: previous, draftChoices: previousChoices, defaultProviders: previousProviders })

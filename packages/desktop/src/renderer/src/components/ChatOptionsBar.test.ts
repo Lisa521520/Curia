@@ -126,17 +126,17 @@ describe('permission names', () => {
       const labels = (['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, mode))
       expect(new Set(labels).size, `${mode}: ${labels.join(' / ')}`).toBe(1)
     }
-    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'ask'))).toEqual(['逐项确认', '逐项确认', '逐项确认'])
-    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'acceptEdits'))).toEqual(['自动接受编辑', '自动接受编辑', '自动接受编辑'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'ask'))).toEqual(['请求批准', '请求批准', '请求批准'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'acceptEdits'))).toEqual(['自动批准', '自动批准', '自动批准'])
     expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'plan'))).toEqual(['计划模式', '计划模式', '计划模式'])
-    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'bypass'))).toEqual(['全部放行', '全部放行', '全部放行'])
+    expect((['claude', 'codex', 'dsh'] as const).map((agent) => permissionLabel(agent, 'bypass'))).toEqual(['完全访问', '完全访问', '完全访问'])
   })
 
   it('keeps distinct native modes and leaves runner mode values unchanged', () => {
     const modes = ['ask', 'acceptEdits', 'plan', 'readOnly', 'bypass']
     const codex = permissionOptions('codex', modes)
     expect(codex.map((option) => option.value)).toEqual(modes)
-    expect(codex.map((option) => option.label)).toEqual(['逐项确认', '自动接受编辑', '计划模式', '只读', '全部放行'])
+    expect(codex.map((option) => option.label)).toEqual(['请求批准', '自动批准', '计划模式', '只读', '完全访问'])
     expect(permissionLabel('cursor', 'ask')).toBe('Agent')
     expect(permissionLabel('cursor', 'readOnly')).toBe('Ask')
     expect(permissionLabel('pi', 'ask')).toBe('默认')
