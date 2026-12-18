@@ -6,6 +6,7 @@ import { decodePairingCode } from '../entry/src/main/ets/link/pairing'
 import { RpcClient, RpcError } from '../entry/src/main/ets/link/rpc'
 import type { MobileService } from '../../core/src/mobile-service'
 import type { RpcHandlers, RpcServer } from '../../core/src/rpc-server'
+import { Gateway } from '../../core/src/gateway'
 import { until } from '../../core/src/fake-connection'
 import { HELLO, nodeSocket, random, startComputer, type TestComputer } from './fixture'
 
@@ -107,6 +108,27 @@ describe('the HarmonyOS app\'s link against the real gateway', () => {
       .rejects.toMatchObject({ reason: 'rejected' })
     await expect(connectMobile({ urls, mode: 'connect', staticKey: phone, computerKey: keyPairFromPrivate(random(32)).publicKey, hello: HELLO, random, socket: nodeSocket }))
       .rejects.toMatchObject({ reason: 'wrong-computer' })
+  })
+
+  it('tries the next address when one is another computer', async () => {
+    const phone = keyPairFromPrivate(random(32))
+    const { connection, computerKey } = await pair(phone)
+    connection.close()
+    const other = new Gateway({
+      port: 0, host: '127.0.0.1', staticKey: keyPairFromPrivate(random(32)), computerName: 'Other',
+      coreUrl: 'ws://127.0.0.1:1/?token=none', onPairing: () => {}
+    })
+    const otherPort = await other.start()
+    try {
+      const again = await connectMobile({
+        urls: [`ws://127.0.0.1:${otherPort}/`, ...computerUrls(['127.0.0.1'], port, [])], mode: 'connect',
+        staticKey: phone, computerKey, hello: HELLO, random, socket: nodeSocket
+      })
+      open.push(again)
+      expect(again.url).toBe(`ws://127.0.0.1:${port}/`)
+    } finally {
+      await other.stop()
+    }
   })
 
   it('fails a pairing with the wrong secret, is told when refused, and closes when revoked', async () => {

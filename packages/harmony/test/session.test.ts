@@ -384,6 +384,20 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     }
   })
 
+  it('resumes a running task chat whose stage is planOnly before sending', async () => {
+    tasks[0] = task({ status: 'running', conversationId: ID })
+    held = conversation({ taskId: tasks[0].id, sessionId: 'session-1', planOnly: true })
+    const phone = session()
+    await paired(phone)
+    await until(() => (phone.tasks.get(tasks[0]!.id) ? true : undefined))
+    const count = sent.length
+    phone.submit(ID, 'go on')
+    const message = phone.chatItems(ID).at(-1)!
+    await until(() => (phone.delivery(ID, message.id)?.phase === 'sent' ? true : undefined))
+    expect(steps).toEqual(['task.resume task-1', `send ${ID}`])
+    expect(sent.length).toBe(count + 1)
+  })
+
   it('goes offline when the network drops, comes back by itself, and stops when revoked', async () => {
     const phone = session()
     await paired(phone)
@@ -396,6 +410,23 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     computer.mobile.revoke(phone.welcome!.deviceId)
     await until(() => (phone.status === 'revoked' ? true : undefined))
     expect(phone.conversations.size).toBe(0)
+  })
+
+  it('waits for phone access to come back instead of retrying the closed port', async () => {
+    const phone = session()
+    await paired(phone)
+    await computer.mobile.setEnabled(false)
+    await until(() => (phone.status === 'offline' ? true : undefined))
+    expect(phone.notice).toBe(STRINGS.get('phone_access_off'))
+    expect(phone.lastConnectError).toBeNull()
+    // Longer than the first retry delay: a retry loop would have reconnected or raised an error.
+    await new Promise((resolve) => setTimeout(resolve, 1_300))
+    expect(phone.status).toBe('offline')
+    await computer.mobile.setEnabled(true)
+    await until(() => (computer.mobile.status().state === 'running' ? true : undefined))
+    phone.setActive(true)
+    await until(() => (phone.status === 'online' ? true : undefined), 5_000)
+    expect(phone.notice).not.toBe(STRINGS.get('phone_access_off'))
   })
 
   it('reads a chat image in chunks, once, and gives none for one the computer does not have', async () => {
