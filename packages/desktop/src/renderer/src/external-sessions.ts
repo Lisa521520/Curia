@@ -9,6 +9,7 @@ import { usePreferences } from './preferences'
 import { projectCaption, projectName } from './project-names'
 import { externalSessionEntries } from './search-palette'
 import { perform, selectConversation, useCore } from './core-store'
+import { cacheScopeReady, externalSessionsKey, onCacheScopeChange } from './backend-cache'
 
 function markHistory(label: string): void {
   try {
@@ -26,12 +27,15 @@ type ExternalSessionsState = {
   importing?: boolean
   importFailed?: ExternalSession
 }
-const CACHE_KEY = 'antumi.external-sessions.v1'
+function storage(): Storage | null {
+  try { return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null } catch { return null }
+}
 
 // The last scan, kept across launches so history and Settings show it at once while a fresh scan runs.
 function readCachedSessions(): ExternalSession[] | null {
+  if (!cacheScopeReady()) return null
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY)
+    const raw = storage()?.getItem(externalSessionsKey())
     if (!raw) return null
     const parsed: unknown = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed as ExternalSession[] : null
@@ -41,13 +45,35 @@ function readCachedSessions(): ExternalSession[] | null {
 }
 
 function writeCachedSessions(sessions: readonly ExternalSession[]): void {
+  if (!cacheScopeReady()) return
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(sessions))
+    storage()?.setItem(externalSessionsKey(), JSON.stringify(sessions))
   } catch { /* no storage or over quota: the in-memory list still works */ }
 }
 
 // What the first visit offers to go on with; the previous launch's scan until the first fresh one answers.
 export const useExternalSessions = create<ExternalSessionsState>()(() => ({ sessions: readCachedSessions(), loading: false }))
+
+// A backend that fell back to this machine replaces what the window staged for the one it chose.
+// A load already under way keeps its owner and loading state, so its answer for the real backend
+// still lands; only the rows shown meanwhile change hands. A failed load keeps its failure. Rows
+// already loaded for the running backend were written while the scope was unknown, so keep them
+// under the scope now known.
+onCacheScopeChange(() => {
+  const state = useExternalSessions.getState()
+  if (state.owner && !state.loading && !state.failed) {
+    if (state.sessions) writeCachedSessions(state.sessions)
+    return
+  }
+  const keepFailure = Boolean(state.owner && state.failed && !state.loading)
+  useExternalSessions.setState({
+    sessions: readCachedSessions(),
+    ...(state.owner ? {} : { loading: false }),
+    failed: keepFailure,
+    unavailable: undefined,
+    importFailed: undefined
+  })
+})
 
 // Quietly: a first visit is no place for an error about a folder the user never opened here.
 export async function loadExternalSessions(): Promise<void> {

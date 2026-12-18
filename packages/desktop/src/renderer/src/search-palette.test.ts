@@ -156,6 +156,21 @@ describe('search palette', () => {
     expect(source.status).toBe('new')
   })
 
+  it('keeps internal helper sessions out of search results, as history does', () => {
+    const base: ExternalSession = {
+      agent: 'dsh', sessionId: uuid(), cwd: '/work/notes', title: 'Curia 对比', firstPrompt: '对比一下',
+      startedAt: 2, updatedAt: 3, status: 'new', conversationId: null, problem: null, continuation: 'native'
+    }
+    const internal: ExternalSession[] = [
+      { ...base, sessionId: uuid(), title: '用户用 @ 点名智能体时，先查找对应智能体并委派…' },
+      { ...base, sessionId: uuid(), title: '你正在参加 Curia 的一场圆桌讨论…' }
+    ]
+    const find = (sessions: ExternalSession[], query: string) => externalSessionEntries(sessions, query, [], s => s.agent, () => 'notes')
+    expect(find([...internal, base], '对比').map(entry => entry.id)).toEqual([base.sessionId])
+    expect(find(internal, '点名')).toEqual([])
+    expect(find(internal, '圆桌')).toEqual([])
+  })
+
   it('finds an external session by its ID and marks same-titled results only', () => {
     const external: ExternalSession = {
       agent: 'dsh', sessionId: 'session-253975e4-89e2-4510-9909-e3516b7b93b8',

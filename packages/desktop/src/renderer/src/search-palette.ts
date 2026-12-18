@@ -2,6 +2,7 @@
 import { isHelper, shortTaskId, type AgentKind, type AgentProfile, type Conversation, type Discussion, type ExternalSession, type Task } from '@antumi/protocol'
 import type { RecentFile } from './recent-files'
 import { taskArchived } from './conversation-list-items'
+import { isInternalHistorySession } from './resumable-sessions'
 
 // ⌘K: one box for what the user moves between. "all" shows the best of each kind at once, so a few
 // letters and Enter are enough; a kind on its own shows more of it.
@@ -154,7 +155,7 @@ export function externalSessionEntries(
   toolName: (session: ExternalSession) => string, projectOf: (cwd: string) => string
 ): Array<SearchEntry & { external: ExternalSession }> {
   if (!query.trim()) return []
-  const available = sessions.filter(session => session.status === 'new' && !session.conversationId && !session.problem && !disabled.includes(session.agent))
+  const available = sessions.filter(session => session.status === 'new' && !session.conversationId && !session.problem && !disabled.includes(session.agent) && !isInternalHistorySession(session))
   const titleCounts = new Map<string, number>()
   for (const session of available) titleCounts.set(session.title, (titleCounts.get(session.title) ?? 0) + 1)
   return available.flatMap(session => {

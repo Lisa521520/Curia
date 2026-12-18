@@ -2,17 +2,40 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { BackendLocation, BackendLocationState } from '../../shared/backend-location'
 import { backendLocation } from './desktop-bridge'
+import { cacheScopeOfRunning, setCacheScope } from './backend-cache'
 
 // What main says of where the backend runs; null until it has, and outside Electron. `dismissed`
 // lasts for this start only: the notice comes back with the next one if the problem does.
 export const useBackendLocation = create<{ state: BackendLocationState | null; reading: boolean; dismissed: boolean }>()(() => ({ state: null, reading: false, dismissed: false }))
 
+// Ask main where the backend actually runs and make that the cache scope. Shared by every window
+// (the request popup and panels too), and by readBackendLocation, so a window never paints or
+// fills caches for a backend other than the one it talks to.
+let resolving: Promise<BackendLocationState | null> | null = null
+export function resolveBackendCacheScope(): Promise<BackendLocationState | null> {
+  resolving ??= (async () => {
+    try {
+      const state = await backendLocation()
+      if (state) {
+        useBackendLocation.setState({ state })
+        // A chosen backend that did not start ran here instead; caches follow what runs.
+        setCacheScope(cacheScopeOfRunning(state))
+      }
+      return state
+    } catch {
+      return null
+    } finally {
+      resolving = null
+    }
+  })()
+  return resolving
+}
+
 // Re-asks main, which lists the distros afresh; a failed read keeps what was known.
 export async function readBackendLocation(): Promise<void> {
   useBackendLocation.setState({ reading: true })
   try {
-    const state = await backendLocation()
-    if (state) useBackendLocation.setState({ state })
+    await resolveBackendCacheScope()
   } finally {
     useBackendLocation.setState({ reading: false })
   }

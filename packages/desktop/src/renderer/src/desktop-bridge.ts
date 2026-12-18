@@ -8,6 +8,7 @@ import { AgentKind, BookmarkFields, type AgentPreviewRef, type PluginPageFiles }
 import type { ActionableTarget, Notice } from './attention'
 import { ShortcutAction, type ShortcutSettings } from '../../shared/keyboard-shortcuts'
 import { BackendAccess, BackendLocationState, type BackendLocation } from '../../shared/backend-location'
+import { activeCacheScope, cacheScopeOfLocation, cacheScopeReady, clearBackendCache, clearPendingCacheScope, setPendingCacheScope } from './backend-cache'
 import { askServerFolder } from './server-folder-dialog'
 import type { PanelBrowserContext, PanelCommand, PanelDockPayload, PanelHandoff, PanelKind } from '../../shared/panel-window'
 import type { WslFolderRequest, WslFolderResponse } from '../../shared/wsl-folder-browser'
@@ -190,10 +191,20 @@ export function putDropped(file: File): Promise<z.infer<typeof Dropped>> | null 
   }, () => ({ error: t('desktopBridge.putDroppedFailed') }))
 }
 
-// Saves the choice and restarts the app, so a true answer is seldom seen.
+// Saves the choice and restarts the app, so a true answer is seldom seen. The next launch starts
+// from the chosen backend's caches, never the ones this window is leaving behind. Nothing of the
+// target's is removed until main confirms the switch, so a refused one keeps its caches.
 export async function setBackendLocation(location: BackendLocation): Promise<boolean> {
+  const scope = cacheScopeOfLocation(location)
+  const switching = !cacheScopeReady() || scope !== activeCacheScope()
+  if (switching) setPendingCacheScope(scope)
   const done = await window.antumi?.setBackendLocation?.(location).catch(() => false)
-  return done === true
+  if (done !== true) {
+    if (switching) clearPendingCacheScope()
+    return false
+  }
+  if (switching) clearBackendCache(scope)
+  return true
 }
 
 export function canPickFolder(): boolean {
