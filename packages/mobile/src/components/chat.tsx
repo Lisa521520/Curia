@@ -13,7 +13,7 @@ import {
 import { readableNotice, turnText, usageLimitText, workedFor } from '../chat-text'
 import { strings, t } from '../i18n'
 import { agentName, isCommandRequest, modeName, relativePath } from '../labels'
-import { canOperate, imageUri, respond, retryTurn, viewsOnly } from '../session'
+import { canOperate, imageUri, respond, retryTurn, useSession, viewsOnly } from '../session'
 import { runSummary, toolLabel } from '../tool-labels'
 import { mono, radius, space, type, useTheme } from '../theme'
 import { AgentMark } from './agent-mark'
@@ -38,11 +38,15 @@ export type Tool = Extract<ChatItem, { kind: 'tool' }>
 export function ChatImageView({ image, size }: { image: ChatImage; size?: number }) {
   const theme = useTheme()
   const [uri, setUri] = useState<string | null>(null)
+  const status = useSession((state) => state.status)
+  const computer = useSession((state) => state.current)
   useEffect(() => {
+    // A cached chat can render while offline: imageUri answers from what it has, or waits to be
+    // asked again when the link or computer changes.
     let live = true
-    void imageUri(image.id).then((loaded) => { if (live) setUri(loaded) })
+    void imageUri(image.id).then((loaded) => { if (live && loaded !== null) setUri(loaded) })
     return () => { live = false }
-  }, [image.id])
+  }, [image.id, status, computer])
   const [viewing, setViewing] = useState(false)
   const width = size ?? Math.min(220, image.width)
   const height = size ?? (width * image.height) / image.width
