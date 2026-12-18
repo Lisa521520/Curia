@@ -540,14 +540,14 @@ describe('DiscussionService', () => {
     spy.mockRestore()
   })
 
-  it('uses DSH configured model capabilities and its real provider model identifiers', async () => {
+  it('uses ZCode configured model capabilities and its real provider model identifiers', async () => {
     const credentials = new CredentialStore(path.join(root, 'credentials.json'))
     await credentials.load()
     const providers = new ModelProviderStore(path.join(root, 'model-providers.json'), credentials)
     await providers.load()
     conversations.setModelProviders(providers)
     const input: ModelProviderInput = {
-      id: null, name: 'Test vision', preset: 'custom', agents: ['dsh'], apiKey: 'sk-test',
+      id: null, name: 'Test vision', preset: 'custom', agents: ['zcode'], apiKey: 'sk-test',
       anthropic: null, openai: { chatUrl: 'http://127.0.0.1:4000/v1/chat/completions', responsesUrl: null },
       models: [
         { id: 'plain', label: 'Text only', contextWindow: null, maxOutput: null, efforts: [] },
@@ -556,11 +556,11 @@ describe('DiscussionService', () => {
       defaultModel: 'plain', smallModel: 'plain'
     }
     const { id } = await providers.save(input)
-    const catalog = await conversations.chatCatalog('dsh', id)
+    const catalog = await conversations.chatCatalog('zcode', id)
     const vision = catalog?.models.find((model) => model.label === 'Vision')?.id
     expect(vision).toBeTruthy()
-    const text = await conversations.create('dsh', [], undefined, { permissionMode: 'readOnly', modelProvider: id, deferStart: true })
-    const visual = await conversations.create('dsh', [], undefined, { permissionMode: 'readOnly', modelProvider: id, model: vision, deferStart: true })
+    const text = await conversations.create('zcode', [], undefined, { permissionMode: 'readOnly', modelProvider: id, deferStart: true })
+    const visual = await conversations.create('zcode', [], undefined, { permissionMode: 'readOnly', modelProvider: id, model: vision, deferStart: true })
     expect(conversations.discussionModelAcceptsImages(text.id)).toBe(false)
     expect(conversations.discussionModelAcceptsImages(visual.id)).toBe(true)
   })
