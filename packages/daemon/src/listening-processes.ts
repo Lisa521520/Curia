@@ -141,9 +141,18 @@ export async function readListeningProcesses(platform: NodeJS.Platform = process
   return { processes: await readProcessTable(platform), listeners }
 }
 
-export async function stopListeningProcess(identity: ProcessIdentity): Promise<void> {
-  if (process.platform !== 'win32') {
-    process.kill(identity.pid, 'SIGTERM')
+export async function stopListeningProcess(identity: ProcessIdentity, options: {
+  platform?: NodeJS.Platform
+  processes?: (platform: NodeJS.Platform) => Promise<ProcessIdentity[]>
+  signal?: (pid: number) => void
+} = {}): Promise<void> {
+  const platform = options.platform ?? process.platform
+  if (platform !== 'win32') {
+    // The snapshot the caller checked may be stale by now: a pid reused since belongs to someone else.
+    const current = (await (options.processes ?? readProcessTable)(platform)).find((each) => each.pid === identity.pid)
+    if (!current || current.startedAt !== identity.startedAt) throw new Error('port-process-changed')
+    if (options.signal) options.signal(identity.pid)
+    else process.kill(identity.pid, 'SIGTERM')
     return
   }
   const startedAt = identity.startedAt.replace(/'/g, "''")
