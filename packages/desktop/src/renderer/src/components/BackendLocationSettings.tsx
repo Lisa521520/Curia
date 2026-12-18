@@ -312,7 +312,10 @@ function BackendLocationRows({ state }: { state: BackendLocationState }) {
           {failed ? t('BackendLocation.switchFailed') : t('BackendLocation.restarting')}
         </p>
       )}
-      <p className="backend-location-block">{state.chosen.kind === 'ssh' ? t('BackendLocation.notYetSsh') : t('BackendLocation.notYet')}</p>
+      {/* A limitation of the remote backend, not of this machine: a local backend has neither. */}
+      {state.chosen.kind !== 'local' && (
+        <p className="backend-location-block">{state.chosen.kind === 'ssh' ? t('BackendLocation.notYetSsh') : t('BackendLocation.notYet')}</p>
+      )}
     </>
   )
 }

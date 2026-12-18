@@ -59,12 +59,14 @@ describe('backend location settings', () => {
     expect(unknown.at(-1)?.description).toBeNull()
   })
 
-  it('says where it runs now and what WSL does not have yet', () => {
-    const html = settings(LOCAL)
-    expect(html).toMatch(/当前运行在.*>本机<\/span>.*切换位置/)
-    expect(html).toContain('WSL 暂不支持局域网手机直连和保持唤醒。')
-    expect(html).not.toContain('role="alert"')
-    expect(settings({ ...LOCAL, chosen: { kind: 'wsl', distro: 'Ubuntu' }, running: 'wsl' })).toContain('>WSL 里的 Ubuntu</span>')
+  it('says where it runs now, and what WSL does not have only when WSL is chosen', () => {
+    const local = settings(LOCAL)
+    expect(local).toMatch(/当前运行在.*>本机<\/span>.*切换位置/)
+    expect(local).not.toContain('WSL 暂不支持局域网手机直连和保持唤醒。')
+    expect(local).not.toContain('role="alert"')
+    const wsl = settings({ ...LOCAL, chosen: { kind: 'wsl', distro: 'Ubuntu' }, running: 'wsl' })
+    expect(wsl).toContain('>WSL 里的 Ubuntu</span>')
+    expect(wsl).toContain('WSL 暂不支持局域网手机直连和保持唤醒。')
   })
 
   it('offers a retry when wsl.exe could not be asked, and the install when there is no distro', () => {
@@ -141,6 +143,7 @@ describe('backend location on a server', () => {
     const html = settings(MAC)
     expect(html).toContain('SSH 免密码登录')
     expect(html).not.toContain('WSL 发行版')
+    expect(html).not.toContain('WSL 暂不支持')
   })
 
   it('shows the server it runs on, with what it does not have yet', () => {

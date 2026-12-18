@@ -79,6 +79,11 @@ export function WechatRemoteSettings() {
   const showPicker = confirm || (status?.paired && !pairing && !canPair)
   const authorized = status?.authorizedConversationIds
   const canSelect = candidates.some((candidate) => candidate.id === selected)
+  const selectedConversation = candidates.find((candidate) => candidate.id === selected)
+  const resumeHint = selectedConversation && !selectedConversation.sessionId
+    ? t(selectedConversation.chatOptions?.permissionMode === 'bypass' ? 'WechatRemote.resumeFullAccessHint' : 'WechatRemote.resumeHint')
+    : null
+  const pickerDescription = [confirm ? t('WechatRemote.authorizeDescription') : authorized ? t('WechatRemote.currentDescription') : null, resumeHint].filter(Boolean).join(' ') || undefined
   return (
     <>
       <SettingsRow
@@ -110,7 +115,7 @@ export function WechatRemoteSettings() {
       {showPicker && status && (
         <SettingsRow
           label={t('WechatRemote.conversation')}
-          description={confirm ? t('WechatRemote.authorizeDescription') : authorized ? t('WechatRemote.currentDescription') : undefined}
+          description={pickerDescription}
           control={() => (
             <form className="mobile-inline-form" onSubmit={(event) => {
               event.preventDefault()
