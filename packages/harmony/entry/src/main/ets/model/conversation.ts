@@ -46,6 +46,8 @@ export interface Conversation {
   providerChangePending: boolean
   // A task's chat goes to another agent with its task, not here.
   taskId: string | null
+  // Whether its latest stage may only plan; sending then needs the task readied first.
+  planOnly: boolean
   // The mode the next stage starts with, as chosen or as the last stage left it.
   permissionMode: string | null
   // The model and effort picked for the next start while no agent runs; null where none was.
@@ -109,6 +111,7 @@ export function parseConversation(value: JsonValue | undefined): Conversation | 
     starting: flagOf(record['starting']),
     providerChangePending: flagOf(record['providerChangePending']),
     taskId: textOrNull(record['taskId']),
+    planOnly: flagOf(record['planOnly']),
     permissionMode: chatOptions === null ? null : textOrNull(chatOptions['permissionMode']),
     nextModel: chatOptions === null ? null : textOrNull(chatOptions['model']),
     nextEffort: chatOptions === null ? null : textOrNull(chatOptions['effort'])
