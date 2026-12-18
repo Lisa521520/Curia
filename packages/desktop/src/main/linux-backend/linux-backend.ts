@@ -30,6 +30,14 @@ const START_WAIT_MS = 180_000
 const EXIT_GRACE_MS = 5_000
 const INSTALL_TIMEOUT_MS = 120_000
 const CONTROL_TIMEOUT_MS = 30_000
+// Each poll is a new WSL command, and on Windows a new SSH connection: look often at first, then
+// less, so a slow start does not keep opening connections.
+const FIRST_POLL_MS = 500
+const MAX_POLL_MS = 2_000
+
+export function nextPollDelayMs(previous: number): number {
+  return Math.min(MAX_POLL_MS, previous * 2)
+}
 
 export function nodeIsNewEnough(version: string): boolean {
   const match = /^v?(\d+)\.(\d+)\./.exec(version.trim())
@@ -107,17 +115,21 @@ export type FindNodeOptions = {
   arch?: LinuxArch
   // This app's way to that Node when the machine cannot download it.
   fetchNode?: FetchNode | null
+  // How long the first look at the machine may take: a WSL distro booting cold answers its login
+  // shell far slower than one already running, and the default here is for a machine up already.
+  probeTimeoutMs?: number
 }
 
 // The machine's login shell, and a Node new enough to run the backend from `folder`: the one on
 // its PATH, else one installed for it. Nothing of the backend is installed or started by asking.
 export async function findLinuxBackendPlace(target: LinuxTarget, folder: string, options: FindNodeOptions = {}): Promise<{ ok: true; place: LinuxBackendPlace } | { ok: false; problem: LinuxBackendProblem }> {
   const problem = (found: LinuxBackendProblem) => ({ ok: false as const, problem: found })
-  const login = await loginEnvironment(target)
+  const timeout = options.probeTimeoutMs === undefined ? {} : { timeoutMs: options.probeTimeoutMs }
+  const login = await loginEnvironment(target, timeout)
   if (!login) return problem({ kind: 'login-environment' })
-  const node = await findLinuxExecutable(target, 'node', options.searchPath ? options.searchPath(login.path) : login.path)
+  const node = await findLinuxExecutable(target, 'node', options.searchPath ? options.searchPath(login.path) : login.path, timeout)
   if (node.status === 'unknown') return problem({ kind: 'start', detail: 'could not look for node' })
-  const version = node.status === 'found' ? (await target.run([node.path, '--version'])).stdout.trim() : null
+  const version = node.status === 'found' ? (await target.run([node.path, '--version'], timeout)).stdout.trim() : null
   const place = (found: string) => ({ ok: true as const, place: { node: found, dir: `${login.home}/.antumi-lite/backend/${folder}`, home: login.home, path: login.path } })
   if (node.status === 'found' && version !== null && nodeIsNewEnough(version)) return place(node.path)
   if (options.arch) {
@@ -202,6 +214,7 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
   const launched = Date.now()
   const until = launched + (options.startWaitMs ?? START_WAIT_MS)
   const log = `${place.home}/.antumi-lite/logs/core.log${options.where ?? ''}`
+  let pollMs = FIRST_POLL_MS
   for (;;) {
     const { answer } = await control(target, place, Endpoint, ['endpoint'])
     if (answer?.endpoint) {
@@ -213,6 +226,7 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
     const gone = prepared.answer.start.includes('core') && answer?.coreRunning === false && Date.now() - launched >= (options.exitGraceMs ?? EXIT_GRACE_MS)
     if (gone) return { ok: false, problem: { kind: 'start', detail: `core exited before it listened; see ${log}` } }
     if (Date.now() >= until) return { ok: false, problem: { kind: 'start', detail: `core did not come up; see ${log}` } }
-    await sleep(500)
+    await sleep(pollMs)
+    pollMs = nextPollDelayMs(pollMs)
   }
 }
