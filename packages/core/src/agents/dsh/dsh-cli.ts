@@ -82,7 +82,7 @@ function versionAtLeast(version: string | null, major: number, minor: number): b
 
 async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<AgentDetection> {
   const dirs = pathEnv.split(';').map((dir) => dir.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean)
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')),
     PATH: dirs.join(';')
   }
