@@ -614,7 +614,7 @@
     },
     {
       "name": "mode_claude_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_claude_auto",
@@ -630,11 +630,11 @@
     },
     {
       "name": "mode_codex_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_codex_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_codex_readonly",
@@ -650,7 +650,7 @@
     },
     {
       "name": "mode_cursor_plan",
-      "value": "Plan"
+      "value": "计划模式"
     },
     {
       "name": "mode_cursor_readonly",
@@ -662,11 +662,11 @@
     },
     {
       "name": "mode_opencode_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_opencode_plan",
-      "value": "Plan"
+      "value": "计划模式"
     },
     {
       "name": "mode_opencode_readonly",
@@ -682,11 +682,11 @@
     },
     {
       "name": "mode_pi_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_pi_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_pi_readonly",
@@ -698,15 +698,15 @@
     },
     {
       "name": "mode_dsh_ask",
-      "value": "默认"
+      "value": "逐项确认"
     },
     {
       "name": "mode_dsh_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_dsh_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_dsh_readonly",
@@ -730,7 +730,7 @@
     },
     {
       "name": "mode_antigravity_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_antigravity_bypass",
@@ -746,7 +746,7 @@
     },
     {
       "name": "mode_zcode_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_zcode_auto",
@@ -762,39 +762,39 @@
     },
     {
       "name": "mode_kimi_ask",
-      "value": "Default"
+      "value": "逐项确认"
     },
     {
       "name": "mode_kimi_plan",
-      "value": "Plan"
+      "value": "计划模式"
     },
     {
       "name": "mode_kimi_auto",
-      "value": "Auto"
+      "value": "自动判断"
     },
     {
       "name": "mode_kimi_bypass",
-      "value": "YOLO"
+      "value": "全部放行"
     },
     {
       "name": "mode_gemini_ask",
-      "value": "Default"
+      "value": "逐项确认"
     },
     {
       "name": "mode_gemini_acceptedits",
-      "value": "Auto Edit"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_gemini_plan",
-      "value": "Plan"
+      "value": "计划模式"
     },
     {
       "name": "mode_gemini_bypass",
-      "value": "YOLO"
+      "value": "全部放行"
     },
     {
       "name": "mode_codebuddy_ask",
-      "value": "每次询问"
+      "value": "逐项确认"
     },
     {
       "name": "mode_codebuddy_acceptedits",
@@ -802,7 +802,7 @@
     },
     {
       "name": "mode_codebuddy_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_codebuddy_auto",
@@ -818,11 +818,11 @@
     },
     {
       "name": "mode_codearts_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_codearts_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_codearts_readonly",
@@ -838,7 +838,7 @@
     },
     {
       "name": "mode_trae_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_trae_auto",
@@ -846,19 +846,19 @@
     },
     {
       "name": "mode_trae_bypass",
-      "value": "完全访问"
+      "value": "全部放行"
     },
     {
       "name": "mode_omp_ask",
-      "value": "默认"
+      "value": "逐项确认"
     },
     {
       "name": "mode_omp_acceptedits",
-      "value": "自动"
+      "value": "自动接受编辑"
     },
     {
       "name": "mode_omp_plan",
-      "value": "规划"
+      "value": "计划模式"
     },
     {
       "name": "mode_omp_readonly",
