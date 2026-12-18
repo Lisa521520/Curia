@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyNativeWindowGlass, controlNativeWindow, glassHelperPath, windowHandleArgument } from './native-window-glass'
 
@@ -21,7 +22,7 @@ describe('native window glass', () => {
   })
 
   it('keeps the helper beside the installed resources', () => {
-    expect(glassHelperPath('C:/Curia/resources')).toBe('C:/Curia/resources/curia-glass-window.exe')
+    expect(glassHelperPath('C:/Curia/resources')).toBe(join('C:/Curia/resources', 'curia-glass-window.exe'))
   })
 
   it('is a no-op on other platforms and for destroyed or missing handles', () => {

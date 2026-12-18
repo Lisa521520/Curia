@@ -1,5 +1,7 @@
 import { PanelCommand, PanelDockPayload, PanelHandoff, PanelKind, type PanelCommand as PanelCommandValue, type PanelDockPayload as PanelDockPayloadValue, type PanelHandoff as PanelHandoffValue, type PanelKind as PanelKindValue, type PanelDelivery, type PanelWindowsMessage } from '../shared/panel-window'
 
+export const PANEL_CLOSE_FALLBACK_MS = 2_000
+
 interface PanelWindow {
   isDestroyed(): boolean
   isMinimized(): boolean
@@ -7,12 +9,15 @@ interface PanelWindow {
   show(): void
   focus(): void
   close(): void
+  destroy(): void
   on(event: 'close', listener: (event: { preventDefault(): void }) => void): void
   once(event: 'closed', listener: () => void): void
   webContents: {
     isDestroyed(): boolean
     send(channel: string, payload?: unknown): void
     once(event: 'did-finish-load', listener: () => void): void
+    on(event: 'render-process-gone', listener: (event: unknown, details: { reason?: string }) => void): void
+    on(event: 'did-fail-load', listener: (event: unknown, errorCode: number, errorDescription: string, validatedURL: string, isMainFrame: boolean) => void): void
   }
 }
 
@@ -31,6 +36,9 @@ export class PanelWindows {
   private quitting = false
   // A window's own close asks the page to hand its state back before it actually goes.
   private readonly handing = new Set<PanelKindValue>()
+  private readonly closeTimers = new Map<PanelKindValue, ReturnType<typeof setTimeout>>()
+  // A window already being forced out; its close event must let it go even if the page is gone.
+  private readonly forceClosing = new Set<PanelKindValue>()
 
   constructor(
     private readonly create: (kind: PanelKindValue, slot: number) => PanelWindow,
@@ -51,21 +59,41 @@ export class PanelWindows {
   open(kind: PanelKindValue, commands: readonly PanelCommandValue[]): void {
     const existing = this.windows.get(kind)
     if (existing && !existing.isDestroyed()) {
+      // Reopening a panel while its close handshake is still pending cancels that close.
+      this.clearCloseTimer(kind)
+      this.handing.delete(kind)
       if (existing.isMinimized()) existing.restore()
       existing.show()
       existing.focus()
       for (const command of commands) this.send(kind, command)
       return
     }
+    if (existing) this.finish(kind)
+    this.clearCloseTimer(kind)
+    this.handing.delete(kind)
+    this.ready.delete(kind)
+    this.forceClosing.delete(kind)
     const window = this.create(kind, this.windows.size)
     this.windows.set(kind, window)
     this.pending.set(kind, [...commands])
     window.webContents.once('did-finish-load', () => this.flush(kind, window))
+    window.webContents.on('render-process-gone', () => {
+      if (this.windows.get(kind) !== window) return
+      this.discard(kind, window)
+    })
+    window.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, _validatedURL, isMainFrame) => {
+      if (!isMainFrame || errorCode === -3 || this.windows.get(kind) !== window) return
+      // A working page is not taken down by a failed later navigation; a page that never loaded,
+      // or one already asked to close, goes so the window cannot stay blank and unclosable.
+      if (this.ready.has(kind) && !this.handing.has(kind)) return
+      this.discard(kind, window)
+    })
     window.on('close', (event) => {
-      if (this.quitting || this.closing.has(kind) || window.isDestroyed() || window.webContents.isDestroyed()) return
+      if (this.quitting || this.closing.has(kind) || this.forceClosing.has(kind) || window.isDestroyed() || window.webContents.isDestroyed()) return
       event.preventDefault()
       if (this.handing.has(kind)) return
       this.handing.add(kind)
+      this.armCloseFallback(kind, window)
       if (this.ready.has(kind)) window.webContents.send('antumi:panel-request-close')
     })
     window.once('closed', () => {
@@ -76,7 +104,7 @@ export class PanelWindows {
 
   send(kind: PanelKindValue, command: PanelCommandValue): void {
     const window = this.windows.get(kind)
-    if (!window || window.isDestroyed()) return
+    if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return
     if (!this.ready.has(kind)) {
       const queued = this.pending.get(kind) ?? []
       queued.push(command)
@@ -106,6 +134,8 @@ export class PanelWindows {
 
   beginQuit(): void {
     this.quitting = true
+    for (const timer of this.closeTimers.values()) clearTimeout(timer)
+    this.closeTimers.clear()
   }
 
   focus(kind: PanelKindValue): void {
@@ -119,7 +149,12 @@ export class PanelWindows {
   // The main window putting the panel away. The page hands its state back, then the window goes.
   dismiss(kind: PanelKindValue): void {
     const window = this.windows.get(kind)
-    if (window && !window.isDestroyed()) window.close()
+    if (!window) return
+    if (window.isDestroyed()) {
+      this.finish(kind)
+      return
+    }
+    window.close()
   }
 
   // Puts the panel away. The page's handoff keeps its files and which tab was showing.
@@ -140,10 +175,12 @@ export class PanelWindows {
   }
 
   private finish(kind: PanelKindValue): void {
+    this.clearCloseTimer(kind)
     this.windows.delete(kind)
     this.pending.delete(kind)
     this.ready.delete(kind)
     this.handing.delete(kind)
+    this.forceClosing.delete(kind)
     const handoff = this.closing.get(kind)
     this.closing.delete(kind)
     if (handoff) this.queue(handoff)
@@ -151,12 +188,47 @@ export class PanelWindows {
   }
 
   private flush(kind: PanelKindValue, window: PanelWindow): void {
-    if (window.isDestroyed()) return
+    if (window.isDestroyed() || window.webContents.isDestroyed()) return
     this.ready.add(kind)
     const commands = coalesce(this.pending.get(kind) ?? [])
     this.pending.delete(kind)
     for (const command of commands) window.webContents.send('antumi:panel-command', command)
     if (this.handing.has(kind)) window.webContents.send('antumi:panel-request-close')
+  }
+
+  private clearCloseTimer(kind: PanelKindValue): void {
+    const timer = this.closeTimers.get(kind)
+    if (timer === undefined) return
+    clearTimeout(timer)
+    this.closeTimers.delete(kind)
+  }
+
+  // A close waiting for the page is bounded: a hung, crashed or never-loaded page must not leave
+  // a window the user can never put away.
+  private armCloseFallback(kind: PanelKindValue, window: PanelWindow): void {
+    this.clearCloseTimer(kind)
+    this.closeTimers.set(kind, setTimeout(() => {
+      this.closeTimers.delete(kind)
+      if (this.windows.get(kind) !== window || !this.handing.has(kind) || this.quitting || this.closing.has(kind) || window.isDestroyed()) return
+      this.discard(kind, window)
+    }, PANEL_CLOSE_FALLBACK_MS))
+  }
+
+  // A handoff that never came, a crashed renderer or a failed first load: the window goes so the
+  // panel is cleanly closed and can be opened again, while queued deliveries stay with the main
+  // window. A closing handoff already received is still published by finish.
+  private discard(kind: PanelKindValue, window: PanelWindow): void {
+    this.clearCloseTimer(kind)
+    if (this.windows.get(kind) !== window || window.isDestroyed()) return
+    this.handing.delete(kind)
+    this.forceClosing.add(kind)
+    try {
+      window.destroy()
+    } catch {
+      // Fall through to letting the close event through instead.
+    }
+    if (!window.isDestroyed()) window.close()
+    if (window.isDestroyed() && this.windows.get(kind) === window) this.finish(kind)
   }
 
   private queue(action: PanelDelivery['action'], receipt?: (accepted: boolean) => void): void {

@@ -1,15 +1,18 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { EventEmitter } from 'node:events'
-import { expect, it, vi } from 'vitest'
-import { coalesce, PanelWindows } from './panel-windows'
+import { afterEach, expect, it, vi } from 'vitest'
+import { coalesce, PANEL_CLOSE_FALLBACK_MS, PanelWindows } from './panel-windows'
 import { panelWindowBounds, type PanelHandoff, type PanelWindowsMessage } from '../shared/panel-window'
 
 class Contents extends EventEmitter {
   loading = true
-  isDestroyed = () => false
+  destroyed = false
+  isDestroyed = () => this.destroyed
   isLoading = () => this.loading
   send = vi.fn<(channel: string, payload?: unknown) => void>()
   loaded(): void { this.loading = false; this.emit('did-finish-load') }
+  crashed(): void { this.emit('render-process-gone', {}, { reason: 'crashed' }) }
+  failed(errorCode = -2, isMainFrame = true): void { this.emit('did-fail-load', {}, errorCode, 'ERR_FAILED', 'file:///panel', isMainFrame) }
 }
 
 class Window extends EventEmitter {
@@ -26,8 +29,14 @@ class Window extends EventEmitter {
     this.emit('close', { preventDefault: () => { prevented = true } })
     if (!prevented && !this.deferClose) this.finishClose()
   }
+  destroy(): void { this.finishClose() }
   finishClose(): void { this.destroyed = true; this.emit('closed') }
 }
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 const handoff: PanelHandoff = {
   context: { section: 'conversations', selectedConversationId: 'chat', selectedId: null, selectedDiscussionId: null, settingsOpen: false, worktreesOpen: false },
@@ -110,12 +119,136 @@ it('sends commands and close requests after did-finish-load while Electron still
   expect(window.webContents.send.mock.calls).toEqual([
     ['antumi:panel-command', { type: 'show-files' }], ['antumi:panel-request-close']
   ])
+  panels.beginQuit()
+  window.close()
+  expect(panels.kinds()).toEqual([])
 })
 
 it('allows application quit without waiting on renderer close handlers', () => {
   const window = new Window()
   const panels = new PanelWindows(() => window, () => {})
   panels.open('files', [])
+  panels.beginQuit()
+  window.close()
+  expect(window.destroyed).toBe(true)
+})
+
+it('closes a panel when its page never answers the close request, and lets it open again', () => {
+  vi.useFakeTimers()
+  const created: Window[] = []
+  const notify = vi.fn<(message: PanelWindowsMessage) => void>()
+  const panels = new PanelWindows(() => { const window = new Window(); created.push(window); return window }, notify)
+  panels.open('files', [])
+  const first = created[0]!
+  first.webContents.loaded()
+  first.close()
+  expect(first.destroyed).toBe(false)
+  vi.advanceTimersByTime(PANEL_CLOSE_FALLBACK_MS - 1)
+  expect(first.destroyed).toBe(false)
+  vi.advanceTimersByTime(1)
+  expect(first.destroyed).toBe(true)
+  expect(panels.kinds()).toEqual([])
+  expect(notify.mock.lastCall?.[0]).toEqual({ open: [], deliveries: [] })
+  expect(vi.getTimerCount()).toBe(0)
+
+  panels.open('files', [])
+  const second = created[1]!
+  expect(second).not.toBe(first)
+  second.webContents.loaded()
+  second.close()
+  expect(second.destroyed).toBe(false)
+  panels.hide('files', handoff)
+  expect(second.destroyed).toBe(true)
+  expect(panels.kinds()).toEqual([])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('cancels a pending close fallback when the panel is reopened first', () => {
+  vi.useFakeTimers()
+  const window = new Window()
+  const panels = new PanelWindows(() => window, () => {})
+  panels.open('files', [])
+  window.webContents.loaded()
+  window.close()
+  expect(window.destroyed).toBe(false)
+
+  panels.open('files', [])
+  vi.advanceTimersByTime(PANEL_CLOSE_FALLBACK_MS * 2)
+  expect(window.destroyed).toBe(false)
+  expect(panels.kinds()).toEqual(['files'])
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('clears the close fallback once the page hands off in time', () => {
+  vi.useFakeTimers()
+  const window = new Window()
+  const panels = new PanelWindows(() => window, () => {})
+  const destroy = vi.spyOn(window, 'destroy')
+  panels.open('files', [])
+  window.webContents.loaded()
+  window.close()
+  expect(vi.getTimerCount()).toBe(1)
+  panels.hide('files', handoff)
+  expect(window.destroyed).toBe(true)
+  expect(destroy).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+  vi.advanceTimersByTime(PANEL_CLOSE_FALLBACK_MS * 2)
+  expect(destroy).not.toHaveBeenCalled()
+})
+
+it('clears a pending close fallback when the app quits', () => {
+  vi.useFakeTimers()
+  const window = new Window()
+  const panels = new PanelWindows(() => window, () => {})
+  panels.open('files', [])
+  window.webContents.loaded()
+  window.close()
+  expect(vi.getTimerCount()).toBe(1)
+  panels.beginQuit()
+  expect(vi.getTimerCount()).toBe(0)
+  window.close()
+  expect(window.destroyed).toBe(true)
+  expect(panels.kinds()).toEqual([])
+})
+
+it('closes and cleans up a panel window when its renderer crashes', () => {
+  vi.useFakeTimers()
+  const window = new Window()
+  const notify = vi.fn<(message: PanelWindowsMessage) => void>()
+  const panels = new PanelWindows(() => window, notify)
+  panels.open('terminal', [])
+  window.webContents.loaded()
+  window.close()
+  window.webContents.crashed()
+  expect(window.destroyed).toBe(true)
+  expect(panels.kinds()).toEqual([])
+  expect(notify.mock.lastCall?.[0]).toEqual({ open: [], deliveries: [] })
+  expect(vi.getTimerCount()).toBe(0)
+  vi.advanceTimersByTime(PANEL_CLOSE_FALLBACK_MS * 2)
+  expect(notify).toHaveBeenCalledTimes(2)
+})
+
+it('closes a panel whose main page fails to load, ignoring aborted and subframe failures', () => {
+  const window = new Window()
+  const panels = new PanelWindows(() => window, () => {})
+  panels.open('browser', [])
+  window.webContents.failed(-3, true)
+  window.webContents.failed(-2, false)
+  expect(window.destroyed).toBe(false)
+  expect(panels.kinds()).toEqual(['browser'])
+  window.webContents.failed()
+  expect(window.destroyed).toBe(true)
+  expect(panels.kinds()).toEqual([])
+})
+
+it('keeps a working panel open when a later main-frame load fails', () => {
+  const window = new Window()
+  const panels = new PanelWindows(() => window, () => {})
+  panels.open('browser', [])
+  window.webContents.loaded()
+  window.webContents.failed()
+  expect(window.destroyed).toBe(false)
+  expect(panels.kinds()).toEqual(['browser'])
   panels.beginQuit()
   window.close()
   expect(window.destroyed).toBe(true)
