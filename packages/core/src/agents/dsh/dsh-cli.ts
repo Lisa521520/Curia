@@ -72,12 +72,12 @@ function isDesktopCli(candidate: string, host: LaunchHost): boolean {
   return probeRead(host, candidate)?.toLowerCase().includes('\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js') ?? false
 }
 function probeRead(host: LaunchHost, file: string): string | null { return host.read(file) }
-// From 0.3 on the desktop's bundled CLI boots a profile headlessly, as the standalone one does.
-function versionAtLeast(version: string | null, major: number, minor: number): boolean {
-  const found = version === null ? null : /^(\d+)\.(\d+)/.exec(version)
+// From 0.2.2 on the desktop's bundled CLI boots a profile headlessly, as the standalone one does.
+function versionAtLeast(version: string | null, major: number, minor: number, patch = 0): boolean {
+  const found = version === null ? null : /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(version)
   if (!found) return false
-  const a = Number(found[1]); const b = Number(found[2])
-  return a > major || (a === major && b >= minor)
+  const a = Number(found[1]); const b = Number(found[2]); const c = Number(found[3] ?? 0)
+  return a > major || (a === major && (b > minor || (b === minor && c >= patch)))
 }
 
 async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<AgentDetection> {
@@ -86,7 +86,7 @@ async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<Agent
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PATH')),
     PATH: dirs.join(';')
   }
-  // The DSH desktop app from 0.3 ships a full CLI in its resources (never on PATH). It runs the same
+  // The DSH desktop app from 0.2.2 ships a full CLI in its resources (never on PATH). It runs the same
   // Harness the user updated, with their settings and accounts, so prefer it when it can host our profile.
   const local = env.LOCALAPPDATA?.trim() || (env.USERPROFILE?.trim() ? path.win32.join(env.USERPROFILE.trim(), 'AppData', 'Local') : '')
   const installed = [
@@ -100,7 +100,7 @@ async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<Agent
     const candidate = path.win32.join(dir, 'dsh.cmd')
     if (!isDesktopCli(candidate, probe.host)) continue
     const version = await versionOf(candidate, env, probe)
-    if (versionAtLeast(version, 0, 3)) return checkedDsh(candidate, version)
+    if (versionAtLeast(version, 0, 2, 2)) return checkedDsh(candidate, version)
   }
 
   // Standalone npm CLIs on PATH, as before.
@@ -117,8 +117,8 @@ async function detectWindowsDsh(pathEnv: string, probe: DshProbe): Promise<Agent
   if (!command) return failed ?? { status: 'missing', version: null, path: null, signedIn: null }
   const desktop = isDesktopCli(command, probe.host)
   if (!desktop) return failed ?? checkedDsh(command, await versionOf(command, env, probe))
-  // A registered Desktop launcher can hide a global npm install further down PATH. Before 0.3 it
-  // could only open the app.
+  // A registered Desktop launcher can hide a global npm install further down PATH if it is older
+  // than 0.2.2, or its version could not be probed; it cannot host our profile then.
   return failed ?? { ...checkedDsh(command, null), requiresStandaloneCli: true }
 }
 

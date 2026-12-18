@@ -34,7 +34,7 @@ function windowsProbe(shim = npmShim, extraFiles: [string, string][] = [], deskt
   const files = new Map<string, string>([
     [npmDsh, shim], [cliScript, ''], [manifestPath(npmBin), manifest()],
     [path.win32.join(npmBin, 'dsh'), '#!/bin/sh'], [path.win32.join(nodeBin, 'node.exe'), ''],
-    ...(withDesktop ? [[desktopDsh, desktopShim], [desktopExe, ''], [desktopScript, '']] as [string, string][] : []),
+    ...(withDesktop ? [[desktopDsh, desktopShim], [desktopExe, '']] as [string, string][] : []),
     ...extraFiles
   ])
   const host: LaunchHost = { platform: 'win32', isFile: (file) => files.has(file), isExecutable: (file) => files.has(file), read: (file) => files.get(file) ?? null }
@@ -44,7 +44,7 @@ function windowsProbe(shim = npmShim, extraFiles: [string, string][] = [], deskt
 
 describe('Windows DSH detection', () => {
   it.each([[desktopBin, npmBin, nodeBin], [npmBin, desktopBin, nodeBin]].map((dirs) => dirs.join(';')))(
-    'prefers the DeepSeek Harness desktop CLI from 0.3 on %s',
+    'prefers the DeepSeek Harness desktop CLI from 0.2.2 on %s',
     async (searchPath) => {
       const probe = windowsProbe()
       expect(await detectDsh(searchPath, 'win32', probe)).toMatchObject({ status: 'ok', path: desktopDsh, version: '0.3.0-rc.2' })
@@ -56,19 +56,24 @@ describe('Windows DSH detection', () => {
     }
   )
 
-  it.each(['0.3.0-rc.2', '0.3.1', 'v1.0.0+build.7'])('accepts the desktop CLI reporting %s', async (version) => {
+  it('prefers a supported 0.2.2 desktop CLI over the npm CLI', async () => {
+    const probe = windowsProbe(npmShim, [], '0.2.2-rc.5\r\n')
+    expect(await detectDsh([npmBin, desktopBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: desktopDsh, version: '0.2.2-rc.5' })
+  })
+
+  it.each(['0.2.2-rc.5', '0.3.0-rc.2', '0.3.1', 'v1.0.0+build.7'])('accepts the desktop CLI reporting %s', async (version) => {
     const probe = windowsProbe(npmShim, [], version + '\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe))
       .toEqual({ status: 'ok', path: desktopDsh, version: version.replace(/^v/, ''), signedIn: null })
   })
 
-  it('uses the standalone npm CLI when the desktop CLI is older than 0.3', async () => {
-    const probe = windowsProbe(npmShim, [], '0.2.2-rc.5\r\n')
+  it('uses the standalone npm CLI when the desktop CLI is older than 0.2.2', async () => {
+    const probe = windowsProbe(npmShim, [], '0.2.1-rc.3\r\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({ status: 'ok', path: npmDsh, version: '0.2.2-rc.5' })
   })
 
   it('offers the standalone CLI when only an old desktop launcher is available', async () => {
-    const probe = windowsProbe(npmShim.replace('@deepseek-ai\\dsh', 'other-package'), [], '0.2.2-rc.5\r\n')
+    const probe = windowsProbe(npmShim.replace('@deepseek-ai\\dsh', 'other-package'), [], '0.2.1-rc.3\r\n')
     expect(await detectDsh([desktopBin, npmBin, nodeBin].join(';'), 'win32', probe)).toMatchObject({
       status: 'unknown', path: desktopDsh, problem: 'probe-failed', requiresStandaloneCli: true
     })
