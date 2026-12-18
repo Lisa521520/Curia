@@ -124,6 +124,24 @@ export function failureText(error: Error, resumingTask: boolean = false): string
   return say('error', error.message)
 }
 
+function attemptsText(attempts: string[]): string {
+  const shown = attempts.slice(0, 3).join(' · ')
+  return attempts.length > 3 ? `${shown} …` : shown
+}
+
+// What a failed connect says: the reason and the addresses it tried, not only "offline".
+function connectFailureText(error: Error, attempts: string[]): string {
+  if (error instanceof MobileConnectError) {
+    switch (error.reason) {
+      case 'unreachable': return say('connect_failed', say('connect_unreachable'), attemptsText(attempts))
+      case 'timeout': return say('connect_failed', say('connect_timeout'), attemptsText(attempts))
+      case 'wrong-computer': return say('connect_failed', say('connect_wrong_computer'), attemptsText(attempts))
+      case 'protocol': return say('connect_failed', say('connect_protocol'), attemptsText(attempts))
+    }
+  }
+  return failureText(error)
+}
+
 function asError<T>(error: T): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
@@ -165,6 +183,9 @@ export class Session {
   locked: boolean = false
   // A short message for the user, shown once.
   notice: string | null = null
+  // Why the last connect did not work, and the addresses it tried; cleared once connected.
+  lastConnectError: string | null = null
+  lastConnectAttempts: string[] = []
   // A conversation a tapped push asked for, until the conversation list opens it.
   opening: string | null = null
   // Bumped on every change, for a page to tell whether it is behind.
@@ -179,6 +200,8 @@ export class Session {
   private attempt: number = 0
   private active: boolean = true
   private closed: boolean = false
+  // The last thing a failed connect told the user, cleared when a connect works again.
+  private connectNotice: string | null = null
   // Bumped whenever the link is dropped or replaced: a connect that finishes after it is stale.
   private generation: number = 0
   private readonly watched: Set<string> = new Set<string>()
@@ -188,6 +211,9 @@ export class Session {
   private readonly outgoing: Map<string, Promise<void>> = new Map<string, Promise<void>>()
   private readonly images: Map<string, Promise<ImageBytes | null>> = new Map<string, Promise<ImageBytes | null>>()
   private backgroundAt: number | null = null
+  // Computers that last told this phone phone access was turned off there. Kept so a restart or
+  // a foreground does not turn into an endless retry every 30 seconds.
+  private phoneAccessOff: Set<string> = new Set<string>()
 
   constructor(platform: SessionPlatform) {
     this.platform = platform
@@ -249,6 +275,7 @@ export class Session {
     this.key = key
     if (unreadable) this.notice = say('phone_key_unreadable')
     this.computers = parseComputers(this.platform.store.read('computers'))
+    this.phoneAccessOff = this.readPhoneAccessOff()
     this.lockOnOpen = this.platform.store.read('lock-on-open') === 'true'
     this.palette = paletteOf(this.platform.store.read('palette'))
     this.themeMode = themeModeOf(this.platform.store.read('theme-mode'))
@@ -306,6 +333,28 @@ export class Session {
     this.retryTimer = null
   }
 
+  // The computers whose last close was the computer turning phone access off, kept across starts.
+  private readPhoneAccessOff(): Set<string> {
+    const out = new Set<string>()
+    try {
+      const raw = this.platform.store.read('phone-access-off')
+      if (raw === null) return out
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) for (const each of parsed) if (typeof each === 'string') out.add(each)
+    } catch {
+      // Unreadable: no quieter retry, as before.
+    }
+    return out
+  }
+
+  private savePhoneAccessOff(): void {
+    try {
+      this.platform.store.write('phone-access-off', JSON.stringify(Array.from(this.phoneAccessOff)))
+    } catch {
+      // Kept in memory for this run when the store cannot be written.
+    }
+  }
+
   private retryLater(computerKey: string): void {
     this.clearRetry()
     const delay = RETRY_MS[Math.min(this.attempt, RETRY_MS.length - 1)]
@@ -360,9 +409,10 @@ export class Session {
       this.showCached(computerKey)
     }
     this.changed()
+    const attempts = computerUrls(computer.hosts, computer.port, computer.bridges)
     try {
       const link = await connectMobile({
-        urls: computerUrls(computer.hosts, computer.port, computer.bridges), mode: 'connect', staticKey: key,
+        urls: attempts, mode: 'connect', staticKey: key,
         computerKey: base64UrlDecode(computerKey), hello: this.platform.hello, random: this.platform.random, socket: this.platform.socket
       })
       if (this.generation !== generation || this.current !== computerKey) {
@@ -376,14 +426,32 @@ export class Session {
         this.revoked()
         return
       }
+      const failure = asError(error)
+      this.lastConnectError = failure.message
+      this.lastConnectAttempts = attempts
       this.status = 'offline'
-      this.changed()
+      if (this.phoneAccessOff.has(computerKey)) {
+        // The computer turned phone access off: wait for the user or the app coming back.
+        this.connectNotice = say('phone_access_off')
+        this.tell(this.connectNotice)
+        return
+      }
+      this.connectNotice = connectFailureText(failure, attempts)
+      this.tell(this.connectNotice)
       this.retryLater(computerKey)
     }
   }
 
   private revoked(): void {
-    if (this.current !== null) this.platform.store.deleteFile(cacheName(this.current))
+    if (this.current !== null) {
+      this.platform.store.deleteFile(cacheName(this.current))
+      this.phoneAccessOff.delete(this.current)
+      this.savePhoneAccessOff()
+    }
+    if (this.connectNotice !== null && this.notice === this.connectNotice) this.notice = null
+    this.connectNotice = null
+    this.lastConnectError = null
+    this.lastConnectAttempts = []
     this.status = 'revoked'
     this.clearHeld()
     this.changed()
@@ -393,9 +461,17 @@ export class Session {
     const rpc = new RpcClient(link)
     this.rpc = rpc
     this.attempt = 0
+    this.phoneAccessOff.delete(computer.key)
+    this.savePhoneAccessOff()
+    if (this.connectNotice !== null && this.notice === this.connectNotice) this.notice = null
+    this.connectNotice = null
+    this.lastConnectError = null
+    this.lastConnectAttempts = []
     const welcome = link.welcome
     const hosts: string[] = []
-    for (const host of (welcome.hosts ?? []).concat(computer.hosts)) {
+    // Where the computer says it can be reached now is believed: old addresses can belong to
+    // another machine, or be gone and fail every connect. Keep them only for an older computer.
+    for (const host of (welcome.hosts ?? computer.hosts)) {
       if (hosts.indexOf(host) < 0 && hosts.length < 16) hosts.push(host)
     }
     // A computer that says which bridges it has is believed: one it left would only fail.
@@ -493,6 +569,18 @@ export class Session {
       this.rpc = null
       if (reason === 'revoked') {
         this.revoked()
+        return
+      }
+      if (reason === 'shutdown') {
+        // The computer turned phone access off: no polling every 30 seconds. A foreground or a
+        // manual connect tries once more, and succeeds once access is back on.
+        this.phoneAccessOff.add(computer.key)
+        this.savePhoneAccessOff()
+        this.clearRetry()
+        this.welcome = null
+        this.status = 'offline'
+        this.connectNotice = say('phone_access_off')
+        this.tell(this.connectNotice)
         return
       }
       this.status = 'offline'
@@ -1256,7 +1344,7 @@ export class Session {
         if (rpc === null || this.rpc !== rpc) throw new Error(say('offline'))
         const conversation = this.conversations.get(id)
         const taskId = conversation?.taskId
-        if (taskId && (conversation.sessionId === null || this.tasks.get(taskId)?.status !== 'running')) {
+        if (taskId && (conversation.sessionId === null || conversation.planOnly === true || this.tasks.get(taskId)?.status !== 'running')) {
           if (this.welcome === null || this.welcome.features.indexOf('mobile-task-chat-resume') < 0) {
             update('notSent', say('task_chat_resume_unsupported'))
             return
@@ -1418,6 +1506,8 @@ export class Session {
 
   forget(computerKey: string): void {
     this.platform.store.deleteFile(cacheName(computerKey))
+    this.phoneAccessOff.delete(computerKey)
+    this.savePhoneAccessOff()
     if (this.current === computerKey) {
       // The computer is told to stop pushing here before the link closes, but not waited on long.
       const rpc = this.rpc
@@ -1431,6 +1521,8 @@ export class Session {
       }
       this.current = null
       this.status = 'idle'
+      this.lastConnectError = null
+      this.lastConnectAttempts = []
       this.clearHeld()
     }
     this.saveComputers(this.computers.filter((each: Computer) => each.key !== computerKey))
