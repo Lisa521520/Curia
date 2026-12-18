@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcError, base64Url, createRpcClient, encodeChatLink, encodePairingCode, MOBILE_PROTOCOL_VERSION, type Conversation, type Task } from '@antumi/protocol'
-import type { MobileConnection, MobileConnectOptions } from '@antumi/protocol/mobile'
+import { MobileConnectError, type MobileConnection, type MobileConnectOptions } from '@antumi/protocol/mobile'
 import type { NotificationTarget } from './conversation-notifications'
 
 type ServiceEvent = { owner: number; type: 'started' | 'stopped' | 'network' }
@@ -293,6 +293,73 @@ describe('task actions from the Android session', () => {
 })
 
 describe('phone link ownership', () => {
+  it('replaces saved hosts with the ones the computer says are current', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, hosts: ['old.example'] }] })
+    const phone = link()
+    phone.connection.welcome.hosts = ['new.example']
+    transport.mockResolvedValueOnce(phone.connection)
+    try {
+      await session.connect(computer.key)
+      expect(session.useSession.getState().computers[0]?.hosts).toEqual(['new.example'])
+      await vi.waitFor(() => expect(saveComputers).toHaveBeenLastCalledWith([expect.objectContaining({ hosts: ['new.example'] })]))
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('keeps saved hosts for a computer that does not say where it is now', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, hosts: ['old.example'] }] })
+    const phone = link()
+    transport.mockResolvedValueOnce(phone.connection)
+    try {
+      await session.connect(computer.key)
+      expect(session.useSession.getState().computers[0]?.hosts).toEqual(['old.example'])
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('waits for the user after the computer turns phone access off', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const live = link()
+    transport.mockResolvedValueOnce(live.connection)
+    try {
+      await session.connect(computer.key)
+      expect(session.useSession.getState().status).toBe('online')
+      live.ended.resolve('shutdown')
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('disconnected'))
+      await vi.waitFor(() => expect(session.useSession.getState().computers[0]?.paused).toBe('disconnected'))
+      expect(session.useSession.getState().notice).toMatch(/手机接入|phone access/i)
+      await new Promise((resolve) => setTimeout(resolve, 1_100))
+      expect(transport).toHaveBeenCalledTimes(1)
+      const again = link()
+      transport.mockResolvedValueOnce(again.connection)
+      foreground('active')
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('online'))
+      expect(transport).toHaveBeenCalledTimes(2)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('reports the failed addresses and reason instead of only going offline', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, hosts: ['one.example', 'two.example'] }] })
+    transport.mockRejectedValueOnce(new MobileConnectError('cannot reach ws://one.example:8000/', 'unreachable'))
+    try {
+      await session.connect(computer.key)
+      expect(session.useSession.getState().status).toBe('offline')
+      expect(session.useSession.getState().lastConnectAttempts).toEqual(['ws://one.example:8000/', 'ws://two.example:8000/'])
+      expect(session.useSession.getState().lastConnectError).toContain('cannot reach')
+      expect(session.useSession.getState().notice).toMatch(/one\.example/)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
   it.each(['active', 'background', null])('restores saved background connection from boot when AppState is %s', async (initial) => {
     vi.mocked(loadComputers).mockResolvedValueOnce([computer])
     vi.mocked(loadSettings).mockResolvedValueOnce({ lock: false, backgroundConnection: true, conversationAlerts: false })

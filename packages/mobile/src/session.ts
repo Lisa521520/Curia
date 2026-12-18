@@ -84,6 +84,9 @@ type State = {
   deliveries: Record<string, ChatDelivery[]>
   // A short message for the user, shown once.
   notice: string | null
+  // Why the last connect did not work, and the addresses it tried; cleared once connected.
+  lastConnectError: string | null
+  lastConnectAttempts: string[]
 }
 
 export const useSession = create<State>()(() => ({
@@ -102,7 +105,9 @@ export const useSession = create<State>()(() => ({
   usage: null,
   drafts: {},
   deliveries: {},
-  notice: null
+  notice: null,
+  lastConnectError: null,
+  lastConnectAttempts: []
 }))
 
 const PAGE_LIMIT = 200
@@ -136,6 +141,9 @@ let routeTarget: NotificationTarget | null = null
 let pushRevocation = 0
 let resolvingTarget: NotificationTarget | null = null
 const forgetting = new Set<string>()
+// Computers that turned phone access off: retries wait for the user or the app coming back.
+const phoneAccessOff = new Set<string>()
+let lastReportedFailure = ''
 
 function hello(): MobileHello {
   return {
@@ -172,6 +180,38 @@ function say(text: string): void {
   useSession.setState({ notice: text })
 }
 
+// Why a connect failed, in the phone's own words; a protocol message can be English.
+function connectReason(error: unknown): string {
+  if (error instanceof MobileConnectError) {
+    switch (error.reason) {
+      case 'unreachable': return t('connectUnreachable')
+      case 'timeout': return t('connectTimeout')
+      case 'wrong-computer': return t('connectWrongComputer')
+      case 'protocol': return t('connectProtocol')
+      case 'rejected': return t('revoked')
+    }
+  }
+  return failure(error)
+}
+
+function attemptsText(attempts: readonly string[]): string {
+  const shown = attempts.slice(0, 3).join(' · ')
+  return attempts.length > 3 ? `${shown} …` : shown
+}
+
+// Keep what failed and where for the diagnostics the offline state shows; the toast is not
+// repeated for the same automatic retry, but a manual attempt always answers.
+function reportConnectFailure(error: unknown, attempts: readonly string[], force: boolean): void {
+  const text = t('connectFailed', { reason: connectReason(error), hosts: attemptsText(attempts) })
+  useSession.setState({
+    lastConnectError: error instanceof Error ? error.message : String(error),
+    lastConnectAttempts: [...attempts]
+  })
+  if (!force && text === lastReportedFailure) return
+  lastReportedFailure = text
+  say(text)
+}
+
 async function updateComputers(change: (computers: Computer[]) => Computer[]): Promise<void> {
   const computers = change(useSession.getState().computers)
   useSession.setState({ computers })
@@ -200,6 +240,13 @@ export async function boot(): Promise<void> {
     if (state === 'active') {
       if (backgroundAt !== null && useSession.getState().settings.lock && Date.now() - backgroundAt > 60_000) useSession.setState({ locked: true })
       backgroundAt = null
+      // Phone access was turned off by the computer: try once when the app comes back rather than
+      // polling a closed port forever.
+      const current = useSession.getState().current
+      if (current !== null && phoneAccessOff.has(current) && useSession.getState().status === 'disconnected') {
+        const computer = computerOf()
+        if (computer?.paused === 'disconnected') void connect(computer.key)
+      }
       startBackgroundConnection()
       resumeLink()
     } else {
@@ -224,7 +271,7 @@ export async function boot(): Promise<void> {
 export function openComputer(computerKey: string): boolean {
   const { computers, current, status } = useSession.getState()
   if (forgetting.has(computerKey) || !computers.some((computer) => computer.key === computerKey)) return false
-  if (computerKey !== current || status === 'offline' || status === 'idle') void connect(computerKey)
+  if (computerKey !== current || status === 'offline' || status === 'idle' || (status === 'disconnected' && phoneAccessOff.has(computerKey))) void connect(computerKey)
   return true
 }
 
@@ -414,9 +461,9 @@ function probe(link: MobileConnection): void {
 }
 
 function scheduleProbe(link: MobileConnection): void {
-  if (useSession.getState().backgroundState === 'running') {
-    cancelProbe = scheduleLink(() => { if (connection === link) probe(link) }, 60_000)
-  }
+  // Foreground links need the same check as background ones: a network handoff can leave a socket
+  // that never closes, and a call with no timeout would otherwise wait forever.
+  if (connection === link) cancelProbe = scheduleLink(() => { if (connection === link) probe(link) }, 60_000)
 }
 
 function resumeLink(): void {
@@ -436,7 +483,7 @@ function retryLater(computerKey: string): void {
   const owner = generation
   cancelRetry = scheduleLink(() => {
     const computer = computerOf()
-    if (owner === generation && computer?.key === computerKey && !computer.paused && mayConnect()) void connectComputer(computer, false)
+    if (owner === generation && computer?.key === computerKey && !computer.paused && !phoneAccessOff.has(computerKey) && mayConnect()) void connectComputer(computer, false)
   }, delay)
 }
 
@@ -468,11 +515,12 @@ function suspendLink(): void {
 export async function disconnect(): Promise<void> {
   pairing?.cancel()
   const computer = computerOf()
+  if (computer) phoneAccessOff.delete(computer.key)
   if (computer) clearConversationNotices(computer.key)
   closeLink()
   stopBackground()
   if (!computer || computer.paused === 'revoked') return
-  useSession.setState({ status: 'disconnected', welcome: null, usage: null })
+  useSession.setState({ status: 'disconnected', welcome: null, usage: null, lastConnectError: null, lastConnectAttempts: [] })
   await updateComputers((computers) => computers.map((each) => each.key === computer.key ? { ...each, paused: 'disconnected' } : each))
     .catch(() => say(t('settingsSaveFailed')))
 }
@@ -520,10 +568,11 @@ async function connectComputer(computer: Computer, explicit: boolean): Promise<v
     watched.clear()
     opened.length = 0
   }
+  const attempts = urls(computer)
   try {
     if (switching) await showCached(computerKey, owner)
     if (generation !== owner) return
-    const link = await connectMobile({ urls: urls(computer), mode: 'connect', staticKey, computerKey: base64Url.decode(computerKey), hello: hello(), unsupportedItemText: t('unsupported'), signal: abort.signal, schedule: scheduleLink })
+    const link = await connectMobile({ urls: attempts, mode: 'connect', staticKey, computerKey: base64Url.decode(computerKey), hello: hello(), unsupportedItemText: t('unsupported'), signal: abort.signal, schedule: scheduleLink })
     if (generation !== owner) {
       link.close()
       return
@@ -537,23 +586,37 @@ async function connectComputer(computer: Computer, explicit: boolean): Promise<v
       revoked(computerKey)
       return
     }
+    // The computer turned phone access off: this attempt is the one the user or the foreground
+    // asked for. Keep the state quiet instead of polling a closed port.
+    if (phoneAccessOff.has(computerKey)) {
+      clearRetry()
+      stopBackground()
+      useSession.setState({ status: 'disconnected', welcome: null })
+      void updateComputers((computers) => computers.map((each) => each.key === computerKey ? { ...each, paused: 'disconnected' } : each)).catch(() => {})
+      say(t('phoneAccessOff'))
+      return
+    }
+    reportConnectFailure(error, attempts, explicit)
     useSession.setState({ status: 'offline' })
     retryLater(computerKey)
   }
 }
 
 function revoked(computerKey: string): void {
+  phoneAccessOff.delete(computerKey)
   clearConversationNotices(computerKey)
   closeLink()
   stopBackground()
   dropCache(computerKey)
   forgetPush(computerKey)
-  useSession.setState({ status: 'revoked', welcome: null, conversations: {}, tasks: {}, chats: {}, providers: [], usage: null, drafts: {}, deliveries: {} })
+  useSession.setState({ status: 'revoked', welcome: null, conversations: {}, tasks: {}, chats: {}, providers: [], usage: null, drafts: {}, deliveries: {}, lastConnectError: null, lastConnectAttempts: [] })
   void updateComputers((computers) => computers.map((each) => each.key === computerKey ? { ...each, paused: 'revoked' } : each)).catch(() => {})
 }
 
 async function connected(link: MobileConnection, computer: Computer): Promise<void> {
   connection = link
+  phoneAccessOff.delete(computer.key)
+  lastReportedFailure = ''
   images.clear()
   const updates = new LiveListUpdates<Conversation>()
   const tasks = new LiveListUpdates<Task>()
@@ -561,13 +624,15 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
   taskUpdates = tasks
   attempt = 0
   const { welcome } = link
-  const hosts = [...new Set([...(welcome.hosts ?? []), ...computer.hosts])].slice(0, 16)
+  // A computer that says where it can be reached now is believed: old addresses can belong to
+  // another machine, or simply be gone and fail every connect. Keep them only when it does not say.
+  const hosts = [...new Set(welcome.hosts ?? computer.hosts)].slice(0, 16)
   // A computer that says which bridges it has is believed: one it left would only fail.
   const bridges = welcome.bridges ?? computer.bridges
   void updateComputers((computers) => computers.map((each) => each.key === computer.key
     ? { ...each, name: welcome.computer, deviceId: welcome.deviceId, access: welcome.access, hosts, bridges, lastOnlineAt: Date.now() }
     : each)).catch(() => {})
-  useSession.setState({ status: 'online', welcome })
+  useSession.setState({ status: 'online', welcome, lastConnectError: null, lastConnectAttempts: [] })
   link.on('conversations.workFailed', (notice) => {
     const target = { computer: computer.key, pairedAt: computer.pairedAt, conversation: notice.conversationId }
     if (connection !== link || !mayShowNotice(target.conversation) || !samePairing(target, computerOf() ?? undefined)) return
@@ -647,6 +712,15 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
     clearProbe()
     if (reason === 'revoked') {
       revoked(computer.key)
+      return
+    }
+    if (reason === 'shutdown') {
+      phoneAccessOff.add(computer.key)
+      clearRetry()
+      stopBackground()
+      useSession.setState({ status: 'disconnected', welcome: null })
+      void updateComputers((computers) => computers.map((each) => each.key === computer.key ? { ...each, paused: 'disconnected' } : each)).catch(() => {})
+      say(t('phoneAccessOff'))
       return
     }
     useSession.setState({ status: 'offline' })
@@ -1261,6 +1335,8 @@ export async function pair(text: string, onCode: (code: string) => void, route: 
       return t('pairingCancelled')
     }
     pairing = null
+    phoneAccessOff.delete(code.key)
+    lastReportedFailure = ''
     clearConversationNotices()
     closeLink()
     stopBackground()
@@ -1271,7 +1347,7 @@ export async function pair(text: string, onCode: (code: string) => void, route: 
     void updateComputers((computers) => [computer, ...computers.filter((each) => each.key !== code.key)]).catch(() => say(t('settingsSaveFailed')))
     watched.clear()
     opened.length = 0
-    useSession.setState({ current: code.key, status: 'connecting', welcome: null, conversations: {}, tasks: {}, chats: {}, providers: [], usage: null, drafts: {}, deliveries: {} })
+    useSession.setState({ current: code.key, status: 'connecting', welcome: null, conversations: {}, tasks: {}, chats: {}, providers: [], usage: null, drafts: {}, deliveries: {}, lastConnectError: null, lastConnectAttempts: [] })
     startBackgroundConnection()
     if (mayConnect()) void connected(link, computer)
     else {
@@ -1307,6 +1383,7 @@ export async function forget(computerKey: string): Promise<void> {
   forgetting.add(computerKey)
   const current = useSession.getState().current === computerKey
   if (pairing?.computer === computerKey) pairing.cancel()
+  if (current) phoneAccessOff.delete(computerKey)
   // Keep the old transport only long enough to unregister on the computer.
   const link = current ? detachLink() : null
   const closed = link ? unregisterPush(link).finally(() => link.close()) : undefined
