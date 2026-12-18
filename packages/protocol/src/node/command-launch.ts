@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { execFileSync } from 'node:child_process'
-import { accessSync, constants, readFileSync, readlinkSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 // What a launch reads of the machine; tests stand in a Windows one on any OS.
@@ -28,16 +28,33 @@ const CODEX_PACKAGE_FAMILY = 'OpenAI.Codex_2p2nqsd0c76g0'
 // Only the registered official desktop package, not an arbitrary similarly named folder.
 const CODEX_PACKAGE_DIR = /^[a-z]:\\(?:[^\\]+\\)*WindowsApps\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_(?:x64|arm64|x86)__2p2nqsd0c76g0$/i
 
+function registeredCodexBinary(host: LaunchHost): string | null {
+  const registered = host.codexMsix?.registeredLocation()
+  if (!registered || !CODEX_PACKAGE_DIR.test(registered)) return null
+  const executable = path.win32.join(registered, 'app', 'resources', 'codex.exe')
+  return host.isExecutable(executable) ? executable : null
+}
+
+let codexRegistration: { at: number; location: string | null } | undefined
+
 function registeredCodexLocation(): string | null {
   if (process.platform !== 'win32' || !process.env.SystemRoot) return null
+  const local = process.env.LOCALAPPDATA
+  // Avoid starting PowerShell on every environment check when this machine has never had Codex.
+  if (!local || (!existsSync(path.win32.join(local, 'OpenAI', 'Codex')) && !existsSync(path.win32.join(local, 'Packages', CODEX_PACKAGE_FAMILY)))) return null
+  const now = Date.now()
+  if (codexRegistration && now - codexRegistration.at < 10_000) return codexRegistration.location
+  let location: string | null = null
   try {
     const shell = path.win32.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
-    return execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
+    location = execFileSync(shell, ['-NoProfile', '-NonInteractive', '-Command',
       `Get-AppxPackage -Name OpenAI.Codex | Where-Object { $_.PackageFamilyName -eq '${CODEX_PACKAGE_FAMILY}' } | Sort-Object Version -Descending | Select-Object -First 1 -ExpandProperty InstallLocation`
-    ], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 16 * 1024 }).trim()
+    ], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 16 * 1024 }).trim() || null
   } catch {
-    return null
+    location = null
   }
+  codexRegistration = { at: now, location }
+  return location
 }
 
 function resolveStaleCodexLink(file: string, host: LaunchHost): string | null {
@@ -122,13 +139,15 @@ export function resolveCommand(command: string, cwd: string, env: NodeJS.Process
       if (host.isExecutable(file)) return file
     }
   }
-  // A Windows desktop update can leave the user's WinGet link dangling. Prefer every regular
-  // PATH candidate; only recover the verified official package link, never a different command.
+  // A Windows desktop update can leave the user's WinGet link dangling, and the Store app may not
+  // leave a link at all. Prefer every regular PATH candidate; then recover the verified dangling
+  // link; finally use the registered official package's bundled CLI, never a different command.
   if (windows && /^(?:codex|codex\.exe)$/i.test(command) && spellings.some((name) => name.toLowerCase() === 'codex.exe')) {
     for (const dir of dirs) {
       const recovered = resolveStaleCodexLink(paths.join(dir, 'codex.exe'), host)
       if (recovered) return recovered
     }
+    return registeredCodexBinary(host)
   }
   return null
 }
@@ -257,7 +276,9 @@ function resolveWindowsShim(file: string, args: readonly string[], env: NodeJS.P
   if (shim?.kind === 'dsh-desktop') {
     const exe = path.win32.resolve(dir, shim.exe)
     const script = path.win32.resolve(dir, shim.script)
-    return /\.exe$/i.test(exe) && host.isFile(exe) && host.isFile(script)
+    // The CLI script sits inside the desktop app's app.asar, which plain Node cannot stat.
+    // The shim itself names it and the app executable is the real launch target.
+    return /\.exe$/i.test(exe) && host.isFile(exe)
       ? { file: exe, args: ['--expose-internals', script, ...args], env: { ...env, ELECTRON_RUN_AS_NODE: '1' } }
       : null
   }

@@ -20,7 +20,7 @@ const PNPM_SHIM = [
   '  node  "%~dp0\\..\\@anthropic-ai\\claude-code\\cli.js" %*', ')'
 ].join('\r\n')
 
-// What DeepSeek Harness desktop 0.3 ships as its dsh.cmd (Electron as Node with the headless CLI).
+// What DeepSeek Harness desktop 0.2.2 ships as its dsh.cmd (Electron as Node with the headless CLI).
 const DSH_DESKTOP_SHIM = [
   '@echo off', 'setlocal DisableDelayedExpansion', 'set "ELECTRON_RUN_AS_NODE=1"',
   '"%~dp0..\\..\\..\\..\\DeepSeek Harness.exe" --expose-internals "%~dp0..\\..\\..\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js" %*',
@@ -65,8 +65,7 @@ describe('planLaunch on Windows', () => {
   it('runs the DeepSeek Harness desktop CLI through its own exe with ELECTRON_RUN_AS_NODE', () => {
     const host = windows({
       'C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd': DSH_DESKTOP_SHIM,
-      'C:\\DSH\\DeepSeek Harness.exe': '',
-      'C:\\DSH\\resources\\app.asar\\dsh\\node_modules\\@deepseek-ai\\dsh-desktop-host\\lib\\cli.js': ''
+      'C:\\DSH\\DeepSeek Harness.exe': ''
     })
     expect(planLaunch('C:\\DSH\\resources\\runtime\\cli\\bin\\dsh.cmd', ['--version'], 'C:\\work', env, host)).toEqual({
       file: 'C:\\DSH\\DeepSeek Harness.exe',
@@ -172,23 +171,26 @@ describe('Windows Codex desktop update', () => {
     expect(host.codexMsix.registeredLocation).not.toHaveBeenCalled()
   })
 
-  it('does not substitute another command, arbitrary explicit path or a different PATH link', () => {
+  it('does not substitute another command or an arbitrary explicit path', () => {
     const host = machine()
     for (const command of ['claude', links + '\\codex.exe']) {
       expect(resolveCommand(command, 'C:\\work', env, host)).toBeNull()
     }
-    expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, host)).toBeNull()
     expect(host.codexMsix.registeredLocation).not.toHaveBeenCalled()
   })
 
-  it('requires an official old link, official registration and a real executable', () => {
+  it('finds the registered Codex desktop CLI when no codex is on PATH', () => {
+    const host = machine()
+    expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, host)).toBe(executable)
+    expect(host.codexMsix.registeredLocation).toHaveBeenCalledOnce()
+  })
+
+  it('uses only a real executable from an official registered Codex package as fallback', () => {
     for (const host of [
-      machine({ [executable]: '' }, null),
-      machine({ [executable]: '' }, old.replace('2p2nqsd0c76g0', 'fakepublisher')),
-      machine({ [executable]: '' }, old, 'C:\\untrusted'),
-      machine({}),
-      machine({ [old]: '', [executable]: '' })
-    ]) expect(resolveCommand('codex', 'C:\\work', env, host)).toBeNull()
+      machine({}, null, null),
+      machine({}, null, 'C:\\untrusted'),
+      machine({}, null, current)
+    ]) expect(resolveCommand('codex', 'C:\\work', { PATH: 'C:\\elsewhere' }, host)).toBeNull()
   })
 })
 
