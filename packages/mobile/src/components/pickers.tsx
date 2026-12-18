@@ -57,7 +57,7 @@ export function AgentPicker({ title, agents, agent, onPick, failed = false, onRe
         {agents?.map((kind) => {
           const selected = kind === agent
           return (
-            <Pressable key={kind} onPress={() => { tap(); onPick(kind) }} style={[styles.agent, { backgroundColor: selected ? theme.accentSoft : theme.surface, borderColor: selected ? theme.accent : theme.border }]}>
+            <Pressable key={kind} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => { tap(); onPick(kind) }} style={[styles.agent, { backgroundColor: selected ? theme.accentSoft : theme.surface, borderColor: selected ? theme.accent : theme.border }]}>
               <AgentMark agent={kind} size={16} color={selected ? theme.accent : theme.text} />
               <Text style={[type.secondary, styles.agentName, { color: selected ? theme.accent : theme.text }]}>{agentName(kind)}</Text>
             </Pressable>

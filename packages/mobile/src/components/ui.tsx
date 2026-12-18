@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Image, Pressable, RefreshControl, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native'
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller'
+import { KeyboardAwareScrollView, useKeyboardState } from 'react-native-keyboard-controller'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import { ChevronDown, ChevronLeft, ChevronRight, CloudOff, type LucideIcon } from 'lucide-react-native'
@@ -339,6 +339,8 @@ function LinkBanner({ inset = false }: { inset?: boolean }) {
 function NoticeToast() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
+  // With the keyboard up, the window's bottom is covered: the toast rides above it, as the composer does.
+  const keyboard = useKeyboardState((state) => state.height)
   const notice = useSession((s) => s.notice)
   useEffect(() => {
     if (!notice) return
@@ -347,7 +349,7 @@ function NoticeToast() {
   }, [notice])
   if (!notice) return null
   return (
-    <Pressable onPress={dismissNotice} style={[styles.toast, { backgroundColor: theme.text, bottom: insets.bottom + 96 }]} accessibilityLiveRegion="assertive">
+    <Pressable onPress={dismissNotice} style={[styles.toast, { backgroundColor: theme.text, bottom: (keyboard > 0 ? keyboard : insets.bottom) + 96 }]} accessibilityLiveRegion="assertive">
       <Text style={[type.secondary, { color: theme.bg }]}>{notice}</Text>
     </Pressable>
   )

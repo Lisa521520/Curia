@@ -1,8 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import { ActivityIndicator, Animated, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { useKeyboardState } from 'react-native-keyboard-controller'
 import {
-  Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, FilePen, FileText, Globe, Hand, Info, ListChecks, RotateCcw, Search, ShieldQuestion, Terminal, Users, Wrench,
+  Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleX, FilePen, FileText, Globe, Hand, ImageOff, Info, ListChecks, RotateCcw, Search, ShieldQuestion, Terminal, Users, Wrench,
   type LucideIcon
 } from 'lucide-react-native'
 import {
@@ -38,22 +39,46 @@ export type Tool = Extract<ChatItem, { kind: 'tool' }>
 export function ChatImageView({ image, size }: { image: ChatImage; size?: number }) {
   const theme = useTheme()
   const [uri, setUri] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const status = useSession((state) => state.status)
   const computer = useSession((state) => state.current)
   useEffect(() => {
     // A cached chat can render while offline: imageUri answers from what it has, or waits to be
     // asked again when the link or computer changes.
     let live = true
-    void imageUri(image.id).then((loaded) => { if (live && loaded !== null) setUri(loaded) })
+    setFailed(false)
+    void imageUri(image.id).then((loaded) => {
+      if (!live) return
+      if (loaded !== null) setUri(loaded)
+      else setFailed(true)
+    })
     return () => { live = false }
-  }, [image.id, status, computer])
+  }, [image.id, status, computer, attempt])
   const [viewing, setViewing] = useState(false)
   const width = size ?? Math.min(220, image.width)
   const height = size ?? (width * image.height) / image.width
+  const compact = size !== undefined && size <= 56
+  const retry = () => {
+    setUri(null)
+    setFailed(false)
+    setAttempt((count) => count + 1)
+  }
   return (
     <>
-      <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('viewImage')} disabled={!uri} onPress={() => setViewing(true)} style={[styles.image, { width, height, backgroundColor: theme.raised }]}>
-        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <ActivityIndicator color={theme.text3} />}
+      <Pressable
+        accessibilityRole={failed ? 'button' : 'imagebutton'}
+        accessibilityLabel={failed ? t('retry') : t('viewImage')}
+        disabled={!uri && !failed}
+        onPress={() => { if (failed) retry(); else if (uri) setViewing(true) }}
+        style={[styles.image, { width, height, backgroundColor: theme.raised }]}
+      >
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : failed ? (
+          <>
+            <ImageOff size={compact ? 18 : 22} color={theme.textMuted} strokeWidth={1.8} />
+            <Text style={[type.micro, { color: theme.textMuted }]}>{t('retry')}</Text>
+          </>
+        ) : <ActivityIndicator color={theme.text3} />}
       </Pressable>
       {viewing && uri ? <ImageViewer uri={uri} width={image.width} height={image.height} onClose={() => setViewing(false)} /> : null}
     </>
@@ -331,8 +356,11 @@ type DockScroll = ComponentRef<typeof ScrollView>
 
 function DockBody({ children, ref }: { children: ReactNode; ref?: Ref<DockScroll> }) {
   const { height } = useWindowDimensions()
+  // With the keyboard open, what is left above it is the room for the request; the answers below stay in reach.
+  const keyboard = useKeyboardState((state) => state.height)
+  const maxHeight = Math.max(120, Math.min(height * 0.5, height - keyboard - 300))
   return (
-    <ScrollView ref={ref} style={[styles.dockBody, { maxHeight: height * 0.5 }]} contentContainerStyle={styles.dockBodyContent} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+    <ScrollView ref={ref} style={[styles.dockBody, { maxHeight }]} contentContainerStyle={styles.dockBodyContent} nestedScrollEnabled keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   )
@@ -380,7 +408,7 @@ export function ApprovalDock({ item, conversation }: { item: Approval; conversat
         {canOperate() && plan && modes.length > 0 ? (
           <View style={styles.chips}>
             {modes.map((each) => (
-              <Pressable key={each} onPress={() => setMode(each)} style={[styles.chip, { backgroundColor: each === mode ? theme.accentSoft : theme.raised }]}>
+              <Pressable key={each} accessibilityRole="button" accessibilityState={{ selected: each === mode }} onPress={() => setMode(each)} style={[styles.chip, { backgroundColor: each === mode ? theme.accentSoft : theme.raised }]}>
                 <Text style={[type.caption, { color: each === mode ? theme.accent : theme.text, fontWeight: '600' }]}>{modeName(conversation.agent, each)}</Text>
               </Pressable>
             ))}
@@ -432,7 +460,7 @@ export function QuestionDock({ item, conversation }: { item: Question; conversat
             const value = option.id ?? option.label
             const chosen = picked[question.id]?.includes(value) ?? false
             return (
-              <Pressable key={value} disabled={!canOperate()} onPress={() => pick(question.id, value, question.multiSelect)}
+              <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: chosen, disabled: !canOperate() }} disabled={!canOperate()} onPress={() => pick(question.id, value, question.multiSelect)}
                 style={[styles.option, { backgroundColor: chosen ? theme.accentSoft : theme.raised }]}>
                 <View style={styles.flex}>
                   <Text style={[type.secondary, { color: theme.text, fontWeight: '600' }]}>{option.label}</Text>
@@ -565,7 +593,7 @@ export function WorkingLine({ doing }: { doing: string | null }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  image: { borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  image: { borderRadius: radius.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 2 },
   userRow: { alignItems: 'flex-end', gap: space.xs },
   userImages: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, justifyContent: 'flex-end' },
   bubble: { maxWidth: '86%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderBottomRightRadius: 6 },
@@ -594,13 +622,14 @@ const styles = StyleSheet.create({
   reasoning: { gap: space.xs },
   reasoningHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   requestLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: 10 },
-  dock: { marginHorizontal: space.md, marginBottom: space.sm, borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md },
+  // Shrinks the scrolling body (not the answers or the composer) when the keyboard leaves too little room.
+  dock: { marginHorizontal: space.md, marginBottom: space.sm, borderRadius: radius.xl, borderWidth: StyleSheet.hairlineWidth, padding: space.lg, gap: space.md, flexShrink: 1 },
   dockHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   dockIcon: { width: 26, height: 26, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   dockLabel: { fontWeight: '700' },
   detail: { borderRadius: radius.sm, padding: space.sm, overflow: 'hidden' },
   plan: { borderRadius: radius.md, padding: space.md },
-  dockBody: { flexGrow: 0 },
+  dockBody: { flexGrow: 0, flexShrink: 1 },
   dockBodyContent: { gap: space.md },
   dockActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'flex-end' },
   dockButton: { minHeight: 42, flexGrow: 1 },
