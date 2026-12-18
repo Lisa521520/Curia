@@ -20,7 +20,7 @@
 **摸清这些信息**，后面每一步都会用到：
 
 - 启动命令和参数；需要哪些环境变量。
-- 它有哪些权限或审批模式（询问、自动接受编辑、规划、全部放行……）。
+- 它有哪些权限或审批模式（逐项确认、自动接受编辑、计划模式、全部放行……）。
 - 会话：能否恢复、是否绑定启动目录、能否从某一轮分叉。
 - 怎么登录、怎么判断已登录；怎么列出模型。
 - 审批、提问和计划审批在协议里长什么样。
@@ -42,9 +42,9 @@ descriptor 是纯数据，core、桌面端和手机端共用。
 2. 新建 `packages/protocol/src/agents/<id>.ts`，导出一个 `AgentDescriptor`。从 `kimi.ts` 复制改起最快。主要字段：
    - `label`、`cli`：显示名和用户自己在终端里运行的命令。
    - `setup`：凭据来源，`'account'`（自己登录）、`'provider'`（模型服务商）或 `'first-use'`。
-   - `modes`：Curia 的权限模式（`ask`、`acceptEdits`、`plan`、`auto`、`readOnly`、`bypass`）里它有哪些，以及在它的用户眼里叫什么。没有的模式不写。
+   - `modes`：Curia 的权限模式（`ask`、`acceptEdits`、`plan`、`auto`、`readOnly`、`bypass`）里它有哪些，以及界面上叫什么。通用的审批设置统一用「逐项确认」「自动接受编辑」「计划模式」「全部放行」；只有它自己的原生模式（如 Cursor 的 Agent/Ask、OpenCode 的 Build）才保留原生名称。没有的模式不写。
    - `startModes`、`defaultStartMode`：新会话可选的起始模式和默认模式。
-   - `discussionMode`：群聊成员和分析事项时用的只读模式；`readOnlyMode`：团队里只读成员用的模式（不能是规划模式）。
+   - `discussionMode`：群聊成员和分析事项时用的只读模式；`readOnlyMode`：团队里只读成员用的模式（不能是计划模式）。
    - `capabilities`：能否无人值守（定时、例程）、能否全部放行、是否加载 Curia 的技能和用户的 MCP 服务器等。拿不准的先写 `false`。
    - `environment`：作用说明、安装命令、登录提示。`usageWhere`：去哪里看用量。
    - `translations.en`：界面是中英双语，`modes`、`environment`、`usageWhere` 的英文写在这里。

@@ -20,7 +20,7 @@ Before you start, open an issue on GitHub (Settings → External agents → Open
 **Find out the following**; every later step uses it:
 
 - The start command and its arguments; any environment variables it needs.
-- Its permission or approval modes (ask, accept edits, plan, bypass…).
+- Its permission or approval modes (ask each time, accept edits, plan mode, allow everything…).
 - Sessions: can they be resumed, are they bound to the folder they started in, can one be forked from a turn.
 - How to sign in and how to tell it is signed in; how to list models.
 - What approvals, questions and plan reviews look like on the wire.
@@ -42,9 +42,9 @@ The descriptor is plain data shared by core, the desktop app and the phone app.
 2. Create `packages/protocol/src/agents/<id>.ts` exporting an `AgentDescriptor`. Copying `kimi.ts` is the quickest start. The main fields:
    - `label`, `cli`: the display name, and the command users run themselves in a terminal.
    - `setup`: where credentials come from: `'account'` (it signs in itself), `'provider'` (a model provider) or `'first-use'`.
-   - `modes`: which of Curia's permission modes (`ask`, `acceptEdits`, `plan`, `auto`, `readOnly`, `bypass`) it has, named as its own users know them. Leave out the ones it lacks.
+   - `modes`: which of Curia's permission modes (`ask`, `acceptEdits`, `plan`, `auto`, `readOnly`, `bypass`) it has, and what the UI calls them. Shared approval settings use the common names (Ask each time, Accept edits, Plan mode, Allow everything); only genuinely native modes (Cursor's Agent/Ask, OpenCode's Build) keep their own names. Leave out the ones it lacks.
    - `startModes`, `defaultStartMode`: the modes a new conversation can start in, and the default.
-   - `discussionMode`: the read-only mode for group chat members and issue analysis; `readOnlyMode`: the mode for a team's read-only members (not a planning mode).
+   - `discussionMode`: the read-only mode for group chat members and issue analysis; `readOnlyMode`: the mode for a team's read-only members (not plan mode).
    - `capabilities`: whether it can run unattended (schedules, routines), bypass approvals, load Curia's skills and the user's MCP servers, and so on. When unsure, start with `false`.
    - `environment`: what it is for, how to install it, how to sign in. `usageWhere`: where to check usage.
    - `translations.en`: the interface is bilingual; the main fields hold Chinese, and the English for `modes`, `environment` and `usageWhere` goes here.
