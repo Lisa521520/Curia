@@ -4,10 +4,10 @@ import type { AgentDescriptor } from './agent-descriptor'
 export const kimi: AgentDescriptor = {
   translations: { en: {
     modes: {
-      ask: { label: 'Ask each time', description: 'Use Kimi Code’s manual approval rules' },
+      ask: { label: 'Ask for approval', description: 'Use Kimi Code’s manual approval rules' },
       plan: { label: 'Plan mode', description: 'Explore code and propose a plan before making changes' },
       auto: { label: 'Automatic', description: 'Kimi Code approves safe operations; other actions still ask' },
-      bypass: { label: 'Allow everything', description: 'Run every tool without approval prompts' }
+      bypass: { label: 'Full access', description: 'Run every tool without approval prompts' }
     },
     environment: {
       role: 'Runs with `kimi acp` in chat. Requires the Node.js version of Kimi Code CLI.',
@@ -22,10 +22,10 @@ export const kimi: AgentDescriptor = {
   setup: 'account',
   proxyPolicy: 'noProxy',
   modes: {
-    ask: { label: '逐项确认', description: '按 Kimi Code 的手动审批规则执行' },
+    ask: { label: '请求批准', description: '按 Kimi Code 的手动审批规则执行' },
     plan: { label: '计划模式', description: '探索代码、制定计划，确认后再修改' },
     auto: { label: '自动判断', description: '由 Kimi Code 自动批准安全操作，其他操作仍会询问' },
-    bypass: { label: '全部放行', description: '所有工具直接运行，不再询问' }
+    bypass: { label: '完全访问', description: '所有工具直接运行，不再询问' }
   },
   startModes: ['ask', 'plan', 'auto'],
   defaultStartMode: 'ask',

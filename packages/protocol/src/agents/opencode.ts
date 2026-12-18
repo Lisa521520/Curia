@@ -8,10 +8,10 @@ export const opencode: AgentDescriptor = {
   translations: { en: {
     modes: {
       ask: { label: 'Build', description: "OpenCode's Build agent, under your OpenCode permission rules (by default it asks nothing)" },
-      acceptEdits: { label: 'Accept edits', description: 'Edit and run commands in the project; anything outside it is refused, not asked' },
+      acceptEdits: { label: 'Automatic approval', description: 'Edit and run commands in the project; anything outside it is refused, not asked' },
       plan: { label: 'Plan mode', description: 'Explore code and plan without editing files' },
       readOnly: { label: 'Read only', description: 'Read files without modifying them; asks before running commands' },
-      bypass: { label: 'Allow everything', description: 'No approval prompts, whatever your OpenCode rules say' }
+      bypass: { label: 'Full access', description: 'No approval prompts, whatever your OpenCode rules say' }
     },
     environment: { role: 'Runs with `opencode acp` in chat. Other Agents can be used without it.', install: 'npm install -g @opencode/cli', signIn: 'Run opencode auth login in a terminal to add a model provider', outdated: { status: 'Requires OpenCode 2', hint: ', version 2 or later' } },
     usageWhere: "Check with your model provider"
@@ -21,10 +21,10 @@ export const opencode: AgentDescriptor = {
   setup: 'provider',
   modes: {
     ask: { label: 'Build', description: 'OpenCode 的 Build agent，按你的 OpenCode 权限配置执行（默认什么都不问）' },
-    acceptEdits: { label: '自动接受编辑', description: '在项目里自由修改、运行命令；项目外的操作直接拒绝，不会停下来问' },
+    acceptEdits: { label: '自动批准', description: '在项目里自由修改、运行命令；项目外的操作直接拒绝，不会停下来问' },
     plan: { label: '计划模式', description: '探索代码、制定计划，不修改文件' },
     readOnly: { label: '只读', description: '只能读，不能修改文件；运行命令前先问你' },
-    bypass: { label: '全部放行', description: '什么都不问，不管你的 OpenCode 权限配置' }
+    bypass: { label: '完全访问', description: '什么都不问，不管你的 OpenCode 权限配置' }
   },
   startModes: ['ask', 'acceptEdits', 'plan', 'readOnly'],
   defaultStartMode: 'ask',

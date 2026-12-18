@@ -5,10 +5,10 @@ export const gemini: AgentDescriptor = {
   label: 'Gemini CLI', cli: 'gemini', setup: 'account',
   translations: { en: {
     modes: {
-      ask: { label: 'Ask each time', description: 'Ask before running tools that need approval' },
-      acceptEdits: { label: 'Accept edits', description: 'Approve file edits automatically; other tools may ask' },
+      ask: { label: 'Ask for approval', description: 'Ask before running tools that need approval' },
+      acceptEdits: { label: 'Automatic approval', description: 'Approve file edits automatically; other tools may ask' },
       plan: { label: 'Plan mode', description: 'Explore code and propose a plan before making changes' },
-      bypass: { label: 'Allow everything', description: 'Run every tool without approval prompts' }
+      bypass: { label: 'Full access', description: 'Run every tool without approval prompts' }
     },
     environment: {
       role: 'Runs with `gemini --acp` in chat. Requires Node.js 20 or later.',
@@ -19,10 +19,10 @@ export const gemini: AgentDescriptor = {
     usageWhere: 'Google account daily quota; API key and Vertex usage is available in Google’s console'
   } },
   modes: {
-    ask: { label: '逐项确认', description: '需要授权的工具运行前询问' },
-    acceptEdits: { label: '自动接受编辑', description: '自动批准文件编辑，其他工具仍可能询问' },
+    ask: { label: '请求批准', description: '需要授权的工具运行前询问' },
+    acceptEdits: { label: '自动批准', description: '自动批准文件编辑，其他工具仍可能询问' },
     plan: { label: '计划模式', description: '探索代码、制定计划，确认后再修改' },
-    bypass: { label: '全部放行', description: '所有工具直接运行，不再询问' }
+    bypass: { label: '完全访问', description: '所有工具直接运行，不再询问' }
   },
   startModes: ['ask', 'acceptEdits', 'plan'], defaultStartMode: 'ask', discussionMode: 'plan', readOnlyMode: 'plan',
   capabilities: { readOnly: false, unattended: true, bypass: true, autoMode: false, pathMentions: true, optionsWhileBusy: false, skills: false, userMcp: true, modelProviders: [], accounts: false },

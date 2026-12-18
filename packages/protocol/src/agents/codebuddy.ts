@@ -5,11 +5,11 @@ import type { AgentDescriptor } from './agent-descriptor'
 export const codebuddy: AgentDescriptor = {
   translations: { en: {
     modes: {
-      ask: { label: 'Ask each time', description: 'Ask before each tool’s first use' },
-      acceptEdits: { label: 'Accept edits', description: 'Edit files directly; other actions still ask' },
+      ask: { label: 'Ask for approval', description: 'Ask before each tool’s first use' },
+      acceptEdits: { label: 'Automatic approval', description: 'Edit files directly; other actions still ask' },
       plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       auto: { label: 'Auto review', description: 'An AI reviewer approves or blocks each action instead of asking' },
-      bypass: { label: 'Allow everything', description: 'Run every tool without approval prompts' }
+      bypass: { label: 'Full access', description: 'Run every tool without approval prompts' }
     },
     environment: {
       role: 'Runs with `codebuddy --acp` in chat, on the Chinese or the international site, whichever you signed in to.',
@@ -27,11 +27,11 @@ export const codebuddy: AgentDescriptor = {
   cli: 'codebuddy',
   setup: 'account',
   modes: {
-    ask: { label: '逐项确认', description: '每个工具第一次使用前先问你' },
-    acceptEdits: { label: '自动接受编辑', description: '改文件不再问，其他操作仍会问' },
+    ask: { label: '请求批准', description: '每个工具第一次使用前先问你' },
+    acceptEdits: { label: '自动批准', description: '改文件不再问，其他操作仍会问' },
     plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     auto: { label: '自动审查', description: '由 AI 审查每个操作并直接放行或拦下，不再问你' },
-    bypass: { label: '全部放行', description: '所有工具直接运行，不再询问' }
+    bypass: { label: '完全访问', description: '所有工具直接运行，不再询问' }
   },
   startModes: ['ask', 'acceptEdits', 'plan', 'auto'],
   defaultStartMode: 'ask',

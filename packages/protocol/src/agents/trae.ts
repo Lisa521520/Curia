@@ -11,7 +11,7 @@ export const trae: AgentDescriptor = {
       acceptEdits: { label: 'Workspace Edit', description: 'Work freely in the project; ask before going beyond it' },
       plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       auto: { label: 'Auto review', description: 'Same as Workspace Edit, but an AI reviewer settles requests that would ask' },
-      bypass: { label: 'Allow everything', description: 'No approval prompts or sandbox restrictions' }
+      bypass: { label: 'Full access', description: 'No approval prompts or sandbox restrictions' }
     },
     environment: {
       role: 'Runs with `traecli acp serve` in chat. Requires TRAE CLI 2.0.',
@@ -30,7 +30,7 @@ export const trae: AgentDescriptor = {
     acceptEdits: { label: '工作区编辑', description: '在项目里自由修改，越界时才问' },
     plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     auto: { label: '自动审查', description: '权限同工作区编辑，需要确认的操作交给 AI 审查' },
-    bypass: { label: '全部放行', description: '什么都不问，也不受沙箱限制' }
+    bypass: { label: '完全访问', description: '什么都不问，也不受沙箱限制' }
   },
   startModes: ['acceptEdits', 'plan', 'auto'],
   defaultStartMode: 'acceptEdits',

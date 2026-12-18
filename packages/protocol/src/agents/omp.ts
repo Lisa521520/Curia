@@ -8,11 +8,11 @@ import type { AgentDescriptor } from './agent-descriptor'
 export const omp: AgentDescriptor = {
   translations: { en: {
     modes: {
-      ask: { label: 'Ask each time', description: 'Reading and searching run freely; edits, commands that change things and other tools ask first' },
-      acceptEdits: { label: 'Accept edits', description: 'Edit and run commands in the project; edits to files outside it are refused, not asked' },
+      ask: { label: 'Ask for approval', description: 'Reading and searching run freely; edits, commands that change things and other tools ask first' },
+      acceptEdits: { label: 'Automatic approval', description: 'Edit and run commands in the project; edits to files outside it are refused, not asked' },
       plan: { label: 'Plan mode', description: 'Read code and propose a plan; execute after your approval' },
       readOnly: { label: 'Read only', description: 'Read and search files; edits and commands that change things are refused, not asked' },
-      bypass: { label: 'Allow everything', description: 'Nothing asked, whatever the project' }
+      bypass: { label: 'Full access', description: 'Nothing asked, whatever the project' }
     },
     environment: {
       role: 'Runs with `omp acp` in chat. Other Agents can be used without it.',
@@ -26,11 +26,11 @@ export const omp: AgentDescriptor = {
   cli: 'omp',
   setup: 'provider',
   modes: {
-    ask: { label: '逐项确认', description: '读和搜索直接运行；改文件、会改东西的命令和其他工具先问你' },
-    acceptEdits: { label: '自动接受编辑', description: '在项目里自由修改、运行命令；改项目外的文件直接拒绝，不会停下来问' },
+    ask: { label: '请求批准', description: '读和搜索直接运行；改文件、会改东西的命令和其他工具先问你' },
+    acceptEdits: { label: '自动批准', description: '在项目里自由修改、运行命令；改项目外的文件直接拒绝，不会停下来问' },
     plan: { label: '计划模式', description: '只读代码、给出计划，你确认后才动手' },
     readOnly: { label: '只读', description: '只能读和搜索文件；改文件和会改东西的命令直接拒绝，不会问' },
-    bypass: { label: '全部放行', description: '什么都不问，项目外也照样改' }
+    bypass: { label: '完全访问', description: '什么都不问，项目外也照样改' }
   },
   startModes: ['ask', 'acceptEdits', 'plan', 'readOnly'],
   defaultStartMode: 'ask',
