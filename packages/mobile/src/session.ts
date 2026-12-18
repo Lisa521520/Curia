@@ -111,6 +111,8 @@ const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
 let key: NoiseKeyPair | null = null
 let connection: MobileConnection | null = null
 let handshake: AbortController | null = null
+// Chat images read over the current link; a new link or none may read them differently.
+const images = new Map<string, Promise<string | null>>()
 let pairing: { computer: string; cancel: () => void } | null = null
 let cancelRetry: (() => void) | undefined
 let cancelProbe: (() => void) | undefined
@@ -447,6 +449,7 @@ function detachLink(): MobileConnection | null {
   handshake = null
   const open = connection
   connection = null
+  images.clear()
   taskNotices.clear()
   return open
 }
@@ -551,6 +554,7 @@ function revoked(computerKey: string): void {
 
 async function connected(link: MobileConnection, computer: Computer): Promise<void> {
   connection = link
+  images.clear()
   const updates = new LiveListUpdates<Conversation>()
   const tasks = new LiveListUpdates<Task>()
   conversationUpdates = updates
@@ -1198,15 +1202,14 @@ export async function uploadFile(bytes: Uint8Array, name: string, conversationId
   }
 }
 
-const images = new Map<string, Promise<string | null>>()
-
-// A chat image as a data URI, read from core in chunks; kept while the app runs.
+// A chat image as a data URI, read from core in chunks. Only a result read over a live link is
+// kept: offline, a cached chat's image has nothing to read and must not be remembered as missing.
 export function imageUri(id: string): Promise<string | null> {
   const known = images.get(id)
   if (known) return known
+  const link = connection
+  if (!link) return Promise.resolve(null)
   const loading = (async () => {
-    const link = connection
-    if (!link) return null
     const info = await link.call('attachments.stat', { id })
     const parts: Uint8Array[] = []
     for (let offset = 0; offset < info.size; offset += ATTACHMENT_CHUNK_BYTES) {
@@ -1219,11 +1222,14 @@ export function imageUri(id: string): Promise<string | null> {
       at += part.length
     }
     return `data:${info.mime};base64,${toBase64(whole)}`
-  })().catch(() => {
-    images.delete(id)
-    return null
-  })
+  })().catch(() => null)
   images.set(id, loading)
+  void loading.then((uri) => {
+    // A switch while it read leaves the result only for the caller that asked.
+    if (uri === null || connection !== link) {
+      if (images.get(id) === loading) images.delete(id)
+    }
+  })
   return loading
 }
 

@@ -1183,6 +1183,53 @@ describe('phone link ownership', () => {
     }
   })
 
+  describe('chat images across connections', () => {
+    const imageId = 'img-1'
+    const serveImage = (phone: ReturnType<typeof link>) => {
+      phone.call.mockImplementation(async (method) => {
+        if (method === 'attachments.stat') return { size: 3, mime: 'image/png' }
+        if (method === 'attachments.read') return { data: 'YWJj' }
+        return []
+      })
+    }
+
+    it('loads an image once connected, though it was asked for while offline', async () => {
+      await session.boot()
+      expect(await session.imageUri(imageId)).toBeNull()
+      session.useSession.setState({ computers: [computer] })
+      const phone = link()
+      serveImage(phone)
+      transport.mockResolvedValueOnce(phone.connection)
+      try {
+        await session.connect(computer.key)
+        expect(await session.imageUri(imageId)).toBe('data:image/png;base64,YWJj')
+      } finally {
+        await session.disconnect()
+      }
+    })
+
+    it('reads an image again after reconnecting', async () => {
+      await session.boot()
+      session.useSession.setState({ computers: [computer] })
+      const first = link()
+      serveImage(first)
+      transport.mockResolvedValueOnce(first.connection)
+      try {
+        await session.connect(computer.key)
+        expect(await session.imageUri(imageId)).toBe('data:image/png;base64,YWJj')
+        await session.disconnect()
+        const second = link()
+        serveImage(second)
+        transport.mockResolvedValueOnce(second.connection)
+        await session.connect(computer.key)
+        expect(await session.imageUri(imageId)).toBe('data:image/png;base64,YWJj')
+        expect(second.call.mock.calls.filter(([method]) => method === 'attachments.stat')).toHaveLength(1)
+      } finally {
+        await session.disconnect()
+      }
+    })
+  })
+
   it('opens ntfy and local notification taps through the App entry point', async () => {
     const { reset, useNavigation } = await import('./navigation')
     const localId = '21d98f36-e912-44ca-b990-bbac0f48895b'
