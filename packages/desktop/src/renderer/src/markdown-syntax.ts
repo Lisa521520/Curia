@@ -20,6 +20,8 @@ function markAlert(quote: MarkdownNode): void {
   text.value = text.value.slice(match[0].length)
   // A marker on a line of its own leaves an empty paragraph, which would show as a gap.
   if (text.value === '' && paragraph.children?.length === 1) quote.children?.shift()
+  // ChatMarkdown turns dataAlert into the localized data-alert-label its stylesheet prints; the
+  // kind stays on the element for per-kind colouring.
   quote.data = { ...quote.data, hProperties: { ...quote.data?.hProperties, className: ['chat-alert'], dataAlert: kind } }
 }
 

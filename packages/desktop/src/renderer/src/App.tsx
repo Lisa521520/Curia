@@ -116,7 +116,8 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || recordingPanelShortcut()) return
-      if (event.key === 'Escape' && useCore.getState().settingsOpen && !useCore.getState().newTaskOpen && !document.querySelector('dialog[open]')) {
+      const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')
+      if (event.key === 'Escape' && useCore.getState().settingsOpen && !useCore.getState().newTaskOpen && !document.querySelector('dialog[open]') && !typing) {
         setSettingsOpen(false)
       } else if (event.key === 'Escape' && leavesTask(event)) {
         selectTask(null)
