@@ -26,7 +26,7 @@ import { say } from '../model/words';
 import { BACKDROP_KEY, Backdrop, PALETTE_KEY, Radius, Space, currentBackdrop, currentColors } from '../common/Theme';
 import { PaletteColors } from '../model/palettes';
 import { TranslationState, needsTranslation } from '../model/translation';
-import { AgentAvatar, TypeSize } from '../common/Ui';
+import { AgentAvatar, IconButton, TypeSize } from '../common/Ui';
 import { MOTION_KEY, arrival, dockIn } from '../common/Motion';
 import { barGlass } from '../common/Glass';
 import { withAlpha } from '../model/backdrops';
@@ -1495,22 +1495,32 @@ struct ChatPage {
                 .fontColor(this.colors.text)
                 .width('100%')
               ForEach(entry.options, (option: QuestionOption) => {
-                Column({ space: 2 }) {
-                  Text(option.label)
-                    .fontSize(14)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor(this.colors.text)
-                  if (option.description !== null) {
-                    Text(option.description)
-                      .fontSize(13)
-                      .fontColor(this.colors.textMuted)
+                Row({ space: Space.sm }) {
+                  Column({ space: 2 }) {
+                    Text(option.label)
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.colors.text)
+                    if (option.description !== null) {
+                      Text(option.description)
+                        .fontSize(13)
+                        .fontColor(this.colors.textMuted)
+                    }
+                  }
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
+                  if (this.chosen(entry, option)) {
+                    SymbolGlyph($r('sys.symbol.checkmark'))
+                      .fontSize(18)
+                      .fontColor([this.colors.accent])
                   }
                 }
-                .alignItems(HorizontalAlign.Start)
                 .width('100%')
                 .padding(Space.md)
                 .borderRadius(Radius.md)
                 .backgroundColor(this.chosen(entry, option) ? this.colors.accentSoft : this.colors.raised)
+                .accessibilityGroup(true)
+                .accessibilityDescription(this.chosen(entry, option) ? say('current') : '')
                 .onClick(() => {
                   if (this.operate()) this.toggle(entry, option);
                 })
@@ -2170,14 +2180,6 @@ struct ChatPage {
         .contentStartOffset(TITLE_BAR_HEIGHT)
         .stackFromEnd(true)
         .scrollBar(BarState.Off)
-        if (this.live().notice !== null) {
-          Text(this.live().notice)
-            .fontSize(13)
-            .fontColor(this.colors.danger)
-            .padding({ left: Space.lg, right: Space.lg, top: Space.xs })
-            .width('100%')
-            .onClick(() => this.live().dismissNotice())
-        }
       }
     }
     .width('100%')
@@ -2205,6 +2207,25 @@ struct ChatPage {
   @Builder
   Dock() {
         Column({ space: Space.sm }) {
+          // A notice sits in the dock, not behind it: a failed send or a file the computer refused must be readable.
+          if (this.live().notice !== null) {
+            Row({ space: Space.sm }) {
+              Text(this.live().notice)
+                .fontSize(13)
+                .lineHeight(18)
+                .fontColor(this.colors.danger)
+                .layoutWeight(1)
+                .maxLines(3)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .onClick(() => this.live().dismissNotice())
+              IconButton({ icon: $r('sys.symbol.xmark'), label: say('close'), onTap: () => this.live().dismissNotice() })
+            }
+            .width('100%')
+            .padding({ left: Space.md, right: Space.xs, top: Space.xs, bottom: Space.xs })
+            .borderRadius(Radius.md)
+            .backgroundColor(this.colors.surface)
+            .border({ width: 0.5, color: this.colors.danger })
+          }
           if (this.checklist().length > 0 || (this.live().todosShown() && this.todoGroups().length > 0)) {
             this.DockChips()
           }

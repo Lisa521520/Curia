@@ -87,6 +87,15 @@ struct Index {
     this.version = this.live().version;
   }
 
+  // Whether the list shows any conversation at all: archived and helper ones are left out.
+  private hasListed(): boolean {
+    let found = false;
+    this.live().conversations.forEach((conversation: Conversation) => {
+      if (listed(conversation)) found = true;
+    });
+    return found;
+  }
+
   private groups(): Groups {
     const groups: Groups = { waiting: [], running: [], recent: [] };
     const shown: Conversation[] = [];
@@ -352,7 +361,9 @@ struct Index {
       .onClick(() => this.pair())
     }
     .width('100%')
-    .padding({ top: 48, left: Space.xxl, right: Space.xxl })
+    .height('100%')
+    .justifyContent(FlexAlign.Center)
+    .padding({ left: Space.xxl, right: Space.xxl, bottom: Space.xxl })
   }
 
   // The large title's under-line: the link's state as a pill, then each agent's usage.
@@ -460,7 +471,7 @@ struct Index {
         if (this.groups().recent.length > 0) {
           this.Section(false)
         }
-        if (this.live().status === 'online' && this.live().conversations.size === 0) {
+        if (this.live().status === 'online' && !this.hasListed()) {
           Column({ space: Space.md }) {
             Column() {
               SymbolGlyph($r('sys.symbol.ellipsis_message'))

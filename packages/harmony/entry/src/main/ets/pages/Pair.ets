@@ -111,7 +111,9 @@ struct PairPage {
 
   build() {
     NavDestination() {
-      Column({ space: Space.lg }) {
+      // Scrolls, so the pair button and an error stay reachable while the keyboard is up.
+      Scroll() {
+        Column({ space: Space.lg }) {
         if (this.code.length > 0) {
           Column({ space: Space.lg }) {
             Text($r('app.string.confirm_on_computer'))
@@ -211,9 +213,14 @@ struct PairPage {
             .textAlign(TextAlign.Center)
             .width('100%')
         }
+        }
+        .width('100%')
+        .padding({ left: Space.lg, right: Space.lg, top: Space.sm, bottom: Space.xxl })
       }
+      .align(Alignment.Top)
       .width('100%')
-      .padding({ left: Space.lg, right: Space.lg, top: Space.sm })
+      .height('100%')
+      .scrollBar(BarState.Off)
     }
     .title($r('app.string.pair_computer'))
     .backgroundColor(this.colors.bg)

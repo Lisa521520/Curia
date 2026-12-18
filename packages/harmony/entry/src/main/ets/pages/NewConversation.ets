@@ -162,12 +162,14 @@ struct NewConversationPage {
         .fontColor(this.colors.text)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .constraintSize({ maxWidth: 160 })
+        .constraintSize({ maxWidth: 150 })
+        .flexShrink(1)
     }
     .height(32)
     .padding({ left: Space.md, right: Space.md })
     .borderRadius(Radius.pill)
     .backgroundColor(this.colors.raised)
+    .flexShrink(1)
     .accessibilityGroup(true)
     .accessibilityText($r('app.string.projects'))
     .accessibilityDescription(this.projectLabel())
@@ -312,9 +314,6 @@ struct NewConversationPage {
                   .onClick(() => this.addFiles())
                 }
                 this.ProjectChip()
-                if (this.worktreeOffered()) {
-                  this.WorktreeChip()
-                }
                 Blank()
                 Button({ type: ButtonType.Circle }) {
                   if (this.busy) {
@@ -352,6 +351,12 @@ struct NewConversationPage {
                 this.choosingProjects = false;
               }
             })
+            if (this.worktreeOffered()) {
+              Row() {
+                this.WorktreeChip()
+              }
+              .width('100%')
+            }
             if (this.worktree && this.worktreeOffered()) {
               Text(this.picked.length > 1 ? $r('app.string.worktrees_hint') : $r('app.string.worktree_hint'))
                 .fontSize(13)
