@@ -69,7 +69,7 @@ describe('the HarmonyOS chat model', () => {
     expect(toolStatus({ ...items[4]!.tool!, status: 'done', execution: 'failed', exitCode: 2 })).toBe('failed')
     expect(turnText(items[8]!.turn!, 0)).toBe('失败 · 1 分 5 秒 · ↑ 1.2k ↓ 34：boom')
     expect(usageLimitText({ status: 'waiting', resetsAt: null, autoContinue: false, continueAt: null, continuedAt: null }, 0)).toBe('额度已用完')
-    expect(modeName('claude', 'acceptEdits')).toBe('自动接受编辑')
+    expect(modeName('claude', 'acceptEdits')).toBe('自动批准')
     expect(modeName('newagent', 'turbo')).toBe('turbo')
     // Every agent's modes by the names the computer gives them.
     for (const kind of AGENT_KINDS) {
