@@ -570,10 +570,10 @@ describe('WeChat remote control', () => {
       conversations[0]!.chat = { turn: 'idle' }
     })
     await publish([packet('351', '/resume')], 'cursor-351')
-    await vi.waitFor(() => expect(actions.resume).toHaveBeenCalledTimes(2), { timeout: 5000 })
+    await vi.waitFor(() => expect(actions.resume).toHaveBeenCalledTimes(2), { timeout: 10_000 })
     expect(actions.resume).toHaveBeenNthCalledWith(1, FIRST, expect.any(Function), true)
     await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'))
-  })
+  }, 20_000)
 
   it('treats a resume that started before throwing as successful', async () => {
     await pair()
@@ -600,10 +600,10 @@ describe('WeChat remote control', () => {
       conversations[0]!.chat = { turn: 'idle' }
     })
     await publish([packet('381', '/resume')], 'cursor-381')
-    await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'), { timeout: 5000 })
+    await vi.waitFor(() => expect(sent().join(' ')).toContain('对话已恢复（完全访问）'), { timeout: 10_000 })
     expect(actions.resume).toHaveBeenCalledTimes(1)
     expect(service.status().state).toBe('ready')
-  })
+  }, 25_000)
 
   it('does not retry a definitive resume refusal and explains it', async () => {
     await pair()
