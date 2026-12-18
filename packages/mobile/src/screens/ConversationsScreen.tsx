@@ -157,7 +157,7 @@ export function ConversationsScreen() {
           ))}
         </ListGroup>
       ) : null}
-      {Object.keys(conversations).length === 0 && online ? (
+      {online && groups.waiting.length === 0 && groups.running.length === 0 && groups.recent.length === 0 ? (
         <EmptyState icon={MessageSquare} title={t('noConversations')} body={access === 'operate' ? t('noConversationsHint') : undefined} />
       ) : null}
     </Screen>

@@ -248,7 +248,7 @@ function Composer({ conversation, state, onOptions }: { conversation: Conversati
             {images.map((image) => (
               <View key={image.id}>
                 <ChatImageView image={image} size={56} />
-                <Pressable accessibilityLabel={t('close')} onPress={() => setDraft(conversation.id, (draft) => ({ ...draft, images: draft.images.filter((each) => each.id !== image.id) }))} style={[styles.remove, { backgroundColor: theme.text }]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t('close')} hitSlop={8} onPress={() => setDraft(conversation.id, (draft) => ({ ...draft, images: draft.images.filter((each) => each.id !== image.id) }))} style={[styles.remove, { backgroundColor: theme.text }]}>
                   <X size={11} color={theme.bg} strokeWidth={3} />
                 </Pressable>
               </View>
@@ -267,22 +267,22 @@ function Composer({ conversation, state, onOptions }: { conversation: Conversati
           multiline
         />
         <View style={styles.composerBar}>
-          <Pressable accessibilityLabel={supportsFiles ? t('addAttachment') : t('addImage')} disabled={uploading || (images.length >= MAX_CHAT_IMAGES && (!supportsFiles || files.length >= MAX_CHAT_FILES))} onPress={chooseAttachment} style={({ pressed }) => [styles.round, { backgroundColor: theme.raised, opacity: images.length >= MAX_CHAT_IMAGES && (!supportsFiles || files.length >= MAX_CHAT_FILES) ? 0.5 : pressed ? 0.7 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={supportsFiles ? t('addAttachment') : t('addImage')} disabled={uploading || (images.length >= MAX_CHAT_IMAGES && (!supportsFiles || files.length >= MAX_CHAT_FILES))} onPress={chooseAttachment} style={({ pressed }) => [styles.round, { backgroundColor: theme.raised, opacity: images.length >= MAX_CHAT_IMAGES && (!supportsFiles || files.length >= MAX_CHAT_FILES) ? 0.5 : pressed ? 0.7 : 1 }]}>
             <Plus size={19} color={theme.text} />
           </Pressable>
           {state ? (
-            <Pressable onPress={onOptions} style={({ pressed }) => [styles.modelChip, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={chip || t('options')} onPress={onOptions} style={({ pressed }) => [styles.modelChip, { backgroundColor: theme.raised, opacity: pressed ? 0.7 : 1 }]}>
               <SlidersHorizontal size={14} color={theme.textMuted} />
               <Text style={[type.caption, styles.chipText, { color: theme.text }]} numberOfLines={1}>{chip || t('options')}</Text>
               <ChevronDown size={14} color={theme.textMuted} />
             </Pressable>
           ) : null}
           {running && empty ? (
-            <Pressable accessibilityLabel={t('interrupt')} onPress={() => { confirmTap(); void interrupt(conversation.id) }} style={({ pressed }) => [styles.send, { backgroundColor: theme.text, opacity: pressed ? 0.7 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('interrupt')} onPress={() => { confirmTap(); void interrupt(conversation.id) }} style={({ pressed }) => [styles.send, { backgroundColor: theme.text, opacity: pressed ? 0.7 : 1 }]}>
               <Square size={13} color={theme.bg} fill={theme.bg} />
             </Pressable>
           ) : (
-            <Pressable accessibilityLabel={t(running ? 'queueMessage' : 'send')} disabled={empty || uploading} onPress={() => void submit()} style={({ pressed }) => [styles.send, { backgroundColor: empty ? theme.sunken : theme.accent, opacity: pressed ? 0.75 : 1 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(running ? 'queueMessage' : 'send')} accessibilityState={{ disabled: empty || uploading }} disabled={empty || uploading} onPress={() => void submit()} style={({ pressed }) => [styles.send, { backgroundColor: empty ? theme.sunken : theme.accent, opacity: pressed ? 0.75 : 1 }]}>
               <ArrowUp size={19} color={empty ? theme.text3 : theme.accentText} strokeWidth={2.5} />
             </Pressable>
           )}

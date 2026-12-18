@@ -52,7 +52,7 @@ function PushGroup() {
   return (
     <ListGroup title={t('notifications')}>
       <ListRow leading={<RowIcon icon={Bell} />} title={t('pushTitle')} subtitle={pushText(state, refused)} subtitleLines={4} chevron={false}
-        trailing={<Switch value={on} disabled={busy} onValueChange={(value) => void turn(value)} trackColor={{ true: theme.accent, false: theme.sunken }} thumbColor="#FFFFFF" />} />
+        trailing={<Switch accessibilityLabel={t('pushTitle')} value={on} disabled={busy} onValueChange={(value) => void turn(value)} trackColor={{ true: theme.accent, false: theme.sunken }} thumbColor="#FFFFFF" />} />
       {on ? <ListRow leading={<RowIcon icon={BatteryCharging} />} title={t('pushBackground')} subtitle={t('pushBackgroundHint')} subtitleLines={4} onPress={openAppSettings} /> : null}
     </ListGroup>
   )
@@ -114,7 +114,7 @@ export function SettingsScreen({ app }: { app: boolean }) {
     <Screen large title={t('settings')} onBack={() => pop()} linkBanner={!app}>
       <ListGroup title={t('security')}>
         <ListRow leading={<RowIcon icon={Fingerprint} />} title={t('lockOnOpen')} subtitle={lockable === false ? t('lockUnavailable') : null} subtitleLines={3} chevron={false}
-          trailing={<Switch value={settings.lock} disabled={!lockable} onValueChange={(lock) => void setLock(lock)} trackColor={{ true: theme.accent, false: theme.sunken }} thumbColor="#FFFFFF" />} />
+          trailing={<Switch accessibilityLabel={t('lockOnOpen')} value={settings.lock} disabled={!lockable} onValueChange={(lock) => void setLock(lock)} trackColor={{ true: theme.accent, false: theme.sunken }} thumbColor="#FFFFFF" />} />
       </ListGroup>
       {pushAvailable() ? <PushGroup /> : null}
       {backgroundService.available ? (
