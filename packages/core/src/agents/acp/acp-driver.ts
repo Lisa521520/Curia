@@ -1432,7 +1432,7 @@ export class AcpDriver implements ChatDriver {
       if (request.success) {
         const itemId = `a:${id}`
         this.pending.set(id, { rawId: frame.id, itemId, kind: 'plan' })
-        this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: requests.plan.approvalTool ?? requests.plan.method, title: request.data.name ?? `${this.name} 计划`, detail: request.data.plan, toolItemId: null, decisions: ['allow', 'deny'], resolution: null }, at)
+        this.items.put({ id: itemId, kind: 'approval', requestId: id, tool: requests.plan.approvalTool ?? requests.plan.method, title: request.data.name ?? `${this.name} 计划`, detail: request.data.plan, toolItemId: null, decisions: ['allow', 'deny'], runModes: [requests.plan.runMode], resolution: null }, at)
         return
       }
     }
