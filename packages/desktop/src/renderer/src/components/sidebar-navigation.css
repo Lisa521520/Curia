@@ -14,7 +14,7 @@
 .sidebar-navigation-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
 .sidebar-navigation-items > * { flex-shrink: 0; }
 .sidebar-navigation-footer { flex-shrink: 0; padding-top: 12px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
-/* Settings is the rail’s only footer entry. */
+/* Settings is the rail鈥檚 only footer entry. */
 .sidebar-navigation-footer .statusbar-settings {
   width: calc(100% - 16px);
   min-height: var(--rail-entry-size);
@@ -104,13 +104,14 @@
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  /* Centre the 34px hit box on the same axis as the project/conversation marks (6px right of the
-     toolbar's 4px left padding), so the toggle sits on their line in both modes. */
-  margin: 0 auto 0 6px;
+  /* One pixel past the toolbar's 4px left padding puts the 34px box's centre on the same axis as
+     the project/conversation marks (measured: marks cx 78, toggle box left 60 → centre 78). */
+  margin: 0 auto 0 1px;
   padding: 0;
   -webkit-app-region: no-drag;
 }
 .sidebar .sidebar-list-toggle > svg { width: 18px; height: 18px; }
+.sidebar[data-list-hidden='true'] .sidebar-list-toggle { margin-left: 1px; }
 
 .sidebar-conversation-viewport .conversation-list ul,
 .sidebar-conversation-viewport .conversation-group-title { padding-inline: 4px; }
@@ -301,6 +302,20 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more[data-beside] {
   width: calc(var(--conversation-rail-width) - 8px);
 }
+
+/* The icon rail is one evenly spaced column: toggle, project, session and more/less slots are all
+   32px high with no extra gaps, so the icons run at a steady 32px rhythm. The "show less" chevron
+   is hidden while "show more" is offered, leaving a single chevron row instead of two stacked. */
+.sidebar-conversations[data-icon-list='true'] .conversation-list { --sidebar-row-height: 32px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list ul { padding-block-end: 0; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list :is(.conversation-group-title, .conversation-group-fold) { min-height: 32px; height: 32px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 6px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row { min-height: 32px; height: 32px; padding-block: 4px; align-content: center; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row > .conversation-agent { align-self: center; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { min-height: 32px; height: 32px; padding-block: 5px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more[data-beside] { display: none; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar { min-height: 32px; height: 32px; padding: 0; justify-content: center; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar .sidebar-list-toggle { width: 28px; height: 28px; margin: 0; }
 
 /* These fields slide left without crossing the icon column. */
 .sidebar-conversation-viewport .conversation-list :is(
