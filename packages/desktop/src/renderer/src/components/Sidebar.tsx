@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { setPreference, usePreferences } from '../preferences'
 import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
 import { SidebarNavigation } from './SidebarNavigation'
-import { useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
+import { SidebarCollapseContext, useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
 
 // The drawer's width animation (--layout-motion-duration in styles.css).
 const COLLAPSE_MOTION_MS = 380
@@ -109,7 +109,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
     <aside id="sidebar" className="sidebar" data-menu-collapsed="true" data-list-hidden={hidden} style={{ '--sidebar-width': `${width}px` }}>
       <SidebarNavigation />
       <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" data-icon-list={hidden && available && !collapsing || undefined} data-collapsing={collapsing || undefined} hidden={!available}>
-      <div className="sidebar-conversation-viewport">{children}</div>
+      <div className="sidebar-conversation-viewport"><SidebarCollapseContext.Provider value={collapsing}>{children}</SidebarCollapseContext.Provider></div>
       <div
         className="sidebar-resizer"
         data-dragging={dragging}

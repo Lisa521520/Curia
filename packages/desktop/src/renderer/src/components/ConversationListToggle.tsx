@@ -1,7 +1,16 @@
+import { createContext, useContext } from 'react'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
 import { ConversationListIcon } from './icons'
+
+// True while the conversation drawer slides between the expanded list and the icon rail. The list
+// keeps its expanded fields mounted for the slide (see Sidebar.tsx), so names and actions leave
+// under the moving edge instead of being unmounted on the click.
+export const SidebarCollapseContext = createContext(false)
+export function useSidebarCollapsing(): boolean {
+  return useContext(SidebarCollapseContext)
+}
 
 export function useConversationsOpen(): boolean {
   return useCore((s) => (s.section === 'conversations' || s.section === 'discussions')

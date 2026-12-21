@@ -107,8 +107,11 @@
   padding: 0;
 }
 .conversation-list-actions > .icon-button > svg { width: 16px; height: 16px; }
-@container conversation-drawer (max-width: 112px) {
-  .conversation-list-actions { display: none; }
+/* Narrower than the expanded minimum (240px) the drawer is mid-slide: keep the toolbar laid out at
+   its expanded width, so the search/new actions stay at their expanded spots and leave under the
+   moving edge instead of being squeezed next to the toggle or vanishing at a threshold. */
+@container conversation-drawer (max-width: 239px) {
+  .conversation-list-toolbar:has(.sidebar-list-toggle) { width: var(--conversation-drawer-width); }
 }
 .sidebar .sidebar-list-toggle {
   flex-shrink: 0;
@@ -330,8 +333,10 @@
 /* One row box in both modes: a single-line row is exactly 32px high (expanded rows measured 33px,
    so collapsing shrank each row by a pixel and nudged everything below it upward), while a row with
    a second line — a running conversation's state — grows to fit it in the icon rail too, where the
-   text is hidden but still holds its line. */
-.sidebar-conversation-viewport .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
+   text is hidden but still holds its line. The `:root` prefix matches the base rule's specificity so
+   the centring also wins in the expanded list: start alignment left the mark 0.3px lower there than
+   in the icon rail, which rendered the same glyph a pixel shorter and shifted it when toggling. */
+:root .sidebar-conversation-viewport .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
 .sidebar-conversation-viewport .conversation-list .conversation-row:not(:has(> .task-row-meta > *)) { height: 32px; }
 /* Align the avatar on the title line, as the status mark already is, so a two-line row keeps both
    marks level with the title rather than centred over the whole row. */
@@ -345,7 +350,7 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-group-label, .conversation-group-more-label, .conversation-group-activity,
+  .conversation-group-label, .conversation-group-place, .conversation-group-more-label, .conversation-group-activity,
   .conversation-group-new, .conversation-group-fold:has(.conversation-group-mark) > svg
 ) { transition: none !important; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar > :not(.sidebar-list-toggle) { transition: none !important; }
@@ -354,12 +359,12 @@
 .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-place, .conversation-group-more-label
 ) { clip-path: inset(-4px -4px -4px -4px); }
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-place, .conversation-group-more-label
 ) {
   transform: translateX(-32px);
   clip-path: inset(-4px -4px -4px 28px);
@@ -381,7 +386,7 @@
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-group-label, .conversation-group-more-label
+  .conversation-group-label, .conversation-group-place, .conversation-group-more-label
 ) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
   .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search,

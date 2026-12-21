@@ -32,7 +32,7 @@ import { AgentIcon, BoardIcon, ChevronDownIcon, FolderIcon, PencilIcon, PinIcon,
 import { ProjectIcon } from './ProjectIcon'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
 import { TitleEditor } from './TitleEditor'
-import { ConversationListToggle, useConversationListHidden } from './ConversationListToggle'
+import { ConversationListToggle, useConversationListHidden, useSidebarCollapsing } from './ConversationListToggle'
 import { projectCaption, projectName, renameProject } from '../project-names'
 import { projectPlace } from '../project-remote'
 import { useBackendLocation } from '../backend-location-state'
@@ -149,6 +149,10 @@ function useMinute(): number {
 
 export function ConversationList() {
   const listHidden = useConversationListHidden()
+  // While the drawer is sliding closed, keep the expanded fields mounted so the labels and the
+  // toolbar actions are clipped by the narrowing viewport instead of vanishing on the click.
+  const collapsing = useSidebarCollapsing()
+  const fieldsVisible = !listHidden || collapsing
   const searchHint = useShortcutHint('search', t('SearchPalette.label'))
   const newChatHint = useShortcutHint('new-chat', t('ConversationList.newConversation'))
   const backend = useBackendLocation((s) => s.state)
@@ -351,7 +355,7 @@ export function ConversationList() {
     <nav className="conversation-list" data-icon-list={listHidden || undefined} aria-label={t('ConversationList.conversations')}>
       <header className="task-list-header conversation-list-toolbar">
         <ConversationListToggle shown={!listHidden} />
-        {!listHidden && <div className="conversation-list-actions">
+        {fieldsVisible && <div className="conversation-list-actions">
           <button type="button" className="icon-button sidebar-search-toggle"
             aria-label={t('ConversationList.searchConversations')} aria-haspopup="dialog" data-tooltip={searchHint}
             onClick={() => openSearch()}>
@@ -365,9 +369,10 @@ export function ConversationList() {
       {free.length === 0 && <p className="task-list-empty">{t('ConversationList.noConversationsYetClickAtTheTopRight')}</p>}
       {groups.map((group) => {
           const place = group.project ? projectPlace(group.project, backend) : null
-          const placeText = place ? place.kind === 'wsl' ? t('ProjectPlace.wsl', { distro: place.distro }) : t('ProjectPlace.ssh', { host: place.host }) : null
-          const mark = groupMark(group, place !== null)
-          const iconOnly = listHidden || (automaticGroups.length === 1 && automaticGroups[0] === group)
+    const placeText = place ? place.kind === 'wsl' ? t('ProjectPlace.wsl', { distro: place.distro }) : t('ProjectPlace.ssh', { host: place.host }) : null
+    const mark = groupMark(group, place !== null)
+    const autoGroup = automaticGroups.length === 1 && automaticGroups[0] === group
+    const iconOnly = (listHidden && !collapsing) || autoGroup
           return <section key={group.key} className="conversation-group" data-tree="" aria-label={group.label}>
             <h3 className="conversation-group-title">
               {group.project && renamingProject === group.project
@@ -384,9 +389,11 @@ export function ConversationList() {
                   } : undefined}
                 >
                   <span className="conversation-group-mark">{mark}</span>
-                  {!iconOnly && <span className="conversation-group-label">{group.label}</span>}
-                  {isFolded(group.key) && <ConversationGroupActivity items={group.items} />}
-                  {!iconOnly && placeText && <span className="conversation-group-place">
+        {/* Kept in the DOM in every mode: the icon layout hides it in CSS, so the collapse can slide
+            it under the drawer edge and the expand can bring it back like the row titles. */}
+        {!autoGroup && <span className="conversation-group-label">{group.label}</span>}
+        {isFolded(group.key) && <ConversationGroupActivity items={group.items} />}
+        {!autoGroup && placeText && <span className="conversation-group-place">
                     <span className="conversation-group-place-text">{placeText}</span>
                     <span className="project-place-dot" data-online={connected || undefined} aria-hidden="true" />
                   </span>}
