@@ -58,13 +58,7 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是保留主�
 | **群聊讨论** | 动手前先开群聊比较方案：各自作答、互相回应，主持人总结，可以从结论直接新建任务并沿用团队。 |
 | **任务验收** | 列表或看板安排工作，写清依赖与验收条件；提交验收时核对文件、提交和差异，再标记完成。 |
 
-<a href="docs/assets/curia-chat.png"><img src="docs/assets/curia-chat.png" alt="单聊实测：向 DeepSeek Harness 发送请回复连接成功，模型两秒回复连接成功，并显示用量" width="100%" /></a>
-
-上图是一次真实单聊：选 DeepSeek Harness 与模型，发一句「请回复连接成功」，回复、耗时和用量都回到同一个会话。
-
 会话右键还能复制 Session ID、导出完整会话或当前会话、移交给了另一个 Agent；菜单一次展开，不藏在滚动条后面。
-
-<a href="docs/assets/curia-menu.png"><img src="docs/assets/curia-menu.png" alt="会话右键菜单：置顶、重命名、复制 Session ID、导出会话子菜单、保存为智能体、移交、归档、删除" width="100%" /></a>
 
 ## 它替你做什么
 
@@ -202,19 +196,6 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 | **按智能体装配** | 在智能体「能力与协作」里勾选附加技能与 MCP；默认沿用外部 CLI 自己的配置，也可改由 Curia 指定。只读智能体只拿声明为只读的 MCP 工具。 |
 | **启用范围** | 技能的启用范围按智能体/会话设置，Agent 自己也能用「查看 / 搜索 / 安装技能、设置启用范围」这些工具自助管理。 |
 | **存在本地** | 技能放在 `%USERPROFILE%\.antumi-lite\skills`，不读写 CLI 自带的记忆与配置。 |
-
-<table>
-<tr>
-<td width="50%" valign="top">
-<p><strong>我的智能体</strong><br /><sub>每个智能体固定底座、模型与职责，可开始会话、固定、归档</sub></p>
-<a href="docs/assets/curia-agents.png"><img src="docs/assets/curia-agents.png" alt="我的智能体页：多个保存的智能体，各自绑定不同模型" width="100%" /></a>
-</td>
-<td width="50%" valign="top">
-<p><strong>能力与协作</strong><br /><sub>装配技能、MCP、可委派对象与团队；默认沿用外部配置</sub></p>
-<a href="docs/assets/curia-agent-capabilities.png"><img src="docs/assets/curia-agent-capabilities.png" alt="智能体能力与协作页：允许调用的智能体、团队、技能与 MCP 配置" width="100%" /></a>
-</td>
-</tr>
-</table>
 
 ## 还能做什么
 
