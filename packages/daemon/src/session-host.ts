@@ -73,10 +73,12 @@ const NO_LIFECYCLE: Lifecycle = { version: '0.0.0', leave() {} }
 export function createSessionHost(emit: (event: DaemonEvent) => void, awake: AwakeController = NO_AWAKE, lifecycle: Lifecycle = NO_LIFECYCLE, processes: () => Promise<ProcessIdentity[]> = readProcessTable): {
   handlers: DaemonHandlers
   killAll(): void
+  killAllAndWait(graceMs: number, forceMs: number): Promise<number>
 } {
   const sessions = new Map<string, Session>()
   // Set once it has agreed to leave: nothing may start between that answer and its going.
   let retiring = false
+  const exitWaiters = new Set<() => void>()
   const ports = new SessionPorts(() => [...sessions.values()].flatMap((session) => session.exitCode === null && session.process.pid !== undefined
     ? [{ sessionId: session.id, pid: session.process.pid, canStopRoot: session.io === 'pty' }]
     : []))
@@ -102,6 +104,29 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     }
   }
 
+  function liveSessions(): Session[] {
+    return [...sessions.values()].filter((session) => session.exitCode === null)
+  }
+
+  function killLive(force: boolean): void {
+    liveSessions().forEach((session) => session.process.kill(force))
+  }
+
+  // True once nothing runs; false when the deadline passes first.
+  function waitExited(timeoutMs: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const settle = (value: boolean) => {
+        clearTimeout(timer)
+        exitWaiters.delete(wake)
+        resolve(value)
+      }
+      const wake = () => { if (liveSessions().length === 0) settle(true) }
+      const timer = setTimeout(() => settle(false), timeoutMs)
+      exitWaiters.add(wake)
+      wake()
+    })
+  }
+
   function track(io: SessionIo, start: (events: ProcessEvents) => HostedProcess, agent?: AgentKind, upgradeId?: string, owner?: string): { sessionId: string } {
     const output = new OutputBuffer(io === 'pty' ? PTY_SCROLLBACK_CHARS : PIPE_OUTPUT_CHARS)
     const stderr = io === 'pipe' ? new OutputBuffer(PIPE_STDERR_CHARS) : null
@@ -119,6 +144,7 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
           if (session.timer) clearTimeout(session.timer)
           session.exitCode = exitCode
           emit({ event: 'exit', sessionId, exitCode })
+          exitWaiters.forEach((wake) => wake())
         }
       })
     } catch (error) {
@@ -243,11 +269,17 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
   return {
     handlers,
     killAll() {
-      sessions.forEach((session) => {
-        if (session.exitCode === null) {
-          session.process.kill(false)
-        }
-      })
+      killLive(false)
+    },
+    // Shutdown: ask everything to leave, wait out the grace, then force what ignored the ask.
+    // Resolves with how many sessions still would not exit.
+    async killAllAndWait(graceMs: number, forceMs: number): Promise<number> {
+      retiring = true
+      killLive(false)
+      if (await waitExited(graceMs)) return 0
+      killLive(true)
+      await waitExited(forceMs)
+      return liveSessions().length
     }
   }
 }

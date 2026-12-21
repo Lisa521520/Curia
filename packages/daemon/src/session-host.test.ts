@@ -112,8 +112,10 @@ describe('pipe sessions', () => {
   })
 
   it('reports stderr, the real exit code, and lets core release the session after it ends', async () => {
-    const { host, events, until, spawn, exited } = pipeHost()
-    const sessionId = spawn(`process.stderr.write('not signed in'); process.exitCode = 3`)
+    const { host, events, until, exited } = pipeHost()
+    // NODE_USE_ENV_PROXY, where the machine sets it, makes every node child print an experimental
+    // proxy warning into its stderr; it is not this session's own output.
+    const sessionId = host.handlers.spawnPipe({ command: process.execPath, args: ['-e', `process.stderr.write('not signed in'); process.exitCode = 3`], cwd: process.cwd(), env: {}, unsetEnv: ['NODE_USE_ENV_PROXY'] }).sessionId
     expect(() => host.handlers.release({ sessionId })).toThrow('session-running')
     await until(() => exited(sessionId))
     expect(events).toContainEqual({ event: 'stderr', sessionId, data: 'not signed in' })
@@ -167,11 +169,96 @@ describe('pipe sessions', () => {
     }
   })
 
+  it('reports the exit while a grandchild holds the pipes, so retire is not blocked', async () => {
+    const { host, events, until, spawn, stdout, exited } = pipeHost()
+    // The agent exits at once; its child keeps the inherited stdout/stderr open. Detached, because
+    // on Windows a child in the parent's job object dies with it instead of holding anything.
+    const sessionId = spawn(
+      `const g = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', detached: true }); g.unref(); process.stdout.write(String(g.pid) + '\\n')`
+    )
+    let grandchild = 0
+    try {
+      await until(() => stdout(sessionId).some((event) => event.data.includes('\n')), 10_000)
+      grandchild = Number(stdout(sessionId).map((event) => event.data).join('').trim())
+      await until(() => exited(sessionId), 6_000)
+      expect(events.filter((event) => event.event === 'exit' && event.sessionId === sessionId)).toEqual([{ event: 'exit', sessionId, exitCode: 0 }])
+      // The grandchild really still holds the pipes: the exit came from exit, not close.
+      expect(() => process.kill(grandchild, 0)).not.toThrow()
+      host.handlers.release({ sessionId })
+      expect(host.handlers.retire({})).toEqual({ retired: true, live: 0, blockers: [] })
+    } finally {
+      if (grandchild) { try { process.kill(grandchild) } catch { /* already gone */ } }
+    }
+  }, 20_000)
+
+  it('delivers the last output before it reports the exit', async () => {
+    const { events, until, spawn, exited } = pipeHost()
+    const sessionId = spawn(`process.stdout.write('final line\\n')`)
+    await until(() => exited(sessionId))
+    const lastData = events.findLastIndex((event) => event.event === 'data' && event.sessionId === sessionId)
+    const exitAt = events.findIndex((event) => event.event === 'exit' && event.sessionId === sessionId)
+    expect(lastData).toBeGreaterThanOrEqual(0)
+    expect(lastData).toBeLessThan(exitAt)
+  })
+
   it('refuses a command it cannot find', () => {
     const host = createSessionHost(() => {})
     expect(() => host.handlers.spawnPipe({ command: 'codex-not-installed', args: [], cwd: '/tmp', env: { PATH: '/nowhere' } }))
       .toThrow('command-not-found')
   })
+})
+
+describe('shutdown drain', () => {
+  it('waits for the real exit before it resolves', async () => {
+    const { host, until, spawn, stdout, exited } = pipeHost()
+    const sessionId = spawn(`process.stdout.write(String(process.pid)); setTimeout(() => {}, 20_000)`)
+    await until(() => stdout(sessionId).length > 0)
+    const pid = Number(stdout(sessionId).map((event) => event.data).join('').trim())
+    const left = await host.killAllAndWait(2_000, 8_000)
+    expect(left).toBe(0)
+    expect(exited(sessionId)).toBe(true)
+    await until(() => {
+      try { process.kill(pid, 0); return false } catch { return true }
+    }, 5_000)
+  }, 15_000)
+
+  it.skipIf(process.platform === 'win32')('forces a session that ignores SIGTERM once the grace passes', async () => {
+    const { host, events, until, spawn, stdout } = pipeHost()
+    const sessionId = spawn(`process.on('SIGTERM', () => {}); process.stdout.write('ready'); setInterval(() => {}, 1000)`)
+    await until(() => stdout(sessionId).length > 0)
+    const started = Date.now()
+    const left = await host.killAllAndWait(300, 8_000)
+    expect(left).toBe(0)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(250)
+    expect(events).toContainEqual({ event: 'exit', sessionId, exitCode: 137 })
+  }, 15_000)
+
+  it.runIf(process.platform === 'win32')('takes the agent\'s children through the process table when taskkill is unavailable', async () => {
+    const { host, until, spawn, stdout, exited } = pipeHost()
+    const root = mkdtempSync(path.join(tmpdir(), 'antumi-no-taskkill-'))
+    // Detached, so the grandchild survives the root's death and only the process-table fallback can stop it.
+    const sessionId = spawn(
+      `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }); process.stdout.write(String(c.pid) + '\\n'); setInterval(() => {}, 1000)`
+    )
+    let grandchild = 0
+    try {
+      await until(() => stdout(sessionId).some((event) => event.data.includes('\n')), 10_000)
+      grandchild = Number(stdout(sessionId).map((event) => event.data).join('').trim())
+      vi.stubEnv('SystemRoot', root)
+      host.handlers.kill({ sessionId })
+      vi.unstubAllEnvs()
+      await until(() => exited(sessionId), 4_000)
+      // The fallback stops the tree through the process table, not just the root.
+      await until(() => {
+        try { process.kill(grandchild, 0); return false } catch { return true }
+      }, 20_000)
+    } finally {
+      vi.unstubAllEnvs()
+      if (!exited(sessionId)) host.handlers.kill({ sessionId, force: true })
+      if (grandchild) { try { process.kill(grandchild) } catch { /* already gone */ } }
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
 })
 
 describe('processes under a conversation\'s agent', () => {

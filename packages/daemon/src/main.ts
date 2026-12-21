@@ -85,12 +85,18 @@ server.listen(paths.daemonSocket, async () => {
   console.log(`[antumi-daemon] listening on ${paths.daemonSocket}`)
 })
 
-function shutdown(): void {
+let shuttingDown = false
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return
+  shuttingDown = true
   awake.dispose()
-  host.killAll()
+  // Wait for the agents to actually leave — the polite kill first, then force — so no process
+  // outlives the daemon that owns it.
+  const left = await host.killAllAndWait(2_000, 5_000)
+  if (left > 0) console.error(`[antumi-daemon] ${left} session(s) would not exit`)
   // Clients still connected (core) would keep close waiting; they reconnect to the next daemon.
   clients.forEach((client) => client.destroy())
   server.close(() => process.exit(0))
 }
-process.on('SIGINT', shutdown)
-process.on('SIGTERM', shutdown)
+process.on('SIGINT', () => { void shutdown() })
+process.on('SIGTERM', () => { void shutdown() })
