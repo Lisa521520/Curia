@@ -171,15 +171,15 @@ describe('conversations and group chats in the sidebar', () => {
     expect(old).not.toContain('在用的群聊')
   })
 
-  it('shows pinned sessions before project rows and limits project rows with Show more', () => {
+  it('shows pinned sessions before project rows and lists every session in a project group', () => {
     const pinned = { ...chat(10, '优先会话', null), pinnedAt: 1 }
     const children = Array.from({ length: 8 }, (_, i) => ({ ...chat(20 + i, '普通会话 ' + i, null), projectPaths: ['/repo'] }))
     useCore.setState({ conversations: Object.fromEntries([pinned, ...children].map(item => [item.id, item])), discussions: {} })
     const list = renderToStaticMarkup(createElement(ConversationList))
     expect(list.indexOf('优先会话')).toBeLessThan(list.indexOf('普通会话'))
     expect(list.indexOf('普通会话 7')).toBeLessThan(list.indexOf('普通会话 2'))
-    expect(list).not.toContain('普通会话 0')
-    expect(list).toContain('conversation-group-more')
+    expect(list).toContain('普通会话 0')
+    expect(list).not.toContain('conversation-group-more')
   })
 })
 

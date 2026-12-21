@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { Conversation, Discussion, Task } from '@antumi/protocol'
-import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, groupActivity, groupOf, itemArchived, itemRunning, shownRows, taskItem } from './conversation-list-items'
+import { arrangeItems, conversationItem, discussionItem, groupActivity, groupOf, itemArchived, itemRunning, taskItem } from './conversation-list-items'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const chat = (n: number, patch: Partial<Conversation> = {}) => conversationItem(Conversation.parse({
@@ -32,7 +32,7 @@ describe('conversation list items', () => {
       chat(3, { lastExit: { code: 1, at: 1 } }),
       chat(4, { sessionId: 's', chat: { turn: 'idle' } }),
       chat(5, { starting: true }),
-      ...Array.from({ length: GROUP_LIMIT }, (_, index) => chat(10 + index))
+  ...Array.from({ length: 6 }, (_, index) => chat(10 + index))
     ]
     const unread = { [id(2)]: true, [id(15)]: true } as const
     expect(groupActivity(items, unread)).toEqual({ awaiting: 1, failed: 1, unseen: 2, running: 2 })
@@ -124,10 +124,4 @@ describe('conversation list items', () => {
     expect(groups.map((each) => each.items.map((item) => item.id))).toEqual([[id(3)], [id(2), id(10), id(4)]])
   })
 
-  it("shows a group's first rows, and the open one wherever it falls", () => {
-    const items = Array.from({ length: 9 }, (_, index) => ({ id: `c${index}` }))
-    expect(shownRows(items, null).map((each) => each.id)).toEqual(items.slice(0, GROUP_LIMIT).map((each) => each.id))
-    expect(shownRows(items, 'c8').map((each) => each.id)).toEqual([...items.slice(0, GROUP_LIMIT).map((each) => each.id), 'c8'])
-    expect(shownRows(items, null, GROUP_LIMIT + 2)).toHaveLength(GROUP_LIMIT + 2)
-  })
 })

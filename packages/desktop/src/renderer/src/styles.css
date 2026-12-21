@@ -7893,6 +7893,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-changes-review { flex-shrink: 0; height: 24px; padding: 0 8px; border-color: transparent; color: var(--text-muted); font-size: var(--chat-font-small, 12px); }
 .chat-changes-review:hover:not(:disabled) { border-color: transparent; background: var(--fill); color: var(--text); }
 .chat-changes-files { display: flex; flex-direction: column; padding: 4px 0; border-top: 1px solid var(--border); }
+.chat-changes-extra { display: flex; flex-direction: column; }
 .chat-changes-file {
   display: flex;
   align-items: center;

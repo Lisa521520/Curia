@@ -676,10 +676,34 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
   const shorten = useContext(ChatPaths)
   const { added, removed } = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 })
   const hidden = Math.max(files.length - 3, 0)
-  const shown = showAll ? files : files.slice(0, 3)
   const inProject = (path: string) => surface.changes !== null && surface.inProject(path)
   const reviewable = files.some((file) => inProject(file.path))
   const turnSummary = compact && turn.state === 'completed' ? helperDuration(turn) : turnText(turn, Boolean(reply))
+  const changeRow = (file: TurnFile) => {
+    const path = shorten(file.path)
+    const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    const directory = slash === -1 ? '' : path.slice(0, slash + 1)
+    const name = slash === -1 ? path : path.slice(slash + 1)
+    const edit = { conversationId, fold: collapsible ? fold : null, path: file.path }
+    const outside = surface.changes !== null && !inProject(file.path)
+    return (
+      <button key={file.path} type="button" className="chat-changes-file" data-change={file.change} data-file-path={file.path} title={outside ? t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path }) : file.path}
+        onClick={() => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)}>
+        {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
+        {file.change !== 'update' && (
+          <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('Common.delete')}</span>
+        )}
+        <span className="chat-changes-path mono">
+          {directory && <span className="chat-changes-directory">{directory}</span>}
+          <span className="chat-changes-name">{name}</span>
+        </span>
+        <span className="chat-diff-count mono">
+          <span className="chat-diff-added">+{file.added}</span>
+          <span className="chat-diff-removed">−{file.removed}</span>
+        </span>
+      </button>
+    )
+  }
   return (
     <div className="chat-turn-result">
       {deliverables.length > 0 && <TurnDeliverables files={deliverables} turnKey={fold} />}
@@ -698,31 +722,10 @@ function TurnChanges({ conversationId, fold, files, deliverables = [], turn, rep
           )}
         </div>
         <div className="chat-changes-files">
-          {shown.map((file) => {
-            const path = shorten(file.path)
-            const slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
-            const directory = slash === -1 ? '' : path.slice(0, slash + 1)
-            const name = slash === -1 ? path : path.slice(slash + 1)
-            const edit = { conversationId, fold: collapsible ? fold : null, path: file.path }
-            const outside = surface.changes !== null && !inProject(file.path)
-            return (
-              <button key={file.path} type="button" className="chat-changes-file" data-change={file.change} data-file-path={file.path} title={outside ? t('ConversationChat.outsideProjectClickToViewThisTurnS', { value1: file.path }) : file.path}
-                onClick={() => inProject(file.path) ? surface.showFileChange(file.path, edit) : folds.reveal(edit.fold, file.path)}>
-                {outside && <span className="chat-changes-kind" data-kind="outside">{t('ConversationChat.outsideProject')}</span>}
-                {file.change !== 'update' && (
-                  <span className="chat-changes-kind" data-kind={file.change}>{file.change === 'add' ? t('ConversationChat.new') : t('Common.delete')}</span>
-                )}
-                <span className="chat-changes-path mono">
-                  {directory && <span className="chat-changes-directory">{directory}</span>}
-                  <span className="chat-changes-name">{name}</span>
-                </span>
-                <span className="chat-diff-count mono">
-                  <span className="chat-diff-added">+{file.added}</span>
-                  <span className="chat-diff-removed">−{file.removed}</span>
-                </span>
-              </button>
-            )
-          })}
+          {files.slice(0, 3).map(changeRow)}
+          <LayoutReveal open={showAll}>
+            <div className="chat-changes-extra">{files.slice(3).map(changeRow)}</div>
+          </LayoutReveal>
           {hidden > 0 && (
             <button type="button" className="chat-changes-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
               {showAll ? t('ConversationChat.collapseFileList') : t('ConversationChat.showMoreFiles', { hidden: hidden })}

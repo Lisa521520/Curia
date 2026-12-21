@@ -7,7 +7,7 @@ import { t } from '../i18n'
 import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 import { sourceLabel, type Conversation, type Discussion, type Task } from '@antumi/protocol'
 import { openBeside, openSearch, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes } from '../core-store'
-import { arrangeItems, conversationItem, discussionItem, GROUP_LIMIT, itemArchived, shownRows, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
+import { arrangeItems, conversationItem, discussionItem, itemArchived, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { isListedConversation } from '../search-palette'
 import { attentionSummaryMode } from '../attention-summaries'
@@ -187,8 +187,6 @@ export function ConversationList() {
   const byId = new Map(free.map((item) => [item.id, item]))
   const groups = arrangeItems(free)
   const automaticGroups = groups.filter(group => group.project && projectCaption(group.project) === null)
-  // The open one, a conversation, a group chat or a task, stays in sight in its group.
-  const current = section === 'conversations' ? selected : section === 'discussions' ? selectedDiscussion : section === 'tasks' ? selectedTask : null
   const savedFolds = usePreferences((p) => p.foldedConversationGroups)
   const foldKey = (key: string) => `project:${key}`
   const folded = new Set(savedFolds)
@@ -209,11 +207,6 @@ export function ConversationList() {
     if (!folded.delete(id)) folded.add(id)
     setPreference('foldedConversationGroups', [...folded])
   }
-  // How many rows each group shows beyond the first few.
-  const [limits, setLimits] = useState<Record<string, number>>({})
-  const limitOf = (key: string) => limits[foldKey(key)] ?? GROUP_LIMIT
-  const showMore = (key: string) => setLimits((current) => ({ ...current, [foldKey(key)]: limitOf(key) + GROUP_LIMIT }))
-  const showLess = (key: string) => setLimits(({ [foldKey(key)]: _gone, ...rest }) => rest)
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint } | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -412,27 +405,7 @@ export function ConversationList() {
               )}
             </h3>
             <LayoutFoldList open={!isFolded(group.key)}>
-              {shownRows(group.items, current, limitOf(group.key)).map((item) => row(item, group.key === 'pinned' ? 'none' : 'project'))}
-              {group.items.length > GROUP_LIMIT && (() => {
-                const hidden = group.items.length - shownRows(group.items, current, limitOf(group.key)).length
-                const more = limitOf(group.key) > GROUP_LIMIT
-                return (
-                  <li className="conversation-group-more-row">
-                    {hidden > 0 && (
-                      <button type="button" className="conversation-group-more" title={listHidden ? t('ConversationList.showMore', { hidden }) : undefined} aria-label={listHidden ? t('ConversationList.showMore', { hidden }) : undefined} onClick={() => showMore(group.key)}>
-                        <ChevronDownIcon />
-                        <span className="conversation-group-more-label">{t('ConversationList.showMore', { hidden })}</span>
-                      </button>
-                    )}
-                    {more && (
-                      <button type="button" className="conversation-group-more" data-beside={hidden > 0 || undefined} aria-expanded title={listHidden ? t('ConversationList.showLess') : undefined} aria-label={listHidden ? t('ConversationList.showLess') : undefined} onClick={() => showLess(group.key)}>
-                        <ChevronDownIcon />
-                        <span className="conversation-group-more-label">{t('ConversationList.showLess')}</span>
-                      </button>
-                    )}
-                  </li>
-                )
-              })()}
+              {group.items.map((item) => row(item, group.key === 'pinned' ? 'none' : 'project'))}
             </LayoutFoldList>
           </section>
         })}

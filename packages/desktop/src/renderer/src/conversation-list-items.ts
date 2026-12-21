@@ -108,10 +108,3 @@ export function arrangeItems(items: readonly ListItem[]): ItemGroup[] {
   }
   return [...top, ...[...groups.values()].sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label, getLocale()))]
 }
-
-// A group shows its first few rows, and a few more each time it is asked; the open one stays in
-// sight wherever it falls.
-export const GROUP_LIMIT = 6
-export function shownRows<T extends { id: string }>(items: T[], selected: string | null, limit = GROUP_LIMIT): T[] {
-  return items.filter((item, index) => index < limit || item.id === selected)
-}
