@@ -30,6 +30,7 @@ import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
 import { ChatOptionsBar, switchesProvider } from './ChatOptionsBar'
 import { RouteBadge } from './RouteBadge'
+import { LayoutReveal } from './LayoutReveal'
 import { ConversationHeaderContext } from './conversation-header-context'
 import { HandoffAgentPicker, HandoffModePicker, HandoffModelPicker, HandoffProviderPicker, useComposerHandoff } from './ChatHandoff'
 import { ArrowUpIcon, ArrowDownIcon, ChevronDownIcon, CloseIcon, EnterIcon, PencilIcon, SendIcon, StopIcon } from './icons'
@@ -155,7 +156,7 @@ function QueuedList({ queue, held, now, ...actions }: {
         </button>
         {held && first && <button type="button" className="link-button" onClick={() => actions.onRelease(first.ref)}>{t('ChatComposer.resumeSendingTheFirstMessage')}</button>}
       </div>
-      {open && (
+      <LayoutReveal open={open}>
         <ol className="chat-queue-list">
           {queue.map((entry, index) => (
             <li key={entry.ref} className="chat-queued" data-held={entry.held || undefined}>
@@ -163,7 +164,7 @@ function QueuedList({ queue, held, now, ...actions }: {
             </li>
           ))}
         </ol>
-      )}
+      </LayoutReveal>
     </div>
   )
 }

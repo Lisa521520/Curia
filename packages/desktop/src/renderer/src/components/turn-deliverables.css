@@ -26,6 +26,7 @@
   background: var(--surface);
 }
 .chat-deliverables-grid > :only-child { grid-column: 1 / -1; }
+.chat-deliverables-extra > :only-child { grid-column: auto; }
 .chat-deliverable-file {
   flex: 1;
   min-width: 0;
