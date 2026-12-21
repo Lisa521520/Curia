@@ -7694,8 +7694,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-tool-line .chat-tool-title,
 .chat-tool-line .chat-tool-description { flex: 0 1 auto; }
 /* The label ("命令", "读取"…) keeps its full width; only the command/path after it truncates.
-   Shrinking both crushed the two-character label into a sliver of one glyph. */
-.chat-tool-line .chat-tool-row > .chat-tool-name { flex-shrink: 0; }
+   Shrinking both crushed the two-character label into a sliver of one glyph. A very long tool
+   name caps at 60% and ellipsises instead of crowding the title out. */
+.chat-tool-line .chat-tool-row > .chat-tool-name { flex-shrink: 0; max-width: 60%; }
 
 /* A call still going. */
 .chat-spinner {

@@ -14,7 +14,7 @@
 .sidebar-navigation-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
 .sidebar-navigation-items > * { flex-shrink: 0; }
 .sidebar-navigation-footer { flex-shrink: 0; padding-top: 12px; display: flex; flex-direction: column; gap: var(--rail-entry-gap); }
-/* Settings is the rail鈥檚 only footer entry. */
+/* Settings is the rail's only footer entry. */
 .sidebar-navigation-footer .statusbar-settings {
   width: calc(100% - 16px);
   min-height: var(--rail-entry-size);
@@ -314,16 +314,19 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(.conversation-group-title, .conversation-group-fold) { min-height: 32px; height: 32px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 5px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
-.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row > .conversation-agent { align-self: center; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { min-height: 32px; height: 32px; padding-block: 5px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more[data-beside] { display: none; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar { min-height: 32px; height: 32px; padding: 0 0 0 4px; justify-content: flex-start; }
 
-/* One row box in both modes: a single-line row is 32px high (expanded rows measured 33px, so
-   collapsing shrank each row by a pixel and nudged everything below it upward), while a row with a
-   second line — a running conversation's state — keeps that line's height in the icon rail too. */
+/* One row box in both modes: a single-line row is exactly 32px high (expanded rows measured 33px,
+   so collapsing shrank each row by a pixel and nudged everything below it upward), while a row with
+   a second line — a running conversation's state — grows to fit it in the icon rail too, where the
+   text is hidden but still holds its line. */
 .sidebar-conversation-viewport .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
-.sidebar-conversation-viewport .conversation-list .conversation-row > .conversation-agent { align-self: center; }
+.sidebar-conversation-viewport .conversation-list .conversation-row:not(:has(> .task-row-meta > *)) { height: 32px; }
+/* Align the avatar on the title line, as the status mark already is, so a two-line row keeps both
+   marks level with the title rather than centred over the whole row. */
+.sidebar-conversation-viewport .conversation-list .conversation-row > .conversation-agent { align-self: start; margin-top: calc((var(--sidebar-title-line) - 16px) / 2); }
 .sidebar-conversation-viewport .conversation-list ul { padding-block-end: 0; }
 
 /* Collapsing hides the drawer text at once. Without this, the labels stay readable for the 280ms
