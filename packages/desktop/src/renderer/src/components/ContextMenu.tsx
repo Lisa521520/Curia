@@ -94,7 +94,7 @@ function focusedMenuItems(root: HTMLElement): HTMLElement[] {
 // `above`, over the point, as for a control at the bottom whose menu should not cover what is below.
 // Keeps the host's DOM ancestry so the menu can be used inside a modal dialog. Lifting it to the
 // top layer keeps its viewport coordinates valid even when the host has backdrop-filter.
-export function ContextMenu({ at, align = 'start', above = false, anchor, trigger, scrollBoundary, width, label, onClose, children }: {
+export function ContextMenu({ at, align = 'start', above = false, anchor, trigger, scrollBoundary, width, noScroll = false, label, onClose, children }: {
   at: MenuPoint
   align?: 'start' | 'end'
   above?: boolean
@@ -106,6 +106,8 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   scrollBoundary?: HTMLElement | null
   // Form pickers keep their menu as wide as the field, including in narrow dialogs.
   width?: number
+  // Show every row at once instead of capping the height and scrolling inside the menu.
+  noScroll?: boolean
   label: string
   onClose: () => void
   children: ReactNode
@@ -194,7 +196,7 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
 
   return createPortal(
     <div
-      className="menu context-menu"
+      className={noScroll ? 'menu context-menu menu-no-scroll' : 'menu context-menu'}
       data-setup-guide-menu={Boolean((trigger ?? anchor ?? origin)?.closest('.setup-guide')) || undefined}
       data-settings-menu={Boolean((trigger ?? anchor ?? origin)?.closest('.settings, [data-settings-menu]')) || undefined}
       ref={panel}
@@ -289,14 +291,21 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
   useEffect(() => {
     const menu = row.current?.closest('[role="menu"]')
     if (!open || !menu) return
+    // Give the pointer a moment to cross the diagonal into the submenu: sweeping over a sibling row
+    // on the way must not slam it shut (native menus tolerate that path).
+    let closeTimer: number | undefined
+    const cancelClose = () => { if (closeTimer !== undefined) { clearTimeout(closeTimer); closeTimer = undefined } }
     const onPointerOver = (event: Event) => {
       const target = event.target
-      if (!(target instanceof Element) || panel.current?.contains(target) || row.current?.contains(target)) return
+      if (!(target instanceof Element) || panel.current?.contains(target) || row.current?.contains(target)) { cancelClose(); return }
       const item = target.closest('[role^="menuitem"]')
-      if (item && item.closest('[role="menu"]') === menu && item.getAttribute('aria-haspopup') !== 'menu') close.current()
+      if (item && item.closest('[role="menu"]') === menu && item.getAttribute('aria-haspopup') !== 'menu') {
+        cancelClose()
+        closeTimer = window.setTimeout(() => close.current(), 200)
+      }
     }
     menu.addEventListener('pointerover', onPointerOver)
-    return () => menu.removeEventListener('pointerover', onPointerOver)
+    return () => { cancelClose(); menu.removeEventListener('pointerover', onPointerOver) }
   }, [open])
   // A menu closed with its submenu open must not open with it the next time.
   useEffect(() => () => close.current(), [])

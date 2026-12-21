@@ -2495,6 +2495,14 @@ button.task-tag:hover {
   box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
 }
 
+/* A menu that lists every action at once (the conversation menu): no inner scrollbar while it fits,
+   but keep a viewport cap so a zoomed / large-font window can still reach the last rows. */
+.menu.menu-no-scroll {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+}
+
 .menu.menu-end {
   left: auto;
   right: 0;

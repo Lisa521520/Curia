@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { useState } from 'react'
 import { maskedCredentialTitle } from '../credential-display'
 import { exportConversation } from '../conversation-export'
 import { editAgentProfile, openAgentProfile } from './AgentProfiles'
@@ -8,19 +9,15 @@ import { openBeside, openConversationDraft, perform, reusableAgentAccount, reusa
 import { proposeHandoff } from '../chat-handoff'
 import { agentLabel } from '../labels'
 import { offerDraft } from '../chat-drafts'
-import { saidText } from '../chat-state'
 import { confirmQuota } from './AgentQuota'
-import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
+import { ContextMenu, MenuItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
 import { ArchiveIcon, CopyIcon, DownloadIcon, HandoffIcon, PencilIcon, PinIcon, SplitIcon, SquadIcon, StopIcon, TrashIcon } from './icons'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
 import { keepInitialMessage, sendInitialMessage } from '../initial-messages'
-import { PRIMARY_KEY_LABEL } from '../shortcut-keys'
 import { currentInstalledAgents, otherInstalledAgent, useInstalledAgents } from '../installed-agents'
 import { askConfirm, askConfirmWithOption } from '../confirm-dialog'
 import { cleanAway, worktreesToOffer } from '../conversation-worktrees'
 import { refreshWorktrees } from '../worktree-store'
-import { usePreferences } from '../preferences'
-import { pinAgent } from '../pinned-agents'
 import { sourceProject } from '../project-choices'
 
 // Every way into a handoff ends in the conversation's composer, with the agent picked there (by
@@ -248,27 +245,29 @@ export function ConversationContextMenu({ conversation, at, onClose, onRename, o
   const busy = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
   const profilesSupported = useCore((state) => state.rpc?.features.includes('agent-profiles') ?? false)
   const savedProfile = useCore((state) => conversation.profile && state.agentProfiles[conversation.profile.id] ? conversation.profile.id : null)
-  const pinnedAgents = usePreferences((state) => state.pinnedAgentIds)
-  const profileArchived = useCore((state) => savedProfile ? state.agentProfiles[savedProfile]?.archivedAt !== null : true)
-  const reusable = useReuseConversationSupported() && canReuseConversation(conversation)
   const exportSupported = useCore((state) => state.rpc?.features.includes('conversation-export-v1') ?? false)
   const handoff = other && !archived
+  const sessionId = conversation.sessionId
+  const [exportOpen, setExportOpen] = useState(false)
   return (
-    <ContextMenu at={at} label={t('ConversationActions.actionsForConversation', { value1: maskedCredentialTitle(conversation.title) })} onClose={onClose}>
-      {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} hint={t('ConversationActions.click', { PRIMARY_KEY_LABEL: PRIMARY_KEY_LABEL })} onSelect={pick(() => openBeside(conversation.id))} />}
+    <ContextMenu at={at} noScroll label={t('ConversationActions.actionsForConversation', { value1: maskedCredentialTitle(conversation.title) })} onClose={onClose}>
+      {split && <MenuItem label={split === 'right' ? t('ConversationActions.openInRightSplitPane') : t('ConversationActions.openInOtherPane')} icon={<SplitIcon />} onSelect={pick(() => openBeside(conversation.id))} />}
       {pinnable && !archived && <MenuItem label={pinned ? t('ConversationActions.unpin') : t('ConversationActions.pin')} icon={<PinIcon />} onSelect={pick(() => void pinConversation(conversation.id, !pinned))} />}
       <MenuItem label={t('ConversationActions.rename')} icon={<PencilIcon />} onSelect={pick(onRename)} />
-      {exportSupported && <MenuItem label={t('ConversationActions.exportFull')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id))} />}
-      {exportSupported && <MenuItem label={t('ConversationActions.exportBranch')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'branch'))} />}
-      {exportSupported && <MenuItem label={t('ConversationActions.exportDeliverables')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'deliverables'))} />}
+      <MenuItem label={t('ConversationActions.copySessionId')} icon={<CopyIcon />} onSelect={pick(() => { void navigator.clipboard.writeText(sessionId ?? conversation.id).catch(() => {}) })} />
+      {exportSupported && (
+        <MenuSubmenu label={t('ConversationActions.export')} icon={<DownloadIcon />} value="" open={exportOpen} onOpen={() => setExportOpen(true)} onClose={() => setExportOpen(false)}>
+          <MenuItem label={t('ConversationActions.exportFull')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id))} />
+          <MenuItem label={t('ConversationActions.exportBranch')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'branch'))} />
+          <MenuItem label={t('ConversationActions.exportDeliverables')} icon={<DownloadIcon />} onSelect={pick(() => void exportConversation(conversation.id, 'deliverables'))} />
+        </MenuSubmenu>
+      )}
       {/* A chat with an agent the user saved leads to that agent; saving it again would only copy it
           without its skills or servers. A direct call's stand-in profile is saved nowhere: it may be. */}
       {profilesSupported && savedProfile && <MenuItem label={t('AgentProfiles.editAgent')} icon={<SquadIcon />} onSelect={pick(() => openAgentProfile(savedProfile))} />}
-      {profilesSupported && savedProfile && !profileArchived && <MenuItem label={t(pinnedAgents.includes(savedProfile) ? 'AgentProfiles.unpinFromSidebar' : 'AgentProfiles.pinToSidebar')} icon={<PinIcon />} onSelect={pick(() => pinAgent(savedProfile, !pinnedAgents.includes(savedProfile)))} />}
       {profilesSupported && !savedProfile && canReuseConversation(conversation) && <MenuItem label={t('AgentProfiles.saveFromConversation')} icon={<SquadIcon />} onSelect={pick(() => editAgentProfile({ name: conversation.title.slice(0, 60), agent: conversation.agent, model: conversation.chatOptions?.model ?? null, effort: conversation.chatOptions?.effort ?? null, modelProvider: conversation.modelProvider ?? null, capability: conversation.workspaceReadOnly || conversation.planOnly ? 'readOnly' : 'develop', instructions: conversation.profile?.instructions ?? '' }))} />}
-      {(reusable || handoff || conversation.sessionId) && <>
+      {(handoff || conversation.sessionId) && <>
         <div className="menu-separator" role="separator" />
-        {reusable && <MenuItem label={t('ConversationActions.newWithSameConfiguration')} icon={<CopyIcon />} onSelect={pick(() => void newConversationFrom(conversation))} />}
         {handoff && <MenuItem label={t('ConversationActions.handOff')} icon={<HandoffIcon />} onSelect={pick(onHandoff)} />}
         {conversation.sessionId && <MenuItem label={t('ConversationActions.stopConversation')} icon={<StopIcon />} onSelect={pick(() => void stopConversation(conversation.id))} />}
       </>}
