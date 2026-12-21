@@ -76,7 +76,13 @@ export type RpcServer = {
 }
 
 function tokenMatches(url: string | undefined, token: string): boolean {
-  const given = new URL(url ?? '/', 'ws://localhost').searchParams.get('token') ?? ''
+  // A malformed absolute-form request target must not throw out of verifyClient and kill core.
+  let given: string
+  try {
+    given = new URL(url ?? '/', 'ws://localhost').searchParams.get('token') ?? ''
+  } catch {
+    return false
+  }
   const a = Buffer.from(given)
   const b = Buffer.from(token)
   return a.length === b.length && timingSafeEqual(a, b)
