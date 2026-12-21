@@ -376,10 +376,12 @@ export async function prepareConversationWorktrees(conversationId: string, proje
     }
   } catch (error) {
     // What this start laid out holds nothing yet, and goes without force; a leftover it picked up stays.
-    for (const { topLevel, dir, branched } of made) {
-      if (!branched) continue
+    // The worktree goes whenever this start made it, even on a branch that was already there; only a
+    // branch this start made goes with it.
+    for (const { topLevel, dir, branched, created } of made) {
+      if (!created) continue
       await execFileAsync('git', ['-C', topLevel, 'worktree', 'remove', dir]).catch(() => {})
-      await execFileAsync('git', ['-C', topLevel, 'branch', '-d', branch]).catch(() => {})
+      if (branched) await execFileAsync('git', ['-C', topLevel, 'branch', '-d', branch]).catch(() => {})
     }
     await rmdir(path.join(worktreesRoot, shortId)).catch(() => {})
     throw error

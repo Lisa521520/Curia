@@ -300,4 +300,49 @@ describe('prepareWorkspace', () => {
     expect(first?.created).toBe(true)
     expect(again).toMatchObject({ dir: first?.dir, created: false })
   })
+
+  // A start that fails part-way rolls back what it laid out. The worktree goes whenever this start
+  // made it, even on a branch that was already there; only a branch this start made goes with it.
+  const blockedSecond = (source: string, other: string, root: string, id: string) => {
+    const shortId = id.slice(0, 8)
+    const otherTop = git(other, 'rev-parse', '--show-toplevel')
+    const blocked = path.join(root, shortId, path.basename(otherTop))
+    mkdirSync(blocked, { recursive: true })
+    writeFileSync(path.join(blocked, 'mine.txt'), 'mine')
+    return { shortId, blocked }
+  }
+
+  it('rolls back a worktree it made on an existing branch, keeping that branch', async () => {
+    const source = repo()
+    const other = repo()
+    const root = tempDir()
+    const id = '0000000f-0000-4000-8000-000000000000'
+    const branch = `antumi/${id.slice(0, 8)}`
+    // The branch is already there: the worktree is new, the branch is not.
+    git(source, 'branch', branch)
+    const topLevel = git(source, 'rev-parse', '--show-toplevel')
+    const worktree = path.join(root, id.slice(0, 8), path.basename(topLevel))
+    const { blocked } = blockedSecond(source, other, root, id)
+
+    await expect(prepareConversationWorktrees(id, [source, other], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(worktree)).toBe(false)
+    expect(registered(source).replaceAll('\\', '/')).not.toContain(worktree.replaceAll('\\', '/'))
+    expect(git(source, 'branch', '--list', branch)).toContain(branch)
+    expect(existsSync(path.join(blocked, 'mine.txt'))).toBe(true)
+  })
+
+  it('rolls back both the worktree and the branch when this start made them', async () => {
+    const source = repo()
+    const other = repo()
+    const root = tempDir()
+    const id = '00000010-0000-4000-8000-000000000000'
+    const branch = `antumi/${id.slice(0, 8)}`
+    const topLevel = git(source, 'rev-parse', '--show-toplevel')
+    const worktree = path.join(root, id.slice(0, 8), path.basename(topLevel))
+    blockedSecond(source, other, root, id)
+
+    await expect(prepareConversationWorktrees(id, [source, other], root)).rejects.toMatchObject({ reason: 'worktree-failed' })
+    expect(existsSync(worktree)).toBe(false)
+    expect(git(source, 'branch', '--list', branch)).not.toContain(branch)
+  })
 })
