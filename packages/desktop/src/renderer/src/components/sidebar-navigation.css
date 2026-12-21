@@ -281,13 +281,12 @@
   gap: 10px;
 }
 
-/* In the icon rail, secondary text leaves no empty row behind. */
+/* In the icon rail, secondary text is invisible but keeps its line: a running conversation's row is
+   as tall as in the drawer, so collapsing never nudges the rows below it. */
 .sidebar-conversations[data-icon-list='true'] .conversation-list {
-  --sidebar-title-line: 20px;
   --sidebar-row-height: 28px;
 }
 .sidebar-conversations[data-icon-list='true'] .conversation-list ul { padding-block-end: 2px; }
-.sidebar-conversations[data-icon-list='true'] .conversation-row > .task-row-meta { display: none; }
 .sidebar-conversations[data-icon-list='true'] .conversation-row > .conversation-trailing { grid-row: 1; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 3px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { padding-block: 2px; }
@@ -313,16 +312,17 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list { --sidebar-row-height: 32px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list ul { padding-block-end: 0; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(.conversation-group-title, .conversation-group-fold) { min-height: 32px; height: 32px; }
-.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 6px; }
-.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row { min-height: 32px; height: 32px; padding-block: 4px; align-content: center; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-fold { padding-block: 5px; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-row > .conversation-agent { align-self: center; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more { min-height: 32px; height: 32px; padding-block: 5px; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list .conversation-group-more[data-beside] { display: none; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar { min-height: 32px; height: 32px; padding: 0 0 0 4px; justify-content: flex-start; }
 
-/* One 32px row box in both modes: expanded rows measured 33px, so collapsing shrank each row by a
-   pixel and nudged everything below it upward. Same box keeps every icon at the same y when toggling. */
-.sidebar-conversation-viewport .conversation-list .conversation-row { min-height: 32px; height: 32px; padding-block: 4px; align-content: center; }
+/* One row box in both modes: a single-line row is 32px high (expanded rows measured 33px, so
+   collapsing shrank each row by a pixel and nudged everything below it upward), while a row with a
+   second line — a running conversation's state — keeps that line's height in the icon rail too. */
+.sidebar-conversation-viewport .conversation-list .conversation-row { min-height: 32px; padding-block: 4px; align-content: center; }
 .sidebar-conversation-viewport .conversation-list .conversation-row > .conversation-agent { align-self: center; }
 .sidebar-conversation-viewport .conversation-list ul { padding-block-end: 0; }
 
