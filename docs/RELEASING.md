@@ -89,4 +89,14 @@ git push origin v<desktop.version>
 4. 检查下载安装后的许可证目录，至少保留 `resources/LICENSE-Curia.txt`、`resources/NOTICE-Lite.txt`、`resources/licenses/` 和运行时随附许可证；node-pty 的许可随其依赖目录。卸载/删除仅限于已创建的验收数据和临时目录，避免影响原用户配置。
 5. 在 Release 中公布构建与实际验收结论、已知边界。未实际通过的操作不能写成“验收通过”。
 
+### 安装/升级后校验（防半安装）
+
+NSIS 静默安装可能因单实例互斥被占或插件崩溃留下“文件已在、注册表/快捷方式缺失”的半安装态，破坏依赖注册表 `InstallLocation` 的静默升级链。`build/installer.nsh` 会在安装末尾重写升级链读取的注册表项并落 `install-ok.txt` 标记；安装或升级后仍应独立校验：
+
+```powershell
+powershell -File packages/desktop/scripts/verify-windows-install.ps1 -InstallDir <安装目录> -Version <版本> -PayloadSums <PAYLOAD-SHA256SUMS>
+```
+
+脚本核对 `Curia.exe`、`install-ok.txt`、卸载注册表键（`InstallLocation`/`DisplayVersion`/卸载器存在）与载荷哈希，任一不符以非零退出，供 CI 或升级器判定失败并重试/上报。注意：在低完整性/受限沙箱上下文里 NSIS 的注册表写入会被静默拒绝，校验脚本会如实报 FAIL；正式验收应在普通用户交互会话进行。
+
 如发现问题，请在 [Curia Issues](https://github.com/Lisa521520/Curia/issues) 使用脱敏信息反馈。

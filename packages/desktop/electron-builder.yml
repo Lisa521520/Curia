@@ -87,6 +87,8 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  # Skip the crash-prone GetSize call and heal/detect a half-install (build/installer.nsh).
+  include: build/installer.nsh
   artifactName: ${productName}-${version}-windows-${arch}.${ext}
 # AppImage runs without installing; the deb sets up chrome-sandbox, which Electron needs where
 # unprivileged user namespaces are off (Ubuntu 23.10 and later). Built on Linux: see bundle-backend.
