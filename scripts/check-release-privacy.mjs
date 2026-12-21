@@ -1,13 +1,39 @@
 #!/usr/bin/env node
 // Release safety: only inspect files eligible for publication, never read credentials from local app data.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const names = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root }).toString('utf8').split('\0').filter(Boolean))]
+// Source archives ship without .git; walk the same publication candidates instead,
+// mirroring .gitignore's directory and credential-file exclusions.
+const ignoredDirs = new Set(['node_modules', '.git', 'out', 'dist', 'work', '.idea', '.antumi-lite', '.codex', '.claude', '.dsh', '.opencode', '.gemini', '.pi', '.ssh', '.cursor'])
+const ignoredFile = /(?:^|\/)(?:\.DS_Store|\.env[^/]*|auth\.json|credentials\.json|api-keys\.json|core\.json|[^/]+\.(?:log|sqlite3?|sqlite3?-wal|sqlite3?-shm|db|db-wal|db-shm|pem|key|p12|pfx|ppk))$/i
+function publicationTree(directory, relative = '') {
+  const found = []
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const name = relative ? `${relative}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      if (ignoredDirs.has(entry.name) || name === 'packages/desktop/build/linux-backend') continue
+      // .antumi holds runtime state; only the root project.json is source.
+      if (entry.name === '.antumi') {
+        if (!relative && existsSync(join(directory, entry.name, 'project.json'))) found.push('.antumi/project.json')
+        continue
+      }
+      found.push(...publicationTree(join(directory, entry.name), name))
+    } else if (entry.isFile() && !ignoredFile.test(name)) found.push(name)
+  }
+  return found
+}
+let names
+try {
+  names = [...new Set(execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').split('\0').filter(Boolean))]
+} catch {
+  names = publicationTree(root)
+  process.stderr.write('Git unavailable; scanning the working tree directly (gitignored paths excluded).\n')
+}
 // These fingerprints represent known synthetic test values, not real credentials. New values
 // (even in these test files) require independent review before their fingerprint is allowed.
 const synthetic = {
@@ -66,10 +92,21 @@ const secretShapes = [
   /-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----/g,
 ]
 const forbiddenPath = /(?:^|\/)(?:\.antumi-lite|\.codex|\.claude|\.dsh|\.ssh|user-data)(?:\/|$)|(?:^|\/)\.env(?:$|\.(?!example$))/i
-// Personal workspace paths with a concrete home/user and a Documents/Codex or Desktop path.
+// Personal workspace paths with a concrete home/user: Desktop, Documents/Codex and common
+// development directories, on any Windows drive (both separators), WSL mounts, macOS and Linux.
 // Ordinary portable path examples and upstream fixtures use generic paths instead.
-const personalWorkspace = /(?:\/home\/[^/\s]+\/Documents\/Codex\/|\/mnt\/c\/Users\/[^/\s]+\/(?:Desktop|Documents\/Codex)\/|[A-Z]:\\Users\\[^\\\s]+\\(?:Desktop|Documents\\Codex)\\)/i
+const personalDirs = ['Desktop', 'Documents/Codex', 'source/repos', 'projects', 'repos', 'workspace', 'workspaces']
+const posixDirs = personalDirs.join('|')
+const windowsDirs = personalDirs.map((dir) => dir.split('/').join('\\\\')).join('|')
+const personalWorkspace = new RegExp([
+  String.raw`/home/[^/\s]+/(?:${posixDirs})/`,
+  String.raw`/Users/[^/\s]+/(?:${posixDirs})/`,
+  String.raw`/mnt/[a-z]/Users/[^/\s]+/(?:${posixDirs})/`,
+  String.raw`[A-Z]:\\Users\\[^\\\s]+\\(?:${windowsDirs})\\`,
+  String.raw`[A-Z]:/Users/[^/\s]+/(?:${posixDirs})/`,
+].join('|'), 'i')
 const errors = []
+const warnings = []
 for (const name of names) {
   const file = resolve(root, name)
   if (!existsSync(file) || !statSync(file).isFile()) continue
@@ -77,9 +114,15 @@ for (const name of names) {
   if (forbiddenPath.test(name)) errors.push([name, 'local-data path'])
   if (/\.(?:sqlite3?|db|db-wal|db-shm|pfx|p12|pem|key|log)$/i.test(name)) errors.push([name, 'local/binary credential or database file'])
   const stat = statSync(file)
-  if (stat.size > 20 * 1024 * 1024) continue
+  if (stat.size > 20 * 1024 * 1024) {
+    warnings.push([name, 'oversized file (>20 MiB); content not scanned'])
+    continue
+  }
   const bytes = readFileSync(file)
-  if (bytes.includes(0)) continue
+  if (bytes.includes(0)) {
+    warnings.push([name, 'binary file; content not scanned'])
+    continue
+  }
   const text = bytes.toString('utf8')
   for (const pattern of secretShapes) {
     for (const match of text.matchAll(pattern)) {
@@ -90,8 +133,13 @@ for (const name of names) {
   }
   if (personalWorkspace.test(text)) errors.push([name, 'concrete local workspace path'])
 }
+const warningLines = [...new Set(warnings.map(x => x.join(' · ')))]
+if (warningLines.length) {
+  for (const entry of warningLines) process.stderr.write(`WARN ${entry}\n`)
+  process.stderr.write('Binary/oversized files were not content-scanned; review them manually before release.\n')
+}
 if (errors.length) {
   for (const entry of new Set(errors.map(x => x.join(' · ')))) process.stderr.write(entry + '\n')
   process.stderr.write('Release privacy check FAILED. Review listed files before pushing.\n')
   process.exitCode = 1
-} else process.stdout.write(`Release privacy check PASS: ${names.length} candidate files.\n`)
+} else process.stdout.write(`Release privacy check PASS: ${names.length} candidate files${warningLines.length ? ` (${warningLines.length} warnings)` : ''}.\n`)
