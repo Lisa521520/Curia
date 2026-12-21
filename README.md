@@ -5,9 +5,9 @@
 
 # Curia
 
-### AI相互调用、交叉验证Harness
+### 把已装好的 CLI，变成能协作、能验收的智能体工作台。
 
-用你已配置的 CLI 和模型，把查资料、审代码、设计用例分别交给合适的智能体。结果回到原会话，有了方案就能建任务、看改动、做验收。
+给 Codex、DeepSeek Harness 这些你已经登录的 CLI 一个统一的工作台：一条消息同时问多家模型，<br>把活委派给别的智能体、编成团队交叉验证，结论落成可验收的任务，每个任务一个独立 worktree。<br>主功能保留、上手更轻，Windows x64 一键安装，十四种 Agent 都能当底座。
 
 [![Release](https://img.shields.io/github/v/release/Lisa521520/Curia)](https://github.com/Lisa521520/Curia/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Lisa521520/Curia/total?color=356579)](https://github.com/Lisa521520/Curia/releases)
@@ -17,99 +17,260 @@
 [![Linux backend](https://img.shields.io/badge/Linux%20backend-x64%20%7C%20ARM64-356579)](docs/REMOTE.md)
 [![Apache License 2.0](https://img.shields.io/badge/license-Apache--2.0-647268)](LICENSE)
 
-[下载](#下载) · [快速开始](#快速开始) · [单聊调用多家模型](#单聊调用多家模型) · [团队协作](#团队协作) · [接入智能体](#接入智能体) · [常见问题](#常见问题)
+**[下载最新版](#下载) · [三分钟开始](#三分钟开始)** · [单聊与委派](#单聊与委派一条消息多家模型) · [它替你做什么](#它替你做什么) · [支持的 Agent](#支持的-agent) · [技能](#技能给智能体装上可复用的工作法) · [还能做什么](#还能做什么) · [常见问题](#常见问题)
 
 **简体中文** · [English](README.en.md)
 
+<p align="center">
+  <a href="#支持的-agent" title="Codex"><img src="docs/assets/agents/codex.svg" alt="Codex" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="DeepSeek Harness"><img src="docs/assets/agents/dsh.svg" alt="DeepSeek Harness" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Claude Code"><img src="docs/assets/agents/claude.svg" alt="Claude Code" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Cursor"><img src="docs/assets/agents/cursor.svg" alt="Cursor" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="OpenCode"><img src="docs/assets/agents/opencode.svg" alt="OpenCode" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Pi"><img src="docs/assets/agents/pi.svg" alt="Pi" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Antigravity"><img src="docs/assets/agents/antigravity.svg" alt="Antigravity" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="ZCode"><img src="docs/assets/agents/zcode.svg" alt="ZCode" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Kimi Code"><img src="docs/assets/agents/kimi.svg" alt="Kimi Code" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="Gemini CLI"><img src="docs/assets/agents/gemini.svg" alt="Gemini CLI" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="CodeBuddy"><img src="docs/assets/agents/codebuddy.svg" alt="CodeBuddy" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="CodeArts"><img src="docs/assets/agents/codearts.svg" alt="CodeArts" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="TRAE CLI"><img src="docs/assets/agents/trae.svg" alt="TRAE CLI" width="32" height="32" /></a>&nbsp;&nbsp;
+  <a href="#支持的-agent" title="omp"><img src="docs/assets/agents/omp.svg" alt="omp" width="32" height="32" /></a>
+</p>
+
+<img src="docs/assets/curia-multi-model.png" alt="Curia 完整窗口：左侧会话栏、中间单聊委派卡片、右侧委派记录和底部输入框" />
+
+**一句话看完：** 一条单聊同时调 GPT、DeepSeek、Kimi、Qwen，各派各的活，结果回到同一个会话；拿不准的交给团队交叉验证，定了方案就建任务验收。
+
 </div>
 
-Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是基于复杂的Antumi基础上创作出的主功能保留、易于上手的轻量版。
+Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是保留主功能、更易上手的轻量版：去掉重度值班与平台接入的复杂度，留下单聊多模型、委派、团队、群聊和任务验收这条主线。
 
-[![Curia 完整窗口：左侧会话栏、中间单聊委派卡片、右侧委派记录和底部输入框](docs/assets/curia-multi-model.png)](docs/assets/curia-multi-model.png)
+## 单聊与委派：一条消息，多家模型
 
-<a id="一条单聊调用两个智能体"></a>
-<a id="一条单聊调用四家模型"></a>
+终端里的 CLI 是你问一句它答一句。Curia 把多家模型放进同一个会话：按任务挑服务商和模型，一次派发、各自作答，结果自动回到原会话，不用在几个终端之间来回切。
 
-## 单聊调用多家模型
+| | |
+|---|---|
+| **单聊多模型** | 输入栏或委派窗口选智能体后列出可用服务商和模型；可以让不同 CLI 协作，也可以让同一个 CLI 走不同服务商。 |
+| **保存为智能体** | 聊得顺手的会话右键「保存为智能体」，固定模型、审查要点和只读权限，下次直接复用；智能体有自己的头像库。 |
+| **委派与团队** | 打 `@` 把一块活交给另一个智能体，结果回主会话；活大了编成团队，指定主持人，开发成员在独立 worktree 里做完交回验收。 |
+| **群聊讨论** | 动手前先开群聊比较方案：各自作答、互相回应，主持人总结，可以从结论直接新建任务并沿用团队。 |
+| **任务验收** | 列表或看板安排工作，写清依赖与验收条件；提交验收时核对文件、提交和差异，再标记完成。 |
 
+<a href="docs/assets/curia-chat.png"><img src="docs/assets/curia-chat.png" alt="单聊实测：向 DeepSeek Harness 发送请回复连接成功，模型两秒回复连接成功，并显示用量" width="100%" /></a>
 
+上图是一次真实单聊：选 DeepSeek Harness 与模型，发一句「请回复连接成功」，回复、耗时和用量都回到同一个会话。
 
-可以一次性调用多个模型，根据模型不同来派发不同的任务以达到需求。这次示例用到了 GPT、DeepSeek、Kimi 和Qwen。你可以按自己的账号和任务选择组合。
+会话右键还能复制 Session ID、导出完整会话或当前会话、移交给了另一个 Agent；菜单一次展开，不藏在滚动条后面。
 
-## 团队协作
+<a href="docs/assets/curia-menu.png"><img src="docs/assets/curia-menu.png" alt="会话右键菜单：置顶、重命名、复制 Session ID、导出会话子菜单、保存为智能体、移交、归档、删除" width="100%" /></a>
 
-让AI进行团队协作，交叉验证准确性。把一项工作长期交给同一组人时，可以先保存角色，再决定要讨论还是直接执行。
+## 它替你做什么
+
+下面四件事最常用，点图看大图。其余见[还能做什么](#还能做什么)，配置步骤都在[使用指南](docs/GETTING-STARTED.md)。
 
 <table>
 <tr>
-<td width="42%" valign="middle"><strong>保存常用的智能体与团队</strong><p>给代码审查员选好模型、写下审查要点、设为只读。再把审查员和开发成员编成团队，指定主持人，下次直接复用这套分工。智能体和团队各有自己的头像库。</p></td>
-<td width="58%"><a href="docs/assets/curia-team.png"><img src="docs/assets/curia-team.png" alt="保存常用的智能体与团队" width="100%" /></a></td>
+<td width="38%" valign="middle">
+
+### 一条单聊，调多家模型
+
+按账号和任务挑组合：查资料给一家、审代码给另一家、设计用例再给一家。示例用了 GPT、DeepSeek、Kimi 和 Qwen，结果都回到同一个会话。
+
+[单聊与委派](docs/GETTING-STARTED.md) · [模型服务商](docs/GETTING-STARTED.md#3-选择模型服务商)
+
+</td>
+<td width="62%">
+<a href="docs/assets/curia-multi-model.png"><img src="docs/assets/curia-multi-model.png" alt="单聊多模型演示：一个会话里同时向多家模型派发任务，委派卡片显示各自进度" width="100%" /></a>
+</td>
 </tr>
 <tr>
-<td width="42%" valign="middle"><strong>先讨论，再决定怎么做</strong><p>用圆桌讨论比较方案，用起草评审打磨文稿，或用分工调研把问题拆开。可以附上文件、追问指定成员、提前要求总结，再从结论建任务并沿用团队。</p></td>
-<td width="58%"><a href="docs/assets/curia-workspace.png"><img src="docs/assets/curia-workspace.png" alt="先讨论，再决定怎么做" width="100%" /></a></td>
+<td width="38%" valign="middle">
+
+### 保存角色，编成团队
+
+给代码审查员选好模型、写下审查要点、设为只读；再把审查员和开发成员编成团队、指定主持人，下次直接复用这套分工。
+
+[团队](docs/ARCHITECTURE.md#团队) · [智能体](docs/ARCHITECTURE.md#智能体与委派)
+
+</td>
+<td width="62%">
+<a href="docs/assets/curia-team.png"><img src="docs/assets/curia-team.png" alt="团队页面：审查员只读、开发成员可改，主持人负责拆分与把关" width="100%" /></a>
+</td>
 </tr>
 <tr>
-<td width="42%" valign="middle"><strong>把结论交付为可验收的任务</strong><p>在列表或看板安排工作，写清依赖与验收条件。Git 任务可在独立工作树中执行。提交验收时，打开任务会话，核对文件、提交和差异，再标记完成。</p></td>
-<td width="58%"><a href="docs/assets/curia-tasks.png"><img src="docs/assets/curia-tasks.png" alt="把结论交付为可验收的任务" width="100%" /></a></td>
+<td width="38%" valign="middle">
+
+### 先讨论，再决定怎么做
+
+圆桌讨论比较方案、起草评审打磨文稿、分工调研把问题拆开。可以附文件、追问指定成员、提前要求总结，再从结论建任务。
+
+[群聊](docs/ARCHITECTURE.md#群聊) · [移交](docs/ARCHITECTURE.md#智能体与委派)
+
+</td>
+<td width="62%">
+<a href="docs/assets/curia-workspace.png"><img src="docs/assets/curia-workspace.png" alt="群聊讨论演示：多个智能体各自作答互相回应，主持人给出总结" width="100%" /></a>
+</td>
+</tr>
+<tr>
+<td width="38%" valign="middle">
+
+### 把结论交付为可验收的任务
+
+看板或列表安排工作，写清依赖与验收条件；Git 任务在独立 worktree 中执行，验收时核对文件、提交和差异再合并。
+
+[任务](docs/ARCHITECTURE.md#2-任务模型) · [工作树](docs/ARCHITECTURE.md#3-worktree-与-git)
+
+</td>
+<td width="62%">
+<a href="docs/assets/curia-tasks.png"><img src="docs/assets/curia-tasks.png" alt="任务看板演示：任务带依赖与验收条件，提交验收时查看差异" width="100%" /></a>
+</td>
 </tr>
 </table>
 
+<details>
+<summary><b>委派、团队、群聊怎么选</b></summary>
+
+| | 委派 | 团队 | 群聊 |
+|---|---|---|---|
+| **适合** | 交出一块独立的活：审查、补测试、查根因 | 一件要拆开做的事 | 动手之前，先把方案聊清楚 |
+| **开始** | 输入框打 `@`，选一个已就绪的 Agent 或存好的智能体 | 把任务交给一个团队 | 新建群聊，选 2–5 个 Agent 或智能体 |
+| **改代码** | 只读分析，或在独立 worktree 里开发 | 开发成员改，主持人拆分、评审把关 | 都不改，只讨论 |
+| **结果** | 自动回到主会话 | 都在同一个 worktree 里，等你验收 | 主持人总结，可以从结论新建任务 |
+
+</details>
+
 ## 下载
 
-在 Windows 11 x64 上，从最新发行版下载 `Curia-<版本>-windows-x64.exe` 和 `SHA256SUMS`。安装程序未签名，可用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 对照同名条目核验后再运行。[下载 Windows x64 版](https://github.com/Lisa521520/Curia/releases/latest)
+安装包在[最新版本](https://github.com/Lisa521520/Curia/releases/latest)里，当前正式构建目标为 Windows 11 x64，自带运行环境，不需要 Node。
 
-## 快速开始
+<details>
+<summary><b>下载哪个文件、第一次打开要做什么</b></summary>
 
-1. **准备一个智能体。** 已登录 Codex CLI 的用户可以沿用本机登录。首次使用 DeepSeek Harness（DSH），先装 Node.js 24.x（至少 24.9.0），再在 PowerShell 中运行下面的命令。
-2. **接通模型。** 重新打开 Curia，在「设置 → 智能体」检测并启用 CLI。沿用本机配置，或在「设置 → 服务商」添加自己的接口和 Key，选择模型并点击「保存并测试」。
-3. **发第一条消息。** 点会话栏「＋」，选「单聊」，确认输入栏显示所需的服务商和模型，发送“请回复连接成功”。收到回复后，就可以尝试委派。
+| 系统 | 下载以它结尾的文件 | 第一次打开 |
+|---|---|---|
+| Windows · x64 | `windows-x64.exe` | SmartScreen 拦一下，点「更多信息 → 仍要运行」 |
+
+安装程序未签名。下载 `Curia-<版本>-windows-x64.exe` 和 `SHA256SUMS`，先核对再运行：
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Curia-<版本>-windows-x64.exe
+```
+
+把输出和 `SHA256SUMS` 里同名那行对照。按用户安装，不需要管理员权限；安装或升级后可用 `packages/desktop/scripts/verify-windows-install.ps1` 校验注册表与载荷，检出半安装。
+
+</details>
+
+## 三分钟开始
+
+先装好并登录至少一个 Agent CLI。第一次打开时，Curia 会检查它们装没装、能不能用。
+
+1. **准备一个智能体。** 已登录 Codex CLI 的用户可以沿用本机登录。首次使用 DeepSeek Harness（DSH），先装 Node.js 24.x（至少 24.9.0），再运行下面的命令。
+2. **接通模型。** 重新打开 Curia，在「设置 → 智能体」检测并启用 CLI；或在「设置 → 服务商」添加自己的接口和 Key，选择模型点「保存并测试」。
+3. **发第一条消息。** 点会话栏「＋」选「单聊」，确认输入栏显示所需服务商和模型，发送“请回复连接成功”。收到回复后就可以尝试委派。
+4. **交一个小任务。** 侧栏「任务」点 +，选项目和执行者，写一句要改什么。Curia 建好独立 worktree，先出计划，你批准后它才改代码；做完在检查器看 diff 验收。
 
 ```powershell
 npm install -g pnpm@12.5.1
 npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 ```
 
-[完整上手指南](docs/GETTING-STARTED.md) · [DSH 接入与排障](docs/DEEPSEEK.md)
+[完整上手指南](docs/GETTING-STARTED.md) · [DSH 接入与排障](docs/DEEPSEEK.md) · [配多个账号](docs/ARCHITECTURE.md#账号) · [连手机](docs/MOBILE.md#手机配对)
 
-## 接入智能体
+## 支持的 Agent
 
-Curia 通过本机 CLI 启动智能体。当前版本包含 Codex、DeepSeek Harness、Claude Code、Cursor、OpenCode、Pi、Antigravity、ZCode、Kimi Code、Gemini CLI、CodeBuddy、CodeArts、TRAE CLI 和 omp 的适配。安装并授权所需的 CLI 后，在「设置 → 智能体」查看检测结果。具体模型、工具和权限模式取决于该 CLI 及服务商。
+十四种：Codex、DeepSeek Harness、Claude Code、Cursor、OpenCode、Pi、Antigravity、ZCode、Kimi Code、Gemini CLI、CodeBuddy、CodeArts、TRAE CLI、omp。装了哪个用哪个，都能当底座，彼此能相互移交，也都能被 `@` 委派。
 
+<details>
+<summary><b>权限模式与模型从哪来</b></summary>
 
+- 具体模型、工具和权限模式取决于该 CLI 及服务商；安装并授权所需 CLI 后，在「设置 → 智能体」查看检测结果。
+- 权限模式统一为「计划模式 / 请求批准 / 自动批准 / 完全访问」；你自己聊的会话里「完全访问」不会默认选中，无人值守运行才一律放行。
+- 也可以不走官方账号：在设置 → 服务商接入兼容接口或自定义接口，用自己的 Key；调用费用按该账号规则计算。
+- 每种 Agent 怎么接进来，见[技术架构](docs/ARCHITECTURE.md)和[接入新的 Agent](docs/ARCHITECTURE.md#新增-agent)。
 
 </details>
 
+## 技能：给智能体装上可复用的工作法
+
+技能是一份份 `SKILL.md` 工作指令包：把「怎么做代码审查」「怎么查专利」「怎么写 SOP」这类流程写成技能，智能体接到活时按技能办事，不用每次重新交代。
+
+| | |
+|---|---|
+| **技能库与市场** | 从配置的技能仓库搜索、安装、更新技能；同名冲突、过大文件都会提示，更新会先给预览并停用已启用项等你确认。 |
+| **按智能体装配** | 在智能体「能力与协作」里勾选附加技能与 MCP；默认沿用外部 CLI 自己的配置，也可改由 Curia 指定。只读智能体只拿声明为只读的 MCP 工具。 |
+| **启用范围** | 技能的启用范围按智能体/会话设置，Agent 自己也能用「查看 / 搜索 / 安装技能、设置启用范围」这些工具自助管理。 |
+| **存在本地** | 技能放在 `%USERPROFILE%\.antumi-lite\skills`，不读写 CLI 自带的记忆与配置。 |
+
+在智能体「能力与协作」里装配技能、MCP、可委派对象与团队；默认沿用外部 CLI 配置，也可改由 Curia 指定：
+
+<a href="docs/assets/curia-agent-capabilities.png"><img src="docs/assets/curia-agent-capabilities.png" alt="智能体能力与协作页：允许调用的智能体、团队、技能与 MCP 配置" width="100%" /></a>
+
 ## 还能做什么
 
-| 需要做的事 | 在 Curia 里怎么做 |
-| --- | --- |
-| 历史会话 | 侧栏按项目组织会话，历史会话支持搜索。从一条回复创建分支，可以保留原思路再试另一条路。 |
-| 交代上下文 | 在输入框打 `@` 引用文件、项目、会话、智能体或团队。从回复末尾打开本轮交付的文件。 |
-| 当场核对结果 | 在顶部打开文件和 Git 看改动，打开终端运行测试，用端口面板找到开发服务，在内置浏览器预览。项目选择器支持 Windows 和 WSL 文件夹。 |
-| 管理运行与用量 | 在设置中调整并发和通知，在会话中处理审批。支持额度上报的账号可在状态栏查看用量和重置时间。 |
-| 远程 Linux 后端 | 通过 SSH 连接 Linux，项目、智能体和任务在远端运行。[配置说明](docs/REMOTE.md) |
-| 手机与微信远程 | 手机配对后查看会话、处理审批、发送消息和文件；微信可操作已授权的会话。[配置说明](docs/MOBILE.md) |
-| 调整桌面外观 | 自定义快捷键、导入导出主题，分别设置界面、阅读和代码字号。 |
+| | |
+|---|---|
+| **历史会话** | 侧栏按项目组织会话，支持搜索和日期范围检索；从一条回复创建分支，保留原思路再试另一条路。 |
+| **交代上下文** | 输入框打 `@` 引用文件、项目、会话、智能体或团队；从回复末尾打开本轮交付的文件。 |
+| **文件、终端、浏览器** | 顶部打开文件和 Git 看改动、开终端跑测试、用端口面板找开发服务、在内置浏览器预览；项目选择器支持 Windows 和 WSL 文件夹。 |
+| **分屏** | 把另一个会话开在右侧并排，一边实现一边看另一个 Agent 的建议。 |
+| **管理运行与用量** | 设置里调并发和通知，会话中处理审批；支持额度上报的账号在状态栏看用量和重置时间。 |
+| **远程 Linux 后端** | 通过 SSH 或 WSL 把后端挪到 Linux，项目、智能体和任务在远端运行，界面留在本机。[说明](docs/REMOTE.md) |
+| **手机与微信远程** | 手机配对后看会话、处理审批、发消息和文件；微信可操作已授权的会话。[说明](docs/MOBILE.md) |
+| **待办与聊天命令** | Agent 记下要你之后做的事，在检查器勾掉；常用指令存成命令固定在输入框上方。 |
+| **调整桌面外观** | 自定义快捷键、导入导出主题，分别设置界面、阅读和代码字号。 |
 
+## 数据在哪
+
+- **都在你的电脑上。** 任务、会话和设置存在 `%USERPROFILE%\.antumi-lite`。后端只监听 `127.0.0.1`，连它要带本机 token；打开手机连接后才另开给已配对手机用的端口。
+- **密钥单独放。** 凭据存在权限受限的文件里，只交给对应服务商，不会返回给界面，也不会交给 Agent。
+- **手机和电脑之间端到端加密。** 经自己的服务器中转时，服务器只转发它看不懂的密文。
+- **智能体能做到哪一步，你来定。** 权限模式按会话/智能体设，要你确认的事只有你能答，委派出去的成员也一样。
+
+细节见[技术架构](docs/ARCHITECTURE.md)、[手机端](docs/MOBILE.md)和[聊天平台接入](docs/CHANNELS.md#信任模型)。
 
 ## 常见问题
 
-**单聊能用哪些厂商的模型？**
+<details>
+<summary><b>装好 Curia 后，模型从哪里来？</b></summary>
 
-在输入栏或委派窗口选择智能体后，Curia 会列出可用的服务商和模型。你可以让不同 CLI 协作，也可以让同一个 CLI 通过不同的服务商调用模型。上面的实测记录只描述那次配置。
+模型访问由外部 CLI 和你自己的账号提供，Curia 本身没有账号要注册。已有配置可直接使用；新增兼容服务商时需要自己的接口和凭据，调用费用按该账号规则计算。
 
-**装好 Curia 后，模型从哪里来？**
+</details>
 
-模型访问由外部 CLI 和你自己的账号提供。已有配置可直接使用。新增兼容服务商时需要自己的接口和凭据，调用费用按该账号规则计算。
+<details>
+<summary><b>Curia 和 Antumi 是什么关系？</b></summary>
 
-**聊天和配置存在哪里？**
+Curia 是基于 Antumi v0.22.3 独立维护的轻量衍生项目：保留单聊多模型、委派、团队、群聊和任务验收这条主线，去掉重度值班与平台接入的复杂度，当前正式构建目标为 Windows x64。修改路径见[修改记录](MODIFICATIONS.md)，归属见[声明](NOTICE-Lite.txt)。
 
-默认保存在 `%USERPROFILE%\.antumi-lite`。DSH 使用独立的 `antumi-lite` profile。调用模型时，所选服务会收到该请求需要的上下文。
+</details>
 
-## 开发与贡献
+<details>
+<summary><b>会改我 CLI 的配置吗？终端里还能照常用吗？</b></summary>
 
-在 Windows x64 上准备 Git、Node.js 24.x 和 pnpm 12.5.1，然后从源码构建安装包。
+能照常用。多账号和服务商都是在每次启动 Agent 时注入环境变量，不改 Agent 自己的配置。终端里聊到一半的会话可以导进 Curia 接着聊。
+
+</details>
+
+<details>
+<summary><b>关掉窗口，Agent 会停吗？</b></summary>
+
+不会。Agent 在后台进程里运行，关掉窗口不打断它；界面崩溃也会自动重载而后台不受影响。电脑睡眠时不行：定时和预约这类运行要电脑醒着，状态栏可以保持唤醒。
+
+</details>
+
+<details>
+<summary><b>WSL、远程 Linux 能用吗？</b></summary>
+
+能。在设置 → 工作区 → 运行位置把后端挪到 WSL 发行版或一台 Linux 服务器上，任务、会话和 Agent 都在那边运行，界面留在本机。远程服务器经 SSH 连接。详见[远程后端](docs/REMOTE.md)。
+
+</details>
+
+<details>
+<summary><b>怎么从源码运行？</b></summary>
+
+需要 Node ≥ 22.13 和 pnpm 12.5.1，Windows x64 原生环境。
 
 ```powershell
 git clone https://github.com/Lisa521520/Curia.git
@@ -120,6 +281,29 @@ pnpm test
 pnpm dist:win
 ```
 
+`ANTUMI_HOME` 指到一个测试目录可避免碰到真实数据。打包与发布见[维护与发布](docs/RELEASING.md)。
+
+</details>
+
+## 开发与贡献
+
 安装包输出到 `packages/desktop/dist/`。[架构说明](docs/ARCHITECTURE.md) · [维护与发布](docs/RELEASING.md) · [更新日志](CHANGELOG.md) · [报告问题](https://github.com/Lisa521520/Curia/issues)
 
-Curia 是基于 Antumi v0.22.3 独立维护的衍生项目，采用 Apache License 2.0。[上游项目](https://github.com/flyhero/antumi) · [许可证](LICENSE) · [修改记录](MODIFICATIONS.md) · [归属声明](NOTICE-Lite.txt) · [第三方许可](docs/THIRD_PARTY_NOTICES.md)
+欢迎你一起来改进它，哪怕只是提一个 [issue](https://github.com/Lisa521520/Curia/issues)、改一处文档，动手之前可以先看一眼[参与贡献](CONTRIBUTING.md)。
+
+<a href="https://github.com/Lisa521520/Curia/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=Lisa521520/Curia" alt="Curia 的贡献者" />
+</a>
+
+## 许可
+
+Curia 以 [Apache License 2.0](LICENSE) 开源，是基于 Antumi v0.22.3 独立维护的衍生项目。[上游项目](https://github.com/flyhero/antumi) · [修改记录](MODIFICATIONS.md) · [归属声明](NOTICE-Lite.txt) · [第三方许可](docs/THIRD_PARTY_NOTICES.md)
+
+## Star 趋势
+
+<a href="https://www.star-history.com/?repos=Lisa521520%2FCuria&amp;type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Lisa521520/Curia&amp;type=date&amp;theme=dark" />
+    <img src="https://api.star-history.com/chart?repos=Lisa521520/Curia&amp;type=date" alt="Curia 在 GitHub 上的 Star 数量随时间的变化" />
+  </picture>
+</a>
