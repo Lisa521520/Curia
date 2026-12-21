@@ -66,6 +66,10 @@ Curia 源自 [Antumi](https://github.com/flyhero/antumi) v0.22.3，是保留主�
 
 <a href="docs/assets/curia-menu.png"><img src="docs/assets/curia-menu.png" alt="会话右键菜单：置顶、重命名、复制 Session ID、导出会话子菜单、保存为智能体、移交、归档、删除" width="100%" /></a>
 
+聊得顺手的会话右键「保存为智能体」，就得到一个固定底座、模型与职责的智能体；在配置页继续写工作指令、调权限：
+
+<a href="docs/assets/curia-agent-editor.png"><img src="docs/assets/curia-agent-editor.png" alt="配置智能体页：名称、擅长的工作与调用时机、工作指令" width="100%" /></a>
+
 ## 它替你做什么
 
 下面四件事最常用，点图看大图。其余见[还能做什么](#还能做什么)，配置步骤都在[使用指南](docs/GETTING-STARTED.md)。
@@ -203,9 +207,18 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 | **启用范围** | 技能的启用范围按智能体/会话设置，Agent 自己也能用「查看 / 搜索 / 安装技能、设置启用范围」这些工具自助管理。 |
 | **存在本地** | 技能放在 `%USERPROFILE%\.antumi-lite\skills`，不读写 CLI 自带的记忆与配置。 |
 
-在智能体「能力与协作」里装配技能、MCP、可委派对象与团队；默认沿用外部 CLI 配置，也可改由 Curia 指定：
-
+<table>
+<tr>
+<td width="50%" valign="top">
+<p><strong>我的智能体</strong><br /><sub>每个智能体固定底座、模型与职责，可开始会话、固定、归档</sub></p>
+<a href="docs/assets/curia-agents.png"><img src="docs/assets/curia-agents.png" alt="我的智能体页：多个保存的智能体，各自绑定不同模型" width="100%" /></a>
+</td>
+<td width="50%" valign="top">
+<p><strong>能力与协作</strong><br /><sub>装配技能、MCP、可委派对象与团队；默认沿用外部配置</sub></p>
 <a href="docs/assets/curia-agent-capabilities.png"><img src="docs/assets/curia-agent-capabilities.png" alt="智能体能力与协作页：允许调用的智能体、团队、技能与 MCP 配置" width="100%" /></a>
+</td>
+</tr>
+</table>
 
 ## 还能做什么
 
@@ -220,6 +233,8 @@ npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 | **手机与微信远程** | 手机配对后看会话、处理审批、发消息和文件；微信可操作已授权的会话。[说明](docs/MOBILE.md) |
 | **待办与聊天命令** | Agent 记下要你之后做的事，在检查器勾掉；常用指令存成命令固定在输入框上方。 |
 | **调整桌面外观** | 自定义快捷键、导入导出主题，分别设置界面、阅读和代码字号。 |
+
+<a href="docs/assets/curia-appearance.png"><img src="docs/assets/curia-appearance.png" alt="设置常规外观页：颜色模式、主题、强调色、半透明侧边栏与不透明度" width="100%" /></a>
 
 ## 数据在哪
 
