@@ -112,6 +112,10 @@
   -webkit-app-region: no-drag;
 }
 .sidebar .sidebar-list-toggle > svg { width: 18px; height: 18px; }
+/* A mode switch, not an open popover: the arrow already shows the state. Keeping the same surface
+   in both states stops the expanded-only background from fading in/out on every toggle. */
+.sidebar .sidebar-tool.sidebar-list-toggle[aria-expanded='true']:not(:disabled) { background: transparent; color: var(--text-muted); }
+.sidebar .sidebar-tool.sidebar-list-toggle[aria-expanded='true']:hover:not(:disabled) { background: var(--surface-muted); color: var(--text); }
 
 .sidebar-conversation-viewport .conversation-list ul,
 .sidebar-conversation-viewport .conversation-group-title { padding-inline: 4px; }

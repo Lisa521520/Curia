@@ -1635,6 +1635,8 @@ button.task-tag:hover {
   mask: url('./assets/curia-mark.png') center / contain no-repeat;
   color: var(--text);
   user-select: none;
+  /* The ribbon's curl sits low in its box; lift it so the mark reads centred on the wordmark's midline. */
+  transform: translateY(-1px);
 }
 
 .window-brand-name {

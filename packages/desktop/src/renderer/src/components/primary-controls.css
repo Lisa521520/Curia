@@ -21,7 +21,7 @@
 }
 
 :root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):is([aria-current='true'], [aria-pressed='true']),
-:root .sidebar .conversation-list-toolbar .sidebar-tool:is([aria-expanded='true'], [aria-pressed='true']),
+:root .sidebar .conversation-list-toolbar .sidebar-tool:not(.sidebar-list-toggle):is([aria-expanded='true'], [aria-pressed='true']),
 :root :is(.title-bar, .statusbar) .utility-panel-button:is([aria-expanded='true'], [aria-pressed='true']),
 :root .settings .settings-nav-item[aria-current='page'] {
   background: var(--primary-control-selected);
@@ -31,7 +31,7 @@
 }
 
 :root .sidebar .sidebar-navigation :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open):is([aria-current='true'], [aria-pressed='true']):hover:not(:disabled),
-:root .sidebar .conversation-list-toolbar .sidebar-tool:is([aria-expanded='true'], [aria-pressed='true']):hover:not(:disabled),
+:root .sidebar .conversation-list-toolbar .sidebar-tool:not(.sidebar-list-toggle):is([aria-expanded='true'], [aria-pressed='true']):hover:not(:disabled),
 :root :is(.title-bar, .statusbar) .utility-panel-button:is([aria-expanded='true'], [aria-pressed='true']):hover:not(:disabled),
 :root .settings .settings-nav-item[aria-current='page']:hover:not(:disabled) {
   background: var(--primary-control-selected-hover);
