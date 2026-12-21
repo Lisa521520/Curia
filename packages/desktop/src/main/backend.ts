@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
-import { mkdirSync, openSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
 import {
@@ -40,13 +40,16 @@ async function launch(names: ('daemon' | 'core')[]): Promise<void> {
   }
   for (const name of names) {
     const log = openSync(join(logs, `${name}.log`), 'a')
-    spawn(process.execPath, [join(backend, `${name}.mjs`)], {
+    const child = spawn(process.execPath, [join(backend, `${name}.mjs`)], {
       env,
       detached: true,
       // Detached on Windows means a console of its own, which would stay open on screen.
       windowsHide: true,
       stdio: ['ignore', log, log]
-    }).unref()
+    })
+    child.unref()
+    // The child holds its own copy of the fd; the parent's would otherwise leak for its lifetime.
+    closeSync(log)
   }
 }
 
