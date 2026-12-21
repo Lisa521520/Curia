@@ -13,7 +13,8 @@ await build({
   outdir: `${dsh}/dist`, outExtension: { '.js': '.mjs' },
   bundle: true, platform: 'node', format: 'esm', target: 'node22', external: ['@deepseek-ai/*', '@agentclientprotocol/*']
 })
-const manager = process.env.npm_execpath ?? 'pnpm'
+// On Windows pnpm is a .cmd shim; spawning bare "pnpm" without a shell fails when run via node directly.
+const manager = process.env.npm_execpath ?? (process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm')
 const args = ['--dir', dsh, 'pack', '--out', `${dsh}/dist/runtime.tgz`]
 const script = /\.[cm]?js$/.test(manager)
 execFileSync(script ? process.execPath : manager, script ? [manager, ...args] : args, { stdio: 'pipe' })
