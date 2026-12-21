@@ -317,6 +317,16 @@
 .sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar { min-height: 32px; height: 32px; padding: 0; justify-content: center; }
 .sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar .sidebar-list-toggle { width: 28px; height: 28px; margin: 0; }
 
+/* Collapsing hides the drawer text at once. Without this, the labels stay readable for the 280ms
+   fade while the drawer shrinks for 380ms and ghost over the icon rail; expanding still slides in. */
+.sidebar-conversations[data-icon-list='true'] .conversation-list :is(
+  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
+  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
+  .conversation-group-label, .conversation-group-more-label, .conversation-group-activity,
+  .conversation-group-new, .conversation-group-fold:has(.conversation-group-mark) > svg
+) { transition: none !important; }
+.sidebar-conversations[data-icon-list='true'] .conversation-list-toolbar > :not(.sidebar-list-toggle) { transition: none !important; }
+
 /* These fields slide left without crossing the icon column. */
 .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
