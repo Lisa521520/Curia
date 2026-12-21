@@ -106,8 +106,16 @@ async function sha256(file) {
 
 async function verifyLinuxArchives(directory) {
   // Official source packaging runs from the verified same commit; never ship old archives.
-  const expectedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
-  const clean = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim() === ''
+  // Source archives ship without .git: skip only the commit/cleanliness equality checks then,
+  // never the digest, size or version checks.
+  let expectedCommit = null
+  let clean = false
+  let gitAvailable = true
+  try {
+    expectedCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    clean = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === ''
+  } catch { gitAvailable = false }
+  if (!gitAvailable) console.warn('[Curia] Git unavailable; skipping sourceCommit/cleanCheckout equality checks (sha256/size/version still enforced)')
   // A local candidate is permitted with x64 only, but release metadata can never claim it as source.
   const arches = local && !existsSync(path.join(directory, 'backend-linux-arm64.json')) ? ['x64'] : ['x64', 'arm64']
   for (const arch of arches) {
@@ -115,7 +123,8 @@ async function verifyLinuxArchives(directory) {
     const manifest = JSON.parse(readFileSync(path.join(directory, `${name}.json`), 'utf8'))
     const file = path.join(directory, `${name}.tar.gz`)
     if (manifest.product !== 'Curia' || manifest.arch !== arch || manifest.file !== `${name}.tar.gz` ||
-        manifest.version !== pkg.version || manifest.sourceCommit !== expectedCommit ||
+        manifest.version !== pkg.version ||
+        (gitAvailable && manifest.sourceCommit !== expectedCommit) ||
         (!local && manifest.localCandidate !== false) ||
         (!local && clean && manifest.cleanCheckout !== true) ||
         !Number.isSafeInteger(manifest.size) || manifest.size !== readFileSync(file).length ||
