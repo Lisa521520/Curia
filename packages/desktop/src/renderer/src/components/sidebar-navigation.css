@@ -104,7 +104,9 @@
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  margin: 0 auto 0 0;
+  /* Centre the 34px hit box on the same axis as the project/conversation marks (6px right of the
+     toolbar's 4px left padding), so the toggle sits on their line in both modes. */
+  margin: 0 auto 0 6px;
   padding: 0;
   -webkit-app-region: no-drag;
 }
