@@ -3,8 +3,16 @@ import os from 'node:os'
 import path from 'node:path'
 import { cleanEnv, envValue, planLaunch, withoutEnv, type DaemonParsedParams } from '@antumi/protocol/node'
 import type { HostedProcess, ProcessEvents } from './session-host'
+import { readProcessTable, type ProcessIdentity } from './listening-processes'
+import { runsUnder } from './process-lineage'
 
 const ignore = () => {}
+
+// Output already written may still be in the pipes when the process exits; a grandchild holding
+// them open must not delay the exit beyond this grace.
+const EXIT_FLUSH_MS = 1_000
+// taskkill may neither fail nor finish on a restrictive host; the session must still end.
+const KILL_WATCHDOG_MS = 5_000
 
 // A shell reports a process killed by a signal as 128 plus the signal's number.
 function signalExitCode(signal: NodeJS.Signals | null): number {
@@ -13,14 +21,47 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
 
 function killWindowsTree(child: ReturnType<typeof spawn>, pid: number): void {
   const root = envValue(process.env, 'SystemRoot', 'win32') ?? 'C:\\Windows'
+  let forced = false
   const fallback = () => {
+    if (forced) return
+    forced = true
     // Restrictive hosts may forbid process enumeration, which taskkill /T requires.
     // At least stop the process we own, without looking up another process by PID.
     if (!child.killed && child.exitCode === null && child.signalCode === null) child.kill()
+    void stopWindowsDescendants(pid, Date.now())
   }
   const killer = spawn(path.win32.join(root, 'System32', 'taskkill.exe'), ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
   killer.once('error', fallback)
   killer.once('close', (code) => { if (code !== 0) fallback() })
+  // A killer that hangs must not leave the session running forever.
+  const watchdog = setTimeout(() => {
+    killer.kill()
+    fallback()
+  }, KILL_WATCHDOG_MS)
+  watchdog.unref()
+  killer.once('close', () => clearTimeout(watchdog))
+}
+
+// taskkill could not take the tree: stop what the process table still names under the root.
+// The root is already gone from the table, so its orphans are what was born under it before the
+// kill; a pid reused since cannot claim children born after. Deeper descendants still chain
+// through living processes.
+async function stopWindowsDescendants(rootPid: number, killedAt: number): Promise<void> {
+  let table: ProcessIdentity[]
+  try {
+    table = await readProcessTable('win32')
+  } catch {
+    // Enumeration refused: the root is already stopped, and nothing else is safe to aim at.
+    return
+  }
+  const orphans = table
+    .filter((each) => each.pid !== rootPid && each.parentPid === rootPid && Date.parse(each.startedAt) <= killedAt)
+    .map((each) => each.pid)
+  for (const each of table) {
+    if (each.pid !== rootPid && runsUnder(each.pid, orphans, table)) {
+      try { process.kill(each.pid) } catch { /* already gone */ }
+    }
+  }
 }
 
 // clean: the daemon's own environment is cut down to what any process needs (cleanEnv).
@@ -32,11 +73,12 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   const group = process.platform !== 'win32'
   const child = spawn(launch.file, launch.args, { cwd, env: launch.env, stdio: 'pipe', detached: group, windowsHide: true })
   let exited = false
+  let flushTimer: ReturnType<typeof setTimeout> | undefined
   const finish = (exitCode: number) => {
-    if (!exited) {
-      exited = true
-      events.exit(exitCode)
-    }
+    if (exited) return
+    exited = true
+    if (flushTimer) clearTimeout(flushTimer)
+    events.exit(exitCode)
   }
   // Decoded as a stream, so a character split across chunks is not garbled.
   child.stdout.setEncoding('utf8')
@@ -51,7 +93,23 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   child.on('error', () => {
     if (child.pid === undefined) finish(-1)
   })
-  // close rather than exit: stdout may still hold the last lines when the process exits.
+  // exit decides the end, not close: a grandchild holding the pipes open would otherwise keep
+  // the session "running" forever, blocking retire and upgrades. Output already on its way gets
+  // a bounded grace to drain, so the last lines still arrive before the exit is reported.
+  child.on('exit', (code, signal) => {
+    const exitCode = code ?? signalExitCode(signal)
+    const drained = () => child.stdout.readableEnded && child.stderr.readableEnded
+    if (drained()) {
+      finish(exitCode)
+      return
+    }
+    flushTimer = setTimeout(() => finish(exitCode), EXIT_FLUSH_MS)
+    flushTimer.unref()
+    const wake = () => { if (drained()) finish(exitCode) }
+    child.stdout.once('end', wake)
+    child.stderr.once('end', wake)
+  })
+  // close only flushes what is left; after exit it can add nothing.
   child.on('close', (code, signal) => finish(code ?? signalExitCode(signal)))
 
   return {
