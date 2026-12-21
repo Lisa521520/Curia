@@ -1330,6 +1330,11 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 /* The agent's mark at the head of a conversation's line, the size of the text beside it. */
 .conversation-agent { display: inline-flex; vertical-align: -2px; margin-right: 8px; }
 .conversation-agent .agent-mark { width: 12px; height: 12px; }
+/* In the sidebar the mark shares the 16px first column with the group and task marks: same box and
+   centre, so folder / terminal / agent logos sit on one line instead of drifting by their size. */
+.conversation-row > .conversation-agent { display: grid; place-items: center; width: 16px; height: 16px; margin: 0; justify-self: center; vertical-align: 0; }
+.conversation-row > .conversation-agent .agent-mark { width: 14px; height: 14px; }
+.conversation-row > .conversation-agent .agent-avatar { width: 16px; height: 16px; }
 .conversation-source-icon { display: grid; place-items: center; width: 14px; height: 14px; color: var(--text-muted); }
 .conversation-source-icon svg { width: 14px; height: 14px; }
 .task-row-meta[data-source] { display: flex; align-items: center; gap: 4px; }
