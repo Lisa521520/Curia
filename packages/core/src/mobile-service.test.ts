@@ -506,4 +506,47 @@ describe('MobileService', () => {
     service.seed([conversation({ turn: 'awaiting', request: { requestId: 'r2', kind: 'question', tool: null, title: 'Which?', decisions: [], open: 1 } }), conversation({ turn: 'idle' }, { id: '22222222-2222-4222-8222-222222222222' })])
     expect(posts.map((post) => post.body)).toEqual(['有会话在等你确认或回答'])
   })
+
+  // A gateway launcher whose links record every stop, so a test can see each forked child stopped.
+  // It sends no listening message: these tests turn on the fork and its stop, not the running state.
+  const capturing = () => {
+    const forked: { send: (message: CoreToGateway) => void; stop: ReturnType<typeof vi.fn> }[] = []
+    const sent: CoreToGateway[] = []
+    const launch: GatewayLauncher = () => {
+      const link = { send: (message: CoreToGateway) => { sent.push(message) }, stop: vi.fn() }
+      forked.push(link)
+      return link
+    }
+    const local = new MobileService(store, { dir: path.join(dir, 'mobile-race'), connections: () => [], changed() {}, launch, addresses: async () => ['192.168.1.2'] })
+    return { forked, sent, local }
+  }
+
+  it('forks one gateway for concurrent turns-on, and stop stops every link it forked', async () => {
+    const { forked, local } = capturing()
+    await local.start('ws://127.0.0.1:1/?token=t')
+    await Promise.all([local.setEnabled(true), local.setEnabled(true)])
+    expect(forked).toHaveLength(1)
+    local.stop()
+    expect(forked.every((link) => link.stop.mock.calls.length > 0)).toBe(true)
+  })
+
+  it('does not fork a gateway when stopped while its key is still loading', async () => {
+    const { forked, local } = capturing()
+    await local.start('ws://127.0.0.1:1/?token=t')
+    const turningOn = local.setEnabled(true)
+    local.stop()
+    await turningOn
+    expect(forked).toHaveLength(0)
+  })
+
+  it('restarts the gateway on the new port when the port changes mid-launch', async () => {
+    const { forked, sent, local } = capturing()
+    await local.start('ws://127.0.0.1:1/?token=t')
+    const turningOn = local.setEnabled(true)
+    await local.setPort(7900)
+    await turningOn
+    expect(forked).toHaveLength(1)
+    expect(sent.find((message) => message.type === 'start')).toMatchObject({ type: 'start', config: { port: 7900 } })
+    local.stop()
+  })
 })

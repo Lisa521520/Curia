@@ -114,6 +114,11 @@ export class MobileService {
   private state: MobileGatewayState = 'off'
   private error: string | null = null
   private link: GatewayLink | null = null
+  // Every gateway forked, so stop/shutdown ends them all, not only the last one assigned.
+  private readonly links = new Set<GatewayLink>()
+  // Launches run one after another; a stop or shutdown bumps the generation to cancel one mid-key-load.
+  private launching: Promise<void> = Promise.resolve()
+  private generation = 0
   private stopping = false
   private attempts = 0
   private restartTimer: NodeJS.Timeout | null = null
@@ -145,11 +150,18 @@ export class MobileService {
 
   stop(): void {
     this.stopping = true
+    this.generation += 1
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.closePairing('shutdown')
-    this.link?.stop()
-    this.link = null
+    this.stopLinks()
     this.relay.stop()
+  }
+
+  // Every gateway this service forked goes, not only the last: a launch that raced must leave none.
+  private stopLinks(): void {
+    for (const link of this.links) link.stop()
+    this.links.clear()
+    this.link = null
   }
 
   status(): MobileStatus {
@@ -583,16 +595,26 @@ export class MobileService {
     return key
   }
 
-  private async launch(): Promise<void> {
-    if (this.link || !this.coreUrl) return
-    const key = await this.loadKey()
+  // Serialized: concurrent turns-on (or a port change mid-launch) queue behind the in-flight launch
+  // instead of each forking a gateway of its own and orphaning the earlier one.
+  private launch(): Promise<void> {
     this.stopping = false
+    this.launching = this.launching.then(() => this.doLaunch(), () => this.doLaunch())
+    return this.launching
+  }
+
+  private async doLaunch(): Promise<void> {
+    if (this.link || !this.coreUrl) return
+    const generation = this.generation
+    const key = await this.loadKey()
+    // A stop or shutdown during the key load must not fork; a later queued launch re-checks afresh.
+    if (generation !== this.generation || this.stopping || !this.settings.enabled || this.link || !this.coreUrl) return
     this.state = 'starting'
     this.error = null
     const launcher = this.options.launch ?? forkGateway
-    let link: GatewayLink | null = null
-    link = launcher((message) => this.onGateway(message), () => {
+    const link: GatewayLink = launcher((message) => this.onGateway(message), () => {
       if (this.link !== link) return
+      this.links.delete(link)
       this.link = null
       this.relay.stop()
       this.closePairing('shutdown')
@@ -608,6 +630,7 @@ export class MobileService {
       }
       this.notify()
     })
+    this.links.add(link)
     this.link = link
     link.send({ type: 'start', config: { port: this.settings.port, privateKey: base64Url.encode(key.privateKey), coreUrl: this.coreUrl, computerName: this.computerName() } })
     this.sendDevices()
@@ -621,8 +644,7 @@ export class MobileService {
     this.stopping = true
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.closePairing('shutdown')
-    this.link?.stop()
-    this.link = null
+    this.stopLinks()
     this.relay.stop()
     this.bridge.setState('off', null)
     this.state = 'off'
