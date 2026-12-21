@@ -1,10 +1,45 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { setPreference, usePreferences } from '../preferences'
 import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
 import { SidebarNavigation } from './SidebarNavigation'
 import { useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
+
+// The drawer's width animation (--layout-motion-duration in styles.css).
+const COLLAPSE_MOTION_MS = 380
+
+// The drawer closes like a curtain: while the width shrinks, the list keeps its expanded layout and is
+// clipped by the shrinking viewport, so the text slides under the edge instead of vanishing or
+// reflowing into the icon rail. The icon layout takes over once the slide is over.
+function useCollapsing(active: boolean, drawer: RefObject<HTMLDivElement | null>): boolean {
+  const [collapsing, setCollapsing] = useState(false)
+  const previous = useRef(active)
+  // Derived during render so the first commit already has the expanded layout; an effect would let
+  // the icon layout paint for a frame, blinking the text out and back.
+  if (active !== previous.current) {
+    const was = previous.current
+    previous.current = active
+    const next = active && !was && document.documentElement.dataset.uiMotion === 'on'
+    if (next !== collapsing) setCollapsing(next)
+  }
+  useEffect(() => {
+    if (!collapsing) return
+    const node = drawer.current
+    // The icon layout takes over exactly when the width tween ends; a fixed timer alone leaves the
+    // first character of each title showing beside the icons for a few frames.
+    const done = (event: TransitionEvent) => {
+      if (event.target === node && event.propertyName === 'width') setCollapsing(false)
+    }
+    node?.addEventListener('transitionend', done)
+    const fallback = window.setTimeout(() => setCollapsing(false), COLLAPSE_MOTION_MS + 200)
+    return () => {
+      node?.removeEventListener('transitionend', done)
+      window.clearTimeout(fallback)
+    }
+  }, [collapsing, drawer])
+  return collapsing
+}
 
 // The lists down the window's left. Its right edge drags to resize it between the limits in
 // sidebar-width.ts, the arrow keys nudge it, and a double-click puts it back. While dragging only
@@ -17,10 +52,11 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const saved = usePreferences((p) => p[widthKey])
   const available = useConversationListAvailable()
   const hidden = useConversationListHidden()
+  const sidebar = useRef<HTMLDivElement>(null)
+  const collapsing = useCollapsing(hidden && available, sidebar)
   const navigationWidth = COLLAPSED_NAVIGATION_WIDTH
   const [windowWidth, setWindowWidth] = useState(() => typeof window === 'undefined' ? 1280 : window.innerWidth)
   const [dragged, setDragged] = useState<number | null>(null)
-  const sidebar = useRef<HTMLDivElement>(null)
   // Where on the edge it was grabbed, so a click without a move leaves the width as it is.
   const grab = useRef(0)
   const width = dragged ?? saved
@@ -72,7 +108,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   return (
     <aside id="sidebar" className="sidebar" data-menu-collapsed="true" data-list-hidden={hidden} style={{ '--sidebar-width': `${width}px` }}>
       <SidebarNavigation />
-      <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" data-icon-list={hidden && available || undefined} hidden={!available}>
+      <div ref={sidebar} id="sidebar-conversation-panel" className="sidebar-conversations" data-icon-list={hidden && available && !collapsing || undefined} data-collapsing={collapsing || undefined} hidden={!available}>
       <div className="sidebar-conversation-viewport">{children}</div>
       <div
         className="sidebar-resizer"

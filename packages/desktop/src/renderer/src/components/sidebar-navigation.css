@@ -72,6 +72,10 @@
   flex-shrink: 0;
 }
 .sidebar .sidebar-conversations[data-icon-list='true']:not([hidden]) { width: var(--conversation-rail-width); }
+/* While collapsing, the list stays in its expanded layout (and width) and the shrinking viewport clips
+   it, so text slides under the edge instead of vanishing; the icon layout takes over after the slide. */
+.sidebar .sidebar-conversations[data-collapsing]:not([hidden]) { width: var(--conversation-rail-width); }
+.sidebar-conversations[data-collapsing] > .sidebar-resizer { display: none; }
 .sidebar-conversations[data-icon-list='true'] > .sidebar-resizer { display: none; }
 
 /* The toggle, project marks, conversation marks, and guides use the same axis in both modes. */
@@ -329,8 +333,10 @@
 .sidebar-conversation-viewport .conversation-list .conversation-row > .conversation-agent { align-self: start; margin-top: calc((var(--sidebar-title-line) - 16px) / 2); }
 .sidebar-conversation-viewport .conversation-list ul { padding-block-end: 0; }
 
-/* Collapsing hides the drawer text at once. Without this, the labels stay readable for the 280ms
-   fade while the drawer shrinks for 380ms and ghost over the icon rail; expanding still slides in. */
+/* In the icon layout the drawer's fields are hidden at once. The collapse itself is a curtain: the
+   list keeps its expanded layout while the viewport narrows (see Sidebar.tsx), and once the tween
+   ends the icon layout takes over without a fade, so no glyph ever slides across the icon column.
+   Expanding needs no text tween either — the widening viewport reveals the fields in place. */
 .sidebar-conversations[data-icon-list='true'] .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
@@ -367,12 +373,6 @@
 }
 
 :root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out); }
-/* Collapsing hides the drawer text at once, so the width must not linger: a slow tween leaves an
-   empty wide band where the text was. Closing is quick; expanding keeps the slower slide-in. */
-:root[data-ui-motion='on'] .sidebar-conversations[data-icon-list='true']:not([hidden]) {
-  transition-duration: 140ms;
-  transition-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-}
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
