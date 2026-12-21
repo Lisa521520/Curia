@@ -82,8 +82,14 @@ export function createOfficeConversionQueue(convert: Converter): Converter {
     running.set(key, result)
     if (pending.length >= 2) {
       const stale = pending.shift()!
-      running.delete(stale.key)
-      stale.resolve(failedConversion())
+      if (stale.key === key) {
+        // Same content re-requested while queued: hand its waiters to the new job, don't fail them.
+        void result.then(stale.resolve)
+      } else {
+        // Only drop the map entry if it still belongs to the stale job, not a newer same-key one.
+        if (running.get(stale.key) !== result) running.delete(stale.key)
+        stale.resolve(failedConversion())
+      }
     }
     pending.push({ key, run: () => convert(format, bytes, paths), resolve })
     drain()
