@@ -367,6 +367,12 @@
 }
 
 :root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out); }
+/* Collapsing hides the drawer text at once, so the width must not linger: a slow tween leaves an
+   empty wide band where the text was. Closing is quick; expanding keeps the slower slide-in. */
+:root[data-ui-motion='on'] .sidebar-conversations[data-icon-list='true']:not([hidden]) {
+  transition-duration: 140ms;
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
   .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
   .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
