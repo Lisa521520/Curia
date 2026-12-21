@@ -1197,7 +1197,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     return { byTurn, stageModel }
   }, [items])
   const agentInfo = useMemo(() => ({
-    current: { agent: conversation.agent, model: modelId ? (state?.models.find((each) => each.id === modelId)?.label ?? modelId) : null, ...(modelId ? { modelId } : {}), effort, provider: conversation.route?.reason === 'served' ? conversation.route.name : null, account: stages.at(-1)?.agent === conversation.agent ? stages.at(-1)?.account ?? null : null },
+    current: { agent: conversation.agent, model: modelId ? (state?.models.find((each) => each.id === modelId)?.label ?? discussionModelId(conversation.agent, modelId)) : null, ...(modelId ? { modelId } : {}), effort, provider: conversation.route?.reason === 'served' ? conversation.route.name : null, account: stages.at(-1)?.agent === conversation.agent ? stages.at(-1)?.account ?? null : null },
     byStage: stageAgents(stages, items),
     latest: stages.at(-1)?.id ?? null,
     byTurn,

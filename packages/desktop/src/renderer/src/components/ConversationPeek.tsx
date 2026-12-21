@@ -9,6 +9,7 @@ import { DISCUSSION_FORMATS } from '../discussion-formats'
 import { discussionProgress, MEMBER_STATUS_LABEL } from '../discussions'
 import { getLocale, t } from '../i18n'
 import { agentLabel } from '../labels'
+import { discussionModelId } from '../discussion-model-identity'
 import { conversationActivity } from '../work-activity'
 import { AgentIcon } from './icons'
 import { ContextUsage } from './ContextUsage'
@@ -122,7 +123,8 @@ export function ConversationPeek({ conversation, row }: { conversation: Conversa
   const activity = conversationActivity(conversation, conversation.agent)
   const state = activity?.detail ?? conversationState(conversation).label
   const worktree = !conversation.managedWorkspace && conversation.projectPaths.length > 0 && conversation.workspacePath !== conversation.projectPaths[0]
-  const model = conversation.chatOptions?.model
+  // DSH keeps its model as a provider/model JSON pair; the peek names it the way the agent rows do.
+  const model = discussionModelId(conversation.agent, conversation.chatOptions?.model)
   return (
     <PeekPanel row={row} label={t('ConversationPeek.details')}>
       <div className="conversation-peek-title">{maskedCredentialTitle(conversation.title)}</div>
