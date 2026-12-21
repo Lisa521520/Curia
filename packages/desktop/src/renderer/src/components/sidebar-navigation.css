@@ -85,6 +85,11 @@
   min-height: 32px;
   height: 32px;
   padding: 0 10px 0 4px;
+  /* Start-aligned, with the toggle's auto right margin pushing actions to the far end. When the
+     drawer narrows past the toolbar's content (the last frames of a collapse, the first of an
+     expand) flex-end would shove the toggle left by a couple of pixels before the icon layout
+     takes over; start alignment keeps it on x 64 throughout. */
+  justify-content: flex-start;
 }
 .conversation-list-actions {
   display: flex;
