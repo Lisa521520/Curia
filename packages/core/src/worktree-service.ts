@@ -47,6 +47,14 @@ export type WorktreeConversations = {
 
 type Folder = { dir: string; shortId: string; planning: boolean }
 
+// Terminals still running: a conversation's commands, or any command whose cwd is the folder. A
+// worktree holding one is in use even once its chat turn ended, so cleaning never pulls the floor
+// out from under a dev server.
+export type WorktreeTerminals = {
+  runningConversations(): ReadonlySet<string>
+  runningIn(dir: string): boolean
+}
+
 // A linked worktree has a .git file pointing into its repo, where a repo has a .git folder.
 async function isWorktree(dir: string): Promise<boolean> {
   try {
@@ -142,7 +150,8 @@ export class WorktreeService {
     private readonly conversations: WorktreeConversations = { list: () => [] },
     private readonly now: () => number = Date.now,
     // The task's pull requests, for a worktree whose branch was merged on the host.
-    private readonly pullRequests: (taskId: string) => readonly PullRequestLink[] = () => []
+    private readonly pullRequests: (taskId: string) => readonly PullRequestLink[] = () => [],
+    private readonly terminals: WorktreeTerminals | null = null
   ) {
     this.roots = worktreeRoots(root)
   }
@@ -236,6 +245,8 @@ export class WorktreeService {
       // Nor one a conversation the list leaves out still works in.
       const real = await realpath(worktree.path).catch(() => worktree.path)
       if (all.some((conversation) => conversation.archivedAt == null && conversation.projectPaths.includes(real))) continue
+      // Nor one a terminal still runs in, whether its conversation's or any command's.
+      if (this.terminals && (this.terminals.runningIn(real) || (worktree.conversationId != null && this.terminals.runningConversations().has(worktree.conversationId)))) continue
       if ((await keptLeftovers(worktree.path, worktree.repo))?.length !== 0) continue
       idle.push(worktree.path)
     }
@@ -250,6 +261,7 @@ export class WorktreeService {
     const conversations = this.conversations.list()
     const calls = this.conversations.callWorktrees?.() ?? []
     const [found, busy] = await Promise.all([this.allFolders(), this.tasks.inUse()])
+    const terminalConversations = this.terminals?.runningConversations() ?? null
     return Promise.all(found.map(async (folder) => {
       const taskId = listing.get(folder.dir) ?? byShortId.get(folder.shortId) ?? null
       const real = taskId ? folder.dir : await realpath(folder.dir).catch(() => folder.dir)
@@ -257,7 +269,10 @@ export class WorktreeService {
       const conversation = taskId ? undefined : worktreeOwner(conversations.filter((each) => each.projectPaths.includes(real)), folder.shortId) ?? (call ? conversations.find((each) => each.id === call.conversationId) : undefined)
       const agentCall = call ? { id: call.id, parentId: call.parentId, open: call.open } : null
       // A member's worktree is in use for as long as its call is open: its setup may be running there.
-      const inUse = taskId !== null ? busy.has(taskId) : agentCall ? agentCall.open : conversation?.chat?.turn === 'running'
+      const inUse = (taskId !== null ? busy.has(taskId) : agentCall ? agentCall.open : conversation?.chat?.turn === 'running')
+        || (conversation !== undefined && terminalConversations !== null && terminalConversations.has(conversation.id))
+        || (call !== undefined && terminalConversations !== null && terminalConversations.has(call.conversationId))
+        || (this.terminals?.runningIn(real) ?? false)
       const conversationArchived = !agentCall && conversation?.archivedAt != null
       return { ...(await this.inspect(folder, taskId)), conversationId: conversation?.id ?? call?.conversationId ?? null, conversationArchived, agentCall, inUse }
     }))

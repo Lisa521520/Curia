@@ -601,10 +601,15 @@ export class TaskService {
     })
   }
 
+  // Terminals the agent left running in its worktree (a dev server): they keep it in use past the turn.
+  private runningTerminals: (() => ReadonlySet<string>) | null = null
+  setRunningTerminals(running: () => ReadonlySet<string>): void { this.runningTerminals = running }
+
   // Tasks whose agent is at work in their worktrees.
   async inUse(): Promise<ReadonlySet<string>> {
+    const terminals = this.runningTerminals?.() ?? null
     return new Set(this.store.list().flatMap((task) =>
-      this.isLaunching(task.id) || this.squads?.busy(task.id) || (task.conversationId !== null && this.chatTurn(task.conversationId) === 'running') ? [task.id] : []))
+      this.isLaunching(task.id) || this.squads?.busy(task.id) || (task.conversationId !== null && (this.chatTurn(task.conversationId) === 'running' || terminals?.has(task.conversationId))) ? [task.id] : []))
   }
 
   private chatTurn(conversationId: string): string | null {
@@ -621,6 +626,7 @@ export class TaskService {
     const task = this.get(id)
     if (this.isLaunching(task.id)) throw new Rejection('run-in-progress')
     if (this.squads?.busy(task.id) || (task.conversationId && this.delegationBusy?.(task.conversationId))) throw new Rejection('worktree-in-use')
+    if (task.conversationId && this.runningTerminals?.().has(task.conversationId)) throw new Rejection('worktree-in-use')
     if (!task.conversationId || !this.chats) return
     if (this.chats.get(task.conversationId).chat?.turn === 'running') throw new Rejection('worktree-in-use')
     await this.chats.stopForTask(task.id)

@@ -275,4 +275,36 @@ describe('WorktreeService', () => {
     expect([picked, root, mine].map(existsSync)).toEqual([true, true, true])
     expect(existsSync(unmounted)).toBe(false)
   })
+
+  it('keeps a worktree with a terminal still running: its conversation\'s, its call\'s, or one in the folder', async () => {
+    const archived = worktree('c')
+    const orphan = worktree('e')
+    const member = worktree('m')
+    const conversations = [{ id: id('c'), projectPaths: [realpathSync(archived)], archivedAt: 5, updatedAt: 5 }]
+    let running = new Set([id('c'), id('m')])
+    let cwds = new Set([orphan])
+    const terminals = { runningConversations: () => running, runningIn: (dir: string) => cwds.has(dir) }
+    // The call is closed, but its member's terminal still runs; the orphan's conversation is gone.
+    const source = { list: () => conversations, callWorktrees: () => [{ dir: realpathSync(member), id: 'call-m', parentId: id('p'), conversationId: id('m'), open: false }] }
+    const worktrees = new WorktreeService(root, hooks, () => {}, source, Date.now, () => [], terminals)
+    const listed = new Map((await worktrees.list()).map((each) => [each.path, each]))
+    expect(listed.get(archived)).toMatchObject({ conversationArchived: true, inUse: true })
+    expect(listed.get(orphan)).toMatchObject({ taskId: null, inUse: true })
+    expect(listed.get(member)).toMatchObject({ agentCall: { open: false }, inUse: true })
+    // Neither manual nor automatic cleaning removes one with a live terminal.
+    expect(await worktrees.clean([archived, orphan, member])).toEqual([
+      { path: archived, removed: false, reason: 'worktree-in-use' },
+      { path: orphan, removed: false, reason: 'worktree-in-use' },
+      { path: member, removed: false, reason: 'worktree-in-use' }
+    ])
+    expect(await worktrees.idle(Date.now() + 60_000)).toEqual([])
+    // Once the commands end, they go.
+    running = new Set()
+    cwds = new Set()
+    expect(await worktrees.clean([archived, orphan, member])).toEqual([
+      { path: archived, removed: true, reason: null },
+      { path: orphan, removed: true, reason: null },
+      { path: member, removed: true, reason: null }
+    ])
+  })
 })

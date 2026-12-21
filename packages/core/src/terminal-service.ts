@@ -84,6 +84,8 @@ export class TerminalService {
   private readonly stopping = new Map<string, Promise<void>>()
   private readonly confirming = new Map<string, Promise<void>>()
   private readonly closedCommands = new Map<string, string>()
+  // Where a closed tab's still-running command works: the tab is gone but the folder is in use.
+  private readonly closedCwds = new Map<string, string>()
   private readonly spawning = new Map<string, Set<Promise<Terminal>>>()
   private readonly exits = new Map<string, ((exitCode: number | null) => void)[]>()
 
@@ -106,6 +108,21 @@ export class TerminalService {
 
   list(): Terminal[] {
     return this.rows().map(({ exited, ...row }) => Terminal.parse({ ...row, exited: exited === 1 }))
+  }
+
+  // Conversations with a command still running, a closed tab included: the command outlives the tab.
+  runningConversations(): ReadonlySet<string> {
+    return new Set([
+      ...this.rows().flatMap((row) => (row.conversationId && row.exited !== 1 ? [row.conversationId] : [])),
+      ...this.closedCommands.values()
+    ])
+  }
+
+  // Whether any command still runs in this folder: a worktree holding one is in use past its turn.
+  runningIn(dir: string): boolean {
+    const target = path.resolve(dir)
+    return this.rows().some((row) => row.exited !== 1 && path.resolve(row.cwd) === target)
+      || [...this.closedCwds.values()].some((cwd) => path.resolve(cwd) === target)
   }
 
   private rows(): Row[] {
@@ -358,13 +375,17 @@ export class TerminalService {
   }
 
   private closeTab(row: Row): void {
-    if (row.conversationId && row.exited !== 1) this.closedCommands.set(row.sessionId, row.conversationId)
+    if (row.conversationId && row.exited !== 1) {
+      this.closedCommands.set(row.sessionId, row.conversationId)
+      this.closedCwds.set(row.sessionId, row.cwd)
+    }
     this.remove(row.sessionId)
   }
 
   // Interactive shells close on exit; finite commands keep their output and exit code.
   handleExit(sessionId: string, exitCode: number | null = null): void {
     this.closedCommands.delete(sessionId)
+    this.closedCwds.delete(sessionId)
     this.stopping.delete(sessionId)
     const row = this.rows().find((each) => each.sessionId === sessionId)
     if (!row) return

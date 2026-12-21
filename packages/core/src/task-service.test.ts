@@ -697,6 +697,26 @@ describe('TaskService', () => {
     expect(git(worktree, 'log', '-1', '--format=%s')).toBe('work')
   })
 
+  it('keeps a task\'s worktree while a terminal command of its chat still runs', async () => {
+    const repo = initRepo('terminal-in-use')
+    const task = readyTask('Terminal busy', [repo])
+    daemon.reply = () => {}
+    const run = await service.start(task.id)
+    const session = sessionOf(task.id)
+    daemon.emit(session, turnEnd)
+    await handIn(task.id)
+    service.move(task.id, 'done')
+    // The chat is idle, but a command the agent started in its worktree still runs.
+    let running = new Set([run.conversationId!])
+    service.setRunningTerminals(() => running)
+    expect(await service.inUse()).toEqual(new Set([task.id]))
+    await expect(service.releaseAgent(task.id)).rejects.toMatchObject({ reason: 'worktree-in-use' })
+    // Once it ends, the idle agent is let go and the worktree can go.
+    running = new Set()
+    expect(await service.inUse()).toEqual(new Set())
+    await service.releaseAgent(task.id)
+  })
+
   it('reads a task\'s changes from its worktree, and diffs only the task\'s own repos', async () => {
     const repo = initRepo('app')
     const task = readyTask('Add theme', [repo])

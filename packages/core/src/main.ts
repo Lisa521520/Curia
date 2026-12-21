@@ -576,6 +576,8 @@ const projectConfigs = new ProjectConfigStore(paths.projectTrust)
 const worktreeSetup = new WorktreeSetup(projectConfigs, terminals)
 service.setWorktreeSetup(worktreeSetup)
 conversations.setWorktreeSetup(worktreeSetup)
+// A command the agent left running (a dev server) keeps its worktree in use past the chat turn.
+service.setRunningTerminals(() => terminals.runningConversations())
 profiles.setWorkspaces({ root: worktreeRoots, setup: worktreeSetup })
 squadCalls = new SquadCallService(new SquadCallStore(paths.database), service, squads, conversations, profiles, {
   changed: (call) => { server?.broadcast('squadCalls.changed', { call }); conversations.refreshDelegation(call.parentId); delegationDelivery?.tick() },
@@ -608,7 +610,10 @@ const worktrees = new WorktreeService(worktreeRoots, service, () => server?.broa
       if (conversation.archivedAt != null && conversation.projectPaths.includes(worktree.dir)) conversationsStore.addCleanedWorktree(conversation.id, worktree)
     }
   }
-}, Date.now, (taskId) => pullRequestStore.list(taskId))
+}, Date.now, (taskId) => pullRequestStore.list(taskId), {
+  runningConversations: () => terminals.runningConversations(),
+  runningIn: (dir) => terminals.runningIn(dir)
+})
 awake = new ComputerAwakeService(daemon, new AwakeConfigStore(paths.awakeConfig), (status) =>
   server?.broadcast('system.awakeChanged', { status })
 )

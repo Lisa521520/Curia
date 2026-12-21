@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -365,5 +365,26 @@ describe('TerminalService', () => {
     expect(userShell({ Path: 'C:\\Program Files\\PowerShell\\7' }, windows(['C:\\Program Files\\PowerShell\\7\\pwsh.exe'])))
       .toEqual({ command: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', args: ['-NoLogo'] })
     expect(userShell({ Path: 'C:\\Windows' }, windows([]))).toEqual({ command: 'powershell.exe', args: ['-NoLogo'] })
+  })
+
+  it('says which conversations still run a command and where, a closed tab included', async () => {
+    const worktree = path.join(root, 'worktree')
+    mkdirSync(worktree)
+    const server = await service.run('c1', worktree, 'pnpm dev', { purpose: 'setup' })
+    await service.run('c2', root, 'pnpm test')
+    expect([...service.runningConversations()].sort()).toEqual(['c1', 'c2'])
+    expect(service.runningIn(worktree)).toBe(true)
+    expect(service.runningIn(root)).toBe(true)
+    expect(service.runningIn(path.join(root, 'elsewhere'))).toBe(false)
+    // A finished command no longer counts.
+    service.handleExit('session-2', 0)
+    expect([...service.runningConversations()]).toEqual(['c1'])
+    // Closing the tab while its command runs keeps it counted until the command ends.
+    await service.kill(server.id)
+    expect([...service.runningConversations()]).toEqual(['c1'])
+    expect(service.runningIn(worktree)).toBe(true)
+    service.handleExit(server.sessionId, 0)
+    expect([...service.runningConversations()]).toEqual([])
+    expect(service.runningIn(worktree)).toBe(false)
   })
 })
