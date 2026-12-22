@@ -18,6 +18,9 @@ export const MIN_CHAT_COLUMN_WIDTH = 500
 export const MIN_UTILITY_PANEL_WIDTH = 320
 export const UTILITY_PANEL_COLLAPSE_PAST = 32
 export const UTILITY_PANEL_KEY_STEP = 16
+// The conversation inspector beside a chat: never narrower than this, and never so wide that the
+// chat loses its fixed minimum. Where both cannot fit, the inspector floats over the chat instead.
+export const MIN_INSPECTOR_WIDTH = 220
 
 // Sizes measured from the workspace: its width, the conversation list beside the chat, the gap
 // the separator occupies, and the right-hand window inset the dock sits inside.
@@ -77,15 +80,17 @@ export function utilityPanelDragAtPointer(
   return { width: clampUtilityPanelWidth(rawWidth, limits) }
 }
 
-export function clampSidePanelRatio(ratio: number): number {
-  return Math.min(MAX_SIDE_PANEL_RATIO, Math.max(MIN_SIDE_PANEL_RATIO, ratio))
+export function clampSidePanelRatio(ratio: number, min = MIN_SIDE_PANEL_RATIO, max = MAX_SIDE_PANEL_RATIO): number {
+  return Math.min(max, Math.max(min, ratio))
 }
 
 export function sidePanelRatioAtPointer(
   clientX: number,
   containerLeft: number,
   containerWidth: number,
-  separatorWidth: number
+  separatorWidth: number,
+  minRatio = MIN_SIDE_PANEL_RATIO,
+  maxRatio = MAX_SIDE_PANEL_RATIO
 ): number {
   const availableWidth = containerWidth - separatorWidth
   if (availableWidth <= 0) {
@@ -93,7 +98,27 @@ export function sidePanelRatioAtPointer(
   }
 
   const panelWidth = containerLeft + containerWidth - clientX - separatorWidth / 2
-  return clampSidePanelRatio(panelWidth / availableWidth)
+  return clampSidePanelRatio(panelWidth / availableWidth, minRatio, maxRatio)
+}
+
+export type InspectorPanelLimits = {
+  // Room shared by the chat column and the inspector, without the gap.
+  availableWidth: number
+  minRatio: number
+  maxRatio: number
+  // True when chat minimum + inspector minimum cannot sit side by side in this column.
+  overlay: boolean
+}
+
+export function inspectorPanelLimits(containerWidth: number, separatorWidth: number): InspectorPanelLimits {
+  const availableWidth = Math.max(0, containerWidth - separatorWidth)
+  if (availableWidth <= 0) return { availableWidth: 0, minRatio: MIN_SIDE_PANEL_RATIO, maxRatio: MAX_SIDE_PANEL_RATIO, overlay: true }
+  const overlay = availableWidth < MIN_CHAT_COLUMN_WIDTH + MIN_INSPECTOR_WIDTH
+  const minRatio = Math.min(1, MIN_INSPECTOR_WIDTH / availableWidth)
+  const maxRatio = overlay
+    ? minRatio
+    : Math.min(1, (availableWidth - MIN_CHAT_COLUMN_WIDTH) / availableWidth)
+  return { availableWidth, minRatio, maxRatio, overlay }
 }
 
 export function clampStackedPanelRatio(ratio: number): number {

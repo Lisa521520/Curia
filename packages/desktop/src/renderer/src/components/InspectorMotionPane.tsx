@@ -1,5 +1,6 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PanelSeparator } from './PanelSeparator'
+import { inspectorPanelLimits, type InspectorPanelLimits } from './side-panel-size'
 import './inspector-motion.css'
 
 // Keep the real inspector mounted during its exit, and reuse it if the user reverses direction.
@@ -33,15 +34,38 @@ export function InspectorMotionPane({ shown, maximized = false, ratio, onRatioCh
   label: string
   children: ReactNode
 }) {
+  const slot = useRef<HTMLDivElement>(null)
+  const [limits, setLimits] = useState<InspectorPanelLimits | null>(null)
+  // Beside a conversation, keep the chat's fixed minimum: the inspector's ratio is clamped by the
+  // real column width. Other hosts (the discussion members panel) keep the plain ratio bounds.
+  useLayoutEffect(() => {
+    const parent = slot.current?.parentElement
+    if (!parent || !parent.classList.contains('conversation-split')) return
+    const measure = () => {
+      const separator = Number.parseFloat(getComputedStyle(parent).getPropertyValue('--side-panel-separator-size')) || 0
+      const next = inspectorPanelLimits(parent.clientWidth, separator)
+      setLimits((previous) => previous
+        && previous.availableWidth === next.availableWidth
+        && previous.overlay === next.overlay ? previous : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [])
+  const effective = limits
+    ? Math.min(limits.maxRatio, Math.max(limits.minRatio, ratio))
+    : ratio
   return (
     <>
-      <PanelSeparator panelName={label} ratio={ratio} onRatioChange={onRatioChange} onReset={onReset} disabled={!shown || maximized} />
+      <PanelSeparator panelName={label} ratio={effective} onRatioChange={onRatioChange} onReset={onReset} disabled={!shown || maximized} minRatio={limits?.minRatio} maxRatio={limits?.maxRatio} />
       <div
+        ref={slot}
         className="inspector-motion-slot"
         data-shown={shown}
         data-maximized={maximized || undefined}
         inert={!shown || undefined}
-        style={{ '--inspector-motion-ratio': ratio } as CSSProperties}
+        style={{ '--inspector-motion-ratio': effective } as CSSProperties}
       >
         {children}
       </div>

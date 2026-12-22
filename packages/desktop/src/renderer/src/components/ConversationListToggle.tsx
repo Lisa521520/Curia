@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
@@ -17,6 +18,24 @@ export function useConversationsOpen(): boolean {
     && !s.settingsOpen && !s.worktreesOpen)
 }
 
+// The conversation list is put away automatically while the inspector needs its room. This is
+// session-only: it must not become the user's saved "hide list" preference, and it comes back by
+// itself when the inspector closes or the app is restarted.
+let autoHidden = false
+const autoHiddenListeners = new Set<() => void>()
+export function setAutoHiddenConversationList(next: boolean): void {
+  if (autoHidden === next) return
+  autoHidden = next
+  for (const listener of autoHiddenListeners) listener()
+}
+function subscribeAutoHidden(listener: () => void): () => void {
+  autoHiddenListeners.add(listener)
+  return () => { autoHiddenListeners.delete(listener) }
+}
+function useAutoHiddenConversationList(): boolean {
+  return useSyncExternalStore(subscribeAutoHidden, () => autoHidden, () => false)
+}
+
 // Task detail and chat share the same conversation list as ordinary chat. The board and other
 // dedicated pages still have the full canvas, and the user's hide preference stays independent.
 export function taskUsesConversationList(state: Pick<ReturnType<typeof useCore.getState>, 'section' | 'selectedId' | 'settingsOpen' | 'worktreesOpen'>): boolean {
@@ -32,8 +51,9 @@ export function useConversationListAvailable(): boolean {
 
 export function useConversationListHidden(): boolean {
   const hidden = usePreferences((s) => s.sidebarHidden)
+  const auto = useAutoHiddenConversationList()
   const available = useConversationListAvailable()
-  return hidden || !available
+  return hidden || auto || !available
 }
 
 export function ConversationListToggle({ shown }: { shown: boolean }) {
@@ -43,6 +63,7 @@ export function ConversationListToggle({ shown }: { shown: boolean }) {
       aria-label={label} title={label} aria-expanded={shown} aria-controls="sidebar-conversation-panel"
       onClick={() => {
         setPreference('sidebarHidden', shown)
+        setAutoHiddenConversationList(false)
         requestAnimationFrame(() => document.getElementById('sidebar-conversation-list-toggle')?.focus())
       }}>
       <ConversationListIcon shown={shown} />

@@ -5,6 +5,7 @@ import {
   clampSidePanelRatio,
   clampStackedPanelRatio,
   clampUtilityPanelWidth,
+  inspectorPanelLimits,
   sidePanelRatioAtPointer,
   stackedPanelRatioAtPointer,
   utilityDockLimits,
@@ -106,5 +107,38 @@ describe('dragging the utility divider past its limits', () => {
     expect(utilityPanelDragAtPointer(495, wide)).toEqual({ width: 464 })
     expect(utilityPanelDragAtPointer(497, wide).collapse).toBe('chat')
     expect(utilityPanelDragAtPointer(600, wide).collapse).toBe('chat')
+  })
+})
+
+describe('the conversation inspector beside the chat', () => {
+  it('keeps the chat at its fixed minimum and the inspector at its own minimum', () => {
+    const roomy = inspectorPanelLimits(976, 12)
+    expect(roomy.overlay).toBe(false)
+    expect(roomy.availableWidth).toBe(964)
+    expect(roomy.minRatio).toBeCloseTo(220 / 964)
+    expect(roomy.maxRatio).toBeCloseTo((964 - 500) / 964)
+    expect(Math.round(roomy.maxRatio * 964)).toBe(464)
+  })
+
+  it('floats over the chat when a full chat and an inspector cannot share the column', () => {
+    expect(inspectorPanelLimits(544, 12).overlay).toBe(true)
+    expect(inspectorPanelLimits(731, 12).overlay).toBe(true)
+    expect(inspectorPanelLimits(732, 12).overlay).toBe(false)
+    const tight = inspectorPanelLimits(732, 12)
+    expect(tight.minRatio).toBeCloseTo(220 / 720)
+    expect(tight.maxRatio).toBeCloseTo(220 / 720)
+  })
+
+  it('clamps a ratio saved at a wider window into the current limits', () => {
+    expect(clampSidePanelRatio(0.5, 0.27, 0.48)).toBe(0.48)
+    expect(clampSidePanelRatio(0.1, 0.27, 0.48)).toBe(0.27)
+    expect(clampSidePanelRatio(0.33, 0.27, 0.48)).toBe(0.33)
+  })
+
+  it('stops the inspector drag where the chat would drop below 500px', () => {
+    const limits = inspectorPanelLimits(976, 12)
+    expect(sidePanelRatioAtPointer(540, 0, 976, 12, limits.minRatio, limits.maxRatio)).toBeCloseTo(430 / 964)
+    expect(sidePanelRatioAtPointer(976 - 12 - 700, 0, 976, 12, limits.minRatio, limits.maxRatio)).toBeCloseTo(limits.maxRatio)
+    expect(sidePanelRatioAtPointer(970, 0, 976, 12, limits.minRatio, limits.maxRatio)).toBeCloseTo(limits.minRatio)
   })
 })
