@@ -7,7 +7,6 @@ import { placeCommentBox, PLAN_COMMENT_BOX } from '../plan-comment-place'
 import { selectedTextIn, type SelectedText } from '../text-selection'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { ChatIcon } from './icons'
-import { useOccludesBrowser } from '../browser-occlusion'
 
 // Where each comment's passage lies, by conversation and quote id, for its highlight. A range lasts
 // while its text stays rendered; one whose text is gone simply marks nothing.
@@ -186,7 +185,8 @@ export function SelectionComment({ conversationId, container, region, sourceOf, 
     viewport: { width: window.innerWidth, height: window.innerHeight },
     box: selectionActions ? { ...PLAN_COMMENT_BOX, width: toolbarWidth } : undefined
   }) : null
-  useOccludesBrowser(Boolean(draft && place && !hidden))
+  // placeCommentBox keeps this toolbar inside the chat/plan panel, so it never reaches the native
+  // browser dock; taking the browser view down for it only flashed the page as a frozen snapshot.
   return (
     <>
       {draft && place && !hidden && createPortal(

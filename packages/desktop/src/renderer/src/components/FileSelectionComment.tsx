@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { EditorView } from '@codemirror/view'
-import { useOccludesBrowser } from '../browser-occlusion'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage } from '../file-quotes'
 import { placeCommentBox, type Bounds } from '../plan-comment-place'
 import { selectedTextIn } from '../text-selection'
@@ -71,7 +70,8 @@ export function FileSelectionComment({ conversationId, path, source, editor, pre
     }
   }, [draft])
 
-  useOccludesBrowser(Boolean(draft && !hidden))
+  // The comment box is kept inside its own side panel (placeCommentBox), so it never covers the
+  // native browser dock; freezing the browser for it only blurred the page while selecting text.
   if (!draft || hidden) return null
   const bounds = container.current?.closest('.side-panel')?.getBoundingClientRect()
   const place = placeCommentBox({ passage: draft.bounds, anchorX: (draft.bounds.left + draft.bounds.right) / 2, panel: bounds ?? null, viewport: { width: window.innerWidth, height: window.innerHeight } })

@@ -564,7 +564,10 @@ ipcMain.handle('antumi:browser-occluded', (event, occluded: unknown) => {
 })
 // While a menu or dialog covers the panel, the native browser view is taken down. Capture its
 // last frame first so the renderer can keep painting the page frozen behind the overlay instead
-// of the browser area going blank.
+// of the browser area going blank. Take the frame through the tab's debugger: capturePage() on
+// this Electron build returns a frame scaled and cropped as if the display scale were applied
+// twice (it looks zoomed in), and JPEG smoothing made it read blurrier than the live page. The
+// CDP screenshot is the full visible viewport at its physical pixels, lossless.
 ipcMain.handle('antumi:browser-snapshot', async (event) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
   if (!owner || !slot.isHost(owner)) return null
@@ -572,9 +575,11 @@ ipcMain.handle('antumi:browser-snapshot', async (event) => {
   const view = tabId ? browserHost?.viewOf(tabId) ?? null : null
   if (!view || view.webContents.isDestroyed()) return null
   try {
-    const image = await view.webContents.capturePage()
-    if (image.isEmpty()) return null
-    return `data:image/jpeg;base64,${image.toJPEG(84).toString('base64')}`
+    const debug = view.webContents.debugger
+    if (!debug.isAttached()) debug.attach('1.3')
+    const shot = await debug.sendCommand('Page.captureScreenshot', { format: 'png', fromSurface: true })
+    if (typeof shot?.data !== 'string') return null
+    return `data:image/png;base64,${shot.data}`
   } catch {
     return null
   }

@@ -9914,8 +9914,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .browser-stage[data-held] { background: var(--surface-muted); }
 .browser-stage-frame { border: 1px solid var(--border); background: var(--bg); pointer-events: none; }
 .browser-stage-note { color: var(--text-3); font-size: var(--ui-secondary-size); }
-/* While a menu or dialog lifts the native browser view, its last frame stays painted here. */
-.browser-stage-snapshot { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
+/* While a menu or dialog lifts the native browser view, its last frame stays painted here.
+   Centred with auto margins rather than a transform: a transformed image layer is rastered at CSS
+   size and then scaled up to the display's density, which made the frozen page blurry. */
+.browser-stage-snapshot { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; }
 .browser-address .chat-picker { flex-shrink: 0; }
 /* A page held at a size instead of following the panel: easy to forget, so it is marked. */
 .browser-address .tool-button[data-tone='held'] { color: var(--accent); }

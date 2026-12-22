@@ -169,9 +169,13 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
       showNativeBrowserTab(null)
     }
   }, [tab.id, held])
+  // Main places the view on whole CSS pixels; give the frozen frame the same origin, or it can
+  // sit a device pixel off while the view is lifted.
+  const box = stage.current?.getBoundingClientRect()
+  const align = !held && box ? { left: Math.round(box.left) - box.left, top: Math.round(box.top) - box.top, right: 'auto', bottom: 'auto' } : undefined
   return (
     <div ref={stage} className="browser-stage" data-held={held ? '' : undefined}>
-      {frozen && <img className="browser-stage-snapshot" src={frozen} alt="" aria-hidden="true" draggable={false} style={held && frame ? { width: frame.width, height: frame.height } : undefined} />}
+      {frozen && <img className="browser-stage-snapshot" src={frozen} alt="" aria-hidden="true" draggable={false} style={held && frame ? { width: frame.width, height: frame.height } : align} />}
       {!canShowNativeBrowser() && <span className="browser-stage-note">{t('BrowserPanel.pagesAreDisplayedInTheAntumiApp')}</span>}
       {held && frame && <div className="browser-stage-frame" style={{ width: frame.width, height: frame.height }} />}
     </div>
