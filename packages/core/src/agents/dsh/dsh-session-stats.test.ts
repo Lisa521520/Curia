@@ -385,4 +385,47 @@ describe('DSH session statistics', () => {
     await writeFile(file, Buffer.concat([first, zstdCompressSync(Buffer.from(tail.join('\n') + '\n'))]))
     expect(await dshSessionStats(['session-large'], root)).toMatchObject({ turns: 2, steps: 50_003 })
   })
+
+  it('reads a single frame whose decompressed size passes 128 MB', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-huge-frame')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const headerFrame = zstdCompressSync(Buffer.from(header('session-huge-frame') + '\n'))
+    await writeFile(file, headerFrame)
+    expect(await dshSessionStats(['session-huge-frame'], root)).toMatchObject({ turns: 0, steps: 0 })
+    const line = event('step/end', 1, { turn: 1, step: 1, pad: 'x'.repeat(1000) }) + '\n'
+    const count = Math.ceil((130 * 1024 * 1024) / Buffer.byteLength(line))
+    const raw = Buffer.from(line.repeat(count))
+    expect(raw.length).toBeGreaterThan(128 * 1024 * 1024)
+    const hugeFrame = zstdCompressSync(raw)
+    await writeFile(file, Buffer.concat([headerFrame, hugeFrame]))
+    expect(await dshSessionStats(['session-huge-frame'], root)).toMatchObject({ turns: 1, steps: count })
+  }, 60_000)
+
+  it('folds a line whose UTF-8 bytes span frames across two polls', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-utf8')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const headerFrame = zstdCompressSync(Buffer.from(header('session-utf8') + '\n'))
+    const messageLine = JSON.stringify({
+      type: 'user/message', seq: 1, time: 10, surfaceOp: 'append',
+      data: { role: 'user', content: [{ type: 'text', text: '你好世界' }] }
+    }) + '\n'
+    const bytes = Buffer.from(messageLine)
+    const split = Buffer.byteLength(messageLine.slice(0, messageLine.indexOf('你'))) + 1
+    const head = zstdCompressSync(bytes.subarray(0, split))
+    const tail = zstdCompressSync(bytes.subarray(split))
+    await writeFile(file, Buffer.concat([headerFrame, head]))
+    expect(await dshSessionStats(['session-utf8'], root)).toMatchObject({
+      steps: 0, contextBreakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 0 }
+    })
+    await writeFile(file, Buffer.concat([headerFrame, head, tail]))
+    expect(await dshSessionStats(['session-utf8'], root)).toMatchObject({
+      steps: 0, contextBreakdown: { systemTokens: 0, toolsTokens: 0, messageTokens: 9 }
+    })
+  })
 })

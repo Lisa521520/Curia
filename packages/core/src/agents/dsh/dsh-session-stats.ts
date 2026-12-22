@@ -2,7 +2,7 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import type { SessionContextBreakdown, SessionStats } from '@antumi/protocol'
-import { readZstdTail } from '../../zstd-transcripts'
+import { readZstdFrames } from '../../zstd-transcripts'
 import { dshSessionsRoot } from './dsh-transcripts'
 
 // DeepSeek Harness writes its own session log; DSH's stats projection folds it into whole-session
@@ -12,6 +12,8 @@ import { dshSessionsRoot } from './dsh-transcripts'
 // first non-empty output delta, decode time runs first token → assistant/message, and the token
 // buckets are the billed prompt side plus the reply.
 const MAX_SESSION_BYTES = 512 * 1024 * 1024
+// Let the event loop run other RPCs between chunks instead of blocking on one large initial read.
+const YIELD_BYTES = 1024 * 1024
 const SESSION_FILE = /^session(?:\.v([1-9]\d*))?\.jsonl(?:\.zstd)?$/
 
 type Record_ = Record<string, unknown>
@@ -473,17 +475,61 @@ export async function readDshSessionStats(file: string, maxBytes = MAX_SESSION_B
   const carried = cached !== undefined && cached.fold !== null && cached.maxBytes === maxBytes
     && info.size > cached.size && info.size >= cached.offset
     ? { fold: cached.fold, offset: cached.offset, consumedBytes: cached.consumedBytes } : null
-  const state = carried !== null ? carried.fold : createFoldState()
+  let state = carried !== null ? carried.fold : createFoldState()
   let offset = carried !== null ? carried.offset : 0
   let consumedBytes = carried !== null ? carried.consumedBytes : 0
-  let committed = ''
   try {
     if (file.endsWith('.zstd')) {
       if (consumedBytes > maxBytes) throw new Error('DeepSeek Harness session log exceeds read limit')
-      const read = await readZstdTail(file, offset, maxBytes - consumedBytes)
-      committed = read.text
-      offset = read.offset
-      consumedBytes += Buffer.byteLength(committed)
+      const baseBytes = consumedBytes
+      let committedOffset = offset
+      let committedProcessed = 0
+      let processed = 0
+      let sinceYield = 0
+      let frameHasBytes = false
+      let carry: Buffer = Buffer.alloc(0)
+      // Fold code replaces its containers instead of mutating them, so a shallow copy restores
+      // the last committed frame if later frames end mid-line and are left unconsumed.
+      let snapshot: FoldState = { ...state }
+      const onChunk = async (chunk: Buffer, frameEnd: number | null): Promise<void> => {
+        if (chunk.length > 0) {
+          processed += chunk.length
+          if (baseBytes + processed > maxBytes) throw new Error('DeepSeek Harness session log exceeds read limit')
+          sinceYield += chunk.length
+          frameHasBytes = true
+          carry = carry.length === 0 ? chunk : Buffer.concat([carry, chunk])
+          let newline = carry.indexOf(0x0a)
+          while (newline >= 0) {
+            const raw = carry.subarray(0, newline).toString('utf8')
+            carry = carry.subarray(newline + 1)
+            foldDshSessionLine(state, raw.endsWith('\r') ? raw.slice(0, -1) : raw)
+            newline = carry.indexOf(0x0a)
+          }
+        }
+        if (sinceYield >= YIELD_BYTES) {
+          sinceYield = 0
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        if (frameEnd !== null) {
+          // A frame ending on a newline commits it and any earlier mid-line frames; a frame that
+          // ends mid-line stays speculative until a later frame closes the line.
+          if (frameHasBytes && carry.length === 0) {
+            committedOffset = frameEnd
+            committedProcessed = processed
+            snapshot = { ...state }
+          }
+          frameHasBytes = false
+        }
+      }
+      await readZstdFrames(file, offset, onChunk)
+      // Nothing after the last newline-ending frame is committed; the next poll re-reads it.
+      if (committedProcessed !== processed) {
+        state = snapshot
+        consumedBytes = baseBytes + committedProcessed
+      } else {
+        consumedBytes = baseBytes + processed
+      }
+      offset = committedOffset
     } else {
       // The plain path is bounded by its on-disk size before any bytes are read.
       if (info.size > maxBytes) throw new Error('DeepSeek Harness session log exceeds read limit')
@@ -491,7 +537,8 @@ export async function readDshSessionStats(file: string, maxBytes = MAX_SESSION_B
       const parts = text.split('\n')
       const tail = parts.pop() ?? ''
       if (parts.length > 0) {
-        committed = text.slice(0, text.length - tail.length)
+        const committed = text.slice(0, text.length - tail.length)
+        foldCommittedText(state, committed)
         offset += Buffer.byteLength(committed)
       }
     }
@@ -501,7 +548,6 @@ export async function readDshSessionStats(file: string, maxBytes = MAX_SESSION_B
     fileCache.set(file, { ...info, maxBytes, stats: null, fold: null, offset: 0, consumedBytes: 0 })
     return null
   }
-  foldCommittedText(state, committed)
   const stats = statsFromFold(state)
   fileCache.set(file, { ...info, maxBytes, stats, fold: state, offset, consumedBytes })
   return stats

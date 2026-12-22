@@ -1,8 +1,12 @@
 import { createReadStream } from 'node:fs'
-import { zstdDecompressSync } from 'node:zlib'
+import { createZstdDecompress, zstdDecompressSync } from 'node:zlib'
 import { StringDecoder } from 'node:string_decoder'
 
 const MAX_FRAME = 128 * 1024 * 1024
+// Frames up to this decompressed size take the synchronous fast path; larger ones stream so no
+// decompressed frame is ever held whole in memory.
+const SMALL_FRAME_OUTPUT = 8 * 1024 * 1024
+const DELIVERY_CHUNK = 256 * 1024
 
 // Node stops at the first Zstandard frame; DSH appends an independent frame per batch.
 function frameLength(buffer: Buffer): number | null {
@@ -73,19 +77,54 @@ export interface ZstdTail {
   torn: boolean
 }
 
+export interface ZstdFramesResult {
+  /** Byte offset just past the last complete frame read. */
+  offset: number
+  /** A trailing incomplete frame follows the complete frames and was left unread. */
+  torn: boolean
+}
+
+/** Read one compressed frame and deliver its decoded bytes in chunks; the last call names the frame's end. */
+async function deliverZstdFrame(frame: Buffer, frameEnd: number, sink: (chunk: Buffer, frameEnd: number | null) => void | Promise<void>): Promise<void> {
+  let decoded: Buffer | null = null
+  try {
+    decoded = zstdDecompressSync(frame, { maxOutputLength: SMALL_FRAME_OUTPUT })
+  } catch {
+    decoded = null
+  }
+  if (decoded !== null) {
+    for (let at = 0; at < decoded.length; at += DELIVERY_CHUNK) {
+      await sink(decoded.subarray(at, Math.min(decoded.length, at + DELIVERY_CHUNK)), null)
+    }
+    await sink(Buffer.alloc(0), frameEnd)
+    return
+  }
+  const decompressor = createZstdDecompress()
+  let complete = false
+  try {
+    decompressor.end(frame)
+    for await (const chunk of decompressor) {
+      if (chunk.length > 0) await sink(chunk, null)
+    }
+    complete = true
+  } finally {
+    if (!complete) decompressor.destroy()
+  }
+  await sink(Buffer.alloc(0), frameEnd)
+}
+
 /**
- * Read complete Zstandard frames from a byte offset for an appending reader. Only bytes up to a
- * newline-ending frame boundary are committed: a frame ending mid-line, and an incomplete trailing
- * frame, stay for the next call so the caller resumes from `offset` with its carried state.
- * `maxBytes` bounds the bytes committed by this call; exceeding it throws instead of truncating.
+ * Stream complete Zstandard frames from a byte offset. Each frame's decoded bytes are delivered in
+ * chunks; a final call with a non-null `frameEnd` marks the frame's end. Small frames use a
+ * synchronous fast path, while frames whose output passes `SMALL_FRAME_OUTPUT` stream through
+ * `createZstdDecompress` with no output cap, so a frame larger than `MAX_FRAME` still works. The
+ * compressed-input guard remains `MAX_FRAME`. A trailing incomplete frame is not delivered; it is
+ * reported as `torn` and left for a later call. Bytes, not text, are delivered so a character split
+ * across frames or chunks stays intact for the caller.
  */
-export async function readZstdTail(file: string, fromOffset: number, maxBytes = Number.POSITIVE_INFINITY): Promise<ZstdTail> {
+export async function readZstdFrames(file: string, fromOffset: number, sink: (chunk: Buffer, frameEnd: number | null) => void | Promise<void>): Promise<ZstdFramesResult> {
   const input = createReadStream(file, { start: fromOffset })
   let pending: Buffer = Buffer.alloc(0)
-  let pendingText: Buffer = Buffer.alloc(0)
-  let committedText = ''
-  let committedBytes = 0
-  let committedOffset = fromOffset
   let offset = fromOffset
   try {
     for await (const chunk of input) {
@@ -93,20 +132,40 @@ export async function readZstdTail(file: string, fromOffset: number, maxBytes = 
       if (pending.length > MAX_FRAME) throw new Error('Zstandard frame exceeds import limit')
       let length: number | null
       while ((length = frameLength(pending)) !== null) {
-        const decoded = zstdDecompressSync(pending.subarray(0, length), { maxOutputLength: MAX_FRAME })
+        const frame = pending.subarray(0, length)
         pending = pending.subarray(length)
         offset += length
-        pendingText = pendingText.length === 0 ? decoded : Buffer.concat([pendingText, decoded])
-        if (committedBytes + pendingText.length > maxBytes) throw new Error('DeepSeek Harness session log exceeds read limit')
-        // A newline is a whole byte, so a buffer ending in one can never be cut inside a character.
-        if (pendingText[pendingText.length - 1] === 0x0a) {
-          committedText += pendingText.toString('utf8')
-          committedBytes += pendingText.length
-          committedOffset = offset
-          pendingText = Buffer.alloc(0)
-        }
+        await deliverZstdFrame(frame, offset, sink)
       }
     }
-    return { offset: committedOffset, text: committedText, torn: pending.length > 0 }
+    return { offset, torn: pending.length > 0 }
   } finally { input.destroy() }
+}
+
+/**
+ * Collect a tail as text: only bytes up to a newline-ending frame boundary are committed, and a
+ * frame ending mid-line or an incomplete trailing frame stays for the next call. `maxBytes` bounds
+ * the committed bytes; exceeding it throws instead of truncating. (The stats reader folds chunks
+ * directly through readZstdFrames instead of collecting text.)
+ */
+export async function readZstdTail(file: string, fromOffset: number, maxBytes = Number.POSITIVE_INFINITY): Promise<ZstdTail> {
+  let pending: Buffer = Buffer.alloc(0)
+  let committedText = ''
+  let committedBytes = 0
+  let committedOffset = fromOffset
+  const result = await readZstdFrames(file, fromOffset, (chunk, frameEnd) => {
+    if (chunk.length > 0) {
+      pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk])
+      if (committedBytes + pending.length > maxBytes) throw new Error('DeepSeek Harness session log exceeds read limit')
+    }
+    if (frameEnd === null) return
+    // A newline is a whole byte, so text ending in one can never be cut inside a character.
+    if (pending.length > 0 && pending[pending.length - 1] === 0x0a) {
+      committedText += pending.toString('utf8')
+      committedBytes += pending.length
+      committedOffset = frameEnd
+      pending = Buffer.alloc(0)
+    }
+  })
+  return { offset: committedOffset, text: committedText, torn: result.torn }
 }
