@@ -9145,7 +9145,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* Under the composer: DeepSeek Harness' session statistics — counts and output speed, token total
    and cache hit, and how full the context is. The row reserves its height for DSH conversations so
    the composer does not move when the first readings arrive. Hovering a reading opens its dialog
-   above the row; clicking pins it, Escape or a click outside closes it. */
+   above the row; moving onto another reading swaps it, and moving anywhere else closes it.
+   Keyboard focus opens it too; Escape or a click outside closes it. */
 .composer-stats {
   position: relative;
   display: flex;

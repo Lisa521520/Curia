@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { ChatItem, Conversation, SessionStats } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
@@ -112,12 +112,13 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
   const stats = useSessionStats(conversation)
   const context = state?.context ?? conversation.context ?? null
   const [open, setOpen] = useState<StatId | null>(null)
-  const [pinned, setPinned] = useState(false)
   const [clipped, setClipped] = useState<Record<StatId, boolean>>({ activity: false, usage: false, context: false })
   const root = useRef<HTMLDivElement>(null)
   const labels = useRef<Record<StatId, HTMLSpanElement | null>>({ activity: null, usage: null, context: null })
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Escape hides a card until the pointer leaves or the reading is chosen again.
+  const dismissed = useRef<StatId | null>(null)
 
   const cancelOpen = useCallback(() => {
     if (openTimer.current !== null) { clearTimeout(openTimer.current); openTimer.current = null }
@@ -129,11 +130,21 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
     cancelOpen()
     cancelClose()
     setOpen(null)
-    setPinned(false)
+  }, [cancelOpen, cancelClose])
+  // Leaving a reading or its card closes it after a short grace, so crossing a small gap on the
+  // way to the next reading still swaps directly instead of flickering.
+  const closeSoon = useCallback(() => {
+    cancelOpen()
+    cancelClose()
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null
+      setOpen(null)
+    }, 180)
   }, [cancelOpen, cancelClose])
 
   useEffect(() => {
     close()
+    dismissed.current = null
     setClipped({ activity: false, usage: false, context: false })
   }, [conversation.id, close])
   useEffect(() => () => { cancelOpen(); cancelClose() }, [cancelOpen, cancelClose])
@@ -147,13 +158,18 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
       close()
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close()
+      if (event.key !== 'Escape') return
+      dismissed.current = open
+      close()
     }
+    const onBlur = () => close()
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('blur', onBlur)
     }
   }, [open, close])
 
@@ -166,45 +182,48 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
   const hover = (id: StatId) => {
     cancelOpen()
     cancelClose()
-    if (pinned || open === id) return
+    if (dismissed.current === id || open === id) return
     openTimer.current = setTimeout(() => {
       openTimer.current = null
+      dismissed.current = null
       setOpen(id)
-      setPinned(false)
     }, 140)
   }
-  const leave = (id: StatId, event: ReactPointerEvent<HTMLElement>) => {
-    cancelOpen()
+  // Moving to another reading or into the card hands over; moving anywhere else — including the
+  // empty parts of the row — closes.
+  const leave = (event: ReactPointerEvent<HTMLElement>) => {
     const to = event.relatedTarget
-    if (to instanceof Node && root.current?.contains(to)) return
-    if (pinned || open !== id) return
-    cancelClose()
-    closeTimer.current = setTimeout(() => {
-      closeTimer.current = null
-      setOpen((current) => current === id ? null : current)
-    }, 180)
+    if (to instanceof Element && (to.closest('.composer-stat') || to.closest('.composer-stat-dialog'))) return
+    dismissed.current = null
+    closeSoon()
   }
+  const rootEnter = () => cancelClose()
+  const rootLeave = () => { dismissed.current = null; closeSoon() }
   const dialogEnter = () => { cancelOpen(); cancelClose() }
   const dialogLeave = (event: ReactPointerEvent<HTMLElement>) => {
     const to = event.relatedTarget
-    if (to instanceof Node && root.current?.contains(to)) return
-    if (pinned) return
-    cancelClose()
-    closeTimer.current = setTimeout(() => {
-      closeTimer.current = null
-      setOpen(null)
-    }, 180)
+    if (to instanceof Element && (to.closest('.composer-stat') || to.closest('.composer-stat-dialog'))) return
+    dismissed.current = null
+    closeSoon()
   }
-  const toggle = (id: StatId) => {
+  // Keyboard focus (Tab / Enter) opens the card too; a pointer click never pins it open.
+  const focus = (id: StatId, event: ReactFocusEvent<HTMLButtonElement>) => {
+    if (!event.currentTarget.matches(':focus-visible')) return
     cancelOpen()
     cancelClose()
-    if (open === id) {
-      if (pinned) { setOpen(null); setPinned(false) }
-      else setPinned(true)
-      return
-    }
+    dismissed.current = null
     setOpen(id)
-    setPinned(true)
+  }
+  const blur = (event: ReactFocusEvent<HTMLButtonElement>) => {
+    const to = event.relatedTarget
+    if (to instanceof Node && root.current?.contains(to)) return
+    closeSoon()
+  }
+  const select = (id: StatId) => {
+    cancelOpen()
+    cancelClose()
+    dismissed.current = null
+    setOpen(id)
   }
 
   const speed = stats ? speedText(stats) : null
@@ -245,7 +264,7 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
         className="composer-stat"
         data-composer-stat={id}
         onPointerEnter={() => { measure(id); hover(id) }}
-        onPointerLeave={(event) => leave(id, event)}
+        onPointerLeave={leave}
       >
         <button
           type="button"
@@ -255,7 +274,9 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
           aria-label={content.text}
           data-tooltip={tooltip && clipped[id] && open !== id ? content.text : undefined}
           data-tooltip-side="top"
-          onClick={() => toggle(id)}
+          onClick={() => select(id)}
+          onFocus={(event) => focus(id, event)}
+          onBlur={blur}
         >
           {content.icon}
           <span className="composer-stat-label" ref={(element) => { labels.current[id] = element }}>{content.label}</span>
@@ -265,7 +286,8 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
   }
 
   return (
-    <div className="composer-stats" ref={root} role="group" aria-label={t('ComposerStats.dialogTitle')} data-composer-stats>
+    <div className="composer-stats" ref={root} role="group" aria-label={t('ComposerStats.dialogTitle')} data-composer-stats
+      onPointerEnter={rootEnter} onPointerLeave={rootLeave}>
       {activity && pill('activity', activity, activityRows)}
       {usage && pill('usage', usage, true)}
       {contextMeter && pill('context', {
