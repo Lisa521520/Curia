@@ -24,6 +24,7 @@ import { AgentStats, ConversationStats } from './agent-stats'
 import { DashboardParams, DashboardStats } from './dashboard'
 import { CommitPushResult, CommitResult, Conversation, ConversationConfiguration, ConversationMessage, ConversationSearchHit, ConversationStage, FileRewind, ProjectBranches, ProjectHead, PushResult } from './conversation'
 import { ChatCatalog, ChatCommand, ChatDecision, ChatItemList, ChatOption, ChatPermissionMode, ChatSettings, TaskLaunchOptions } from './chat'
+import { SessionStats } from './session-stats'
 import { TranslateLanguage, Translation } from './translation'
 import { FileDiff, FolderChanges, RepoChanges } from './changes'
 import { Terminal, TerminalCommand, TerminalCommandFields, TerminalOutput, TerminalRun } from './terminal'
@@ -784,6 +785,9 @@ export const rpcMethods = {
   'conversations.delete': { params: ConversationRef, result: Ok },
   'conversations.messages': { params: ConversationRef, result: z.array(ConversationMessage) },
   'conversations.stages': { params: ConversationRef, result: z.array(ConversationStage) },
+  // The whole-session figures under the composer, read from the agent's own session log where it
+  // keeps one (DeepSeek Harness); null for other agents and for cores that predate the method.
+  'conversations.sessionStats': { params: ConversationRef, result: SessionStats.nullable() },
   // Messages only: clients match titles and projects themselves. Older cores lack it.
   // Read on every call: the agent works in the project folders themselves, so either it or
   // the user can switch branches at any time. Older cores lack it.

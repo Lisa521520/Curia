@@ -11,6 +11,7 @@ import { toolLabel } from '../chat-tools'
 import { useChatSurface } from './chat-surface'
 import { ArchivedBar } from './ArchivedBar'
 import { ChatComposer } from './ChatComposer'
+import { ComposerStats } from './ComposerStats'
 import { ManagedComposer } from './ManagedComposer'
 import { managedInput } from '../managed-input'
 import { archiveConversation } from './ConversationActions'
@@ -191,6 +192,9 @@ export function ChatDock({ conversation, state, pending, tools, finishedCalls, o
       <div className="chat-dock-composer" hidden={waiting || archived || resting || Boolean(conversation.parentConversationId) || managed !== null}>
         <ChatComposer compact={compact} conversation={conversation} state={state} onSendNow={onSendNow} />
       </div>
+      {conversation.agent === 'dsh' && !compact && !waiting && !archived && !resting && !conversation.parentConversationId && managed === null && (
+        <ComposerStats conversation={conversation} state={state} />
+      )}
       {managed && !waiting && !archived && !resting && <ManagedComposer conversation={conversation} way={managed} />}
       {conversation.parentConversationId && !waiting && !parentNavigationInHeader && <p className="muted"><button type="button" className="link-button" onClick={() => selectConversation(conversation.parentConversationId ?? null)}>{t('AgentProfiles.parent')}</button></p>}
       {resting && !waiting && !archived && <PaneReply conversationId={conversation.id} pane={pane} />}

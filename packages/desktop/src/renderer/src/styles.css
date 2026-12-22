@@ -82,6 +82,10 @@
   --radius-sm: 8px;
   --radius-xs: 4px;
   --radius-lg: 14px;
+  /* Chart tints for the context composition: system prompt, tool schemas, messages. */
+  --chart-system: light-dark(#8e8e93, #8f939b);
+  --chart-tools: light-dark(#8b7cf6, #a99bfa);
+  --chart-messages: light-dark(#4b8bf5, #68a4ff);
   --ui-font-size: 16px;
   --chat-primary-title-size: calc(var(--ui-font-size, 16px) * 1.25);
   --code-size: 16px;
@@ -9133,6 +9137,106 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-context circle { fill: none; stroke-width: 2.5; }
 .chat-context-track { stroke: var(--border); }
 .chat-context-fill { stroke: var(--context-fill); stroke-linecap: round; }
+
+/* Under the composer: DeepSeek Harness' session statistics — counts and output speed, token total
+   and cache hit, and how full the context is. The row reserves its height for DSH conversations so
+   the composer does not move when the first readings arrive. Hovering a reading opens its dialog
+   above the row; clicking pins it, Escape or a click outside closes it. */
+.composer-stats {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 2px 12px;
+  min-height: 26px;
+  padding-top: 4px;
+  font-size: var(--ui-secondary-size);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.composer-stat { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.composer-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: default;
+}
+button.composer-stat-pill { cursor: pointer; }
+button.composer-stat-pill:hover,
+button.composer-stat-pill:focus-visible,
+button.composer-stat-pill[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
+button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.composer-stat-pill > svg { flex: none; width: 14px; height: 14px; }
+.composer-stat-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-stat-sep { margin: 0 6px; color: var(--text-3); }
+.composer-context-track { fill: none; stroke: var(--border); stroke-width: 2; }
+.composer-context-fill { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.composer-stat-dialog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  margin-inline: auto;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: min(300px, 100%);
+  max-width: min(360px, 100%);
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 10px 28px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 45%));
+  color: var(--text-muted);
+  font-size: var(--ui-secondary-size);
+  line-height: 18px;
+  cursor: default;
+}
+.composer-stat-dialog-head { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 8px; color: var(--text); font-weight: 500; }
+.composer-stat-dialog-title { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.composer-stat-dialog-title svg { flex: none; width: 14px; height: 14px; }
+.composer-stat-dialog-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.composer-stat-dialog-rule { margin-bottom: 10px; border-top: 1px solid var(--border); }
+.composer-stat-dialog-rows { display: grid; grid-template-columns: minmax(76px, auto) minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.composer-stat-dialog-rows dt,
+.composer-stat-dialog-rows dd { min-width: 0; margin: 0; }
+.composer-stat-dialog-rows dd { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.composer-context-dialog { width: min(280px, 100%); min-width: 0; padding: 12px 14px; line-height: 20px; }
+.composer-context-head { display: flex; align-items: baseline; gap: 6px; }
+.composer-context-headline { color: var(--text-muted); }
+.composer-context-percent { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.composer-context-figures { margin-left: auto; color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.composer-context-bar { display: flex; gap: 1px; margin: 10px 0 12px; height: 4px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.composer-context-segment { flex: none; min-width: 0; height: 100%; border-radius: 1px; }
+.composer-context-segment[data-part='system'],
+.composer-context-swatch[data-part='system'] { background: var(--chart-system); }
+.composer-context-segment[data-part='tools'],
+.composer-context-swatch[data-part='tools'] { background: var(--chart-tools); }
+.composer-context-segment[data-part='messages'],
+.composer-context-swatch[data-part='messages'],
+.composer-context-segment[data-part='used'] { background: var(--chart-messages); }
+.composer-context-rows { display: grid; gap: 4px; margin: 0; }
+.composer-context-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.composer-context-row dt { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.composer-context-row dd { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.composer-context-swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 
 /* The dock sits at the bottom, and below the chip is the queued message and the input. */
 .chat-todos-anchor .menu { top: auto; bottom: calc(100% + 4px); min-width: 240px; padding: 8px 8px; }

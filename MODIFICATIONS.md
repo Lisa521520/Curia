@@ -8,7 +8,7 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 881 modified, 447 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 881 modified, 453 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
 ## Modified for Curia — M (881)
 
@@ -896,7 +896,7 @@ M scripts/smoke-dsh-catalog.mjs
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (447)
+## Added for Curia — A (453)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -914,6 +914,8 @@ A docs/assets/curia-workspace.png
 A docs/branding/curia-icon-app.png
 A docs/branding/curia-icon-ribbon.png
 A packages/core/src/agent-profile-store.test.ts
+A packages/core/src/agents/dsh/dsh-session-stats.test.ts
+A packages/core/src/agents/dsh/dsh-session-stats.ts
 A packages/core/src/agents/dsh/dsh-transcripts.test.ts
 A packages/core/src/agents/lockdown-mcp-fixture.test.ts
 A packages/core/src/agents/lockdown-mcp-fixture.ts
@@ -1206,6 +1208,7 @@ A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
 A packages/desktop/src/renderer/src/components/ChatHistoryPanels.tsx
 A packages/desktop/src/renderer/src/components/ChatQuoteCards.test.ts
 A packages/desktop/src/renderer/src/components/ComposerPredictionSetting.tsx
+A packages/desktop/src/renderer/src/components/ComposerStats.tsx
 A packages/desktop/src/renderer/src/components/ConversationListToggle.tsx
 A packages/desktop/src/renderer/src/components/CredentialText.tsx
 A packages/desktop/src/renderer/src/components/DiscussionAttachments.test.ts
@@ -1271,6 +1274,8 @@ A packages/desktop/src/renderer/src/components/utility-panel-dock-motion.css
 A packages/desktop/src/renderer/src/components/windows-caption.css
 A packages/desktop/src/renderer/src/composer-predictions.test.ts
 A packages/desktop/src/renderer/src/composer-predictions.ts
+A packages/desktop/src/renderer/src/composer-stats.test.ts
+A packages/desktop/src/renderer/src/composer-stats.ts
 A packages/desktop/src/renderer/src/conversation-export.ts
 A packages/desktop/src/renderer/src/core-store-connection.test.ts
 A packages/desktop/src/renderer/src/credential-display.test.ts
@@ -1343,6 +1348,7 @@ A packages/protocol/src/deliverables.ts
 A packages/protocol/src/history-access.ts
 A packages/protocol/src/node/web-port.test.ts
 A packages/protocol/src/node/web-port.ts
+A packages/protocol/src/session-stats.ts
 A packages/protocol/src/tool-calls.test.ts
 A scripts/check-release-privacy.mjs
 A scripts/package-windows.mjs

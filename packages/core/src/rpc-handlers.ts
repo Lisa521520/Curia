@@ -65,6 +65,7 @@ import type { TodoStore } from './todo-store'
 import type { DiscussionService } from './discussion-service'
 import { AgentTerminals } from './agent-terminals'
 import { AgentCliInstaller } from './agent-cli-installation'
+import { dshSessionStats } from './agents/dsh/dsh-session-stats'
 import { dashboardSince, summarizeDashboard } from './dashboard-stats'
 import { PortService } from './port-service'
 import type { WireLog } from './wire-log'
@@ -1009,6 +1010,14 @@ export function createRpcHandlers(
     'conversations.delete': async ({ id }) => { if (service.taskForInvestigation(id)) throw new Rejection('task-conversation', '请从关联任务管理这条会话'); profiles?.guardUser(id, true); await profiles?.cancelForParent(id); squads?.guardUser(id, true); await conversations.delete(id); return OK },
     'conversations.messages': ({ id }) => conversations.messages(id),
     'conversations.stages': ({ id }) => conversations.stages(id),
+    // Only DeepSeek Harness keeps a session log with the step, tool and first-token boundaries
+    // these figures fold from; every other agent answers null and the composer shows no row.
+    'conversations.sessionStats': async ({ id }) => {
+      const conversation = conversations.get(id)
+      if (conversation.agent !== 'dsh') return null
+      const sessions = conversations.stages(id).map((stage) => stage.providerSessionId).filter((sessionId): sessionId is string => sessionId !== null)
+      return dshSessionStats(sessions)
+    },
     'conversations.branches': ({ id }) => conversations.branches(id),
     'conversations.branchOptions': ({ id }) => conversations.branchOptions(id),
     'projects.branches': ({ path }, connection) => {
