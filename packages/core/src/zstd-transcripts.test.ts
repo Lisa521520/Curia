@@ -3,7 +3,7 @@ import { constants, zstdCompressSync } from 'node:zlib'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { readZstdLines } from './zstd-transcripts'
+import { readZstdLines, readZstdTail } from './zstd-transcripts'
 
 let dir: string
 let file: string
@@ -31,4 +31,43 @@ it('rejects a torn frame instead of silently dropping committed history', async 
   const frame = zstdCompressSync('one\ntwo\n')
   writeFileSync(file, frame.subarray(0, frame.length - 1))
   await expect(readZstdLines(file, () => true, Infinity)).rejects.toThrow('truncated')
+})
+
+it('reads a tail from a committed frame offset and holds back a mid-line frame', async () => {
+  const first = zstdCompressSync(Buffer.from('a\nb\n'))
+  const second = zstdCompressSync(Buffer.from('c\n'))
+  const partial = zstdCompressSync(Buffer.from('par'))
+  const rest = zstdCompressSync(Buffer.from('tial\n'))
+  writeFileSync(file, Buffer.concat([first, second, partial]))
+  const tail = await readZstdTail(file, first.length)
+  expect(tail).toEqual({ offset: first.length + second.length, text: 'c\n', torn: false })
+  writeFileSync(file, Buffer.concat([first, second, partial, rest]))
+  await expect(readZstdTail(file, tail.offset)).resolves.toEqual({
+    offset: first.length + second.length + partial.length + rest.length,
+    text: 'partial\n',
+    torn: false
+  })
+})
+
+it('keeps a character split across frames when reading a tail', async () => {
+  const bytes = Buffer.from('第一条\n第二条\n')
+  const first = zstdCompressSync(bytes.subarray(0, 5))
+  const second = zstdCompressSync(bytes.subarray(5))
+  writeFileSync(file, Buffer.concat([first, second]))
+  await expect(readZstdTail(file, 0)).resolves.toEqual({ offset: first.length + second.length, text: '第一条\n第二条\n', torn: false })
+})
+
+it('leaves a torn tail unconsumed and resumes from the committed frame', async () => {
+  const first = zstdCompressSync(Buffer.from('a\n'))
+  const next = zstdCompressSync(Buffer.from('b\n'))
+  writeFileSync(file, Buffer.concat([first, next.subarray(0, next.length - 1)]))
+  const torn = await readZstdTail(file, 0)
+  expect(torn).toEqual({ offset: first.length, text: 'a\n', torn: true })
+  writeFileSync(file, Buffer.concat([first, next]))
+  await expect(readZstdTail(file, torn.offset)).resolves.toEqual({ offset: first.length + next.length, text: 'b\n', torn: false })
+})
+
+it('rejects a tail larger than the budget instead of truncating it', async () => {
+  writeFileSync(file, zstdCompressSync(Buffer.from('a\nb\n')))
+  await expect(readZstdTail(file, 0, 3)).rejects.toThrow('exceeds read limit')
 })

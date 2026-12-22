@@ -243,4 +243,146 @@ describe('DSH session statistics', () => {
     await writeFile(file, Buffer.concat([first, tail]))
     expect(await dshSessionStats(['session-torn'], root)).toMatchObject({ steps: 2 })
   })
+
+  it('folds appended frames on top of the cached state across polls', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-incremental')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const frames = [
+      [header('session-incremental'), event('step/start', 1000, { turn: 1, step: 1 }), event('tool/call', 1050, { turn: 1, step: 1, callId: 'c1', name: 'pwsh' })],
+      [
+        event('tool/result', 1250, { turn: 1, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'c1' } } }),
+        event('assistant/message', 1500, { turn: 1, step: 1, usage: usage(10, 2, 3, 1) }),
+        event('step/end', 1600, { turn: 1, step: 1 })
+      ],
+      [event('step/start', 2000, { turn: 2, step: 1 })],
+      [
+        event('assistant/attempt', 2100, { turn: 2, step: 1, stream: [{ type: 'chunk', chunk: { type: 'usage', usage: usage(20, 4, 5, 2) } }] }),
+        event('llm/retry-started', 2110, { turn: 2, step: 1, retry: 1 })
+      ],
+      [event('assistant/message', 2500, { turn: 2, step: 1, usage: usage(30, 6, 7, 3) }), event('step/end', 2600, { turn: 2, step: 1 })]
+    ].map((lines) => zstdCompressSync(Buffer.from(lines.join('\n') + '\n')))
+    await writeFile(file, Buffer.concat(frames.slice(0, 2)))
+    expect(await dshSessionStats(['session-incremental'], root)).toMatchObject({
+      turns: 1, steps: 1, toolMs: 200, llmMs: 500, uncachedInputTokens: 10, cacheReadTokens: 3, cacheWriteTokens: 1, outputTokens: 2
+    })
+    await writeFile(file, Buffer.concat(frames.slice(0, 3)))
+    expect(await dshSessionStats(['session-incremental'], root)).toMatchObject({ turns: 1, steps: 1, uncachedInputTokens: 10 })
+    await writeFile(file, Buffer.concat(frames))
+    expect(await dshSessionStats(['session-incremental'], root)).toMatchObject({
+      turns: 2, steps: 2, toolMs: 200, llmMs: 1000, uncachedInputTokens: 60, cacheReadTokens: 15, cacheWriteTokens: 6, outputTokens: 12
+    })
+  })
+
+  it('carries a compaction claim across polls until its replacement frame arrives', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-compact')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const surface = (type: string, seq: number, data: Record<string, unknown>, surfaceOp: unknown = 'append'): string =>
+      JSON.stringify({ type, seq, time: seq * 10, data, surfaceOp })
+    const frames = [
+      [
+        header('session-compact'),
+        JSON.stringify({ type: 'request/header', time: 5, data: { header: { tools: [{ name: 'a' }] } } }),
+        surface('system/message', 1, { message: { role: 'system', content: [{ type: 'text', text: 'abcd' }] } }),
+        surface('user/message', 2, { role: 'user', content: [{ type: 'text', text: 'abcdefgh' }] })
+      ],
+      [JSON.stringify({ type: 'compaction/prune', seq: 3, time: 50, data: { shadowedRange: { start: 2, end: 2 }, shadowedSeqs: [2], shadowedTokenCount: 6 } })],
+      [surface('tool/result', 4, { message: { role: 'tool', content: [{ type: 'text', text: 'x' }] } }, { op: 'replace', startSeq: 2, endSeq: 2 })]
+    ].map((lines) => zstdCompressSync(Buffer.from(lines.join('\n') + '\n')))
+    await writeFile(file, Buffer.concat(frames.slice(0, 1)))
+    expect(await dshSessionStats(['session-compact'], root)).toMatchObject({ contextBreakdown: { systemTokens: 5, toolsTokens: 8, messageTokens: 10 } })
+    await writeFile(file, Buffer.concat(frames.slice(0, 2)))
+    expect(await dshSessionStats(['session-compact'], root)).toMatchObject({ contextBreakdown: { systemTokens: 5, toolsTokens: 8, messageTokens: 10 } })
+    await writeFile(file, Buffer.concat(frames))
+    expect(await dshSessionStats(['session-compact'], root)).toMatchObject({ contextBreakdown: { systemTokens: 5, toolsTokens: 8, messageTokens: 13 } })
+  })
+
+  it('folds complete frames before a torn tail without consuming the torn frame', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-torn-more')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const initial = zstdCompressSync(Buffer.from([header('session-torn-more'), event('step/end', 10, { turn: 1, step: 1 })].join('\n') + '\n'))
+    const complete = zstdCompressSync(Buffer.from([event('step/start', 20, { turn: 2, step: 1 }), event('step/end', 30, { turn: 2, step: 1 })].join('\n') + '\n'))
+    const next = zstdCompressSync(Buffer.from(event('step/end', 40, { turn: 3, step: 1 }) + '\n'))
+    await writeFile(file, initial)
+    expect(await dshSessionStats(['session-torn-more'], root)).toMatchObject({ turns: 1, steps: 1 })
+    await writeFile(file, Buffer.concat([initial, complete, next.subarray(0, next.length - 1)]))
+    expect(await dshSessionStats(['session-torn-more'], root)).toMatchObject({ turns: 2, steps: 2 })
+    await writeFile(file, Buffer.concat([initial, complete, next]))
+    expect(await dshSessionStats(['session-torn-more'], root)).toMatchObject({ turns: 3, steps: 3 })
+  })
+
+  it('returns null when an append pushes the log past its cap, then recovers under a larger cap', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-cap-append')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const first = zstdCompressSync(Buffer.from([header('session-cap-append'), event('step/end', 10, { turn: 1, step: 1 })].join('\n') + '\n'))
+    await writeFile(file, first)
+    expect(await readDshSessionStats(file, 250)).toMatchObject({ steps: 1 })
+    const big = event('step/end', 20, { turn: 1, step: 1, pad: 'x'.repeat(400) }) + '\n'
+    await writeFile(file, Buffer.concat([first, zstdCompressSync(Buffer.from(big))]))
+    expect(await readDshSessionStats(file, 250)).toBeNull()
+    expect(await readDshSessionStats(file, 250)).toBeNull()
+    expect(await readDshSessionStats(file)).toMatchObject({ steps: 2 })
+  })
+
+  it('folds a plain .jsonl log by complete lines across appends', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-plain')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl')
+    const complete = [header('session-plain'), event('step/end', 10, { turn: 1, step: 1 }), event('step/end', 20, { turn: 1, step: 1 })].join('\n') + '\n'
+    const partial = event('step/end', 30, { turn: 1, step: 1 })
+    await writeFile(file, complete + partial)
+    expect(await dshSessionStats(['session-plain'], root)).toMatchObject({ steps: 2 })
+    await writeFile(file, complete + partial + '\n' + event('step/end', 40, { turn: 1, step: 1 }) + '\n')
+    expect(await dshSessionStats(['session-plain'], root)).toMatchObject({ steps: 4 })
+  })
+
+  it('keeps one fold state per file when sessions are read and aggregated together', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dirA = path.join(root, '--C-work--', 'session-a')
+    const dirB = path.join(root, '--C-work--', 'session-b')
+    await mkdir(dirA, { recursive: true })
+    await mkdir(dirB, { recursive: true })
+    const fileA = path.join(dirA, 'session.v4.jsonl.zstd')
+    const fileB = path.join(dirB, 'session.v4.jsonl.zstd')
+    const firstA = [header('session-a'), event('step/end', 10, { turn: 1, step: 1 })]
+    await writeFile(fileA, zstdCompressSync(Buffer.from(firstA.join('\n') + '\n')))
+    await writeFile(fileB, zstdCompressSync(Buffer.from([header('session-b'), event('step/end', 10, { turn: 1, step: 1 }), event('step/end', 20, { turn: 2, step: 1 })].join('\n') + '\n')))
+    expect(await dshSessionStats(['session-a'], root)).toMatchObject({ turns: 1, steps: 1 })
+    expect(await dshSessionStats(['session-b'], root)).toMatchObject({ turns: 2, steps: 2 })
+    await writeFile(fileA, Buffer.concat([
+      zstdCompressSync(Buffer.from(firstA.join('\n') + '\n')),
+      zstdCompressSync(Buffer.from(event('step/end', 20, { turn: 2, step: 1 }) + '\n'))
+    ]))
+    expect(await dshSessionStats(['session-a', 'session-b'], root)).toMatchObject({ turns: 4, steps: 4 })
+  })
+
+  it('resumes a large log from its committed offset', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-large')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const lines = [header('session-large')]
+    for (let index = 0; index < 50_000; index += 1) lines.push(event('step/end', 10 + index, { turn: 1, step: index + 1 }))
+    const first = zstdCompressSync(Buffer.from(lines.join('\n') + '\n'))
+    await writeFile(file, first)
+    expect(await dshSessionStats(['session-large'], root)).toMatchObject({ turns: 1, steps: 50_000 })
+    const tail = [event('step/end', 100_000, { turn: 2, step: 1 }), event('step/end', 100_001, { turn: 2, step: 2 }), event('step/end', 100_002, { turn: 2, step: 3 })]
+    await writeFile(file, Buffer.concat([first, zstdCompressSync(Buffer.from(tail.join('\n') + '\n'))]))
+    expect(await dshSessionStats(['session-large'], root)).toMatchObject({ turns: 2, steps: 50_003 })
+  })
 })
