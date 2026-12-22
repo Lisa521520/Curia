@@ -656,6 +656,12 @@ export class TaskService {
     if (blocker) {
       throw new Rejection(blocker, `cannot move task from ${task.status} to ${status}`)
     }
+    // Closing a task is the user's say-so, but not while its agent is mid-turn: the run would
+    // keep writing after the task left the active board and dependants started waiting on it.
+    if (status === 'done' && task.status !== 'review' && this.chats && task.conversationId) {
+      const turn = this.turnOf(task)
+      if (turn === 'running' || turn === 'awaiting') throw new Rejection('agent-working', 'wait for the agent to finish this turn or stop it first')
+    }
     if (this.squads?.busy(task.id)) throw new Rejection('squad-busy')
     if (task.conversationId && this.delegationBusy?.(task.conversationId)) throw new Rejection('agent-call-writing', '请先等待委派工作结束')
     return this.changed(this.save(task.id, { status }))

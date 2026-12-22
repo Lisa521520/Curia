@@ -1487,6 +1487,21 @@ describe('TaskService', () => {
     expect(existsSync(worktree)).toBe(true)
   })
 
+  it('does not mark a task done while its agent is still working on the turn', async () => {
+    const repo = initRepo('working-done')
+    const task = readyTask('Still working', [repo])
+    const started = await service.start(task.id)
+    await settle()
+    daemon.reply = () => {}
+    await conversations.send(started.conversationId ?? '', 'still going')
+    await settle()
+    expect(() => service.move(task.id, 'done')).toThrow(expect.objectContaining({ reason: 'agent-working' }))
+    expect(service.get(task.id).status).toBe('running')
+    daemon.exit(sessionOf(task.id), 0)
+    await settle()
+    expect(service.move(task.id, 'done').status).toBe('done')
+  })
+
   it('only plans while a dependency is unfinished, keeps the plan, and carries it out once it is done', async () => {
     const repo = initRepo('app')
     const dependency = readyTask('First', [repo])
