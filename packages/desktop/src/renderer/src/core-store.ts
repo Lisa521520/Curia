@@ -608,6 +608,23 @@ export function hiddenUtilityPanel(s: CoreState, panel: UtilityPanelKind): Utili
   return utilityPanels(s, visibleUtilityPanelOrder(s.utilityPanelOrder, openPanels(s)).filter((each) => each !== panel), true)
 }
 
+// Dragging the utility divider past a side's minimum hides that side instead of leaving a sliver:
+// the dock closes (its browser tabs keep running), or the tool in front takes the workspace as its
+// maximize state, hiding the chat until the user restores it.
+export function maximizeUtilityPanel(panel: UtilityPanelKind): void {
+  useCore.setState({
+    browserMaximized: panel === 'browser',
+    terminalMaximized: panel === 'terminal',
+    portsMaximized: panel === 'ports',
+    filesMaximized: panel === 'files',
+    gitMaximized: panel === 'git'
+  })
+}
+
+export function hideUtilityPanels(): void {
+  useCore.setState((s) => utilityPanels(s, [], false))
+}
+
 function panelIsOut(kind: PanelKind): boolean {
   return useCore.getState().panelWindows.includes(kind)
 }

@@ -2,21 +2,129 @@
 import { t } from '../i18n'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { UTILITY_PANEL_NAME, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from '../utility-panel-order'
+import { hideUtilityPanels, maximizeUtilityPanel } from '../core-store'
 import { BrowserSidePanel } from './BrowserSidePanel'
-import { PanelSeparator } from './PanelSeparator'
 import {
-  DEFAULT_UTILITY_PANEL_RATIO,
   DEFAULT_STACKED_PANEL_RATIO,
+  DEFAULT_UTILITY_PANEL_RATIO,
   MAX_STACKED_PANEL_RATIO,
   MIN_STACKED_PANEL_RATIO,
+  UTILITY_PANEL_KEY_STEP,
   clampStackedPanelRatio,
-  stackedPanelRatioAtPointer
+  clampUtilityPanelWidth,
+  stackedPanelRatioAtPointer,
+  utilityDockLimits,
+  utilityPanelDragAtPointer,
+  type UtilityDockLimits,
+  type UtilityDockMetrics
 } from './side-panel-size'
 import { TerminalPanel } from './TerminalPanel'
 import { PortsPanel } from './PortsPanel'
 import { FilesPanel } from './FilesPanel'
 import { GitPanel } from './GitPanel'
 import './utility-panel-dock-motion.css'
+
+// The divider before the utility dock. Unlike the inspector's ratio, the dock's width is fixed in
+// pixels: the chat beside it keeps a fixed minimum wide enough for its header, messages and whole
+// composer, and the dock keeps a fixed minimum of its own. Dragging well past either minimum hides
+// that side instead of leaving a sliver: past the dock's minimum the dock closes; past the chat's
+// minimum the tool in front takes the workspace (its maximize state), hiding the chat just as
+// Codex's tabbed right pane covers the conversation when it is made full width.
+function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCollapsePanel, onCollapseChat }: {
+  panelName: string
+  width: number
+  limits: UtilityDockLimits | null
+  disabled: boolean
+  onWidthChange: (width: number) => void
+  onCollapsePanel: () => void
+  onCollapseChat: () => void
+}) {
+  const separator = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  useEffect(() => {
+    if (!dragging) return
+    document.body.classList.add('side-panel-resizing')
+    return () => document.body.classList.remove('side-panel-resizing')
+  }, [dragging])
+  useEffect(() => {
+    if (!disabled) return
+    drag.current = null
+    setDragging(false)
+  }, [disabled])
+
+  const endDrag = () => {
+    drag.current = null
+    setDragging(false)
+  }
+  const resizeAtPointer = (clientX: number) => {
+    const state = drag.current
+    if (!state || !limits) return
+    const next = utilityPanelDragAtPointer(state.startWidth + (state.startX - clientX), limits)
+    if (next.collapse) {
+      const element = separator.current
+      if (element?.hasPointerCapture(state.pointerId)) element.releasePointerCapture(state.pointerId)
+      endDrag()
+      if (next.collapse === 'panel') onCollapsePanel()
+      else onCollapseChat()
+      return
+    }
+    onWidthChange(next.width)
+  }
+  const nudge = (delta: number) => {
+    if (!limits || disabled) return
+    onWidthChange(clampUtilityPanelWidth(width + delta, limits))
+  }
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!limits || disabled) return
+    if (event.key === 'ArrowLeft') nudge(UTILITY_PANEL_KEY_STEP)
+    else if (event.key === 'ArrowRight') nudge(-UTILITY_PANEL_KEY_STEP)
+    else if (event.key === 'Home') onWidthChange(limits.minPanelWidth)
+    else if (event.key === 'End') onWidthChange(limits.maxPanelWidth)
+    else return
+    event.preventDefault()
+  }
+
+  return (
+    <div
+      ref={separator}
+      className="side-panel-separator"
+      data-dragging={dragging}
+      data-closing={disabled}
+      role="separator"
+      aria-label={t('PanelSeparator.resize', { panelName: panelName })}
+      aria-orientation="vertical"
+      aria-valuemin={limits?.minPanelWidth ?? 0}
+      aria-valuemax={limits?.maxPanelWidth ?? 0}
+      aria-valuenow={Math.round(width)}
+      aria-valuetext={t('UtilityPanelDock.usesPixels', { value1: panelName, value2: Math.round(width) })}
+      tabIndex={disabled ? -1 : 0}
+      onKeyDown={handleKeyDown}
+      onPointerDown={(event) => {
+        if (disabled || !limits || event.button !== 0) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width }
+        setDragging(true)
+      }}
+      onPointerMove={(event) => {
+        if (drag.current?.pointerId !== event.pointerId) return
+        resizeAtPointer(event.clientX)
+      }}
+      onPointerUp={(event) => {
+        if (drag.current?.pointerId !== event.pointerId) return
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+        endDrag()
+      }}
+      onPointerCancel={(event) => {
+        if (drag.current?.pointerId !== event.pointerId) return
+        endDrag()
+      }}
+      onLostPointerCapture={() => endDrag()}
+    />
+  )
+}
 
 function StackedPanelSeparator({ ratio, upperPanel, lowerPanel, onRatioChange, visible }: {
   ratio: number
@@ -93,7 +201,8 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   order: readonly UtilityPanelKind[]
   onMaximizeSettled?: (kind: UtilityPanelKind | undefined) => void
 }) {
-  const [widthRatio, setWidthRatio] = useState(DEFAULT_UTILITY_PANEL_RATIO)
+  const [savedWidth, setSavedWidth] = useState<number | null>(null)
+  const [metrics, setMetrics] = useState<UtilityDockMetrics | null>(null)
   const [upperRatio, setUpperRatio] = useState(DEFAULT_STACKED_PANEL_RATIO)
   const openOrder = visibleUtilityPanelOrder(order, open)
   const visibleOrder = openOrder.filter((panel) => !maximized || panel === maximized)
@@ -115,6 +224,38 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   const [upperPanel = 'browser', lowerPanel = 'terminal'] = layoutOrder
   const stacked = layoutOrder.length > 1
   const covering = Boolean(maximized) || coveringWorkspace
+
+  // The dock's pixel limits depend on the real workspace: the window, the conversation list (which
+  // the user can also resize), the gap and the window inset. Observe them so a sidebar drag or a
+  // window resize clamps the dock's width instead of squeezing the chat below its minimum.
+  useLayoutEffect(() => {
+    const workspace = dock.current?.parentElement
+    if (!workspace) return
+    const sidebar = workspace.querySelector<HTMLElement>(':scope > .sidebar')
+    const measure = () => {
+      const style = getComputedStyle(workspace)
+      const next: UtilityDockMetrics = {
+        workspaceWidth: workspace.clientWidth,
+        sidebarWidth: sidebar?.offsetWidth ?? 0,
+        separatorWidth: Number.parseFloat(style.getPropertyValue('--side-panel-separator-size')) || 0,
+        inset: Number.parseFloat(style.getPropertyValue('--utility-frame-inset')) || 0
+      }
+      setMetrics((previous) => previous
+        && previous.workspaceWidth === next.workspaceWidth
+        && previous.sidebarWidth === next.sidebarWidth
+        && previous.separatorWidth === next.separatorWidth
+        && previous.inset === next.inset ? previous : next)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(workspace)
+    if (sidebar) observer.observe(sidebar)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
 
   useLayoutEffect(() => {
     // New entries appear now; the old position of any departing entry stays until the exit ends.
@@ -160,18 +301,34 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   const finishWidth = (target: EventTarget, property: string) => {
     if (target === dock.current && property === 'width') finishRef.current?.()
   }
-  const normalBasis = `calc((100% - var(--side-panel-separator-size)) * ${widthRatio})`
-  const regularWidth = `calc((100% - var(--utility-frame-inset) - var(--side-panel-separator-size)) * ${widthRatio})`
+
+  const limits = metrics ? utilityDockLimits(metrics) : null
+  const wantedWidth = savedWidth ?? limits?.defaultPanelWidth ?? 0
+  const panelWidth = limits ? clampUtilityPanelWidth(wantedWidth, limits) : 0
+  const fallbackBasis = `calc((100% - var(--side-panel-separator-size)) * ${DEFAULT_UTILITY_PANEL_RATIO})`
+  const fallbackWidth = `calc((100% - var(--utility-frame-inset) - var(--side-panel-separator-size)) * ${DEFAULT_UTILITY_PANEL_RATIO})`
+  const normalBasis = hasOpen ? limits ? `${panelWidth}px` : fallbackBasis : '0px'
+  const regularWidth = limits ? `${panelWidth}px` : fallbackWidth
   const separatorVisible = hasOpen && !maximized
-  const contentWidth = `calc((100vw - var(--utility-frame-inset) - var(--side-panel-separator-size)) * ${widthRatio})`
+  const contentWidth = limits ? `${panelWidth}px` : `calc((100vw - var(--utility-frame-inset) - var(--side-panel-separator-size)) * ${DEFAULT_UTILITY_PANEL_RATIO})`
+  const separatorPanelName = visibleOrder.length > 1
+    ? t('UtilityPanelDock.andToolbar', { value1: UTILITY_PANEL_NAME[upperPanel], value2: UTILITY_PANEL_NAME[lowerPanel] })
+    : t('UtilityPanelDock.panel', { value1: UTILITY_PANEL_NAME[upperPanel] })
+  const maximizeDock = () => {
+    const panel = visibleOrder[0] ?? openOrder[0]
+    if (panel) maximizeUtilityPanel(panel)
+  }
 
   return (
     <>
-      <PanelSeparator
-        panelName={visibleOrder.length > 1 ? t('UtilityPanelDock.andToolbar', { value1: UTILITY_PANEL_NAME[upperPanel], value2: UTILITY_PANEL_NAME[lowerPanel] }) : t('UtilityPanelDock.panel', { value1: UTILITY_PANEL_NAME[visibleOrder[0] ?? 'browser'] })}
-        ratio={widthRatio}
-        onRatioChange={setWidthRatio}
+      <DockSeparator
+        panelName={separatorPanelName}
+        width={panelWidth}
+        limits={limits}
         disabled={!separatorVisible}
+        onWidthChange={setSavedWidth}
+        onCollapsePanel={hideUtilityPanels}
+        onCollapseChat={maximizeDock}
       />
       <div className="utility-dock-spacer" aria-hidden="true" data-open={separatorVisible}
         style={{ flexBasis: hasOpen ? normalBasis : '0px' }} />

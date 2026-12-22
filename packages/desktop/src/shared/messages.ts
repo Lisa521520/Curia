@@ -7485,6 +7485,10 @@ export const MESSAGES = {
     "zh": "{value1}占 {value2}%",
     "en": "{value1} uses {value2}%"
   },
+  "UtilityPanelDock.usesPixels": {
+    "zh": "{value1}宽 {value2} 像素",
+    "en": "{value1} is {value2}px wide"
+  },
   "UtilityPanelDock.andToolbar": {
     "zh": "{value1}与{value2}工具栏",
     "en": "{value1} and {value2} toolbar"

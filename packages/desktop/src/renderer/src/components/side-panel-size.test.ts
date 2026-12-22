@@ -4,8 +4,11 @@ import {
   DEFAULT_STACKED_PANEL_RATIO,
   clampSidePanelRatio,
   clampStackedPanelRatio,
+  clampUtilityPanelWidth,
   sidePanelRatioAtPointer,
-  stackedPanelRatioAtPointer
+  stackedPanelRatioAtPointer,
+  utilityDockLimits,
+  utilityPanelDragAtPointer
 } from './side-panel-size'
 
 describe('side panel sizing', () => {
@@ -47,5 +50,61 @@ describe('stacked panel sizing', () => {
 
   it('falls back to the default when no shared height is available', () => {
     expect(stackedPanelRatioAtPointer(100, 100, 8, 8)).toBe(DEFAULT_STACKED_PANEL_RATIO)
+  })
+})
+
+// Measured on the real window: sidebar 296 (its 240 minimum plus the navigation rail), 12px gap,
+// 8px right inset. The dock shares the remaining width with the chat column.
+const wide = utilityDockLimits({ workspaceWidth: 1280, sidebarWidth: 296, separatorWidth: 12, inset: 8 })
+const maximized = utilityDockLimits({ workspaceWidth: 2060, sidebarWidth: 296, separatorWidth: 12, inset: 8 })
+
+describe('utility dock fixed-width limits', () => {
+  it('keeps 500px for the chat and 320px for the dock in a normal window', () => {
+    expect(wide).toEqual({ availableWidth: 964, minChatWidth: 500, minPanelWidth: 320, maxPanelWidth: 464, defaultPanelWidth: 420 })
+  })
+
+  it('lets the dock grow on a wider window without ever taking the chat below its minimum', () => {
+    expect(maximized).toEqual({ availableWidth: 1744, minChatWidth: 500, minPanelWidth: 320, maxPanelWidth: 1244, defaultPanelWidth: 680 })
+  })
+
+  it('only lowers the chat minimum when the window itself is too narrow for both', () => {
+    const small = utilityDockLimits({ workspaceWidth: 1100, sidebarWidth: 296, separatorWidth: 12, inset: 8 })
+    expect(small.availableWidth).toBe(784)
+    expect(small.minChatWidth).toBe(464)
+    expect(small.minPanelWidth).toBe(320)
+    expect(small.maxPanelWidth).toBe(320)
+    expect(small.defaultPanelWidth).toBe(320)
+  })
+
+  it('clamps a stored width after a window or sidebar resize', () => {
+    expect(clampUtilityPanelWidth(900, wide)).toBe(464)
+    expect(clampUtilityPanelWidth(200, wide)).toBe(320)
+    expect(clampUtilityPanelWidth(400, wide)).toBe(400)
+  })
+})
+
+describe('dragging the utility divider past its limits', () => {
+  it('follows the pointer between the fixed limits', () => {
+    expect(utilityPanelDragAtPointer(400, wide)).toEqual({ width: 400 })
+    expect(utilityPanelDragAtPointer(320, wide)).toEqual({ width: 320 })
+    expect(utilityPanelDragAtPointer(464, wide)).toEqual({ width: 464 })
+  })
+
+  it('holds the minimum and expands back when the pointer turns around', () => {
+    expect(utilityPanelDragAtPointer(480, wide)).toEqual({ width: 464 })
+    expect(utilityPanelDragAtPointer(300, wide)).toEqual({ width: 320 })
+    expect(utilityPanelDragAtPointer(496, wide)).toEqual({ width: 464 })
+  })
+
+  it('hides the dock only after dragging well below 320px', () => {
+    expect(utilityPanelDragAtPointer(289, wide)).toEqual({ width: 320 })
+    expect(utilityPanelDragAtPointer(287, wide).collapse).toBe('panel')
+    expect(utilityPanelDragAtPointer(0, wide).collapse).toBe('panel')
+  })
+
+  it('gives the dock the workspace (hides the chat) only after dragging well past the chat minimum', () => {
+    expect(utilityPanelDragAtPointer(495, wide)).toEqual({ width: 464 })
+    expect(utilityPanelDragAtPointer(497, wide).collapse).toBe('chat')
+    expect(utilityPanelDragAtPointer(600, wide).collapse).toBe('chat')
   })
 })
