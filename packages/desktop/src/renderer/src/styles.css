@@ -910,8 +910,8 @@ body.stacked-panel-resizing * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .conversation-status[data-glyph='awaiting'],
-  .discussion-mark[data-tone='awaiting'] { animation: none; }
+  :root:not([data-ui-motion='on']) .conversation-status[data-glyph='awaiting'],
+  :root:not([data-ui-motion='on']) .discussion-mark[data-tone='awaiting'] { animation: none; }
 }
 .conversation-exit-failed { color: var(--danger); }
 .conversation-header, .task-terminal-header { flex-wrap: wrap; }
@@ -1268,7 +1268,7 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 .working-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .working-detail::before { content: '· '; }
 @keyframes working-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .working-summary[data-state='running'] .working-label { animation: none; color: var(--status-running); background: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .working-summary[data-state='running'] .working-label { animation: none; color: var(--status-running); background: none; } }
 .working-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px 0 8px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--status-running) 8%, transparent); font: inherit; cursor: pointer; }
 .working-chip:has([data-state='awaiting']) { background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .working-chip:hover { filter: brightness(0.97); }
@@ -1502,13 +1502,13 @@ button.task-tag:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-icon .spin,
-  .status-icon .status-enter,
-  .status-icon .status-enter .check {
+  :root:not([data-ui-motion='on']) .status-icon .spin,
+  :root:not([data-ui-motion='on']) .status-icon .status-enter,
+  :root:not([data-ui-motion='on']) .status-icon .status-enter .check {
     animation: none;
   }
 
-  .status-icon .status-blocker {
+  :root:not([data-ui-motion='on']) .status-icon .status-blocker {
     transition: none;
   }
 }
@@ -3358,7 +3358,7 @@ body.side-panel-resizing * {
 .file-tree-detail { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: right; }
 .file-tree-empty { padding: 8px; font-size: var(--chat-font-small, 12px); }
 @media (prefers-reduced-motion: reduce) {
-  .file-tree-chevron, .file-fold-marker { transition: none; }
+  :root:not([data-ui-motion='on']) .file-tree-chevron, :root:not([data-ui-motion='on']) .file-fold-marker { transition: none; }
 }
 .file-source > .cm-editor { flex: 1; min-height: 0; }
 .file-search { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; font-family: var(--font); font-size: var(--chat-font-small, 12px); }
@@ -3398,8 +3398,8 @@ body.side-panel-resizing * {
 
 /* Still end the animation (almost at once): the panel unmounts on animationend. */
 @media (prefers-reduced-motion: reduce) {
-  .side-panel,
-  .side-panel[data-closing='true'] {
+  :root:not([data-ui-motion='on']) .side-panel,
+  :root:not([data-ui-motion='on']) .side-panel[data-closing='true'] {
     animation-duration: 1ms;
   }
 }
@@ -4309,7 +4309,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .connection-dot {
+  :root:not([data-ui-motion='on']) .connection-dot {
     animation: none !important;
   }
 }
@@ -5737,7 +5737,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .session-import-result { display: inline-flex; align-items: center; gap: 4px; color: var(--status-done); font-weight: 600; animation: session-import-result-in 0.2s ease-out; }
 .session-import-result svg { width: 14px; height: 14px; }
 @keyframes session-import-result-in { from { opacity: 0; transform: translateY(2px); } }
-@media (prefers-reduced-motion: reduce) { .session-import-result { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .session-import-result { animation: none; } }
 .session-import-group { padding-top: 8px; }
 .session-import-group + .session-import-group { border-top: 1px solid var(--border); }
 .session-import-folder { display: flex; align-items: center; gap: 8px; padding: 0; }
@@ -5964,7 +5964,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast { animation: none; }
+  :root:not([data-ui-motion='on']) .toast { animation: none; }
 }
 
 /* Task sources: the sidebar entry, the inbox pane, the link on imported tasks. */
@@ -6057,8 +6057,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   to { box-shadow: 0 0 0 7px transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .inbox-entry-count[data-change] .inbox-entry-count-digits,
-  .inbox-entry-count[data-change='up']::after { animation: none; }
+  :root:not([data-ui-motion='on']) .inbox-entry-count[data-change] .inbox-entry-count-digits,
+  :root:not([data-ui-motion='on']) .inbox-entry-count[data-change='up']::after { animation: none; }
 }
 
 .inbox-synced {
@@ -7126,9 +7126,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   color: var(--text-muted);
 }
 .chat-activity-node > svg { width: 14px; height: 14px; }
-@media (prefers-reduced-motion: no-preference) {
-  .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node { animation: chat-entry-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-}
+:root[data-ui-motion='on'] .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node { animation: chat-entry-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .chat-activity-node .chat-tool-icon,
 .chat-activity-node .chat-tool-icon svg { width: 14px; height: 14px; color: inherit; }
 .chat-activity-node[data-status='running'] { border-color: var(--status-running); color: var(--status-running); }
@@ -7581,12 +7579,12 @@ div.inspector-empty > p { margin: 0 0 8px; }
   70% { transform: translate(-1px, 1px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-tool-icon[data-status='running'][data-kind] svg,
-  .chat-tool-icon[data-status='running'][data-kind] svg path:last-of-type,
-  .chat-tool-icon[data-status='running'] .chat-globe-satellite,
-  .chat-tool-icon[data-status='running'] .chat-browser-mark,
-  .chat-tool-icon[data-status='running'] .chat-browser-mark-cursor { animation: none; }
-  .chat-tool-icon[data-status='running'][data-kind='read'] .book-page { display: none; }
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg,
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg path:last-of-type,
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-globe-satellite,
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark,
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark-cursor { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind='read'] .book-page { display: none; }
 }
 
 .chat-tool-count { color: var(--text-3); }
@@ -7710,7 +7708,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-spinner { animation: none; border-color: var(--status-running); }
+  :root:not([data-ui-motion='on']) .chat-spinner { animation: none; border-color: var(--status-running); }
 }
 
 /* A finished turn's work, behind one line saying how long it took. */
@@ -8193,7 +8191,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-skeleton-row[data-row='short'] { width: 56%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-skeleton-row { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-skeleton-row { animation: none; }
 }
 
 /* Scrolled back, a way down to the latest: held at the bottom of the list's view. */
@@ -8334,8 +8332,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-sheen { animation: none; background: none; color: var(--text-muted); }
-  .chat-sheen.chat-working-sheen { color: var(--text-3); }
+  :root:not([data-ui-motion='on']) .chat-sheen { animation: none; background: none; color: var(--text-muted); }
+  :root:not([data-ui-motion='on']) .chat-sheen.chat-working-sheen { color: var(--text-3); }
 }
 
 /* Below the list: the project's changes, what waits on the user, and the composer. Only the
@@ -9161,31 +9159,31 @@ div.inspector-empty > p { margin: 0 0 8px; }
 
 /* The chat's motion, held still: what moved to say "going" stays tinted instead. */
 @media (prefers-reduced-motion: reduce) {
-  .chat-assistant[data-streaming] .chat-markdown > :last-child::after { animation: none; text-shadow: none; }
-  .chat-entry[data-fresh],
-  .chat-working,
-  .chat-working-tick,
-  .chat-working-icon svg,
-  .chat-working-icon svg *,
-  .chat-working-ask,
-  .chat-input-button,
-  .chat-todos-ring[data-beat],
-  .chat-todos-ring[data-finished],
-  .chat-subagent-mark[data-finished],
-  .chat-subagent-mark[data-finished] svg path,
-  [data-finished] > :is(.chat-tool-row, .chat-tool-header),
-  [data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
-  .chat-activity-node[data-finished] > .chat-tool-icon { animation: none; }
-  .chat-subagent-mark[data-finished] svg path { stroke-dashoffset: 0; }
-  .chat-working-line { stroke-dashoffset: 0; }
-  .chat-working-spark { opacity: 1; }
-  .chat-reasoning-body[data-streaming]::before { animation: none; height: 100%; background: var(--accent); }
-  .chat-turn-head-icon[data-live='running']::before { animation: none; background: color-mix(in srgb, var(--accent) 55%, transparent); }
-  .chat-subagents-wires path[data-status='running'],
-  .chat-subagents[data-fresh] :is(.chat-subagents-root, .chat-subagents-wires, .chat-subagent-lane),
-  .chat-subagent-card[data-finished],
-  .chat-subagent-body { animation: none; }
-  .chat-tool-run-lines { transition: none; }
+  :root:not([data-ui-motion='on']) .chat-assistant[data-streaming] .chat-markdown > :last-child::after { animation: none; text-shadow: none; }
+  :root:not([data-ui-motion='on']) .chat-entry[data-fresh],
+  :root:not([data-ui-motion='on']) .chat-working,
+  :root:not([data-ui-motion='on']) .chat-working-tick,
+  :root:not([data-ui-motion='on']) .chat-working-icon svg,
+  :root:not([data-ui-motion='on']) .chat-working-icon svg *,
+  :root:not([data-ui-motion='on']) .chat-working-ask,
+  :root:not([data-ui-motion='on']) .chat-input-button,
+  :root:not([data-ui-motion='on']) .chat-todos-ring[data-beat],
+  :root:not([data-ui-motion='on']) .chat-todos-ring[data-finished],
+  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished],
+  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path,
+  :root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header),
+  :root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
+  :root:not([data-ui-motion='on']) .chat-activity-node[data-finished] > .chat-tool-icon { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path { stroke-dashoffset: 0; }
+  :root:not([data-ui-motion='on']) .chat-working-line { stroke-dashoffset: 0; }
+  :root:not([data-ui-motion='on']) .chat-working-spark { opacity: 1; }
+  :root:not([data-ui-motion='on']) .chat-reasoning-body[data-streaming]::before { animation: none; height: 100%; background: var(--accent); }
+  :root:not([data-ui-motion='on']) .chat-turn-head-icon[data-live='running']::before { animation: none; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+  :root:not([data-ui-motion='on']) .chat-subagents-wires path[data-status='running'],
+  :root:not([data-ui-motion='on']) .chat-subagents[data-fresh] :is(.chat-subagents-root, .chat-subagents-wires, .chat-subagent-lane),
+  :root:not([data-ui-motion='on']) .chat-subagent-card[data-finished],
+  :root:not([data-ui-motion='on']) .chat-subagent-body { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-tool-run-lines { transition: none; }
 }
 .chat-todos-count {
   flex-shrink: 0;
@@ -9795,7 +9793,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-top-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .worktree-row[data-cleaning='removed'] { animation: none; display: none; }
+  :root:not([data-ui-motion='on']) .worktree-row[data-cleaning='removed'] { animation: none; display: none; }
 }
 /* At work rather than unavailable: full strength, the spinner in the button's own ink. */
 .worktrees-clean[data-cleaning]:disabled { opacity: 1; cursor: progress; }
@@ -9803,7 +9801,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .worktrees-freed { display: inline-flex; align-items: center; gap: 4px; align-self: center; font-size: var(--ui-control-size); color: var(--status-done); white-space: nowrap; animation: worktrees-freed 6s ease forwards; }
 .worktrees-freed svg { width: 14px; height: 14px; }
 @keyframes worktrees-freed { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .worktrees-freed { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .worktrees-freed { animation: none; } }
 .worktree-size { font-size: var(--ui-secondary-size); text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .worktree-actions { display: flex; align-items: center; gap: 2px; }
 .worktree-actions .worktree-open { padding: 2px 8px; font-size: var(--ui-secondary-size); }
@@ -10054,8 +10052,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 @keyframes chat-browser-scroll { 0%, 20%, 100% { transform: translateY(0); } 70%, 85% { transform: translateY(-12px); } }
 @keyframes chat-browser-read { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) {
-  .chat-browser-activity[data-status='running'] .chat-browser-window,
-  .chat-browser-activity[data-status='running'][data-action] :is(.chat-browser-loading, .chat-browser-cursor, .chat-browser-click-ring, .chat-browser-typed, .chat-browser-page, .chat-browser-page-line) { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'] .chat-browser-window,
+  :root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'][data-action] :is(.chat-browser-loading, .chat-browser-cursor, .chat-browser-click-ring, .chat-browser-typed, .chat-browser-page, .chat-browser-page-line) { animation: none; }
 }
 
 /* Environment check: the notice over the lists while nothing can run, and the settings rows. */
@@ -10588,8 +10586,8 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .ant-head-mark[data-asleep='true'] .ant-head-eyes-open { opacity: 0; }
 .ant-head-mark[data-asleep='true'] .ant-head-eyes-shut { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
-  .ant-head-eyes-open, .ant-head-eyes-shut { animation: none; }
-  .ant-head-mark:not([data-asleep='true']) .ant-head-eyes-shut { opacity: 0; }
+  :root:not([data-ui-motion='on']) .ant-head-eyes-open, :root:not([data-ui-motion='on']) .ant-head-eyes-shut { animation: none; }
+  :root:not([data-ui-motion='on']) .ant-head-mark:not([data-asleep='true']) .ant-head-eyes-shut { opacity: 0; }
 }
 /* Opening: what unfolds settles in from just above, as the window has already grown to fit it;
    folding is at once, so the island is out of the way as soon as the pointer leaves. */
@@ -10599,7 +10597,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: none; }
+  :root:not([data-ui-motion='on'])[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: none; }
 }
 /* Open with nothing to answer: the agents at work and the replies not yet looked at, each a row
    to its chat. */
@@ -10671,14 +10669,33 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
    speaks, amber and pulsing when someone waits on the user, green once summed up. */
 .discussion-dot { justify-self: center; width: 12px; height: 12px; margin-top: 4px; border-radius: 50%; flex-shrink: 0; }
 .discussion-dot[data-tone='idle'] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-muted) 55%, transparent); }
-.discussion-dot[data-tone='working'] { background: var(--status-running); transform: scale(0.75); }
+.discussion-dot[data-tone='working'] {
+  box-sizing: border-box;
+  background: transparent;
+  border: 2px solid color-mix(in srgb, var(--status-running) 30%, transparent);
+  border-top-color: var(--status-running);
+  border-right-color: var(--status-running);
+  animation: spin 1s linear infinite;
+}
 .discussion-dot[data-tone='awaiting'] { background: var(--warning); transform: scale(0.75); animation: status-pulse 1.6s ease-out infinite; }
 .discussion-dot[data-tone='done'] { background: var(--status-done); transform: scale(0.75); }
 .discussion-view .detail-header .discussion-dot { margin-top: 0; }
 /* A group chat's row in the list: its mark in the status column, coloured as the dot would be. */
-.discussion-mark { justify-self: center; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; color: var(--text-muted); }
+.discussion-mark { position: relative; justify-self: center; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; color: var(--text-muted); }
 .discussion-mark svg { width: 14px; height: 14px; }
 .discussion-mark[data-tone='working'] { color: var(--status-running); }
+/* Someone is speaking: the same turning ring a working conversation's mark wears. */
+.discussion-mark[data-tone='working']::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid color-mix(in srgb, var(--status-running) 30%, transparent);
+  border-top-color: var(--status-running);
+  border-right-color: var(--status-running);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: spin 1s linear infinite;
+}
 .discussion-mark[data-tone='awaiting'] { color: var(--warning-text); animation: status-pulse 1.6s ease-out infinite; }
 .discussion-mark[data-tone='done'] { color: var(--status-done); }
 /* A task's row in the list: the board's icon in a conversation's status ring (.agent-status-mark). */
@@ -10715,8 +10732,10 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .agent-status-mark[data-glyph='running'] .agent-status-ring,
-  .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after { animation: none; }
+  :root:not([data-ui-motion='on']) .agent-status-mark[data-glyph='running'] .agent-status-ring,
+  :root:not([data-ui-motion='on']) .discussion-mark[data-tone='working']::before,
+  :root:not([data-ui-motion='on']) .discussion-dot[data-tone='working'],
+  :root:not([data-ui-motion='on']) .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after { animation: none; }
 }
 /* The task's status in the row's meta line: a word in the status's colour, no heavier than the rest. */
 .conversation-task-status { font-weight: 500; }
@@ -10872,7 +10891,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-typing i:nth-child(2) { animation-delay: 0.15s; }
 .discussion-typing i:nth-child(3) { animation-delay: 0.3s; margin-right: 4px; }
 @keyframes discussion-typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .discussion-typing i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .discussion-typing i { animation: none; } }
 /* The summary as a card, as a chat app shows a forwarded record: what it is, then what came of it. */
 /* The summary takes the column, as a member's long answer may, so their right edges line up. */
 .discussion-msg[data-kind='summary'] .discussion-msg-body { flex: 1; }
@@ -11224,7 +11243,7 @@ button.squad-member-main { cursor: pointer; }
 @keyframes confirm-dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
 @keyframes confirm-dialog-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .confirm-dialog[open], .confirm-dialog[open]::backdrop { animation: none; }
+  :root:not([data-ui-motion='on']) .confirm-dialog[open], :root:not([data-ui-motion='on']) .confirm-dialog[open]::backdrop { animation: none; }
 }
 /* The server's folders (ServerFolderDialog), listed through core when the backend runs on a
    server: a path bar, the folders under it, and the confirm-dialog's actions. */
@@ -11251,7 +11270,7 @@ button.squad-member-main { cursor: pointer; }
 .server-folder-hidden { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: var(--ui-control-size); color: var(--text-muted); }
 .server-folder-hidden input { margin: 0; accent-color: var(--accent); }
 .server-folder-dialog[open] { animation: confirm-dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .server-folder-dialog[open] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .server-folder-dialog[open] { animation: none; } }
 
 /* Lined up with the composer under it (.chat-dock). */
 .project-run-notice { margin: 8px max(16px, calc((100% - var(--chat-width)) / 2)) 0; }
@@ -11281,6 +11300,7 @@ button.squad-member-main { cursor: pointer; }
   .chat-browser-activity[data-status='running'] *,
   .dashboard-refresh[data-loading] svg,
   .discussion-dot[data-tone='awaiting'],
+  .discussion-dot[data-tone='working'],
   .discussion-mark[data-tone='awaiting'],
   .agent-status-mark[data-glyph='running'] .agent-status-ring,
   .discussion-typing i,
@@ -11294,6 +11314,7 @@ button.squad-member-main { cursor: pointer; }
 :root[data-resting] .chat-assistant[data-streaming] .chat-markdown > :last-child::after,
 :root[data-resting] .chat-reasoning-body[data-streaming]::before,
 :root[data-resting] .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after,
+:root[data-resting] .discussion-mark[data-tone='working']::before,
 :root[data-resting] .chat-delegation-orb::before,
 :root[data-resting] .chat-turn-head-icon[data-live]::before { animation-play-state: paused; }
 
@@ -11693,10 +11714,10 @@ button.squad-member-main { cursor: pointer; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root[data-backdrop]:not([data-window='request-popup']) .app::before,
-  :root[data-backdrop]:not([data-window='request-popup']) .app::after,
-  .appearance-preview-window::before,
-  .appearance-preview-window::after { transition: none; }
+  :root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::before,
+  :root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::after,
+  :root:not([data-ui-motion='on']) .appearance-preview-window::before,
+  :root:not([data-ui-motion='on']) .appearance-preview-window::after { transition: none; }
 }
 
 

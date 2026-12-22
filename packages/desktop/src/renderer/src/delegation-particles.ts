@@ -109,7 +109,9 @@ export class DelegationParticles {
   }
 
   private get still(): boolean {
-    return matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.uiMotion === 'off'
+    // The app's own motion setting already resolves the system preference (see appearance.ts), so
+    // an explicit "on" keeps the fan-out moving even when Windows animations are turned off.
+    return document.documentElement.dataset.uiMotion !== 'on'
   }
 
   // New states for the lines; a member that just finished sends a light back to the caller.

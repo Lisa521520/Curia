@@ -44,7 +44,7 @@
 @keyframes delegation-breathe { 0% { opacity: 0.4; transform: scale(0.95); } 100% { opacity: 0; transform: scale(1.16); } }
 @keyframes delegation-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes delegation-settle { 0% { transform: scale(0.7); opacity: 0; } 65% { transform: scale(1.15); } 100% { transform: scale(1); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .chat-delegation[data-fresh], .chat-delegation[data-finished] .chat-delegation-state > svg, .chat-delegation[data-active]::before, .chat-delegation[data-active] .chat-delegation-recipient .chat-delegation-avatar::after { animation: none; } .chat-delegation[data-active]::before, .chat-delegation[data-active] .chat-delegation-recipient .chat-delegation-avatar::after { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .chat-delegation[data-fresh], :root:not([data-ui-motion='on']) .chat-delegation[data-finished] .chat-delegation-state > svg, :root:not([data-ui-motion='on']) .chat-delegation[data-active]::before, :root:not([data-ui-motion='on']) .chat-delegation[data-active] .chat-delegation-recipient .chat-delegation-avatar::after { animation: none; } :root:not([data-ui-motion='on']) .chat-delegation[data-active]::before, :root:not([data-ui-motion='on']) .chat-delegation[data-active] .chat-delegation-recipient .chat-delegation-avatar::after { opacity: 0; } }
 
 /* The calls a turn sent out, as one fan-out (ChatDelegationGroup): the caller on the left as a
    glowing orb ringed like a HUD core, a line to each member's card, lights along the lines drawn on
@@ -96,8 +96,8 @@
   .chat-delegation-cards { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .chat-delegation-orb, .chat-delegation-orb::before, .chat-delegation-rings circle { animation: none; }
-  .chat-delegation-rings, .chat-delegation-orb { transition: none; }
+  :root:not([data-ui-motion='on']) .chat-delegation-orb, :root:not([data-ui-motion='on']) .chat-delegation-orb::before, :root:not([data-ui-motion='on']) .chat-delegation-rings circle { animation: none; }
+  :root:not([data-ui-motion='on']) .chat-delegation-rings, :root:not([data-ui-motion='on']) .chat-delegation-orb { transition: none; }
 }
 /* A call taken up again says which go it is on, beside how long it ran. */
 .chat-delegation-attempt { margin-left: 8px; padding: 0 8px; border-radius: 999px; background: var(--fill-2); color: var(--text-muted); }

@@ -256,7 +256,7 @@
 .appearance-slider input { width: 144px; min-width: 64px; max-width: 100%; accent-color: var(--accent); }
 .appearance-slider output { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
-  .appearance-preview-window::before, .appearance-preview-window::after { transition: none; }
+  :root:not([data-ui-motion='on']) .appearance-preview-window::before, :root:not([data-ui-motion='on']) .appearance-preview-window::after { transition: none; }
 }
 
 /* Settings frame, rows and controls. */

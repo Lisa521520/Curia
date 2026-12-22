@@ -60,7 +60,7 @@
 .delegation-delivery-result > header > :is(svg, .model-brand-mark) { width: 16px; height: 16px; flex-shrink: 0; }
 .delegation-delivery-result > header strong { font-weight: 500; color: var(--text); }
 .delegation-delivery-result > header .link-button { margin-left: auto; font-size: inherit; }
-@media (prefers-reduced-motion: reduce) { .delegation-instruction summary::before { transition: none; } .delegation-delivery-body { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .delegation-instruction summary::before { transition: none; } :root:not([data-ui-motion='on']) .delegation-delivery-body { animation: none; } }
 /* As wide as its choices, not the dialog. */
 .delegation-field > .segmented { align-self: flex-start; }
 /* Expand the record into a quiet reading area, avoiding a second inset card. */

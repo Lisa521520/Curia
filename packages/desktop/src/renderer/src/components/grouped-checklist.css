@@ -30,5 +30,5 @@
 .grouped-checklist-label { overflow-wrap: anywhere; }
 .grouped-checklist-detail { overflow: hidden; color: var(--text-muted); font-size: var(--ui-secondary-size); text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
-  .grouped-checklist-chevron { transition: none; }
+  :root:not([data-ui-motion='on']) .grouped-checklist-chevron { transition: none; }
 }
