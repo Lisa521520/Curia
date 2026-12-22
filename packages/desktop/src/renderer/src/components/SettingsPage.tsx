@@ -10,7 +10,7 @@ import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
 import { PALETTES, PALETTE_LABEL } from '../palettes'
 import { useBackendLocation } from '../backend-location-state'
-import { CloudIcon, PhoneIcon, LaptopIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon, GearIcon } from './icons'
+import { CloudIcon, PhoneIcon, LaptopIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon, GearIcon, SearchIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
@@ -330,6 +330,7 @@ export function SettingsPage() {
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : generalTabOf(requestedId) ? 'general' : requestedId
   const active = sections.find((section) => section.id === activeId) ?? sections[0]!
   const matches = matchingSettingsSections(query).filter((section) => sections.includes(section))
+  const noMatches = query.trim() !== '' && matches.length === 0
   useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
   useEffect(() => {
     if (!open) {
@@ -386,7 +387,11 @@ export function SettingsPage() {
 
       <main className="settings-content" ref={content}>
         <div className="titlebar-drag" aria-hidden="true" />
-        {sections.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
+        {noMatches
+          ? <SettingsEmptyState icon={<SearchIcon />} title={getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}>
+              {getLocale() === 'zh-CN' ? '换一个关键词试试。' : 'Try a different search.'}
+            </SettingsEmptyState>
+          : sections.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
         <div key={section.id} className="settings-inner" data-section={section.id} data-settings-hidden={section.id !== active.id} hidden={section.id !== active.id} inert={section.id !== active.id}>
           <section aria-labelledby={`settings-${section.id}`}>
             <header className="settings-section-header">
