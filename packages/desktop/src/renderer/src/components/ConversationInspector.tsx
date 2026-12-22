@@ -17,6 +17,7 @@ import { useConversationTodos, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
 import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
+import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 
 // Read again whenever the conversation changes (every agent turn and exit), the window regains
 // focus, or the user refreshes. An older core without the method has nothing to show; nor does
@@ -121,6 +122,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
       maximized={tab === 'branch' && gitMaximized}
       ratio={widthRatio}
       onRatioChange={onWidthRatioChange}
+      onReset={() => onWidthRatioChange(DEFAULT_SIDE_PANEL_RATIO)}
       tabs={tabs}
       tab={tab}
       onTab={setConversationInspectorTab}

@@ -3,7 +3,7 @@ import './task-secondary.css'
 import { useAgentCallsSupported } from '../agent-calls'
 import { getLocale, t } from '../i18n'
 import { useHelperSupported } from '../helper-conversations'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { checkChatResume, type AgentKind, type Squad, type Task } from '@antumi/protocol'
 import { usePlans, type PlanItem } from '../chat-state'
 import { loadConversation, perform, setTaskStarting, showBrowserPanel, showInspectorFile, showTaskChanges, showTaskPlan, useChatOptionsSupported, useCore, useWireLogShown } from '../core-store'
@@ -19,6 +19,7 @@ import { StatusIcon } from './StatusIcon'
 import { showSquadRun, useSquadRuns } from '../squads'
 import { TaskInspector } from './TaskInspector'
 import { useInspectorPresence } from './InspectorMotionPane'
+import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { TaskAlerts } from './TaskAlerts'
 import { TaskToolbar } from './TaskActions'
 import { Spinner } from './Spinner'
@@ -147,12 +148,14 @@ export function TaskChat({ taskId }: { taskId: string }) {
   const worktree = task?.repos.some((repo) => repo.worktreePath !== null)
   const showInspector = Boolean(task && inspectorOpen && (delegationSupported || helperSupported || worktree || runs.length > 0 || plans.length > 0 || wire || todosShown))
   const inspectorPresent = useInspectorPresence(showInspector)
+  const split = useRef<HTMLDivElement>(null)
+  useInspectorConversationListRoom(showInspector, split)
   if (!task || !surface) {
     return null
   }
 
   return (
-    <div className="conversation-split">
+    <div className="conversation-split" ref={split}>
       <div className="inspector-motion-primary">
         <section className="detail terminal-view task-chat-view conversation-view" aria-label={t('TaskChat.chat', { value1: task.title })}>
           <header className="detail-header conversation-header task-terminal-header">

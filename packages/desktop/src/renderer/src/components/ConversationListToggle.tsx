@@ -1,9 +1,11 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useEffect, useRef, type RefObject } from 'react'
 import { useSyncExternalStore } from 'react'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
 import { ConversationListIcon } from './icons'
+import { inspectorPanelLimits } from './side-panel-size'
+import { COLLAPSED_NAVIGATION_WIDTH, clampSidebarWidth } from '../sidebar-width'
 
 // True while the conversation drawer slides between the expanded list and the icon rail. The list
 // keeps its expanded fields mounted for the slide (see Sidebar.tsx), so names and actions leave
@@ -41,6 +43,62 @@ function subscribeAutoHidden(listener: () => void): () => void {
 }
 function useAutoHiddenConversationList(): boolean {
   return useSyncExternalStore(subscribeAutoHidden, () => autoHiddenReasons.size > 0, () => false)
+}
+
+// An open conversation beside the browser at a normal window leaves no room for the inspector
+// and a full chat at once. Put the conversation list away for the time the inspector is open
+// (it returns when the inspector closes); where even that cannot make room, CSS floats the
+// inspector over the chat instead of squeezing the composer. The task chat uses the same rule.
+export function useInspectorConversationListRoom(shown: boolean, split: RefObject<HTMLElement | null>): void {
+  const autoHiddenList = useRef(false)
+  useEffect(() => {
+    const restoreList = () => {
+      if (!autoHiddenList.current) return
+      autoHiddenList.current = false
+      setAutoHiddenConversationList('inspector', false)
+    }
+    if (!shown) {
+      restoreList()
+      return
+    }
+    const element = split.current
+    if (!element) return
+    const check = () => {
+      const separator = Number.parseFloat(getComputedStyle(element).getPropertyValue('--side-panel-separator-size')) || 0
+      const width = element.getBoundingClientRect().width
+      const panel = document.querySelector<HTMLElement>('#sidebar-conversation-panel')
+      // Putting the list away leaves its icon rail, not nothing, in the workspace.
+      const rail = panel ? Number.parseFloat(getComputedStyle(panel).getPropertyValue('--conversation-rail-width')) || 0 : 0
+      if (autoHiddenList.current) {
+        // Bring the list back once there is room for it and an inspector beside the chat (for
+        // example after closing the browser dock); at the tight default width it stays away
+        // until the inspector closes, so the inspector can keep the chat at its minimum instead.
+        const prefs = usePreferences.getState()
+        const drawer = clampSidebarWidth(prefs.conversationListWidth, window.innerWidth, COLLAPSED_NAVIGATION_WIDTH)
+        const withList = width - Math.max(0, drawer - rail)
+        if (!inspectorPanelLimits(withList, separator).overlay) {
+          autoHiddenList.current = false
+          setAutoHiddenConversationList('inspector', false)
+        }
+        return
+      }
+      if (usePreferences.getState().sidebarHidden) return
+      const current = inspectorPanelLimits(width, separator)
+      if (!current.overlay) return
+      if (!panel || panel.offsetWidth <= 0) return
+      const projected = inspectorPanelLimits(width + panel.offsetWidth - rail, separator)
+      if (projected.overlay) return
+      autoHiddenList.current = true
+      setAutoHiddenConversationList('inspector', true)
+    }
+    check()
+    const observer = new ResizeObserver(check)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      restoreList()
+    }
+  }, [shown, split])
 }
 
 // Task detail and chat share the same conversation list as ordinary chat. The board and other

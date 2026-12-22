@@ -18,9 +18,8 @@ import { ConversationStatus } from './ConversationStatus'
 import { beginHandoff, newConversationFrom, renameConversation, useReuseConversationSupported } from './ConversationActions'
 import { ClockIcon, CloseIcon, CopyIcon, ForkIcon, InspectorIcon, SplitIcon } from './icons'
 import { useShortcutLabel } from '../keyboard-shortcuts'
-import { DEFAULT_SIDE_PANEL_RATIO, inspectorPanelLimits } from './side-panel-size'
-import { usePreferences } from '../preferences'
-import { setAutoHiddenConversationList } from './ConversationListToggle'
+import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
+import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { TitleEditor } from './TitleEditor'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { CONVERSATION_DRAG_TYPE, draggedConversation } from '../conversation-drag'
@@ -73,48 +72,10 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
   const inspectorOpen = useCore((state) => state.conversationInspectorOpen)
   const [panelRatio, setPanelRatio] = useState(DEFAULT_SIDE_PANEL_RATIO)
   const split = useRef<HTMLDivElement>(null)
-  const autoHiddenList = useRef(false)
   const { hasPanel, wire, todoLeft, hint } = useConversationPanel(conversation)
   const showInspector = !pane && hasPanel && inspectorOpen
   const inspectorPresent = useInspectorPresence(showInspector)
-  // An open conversation beside the browser at a normal window leaves no room for the inspector
-  // and a full chat at once. Put the conversation list away for the time the inspector is open
-  // (it returns when the inspector closes); where even that cannot make room, CSS floats the
-  // inspector over the chat instead of squeezing the composer.
-  useEffect(() => {
-    const restoreList = () => {
-      if (!autoHiddenList.current) return
-      autoHiddenList.current = false
-      setAutoHiddenConversationList('inspector', false)
-    }
-    if (!showInspector) {
-      restoreList()
-      return
-    }
-    const element = split.current
-    if (!element) return
-    const check = () => {
-      if (autoHiddenList.current || usePreferences.getState().sidebarHidden) return
-      const separator = Number.parseFloat(getComputedStyle(element).getPropertyValue('--side-panel-separator-size')) || 0
-      const current = inspectorPanelLimits(element.getBoundingClientRect().width, separator)
-      if (!current.overlay) return
-      const panel = document.querySelector<HTMLElement>('#sidebar-conversation-panel')
-      if (!panel || panel.offsetWidth <= 0) return
-      // Putting the list away leaves its icon rail, not nothing, in the workspace.
-      const rail = Number.parseFloat(getComputedStyle(panel).getPropertyValue('--conversation-rail-width')) || 0
-      const projected = inspectorPanelLimits(element.getBoundingClientRect().width + panel.offsetWidth - rail, separator)
-      if (projected.overlay) return
-      autoHiddenList.current = true
-      setAutoHiddenConversationList('inspector', true)
-    }
-    check()
-    const observer = new ResizeObserver(check)
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      restoreList()
-    }
-  }, [showInspector])
+  useInspectorConversationListRoom(showInspector, split)
   // A conversation dragged from the list over the right half opens there, beside this one.
   const [dropping, setDropping] = useState(false)
   const routine = useCore((state) => state.routines.find((each) => each.id === conversation?.routineId) ?? null)

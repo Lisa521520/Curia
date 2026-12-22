@@ -27,6 +27,7 @@ import { DiscussionPermissionPicker } from './DiscussionPermissionPicker'
 import { DiscussionRequests, openMember } from './AgentRequests'
 import { ArrowRightIcon, CloseIcon, InspectorIcon, MoreIcon, SendIcon, PlayIcon, StopIcon } from './icons'
 import { InspectorMotionPane, useInspectorPresence } from './InspectorMotionPane'
+import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { ContextMenu, MenuItem } from './ContextMenu'
 import { Spinner } from './Spinner'
@@ -527,6 +528,8 @@ export function DiscussionView({ id }: { id: string }) {
   const [membersOpen, setMembersOpen] = useState(true)
   const membersPresent = useInspectorPresence(membersOpen)
   const [membersRatio, setMembersRatio] = useState(DEFAULT_SIDE_PANEL_RATIO)
+  const split = useRef<HTMLDivElement>(null)
+  useInspectorConversationListRoom(membersOpen, split)
   const list = useRef<HTMLDivElement>(null)
   const view = useRef<HTMLDivElement>(null)
   const follow = useRef(new ChatScrollFollow())
@@ -734,7 +737,7 @@ export function DiscussionView({ id }: { id: string }) {
     </section>
   )
   return (
-    <div className="conversation-split">
+    <div className="conversation-split" ref={split}>
       <div className="inspector-motion-primary">{transcript}</div>
       {membersPresent && <InspectorMotionPane shown={membersOpen} ratio={membersRatio} onRatioChange={setMembersRatio} onReset={() => setMembersRatio(DEFAULT_SIDE_PANEL_RATIO)} label={t('DiscussionDraft.members')}>
         <aside className="side-panel inspector-panel discussion-roster-panel" aria-label={t('DiscussionDraft.members')}>

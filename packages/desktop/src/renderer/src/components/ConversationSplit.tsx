@@ -8,6 +8,7 @@ import { ConversationInspector } from './ConversationInspector'
 import { useInspectorPresence } from './InspectorMotionPane'
 import { ConversationPaneContext, type ConversationPane } from './conversation-pane'
 import { ConversationView, useConversationPanel } from './ConversationView'
+import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { PanelSeparator } from './PanelSeparator'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 
@@ -37,6 +38,8 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const { hasPanel, wire } = useConversationPanel(front)
   const showInspector = Boolean(front && hasPanel && inspectorOpen)
   const inspectorPresent = useInspectorPresence(showInspector)
+  const root = useRef<HTMLDivElement>(null)
+  useInspectorConversationListRoom(showInspector, root)
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => {
@@ -59,7 +62,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const { narrow, low, high } = splitPaneRatioBounds(width)
   const share = Math.min(high, Math.max(low, ratio))
   return (
-    <div className="conversation-split" data-narrow={narrow || undefined}>
+    <div className="conversation-split" data-narrow={narrow || undefined} ref={root}>
       <div className="conversation-split-panes" ref={box}>
         {columns.map((column) => (
           <ConversationPaneContext.Provider key={column.id} value={column}>
