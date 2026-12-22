@@ -85,7 +85,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     const restoreList = () => {
       if (!autoHiddenList.current) return
       autoHiddenList.current = false
-      setAutoHiddenConversationList(false)
+      setAutoHiddenConversationList('inspector', false)
     }
     if (!showInspector) {
       restoreList()
@@ -105,7 +105,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
       const projected = inspectorPanelLimits(element.getBoundingClientRect().width + panel.offsetWidth - rail, separator)
       if (projected.overlay) return
       autoHiddenList.current = true
-      setAutoHiddenConversationList(true)
+      setAutoHiddenConversationList('inspector', true)
     }
     check()
     const observer = new ResizeObserver(check)

@@ -326,9 +326,16 @@ const CARD_WIDTH = 340
 const CARD_DELAY_MS = 300
 const CARD_HIDE_DELAY_MS = 200
 
+// A reset-card request can finish after the pointer has left: while it was pending, mouseleave
+// could not start the usual dismissal. Once the outcome is shown, the card goes back to the
+// ordinary hover rules unless it is pinned or the pointer is still over the trigger or card.
+export function cardShouldDismissAfterSpend(spending: Pick<Spending, 'phase'> | null, pinned: boolean, pointerInside: boolean): boolean {
+  return spending?.phase === 'done' && !pinned && !pointerInside
+}
+
 // Every window in full, above the segment. Rendered into <body> at a fixed position: inside the
 // status bar it would be clipped, and a button may not contain it.
-function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, showPace, anchor, id, cardRef, onEnter, onLeave, onRefresh, refreshing, spending, onSpend, onSpendingChange }: {
+function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, showPace, anchor, id, cardRef, onPointerEnter, onPointerLeave, onFocus, onBlur, onRefresh, refreshing, spending, onSpend, onSpendingChange }: {
   usage: AgentUsage
   // The agent's accounts, where it has more than one to switch between; the shown one's name.
   accounts: readonly AgentAccount[]
@@ -341,8 +348,10 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
   anchor: DOMRect
   id: string
   cardRef: RefObject<HTMLDivElement | null>
-  onEnter: () => void
-  onLeave: () => void
+  onPointerEnter: () => void
+  onPointerLeave: () => void
+  onFocus: () => void
+  onBlur: () => void
   onRefresh: () => void
   refreshing: boolean
   spending: Spending | null
@@ -385,10 +394,10 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
       aria-label={t('UsageBar.usageQuota', { value1: agentLabel(usage.agent) })}
       className="usage-card"
       style={{ left, bottom, width, maxHeight: Math.max(0, anchor.top - 14) }}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
-      onFocusCapture={onEnter}
-      onBlurCapture={onLeave}
+      onMouseEnter={onPointerEnter}
+      onMouseLeave={onPointerLeave}
+      onFocusCapture={onFocus}
+      onBlurCapture={onBlur}
     >
       <div className="usage-card-title">
         <span>
@@ -457,11 +466,15 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   const [spending, setSpending] = useState<Spending | null>(null)
   // Asking, waiting or failed: the card stays put however the pointer wanders.
   const holding = spending !== null && spending.phase !== 'done'
+  // The pointer can leave while a reset request is pending; mouseleave then cannot close the
+  // card, so remember whether it is still over either part when the outcome arrives.
+  const pointerInside = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const close = useCallback(() => {
     clearTimeout(timer.current)
+    pointerInside.current = false
     setPinned(false)
     setAnchor(null)
   }, [])
@@ -475,6 +488,8 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
     if (!pinned && !holding) timer.current = setTimeout(() => setAnchor(null), CARD_HIDE_DELAY_MS)
   }
   const keepOpen = () => clearTimeout(timer.current)
+  const cardEnter = () => { pointerInside.current = true; keepOpen() }
+  const cardLeave = () => { pointerInside.current = false; hide() }
   const refresh = async () => {
     if (refreshing) return
     setRefreshing(true)
@@ -497,6 +512,11 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   useEffect(() => {
     if (!anchor) setSpending((spending) => (spending?.phase === 'pending' ? spending : null))
   }, [anchor])
+  // A reset request may finish after the pointer left. `hide` could not start its timer while
+  // the request was pending; start the ordinary delayed dismissal now that the outcome is shown.
+  useEffect(() => {
+    if (anchor && cardShouldDismissAfterSpend(spending, pinned, pointerInside.current)) hide()
+  }, [anchor, spending, pinned])
   useEffect(() => {
     if (!anchor) return
     const onPointerDown = (event: PointerEvent) => {
@@ -540,8 +560,8 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         aria-controls={anchor ? cardId : undefined}
-        onMouseEnter={(event) => show(event.currentTarget, CARD_DELAY_MS)}
-        onMouseLeave={hide}
+        onMouseEnter={(event) => { pointerInside.current = true; show(event.currentTarget, CARD_DELAY_MS) }}
+        onMouseLeave={() => { pointerInside.current = false; hide() }}
         onClick={(event) => {
           if (pinned) close()
           else {
@@ -590,8 +610,10 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
           anchor={anchor}
           id={cardId}
           cardRef={card}
-          onEnter={keepOpen}
-          onLeave={hide}
+          onPointerEnter={cardEnter}
+          onPointerLeave={cardLeave}
+          onFocus={keepOpen}
+          onBlur={hide}
           onRefresh={() => void refresh()}
           refreshing={refreshing}
           spending={spending}

@@ -6,7 +6,7 @@ import type { StateCreator } from 'zustand'
 import type { AgentKind, AgentUsage } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { UsageBar } from './UsageBar'
+import { UsageBar, cardShouldDismissAfterSpend } from './UsageBar'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -69,5 +69,17 @@ describe('status bar usage visibility', () => {
     usePreferences.setState({ hiddenUsageAgents: ['claude'] })
     expect(render()).toContain('未检测到 Codex 的登录')
     expect(render()).not.toContain('Claude Code')
+  })
+})
+
+describe('dismissing the usage card after a reset card is spent', () => {
+  it('closes a hover card once the spend is done, unless it is pinned or the pointer stayed', () => {
+    expect(cardShouldDismissAfterSpend({ phase: 'done' }, false, false)).toBe(true)
+    expect(cardShouldDismissAfterSpend({ phase: 'done' }, true, false)).toBe(false)
+    expect(cardShouldDismissAfterSpend({ phase: 'done' }, false, true)).toBe(false)
+    expect(cardShouldDismissAfterSpend({ phase: 'pending' }, false, false)).toBe(false)
+    expect(cardShouldDismissAfterSpend({ phase: 'confirm' }, false, false)).toBe(false)
+    expect(cardShouldDismissAfterSpend({ phase: 'failed' }, false, false)).toBe(false)
+    expect(cardShouldDismissAfterSpend(null, false, false)).toBe(false)
   })
 })

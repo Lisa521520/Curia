@@ -77,6 +77,14 @@ describe('utility dock fixed-width limits', () => {
     expect(small.defaultPanelWidth).toBe(320)
   })
 
+  it('gives the dock below 320 before leaving the chat a sliver in a very narrow window', () => {
+    const narrow = utilityDockLimits({ workspaceWidth: 720, sidebarWidth: 100, separatorWidth: 12, inset: 8 })
+    expect(narrow).toEqual({ availableWidth: 600, minChatWidth: 400, minPanelWidth: 200, maxPanelWidth: 200, defaultPanelWidth: 200 })
+    const tiny = utilityDockLimits({ workspaceWidth: 620, sidebarWidth: 100, separatorWidth: 12, inset: 8 })
+    expect(tiny.minPanelWidth).toBe(180)
+    expect(tiny.minChatWidth).toBe(320)
+  })
+
   it('clamps a stored width after a window or sidebar resize', () => {
     expect(clampUtilityPanelWidth(900, wide)).toBe(464)
     expect(clampUtilityPanelWidth(200, wide)).toBe(320)

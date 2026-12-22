@@ -38,6 +38,7 @@ export function startTooltipLayer(): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
   let keyboard = false
   let watch: MutationObserver | null = null
+  let detachWatch: MutationObserver | null = null
 
   function allowed(target: HTMLElement): boolean {
     if (!target.isConnected || !target.dataset.tooltip?.trim()) return false
@@ -54,6 +55,8 @@ export function startTooltipLayer(): () => void {
     timer = null
     watch?.disconnect()
     watch = null
+    detachWatch?.disconnect()
+    detachWatch = null
     active = null
     keyboard = false
     if (tooltip.matches(':popover-open')) tooltip.hidePopover()
@@ -87,6 +90,12 @@ export function startTooltipLayer(): () => void {
       if (active !== target || !tooltip.matches(':popover-open')) return
       watch = new MutationObserver(update)
       watch.observe(target, { attributes: true, attributeFilter: ['data-tooltip', 'aria-expanded', 'aria-pressed'] })
+      // Removing the hovered control, or an ancestor holding it, must release the tooltip even
+      // when the browser does not synthesize a pointerover for whatever is left underneath.
+      detachWatch = new MutationObserver(() => {
+        if (active === target && !target.isConnected) hide()
+      })
+      detachWatch.observe(document.body, { childList: true, subtree: true })
     }, 300)
   }
   const over = (event: PointerEvent) => {

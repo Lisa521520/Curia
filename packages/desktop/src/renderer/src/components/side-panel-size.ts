@@ -21,6 +21,10 @@ export const UTILITY_PANEL_KEY_STEP = 16
 // The conversation inspector beside a chat: never narrower than this, and never so wide that the
 // chat loses its fixed minimum. Where both cannot fit, the inspector floats over the chat instead.
 export const MIN_INSPECTOR_WIDTH = 220
+// A window too narrow for the two fixed minimums above: the chat keeps this smaller floor and
+// the dock gives way below its usual 320px rather than leaving the chat a sliver.
+const MIN_NARROW_CHAT_WIDTH = 400
+const MIN_NARROW_UTILITY_PANEL_WIDTH = 180
 
 // Sizes measured from the workspace: its width, the conversation list beside the chat, the gap
 // the separator occupies, and the right-hand window inset the dock sits inside.
@@ -42,10 +46,12 @@ export type UtilityDockLimits = {
 
 export function utilityDockLimits(metrics: UtilityDockMetrics): UtilityDockLimits {
   const availableWidth = Math.max(0, metrics.workspaceWidth - metrics.sidebarWidth - metrics.separatorWidth - metrics.inset)
-  // A small window can make the fixed minimums impossible together: the chat gives way only when
-  // the window itself is too narrow, never because of a drag.
-  const minChatWidth = Math.min(MIN_CHAT_COLUMN_WIDTH, Math.max(0, availableWidth - MIN_UTILITY_PANEL_WIDTH))
-  const minPanelWidth = Math.min(MIN_UTILITY_PANEL_WIDTH, Math.max(0, availableWidth - minChatWidth))
+  // A small window can make the fixed minimums impossible together. There the chat keeps a
+  // smaller floor and the dock gives way; at normal sizes neither moves because of a drag.
+  const minPanelWidth = availableWidth >= MIN_CHAT_COLUMN_WIDTH + MIN_UTILITY_PANEL_WIDTH
+    ? MIN_UTILITY_PANEL_WIDTH
+    : Math.min(MIN_UTILITY_PANEL_WIDTH, Math.max(MIN_NARROW_UTILITY_PANEL_WIDTH, availableWidth - MIN_NARROW_CHAT_WIDTH))
+  const minChatWidth = Math.min(MIN_CHAT_COLUMN_WIDTH, Math.max(0, availableWidth - minPanelWidth))
   const maxPanelWidth = Math.max(minPanelWidth, availableWidth - minChatWidth)
   const base = Math.max(0, metrics.workspaceWidth - metrics.inset - metrics.separatorWidth)
   const defaultPanelWidth = Math.min(maxPanelWidth, Math.max(minPanelWidth, Math.round(base * DEFAULT_UTILITY_PANEL_RATIO)))

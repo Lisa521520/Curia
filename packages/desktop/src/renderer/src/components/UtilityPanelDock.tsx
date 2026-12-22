@@ -8,7 +8,9 @@ import {
   DEFAULT_STACKED_PANEL_RATIO,
   DEFAULT_UTILITY_PANEL_RATIO,
   MAX_STACKED_PANEL_RATIO,
+  MIN_CHAT_COLUMN_WIDTH,
   MIN_STACKED_PANEL_RATIO,
+  MIN_UTILITY_PANEL_WIDTH,
   UTILITY_PANEL_KEY_STEP,
   clampStackedPanelRatio,
   clampUtilityPanelWidth,
@@ -22,6 +24,9 @@ import { TerminalPanel } from './TerminalPanel'
 import { PortsPanel } from './PortsPanel'
 import { FilesPanel } from './FilesPanel'
 import { GitPanel } from './GitPanel'
+import { setAutoHiddenConversationList } from './ConversationListToggle'
+import { usePreferences } from '../preferences'
+import { COLLAPSED_NAVIGATION_WIDTH, clampSidebarWidth } from '../sidebar-width'
 import './utility-panel-dock-motion.css'
 
 // The divider before the utility dock. Unlike the inspector's ratio, the dock's width is fixed in
@@ -233,6 +238,9 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
     if (!workspace) return
     const sidebar = workspace.querySelector<HTMLElement>(':scope > .sidebar')
     const measure = () => {
+      // The settings page hides the workspace without unmounting it; its zero widths are not a
+      // layout the dock should adopt, or closing settings would replay its opening animation.
+      if (workspace.clientWidth <= 0) return
       const style = getComputedStyle(workspace)
       const next: UtilityDockMetrics = {
         workspaceWidth: workspace.clientWidth,
@@ -303,6 +311,23 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   }
 
   const limits = metrics ? utilityDockLimits(metrics) : null
+  const listWidth = usePreferences((state) => state.conversationListWidth)
+  const workspaceWidth = metrics?.workspaceWidth ?? 0
+  const separatorWidth = metrics?.separatorWidth ?? 0
+  const inset = metrics?.inset ?? 0
+  // The dock and a full chat need more room than a narrow window with the conversation list has.
+  // While the dock is open and cannot fit beside the expanded list, put the list away for the
+  // session; it comes back when the dock closes or the window is wide enough again.
+  useEffect(() => {
+    if (!hasOpen || workspaceWidth <= 0) {
+      setAutoHiddenConversationList('dock', false)
+      return
+    }
+    const expandedSidebar = COLLAPSED_NAVIGATION_WIDTH + clampSidebarWidth(listWidth, window.innerWidth, COLLAPSED_NAVIGATION_WIDTH)
+    const expandedAvailable = workspaceWidth - expandedSidebar - separatorWidth - inset
+    setAutoHiddenConversationList('dock', expandedAvailable < MIN_CHAT_COLUMN_WIDTH + MIN_UTILITY_PANEL_WIDTH)
+  }, [hasOpen, workspaceWidth, separatorWidth, inset, listWidth])
+  useEffect(() => () => setAutoHiddenConversationList('dock', false), [])
   const wantedWidth = savedWidth ?? limits?.defaultPanelWidth ?? 0
   const panelWidth = limits ? clampUtilityPanelWidth(wantedWidth, limits) : 0
   const fallbackBasis = `calc((100% - var(--side-panel-separator-size)) * ${DEFAULT_UTILITY_PANEL_RATIO})`

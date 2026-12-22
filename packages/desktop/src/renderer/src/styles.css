@@ -9152,18 +9152,23 @@ div.inspector-empty > p { margin: 0 0 8px; }
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 2px;
   gap: 2px 10px;
   min-height: 30px;
   padding-top: 4px;
-  /* One step larger than secondary text, on the same interface font (the family is inherited,
-     so an appearance font change carries over); small serif figures had read as fine print. */
+  /* One step larger than secondary text, on the interface font rather than the conversation's
+     reading font; small serif figures had read as fine print. */
+  font-family: var(--ui-font-family, var(--font));
   font-size: var(--ui-control-size);
   line-height: 22px;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 .composer-stat { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+/* The context share is one short value, never the part that gives way to long counts. */
+.composer-stat[data-composer-stat='context'] { flex: none; }
+.composer-stat[data-composer-stat='context'] .composer-stat-label { overflow: visible; }
 .composer-stat-pill {
   display: inline-flex;
   align-items: center;
@@ -10001,6 +10006,8 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 /* In a dock only 320–460px wide the active tab takes the larger share and other tabs trade their
    favicon for more title characters; every tab keeps at least its readable minimum. */
 .browser-tab { display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+/* They share the strip when it is narrow, but stop growing into empty blocks in a wide dock. */
+.browser-tab { max-width: 220px; }
 .browser-tab[data-active] { flex-grow: 1.6; }
 .browser-tab:not([data-active]) { flex-grow: 1; }
 .browser-tab:hover { background: var(--fill); }
@@ -12072,6 +12079,14 @@ button.squad-member-main { cursor: pointer; }
 .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker:has(+ .chat-dock-spacer) { flex-shrink: 0; }
 .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker:has(+ .chat-picker) { flex-shrink: 0.35; }
 .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-dock-spacer { flex: 1 1 0; min-width: 0; }
+/* When the single row truly cannot fit — a split pane or a narrow window — wrap instead of
+   collapsing a picker to its chevron. Each picker keeps a readable minimum; the spacer is not a
+   row of its own. */
+@container (max-width: 430px) {
+  .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options { flex-wrap: wrap; row-gap: 4px; }
+  .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker { min-width: 96px; }
+  .chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-dock-spacer { display: none; }
+}
 .chat-options .chat-picker, .chat-options .chat-options-note, .chat-options .segmented button {
   font-family: var(--ui-font-family, var(--font));
   font-size: var(--ui-control-size);

@@ -14,19 +14,29 @@ function useSessionStats(conversation: Conversation): SessionStats | null {
   const [stats, setStats] = useState<SessionStats | null>(null)
   const rpc = useCore((state) => state.rpc)
   const busy = conversation.chat?.turn === 'running'
+  const loadedId = useRef(conversation.id)
   useEffect(() => {
     let current = true
     let timer: ReturnType<typeof setInterval> | null = null
-    setStats(null)
+    let inFlight = false
+    // Moving to another conversation clears the reading; a turn starting or ending, or a slow
+    // refresh, keeps the last numbers and an open card in place instead of flashing the row away.
+    if (loadedId.current !== conversation.id) {
+      loadedId.current = conversation.id
+      setStats(null)
+    }
     const load = async () => {
       const connection = useCore.getState().rpc
-      if (!connection) return
+      if (!connection || inFlight) return
+      inFlight = true
       try {
         const next = await connection.call('conversations.sessionStats', { id: conversation.id })
-        if (current) setStats(next)
+        if (current) setStats((previous) => next ?? previous)
       } catch {
-        // A core that predates the method simply shows no composer statistics.
-        if (current) setStats(null)
+        // A core that predates the method simply shows no composer statistics; a failed refresh
+        // keeps the last good reading.
+      } finally {
+        inFlight = false
       }
     }
     void load()
@@ -119,6 +129,9 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Escape hides a card until the pointer leaves or the reading is chosen again.
   const dismissed = useRef<StatId | null>(null)
+  // A click on the card (not a focusable element) blurs its button with no related target; the
+  // pointer still being in the row or card must keep the card open.
+  const pointerInside = useRef(false)
 
   const cancelOpen = useCallback(() => {
     if (openTimer.current !== null) { clearTimeout(openTimer.current); openTimer.current = null }
@@ -162,48 +175,88 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
       dismissed.current = open
       close()
     }
-    const onBlur = () => close()
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown)
-    window.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('blur', onBlur)
     }
   }, [open, close])
+  useEffect(() => {
+    // Even a pending open timer must not show a card after the window loses focus.
+    const onWindowBlur = () => {
+      pointerInside.current = false
+      dismissed.current = null
+      close()
+    }
+    window.addEventListener('blur', onWindowBlur)
+    return () => window.removeEventListener('blur', onWindowBlur)
+  }, [close])
 
-  const measure = (id: StatId) => {
+  const measure = useCallback((id: StatId) => {
     const element = labels.current[id]
     if (!element) return
     const next = element.scrollWidth > element.clientWidth + 1
     setClipped((current) => current[id] === next ? current : { ...current, [id]: next })
-  }
+  }, [])
+  // Know which readings are shortened before the first hover, so their full value is available
+  // to the tooltip from the start.
+  useEffect(() => {
+    measure('activity')
+    measure('usage')
+    measure('context')
+    const observer = new ResizeObserver(() => {
+      measure('activity')
+      measure('usage')
+      measure('context')
+    })
+    for (const id of ['activity', 'usage', 'context'] as const) {
+      if (labels.current[id]) observer.observe(labels.current[id])
+    }
+    return () => observer.disconnect()
+  }, [stats, measure])
   const hover = (id: StatId) => {
     cancelOpen()
     cancelClose()
     if (dismissed.current === id || open === id) return
+    const label = labels.current[id]
+    // A shortened reading first shows its complete value as a tooltip; give that its 300ms before
+    // the card replaces it.
+    const shortened = label !== null && label.scrollWidth > label.clientWidth + 1
     openTimer.current = setTimeout(() => {
       openTimer.current = null
       dismissed.current = null
       setOpen(id)
-    }, 140)
+    }, shortened ? 430 : 140)
   }
   // Moving to another reading or into the card hands over; moving anywhere else — including the
   // empty parts of the row — closes.
   const leave = (event: ReactPointerEvent<HTMLElement>) => {
     const to = event.relatedTarget
-    if (to instanceof Element && (to.closest('.composer-stat') || to.closest('.composer-stat-dialog'))) return
+    if (to instanceof Element) {
+      if (to.closest('.composer-stat-dialog')) return
+      const stat = to.closest('.composer-stat')
+      if (stat) {
+        if (stat !== event.currentTarget) dismissed.current = null
+        // Only a reading that can open its own card takes the hover over; a plain reading lets
+        // the current card close.
+        if (stat.querySelector('button[aria-haspopup="dialog"]')) return
+      }
+    }
     dismissed.current = null
     closeSoon()
   }
-  const rootEnter = () => cancelClose()
-  const rootLeave = () => { dismissed.current = null; closeSoon() }
+  const rootEnter = () => { pointerInside.current = true; cancelClose() }
+  const rootLeave = () => { pointerInside.current = false; dismissed.current = null; closeSoon() }
   const dialogEnter = () => { cancelOpen(); cancelClose() }
   const dialogLeave = (event: ReactPointerEvent<HTMLElement>) => {
-    const to = event.relatedTarget
-    if (to instanceof Element && (to.closest('.composer-stat') || to.closest('.composer-stat-dialog'))) return
     dismissed.current = null
+    const to = event.relatedTarget
+    if (to instanceof Element) {
+      if (to.closest('.composer-stat-dialog')) return
+      const stat = to.closest('.composer-stat')
+      if (stat?.querySelector('button[aria-haspopup="dialog"]')) return
+    }
     closeSoon()
   }
   // Keyboard focus (Tab / Enter) opens the card too; a pointer click never pins it open.
@@ -217,6 +270,8 @@ export function ComposerStats({ conversation, state }: { conversation: Conversat
   const blur = (event: ReactFocusEvent<HTMLButtonElement>) => {
     const to = event.relatedTarget
     if (to instanceof Node && root.current?.contains(to)) return
+    if (to === null && pointerInside.current) return
+    dismissed.current = null
     closeSoon()
   }
   const select = (id: StatId) => {

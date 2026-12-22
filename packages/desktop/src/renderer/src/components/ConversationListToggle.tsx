@@ -21,11 +21,18 @@ export function useConversationsOpen(): boolean {
 // The conversation list is put away automatically while the inspector needs its room. This is
 // session-only: it must not become the user's saved "hide list" preference, and it comes back by
 // itself when the inspector closes or the app is restarted.
-let autoHidden = false
+const autoHiddenReasons = new Set<string>()
 const autoHiddenListeners = new Set<() => void>()
-export function setAutoHiddenConversationList(next: boolean): void {
-  if (autoHidden === next) return
-  autoHidden = next
+export function setAutoHiddenConversationList(reason: string, hidden: boolean): void {
+  const was = autoHiddenReasons.size > 0
+  if (hidden) autoHiddenReasons.add(reason)
+  else autoHiddenReasons.delete(reason)
+  if (was === (autoHiddenReasons.size > 0)) return
+  for (const listener of autoHiddenListeners) listener()
+}
+export function clearAutoHiddenConversationList(): void {
+  if (autoHiddenReasons.size === 0) return
+  autoHiddenReasons.clear()
   for (const listener of autoHiddenListeners) listener()
 }
 function subscribeAutoHidden(listener: () => void): () => void {
@@ -33,7 +40,7 @@ function subscribeAutoHidden(listener: () => void): () => void {
   return () => { autoHiddenListeners.delete(listener) }
 }
 function useAutoHiddenConversationList(): boolean {
-  return useSyncExternalStore(subscribeAutoHidden, () => autoHidden, () => false)
+  return useSyncExternalStore(subscribeAutoHidden, () => autoHiddenReasons.size > 0, () => false)
 }
 
 // Task detail and chat share the same conversation list as ordinary chat. The board and other
@@ -63,7 +70,7 @@ export function ConversationListToggle({ shown }: { shown: boolean }) {
       aria-label={label} title={label} aria-expanded={shown} aria-controls="sidebar-conversation-panel"
       onClick={() => {
         setPreference('sidebarHidden', shown)
-        setAutoHiddenConversationList(false)
+        clearAutoHiddenConversationList()
         requestAnimationFrame(() => document.getElementById('sidebar-conversation-list-toggle')?.focus())
       }}>
       <ConversationListIcon shown={shown} />
