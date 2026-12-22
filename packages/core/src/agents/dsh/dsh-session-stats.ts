@@ -134,19 +134,86 @@ function surfaceMessage(type: string, data: Record_): Record_ | null {
   return null
 }
 
+interface UsageBuckets {
+  uncachedInputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+}
+
+interface UsageLast {
+  turn: unknown
+  step: unknown
+  buckets: UsageBuckets
+}
+
+// DSH's lastAssistantStreamChunk(stream, 'usage'): the last raw usage sample in a compact attempt stream.
+function lastStreamUsage(stream: unknown): unknown {
+  if (!Array.isArray(stream)) return undefined
+  for (let index = stream.length - 1; index >= 0; index -= 1) {
+    const entry = recordOf(stream[index])
+    if (!entry || entry.type !== 'chunk') continue
+    const chunk = recordOf(entry.chunk)
+    if (chunk?.type === 'usage') return chunk.usage
+  }
+  return undefined
+}
+
+function usageBuckets(sample: unknown): UsageBuckets | null {
+  const usage = recordOf(sample)
+  if (!usage) return null
+  const uncached = finite(usage.inputTokens)
+  const output = finite(usage.outputTokens)
+  if (uncached === null || output === null) return null
+  return {
+    uncachedInputTokens: uncached,
+    outputTokens: output,
+    cacheReadTokens: finite(usage.cacheReadTokens) ?? 0,
+    cacheWriteTokens: finite(usage.cacheWriteTokens) ?? 0
+  }
+}
+
+function sameBuckets(left: UsageBuckets, right: UsageBuckets): boolean {
+  return left.uncachedInputTokens === right.uncachedInputTokens
+    && left.outputTokens === right.outputTokens
+    && left.cacheReadTokens === right.cacheReadTokens
+    && left.cacheWriteTokens === right.cacheWriteTokens
+}
+
 interface FoldState extends SessionStats {
   lastTurn: number | null
   openStep: { turn: number; step: number; startTime: number; firstTokenTime: number | null } | null
   pendingCalls: Record<string, number>
+  usageLast: UsageLast | null
   ctxSystems: { seq: number; tokens: number }[]
   ctxSurfaceTokens: number
   ctxToolsTokens: number
   ctxClaim: { start: number; end: number; tokens: number; systemSeqs: number[] } | null
 }
 
+// DSH's tokenUsage fold: both settled messages and failed/retried attempts report usage. A later
+// sample for the same turn and step replaces the previous one, unless llm/retry-started cleared
+// that slot: then the retried attempt adds on top of the earlier one.
+function recordUsage(state: FoldState, type: string, data: Record_): void {
+  if (type === 'llm/retry-started') {
+    if (state.usageLast !== null && state.usageLast.turn === data.turn && state.usageLast.step === data.step) state.usageLast = null
+    return
+  }
+  const sample = type === 'assistant/message' && data.usage !== undefined ? data.usage : lastStreamUsage(data.stream)
+  const buckets = usageBuckets(sample)
+  if (buckets === null) return
+  const previous = state.usageLast !== null && state.usageLast.turn === data.turn && state.usageLast.step === data.step ? state.usageLast.buckets : null
+  if (previous !== null && sameBuckets(previous, buckets)) return
+  state.uncachedInputTokens += buckets.uncachedInputTokens - (previous?.uncachedInputTokens ?? 0)
+  state.outputTokens += buckets.outputTokens - (previous?.outputTokens ?? 0)
+  state.cacheReadTokens += buckets.cacheReadTokens - (previous?.cacheReadTokens ?? 0)
+  state.cacheWriteTokens += buckets.cacheWriteTokens - (previous?.cacheWriteTokens ?? 0)
+  state.usageLast = { turn: data.turn, step: data.step, buckets }
+}
+
 export function foldDshSessionLines(lines: readonly string[]): SessionStats | null {
   let headerSeen = false
-  let state: FoldState = { ...ZERO, lastTurn: null, openStep: null, pendingCalls: {}, ctxSystems: [], ctxSurfaceTokens: 0, ctxToolsTokens: 0, ctxClaim: null }
+  let state: FoldState = { ...ZERO, lastTurn: null, openStep: null, pendingCalls: {}, usageLast: null, ctxSystems: [], ctxSurfaceTokens: 0, ctxToolsTokens: 0, ctxClaim: null }
   for (const line of lines) {
     if (!line.trim()) continue
     let raw: unknown
@@ -160,8 +227,11 @@ export function foldDshSessionLines(lines: readonly string[]): SessionStats | nu
       headerSeen = true
       continue
     }
-    const time = finite(event.time)
     const data = recordOf(event.data)
+    const type = typeof event.type === 'string' ? event.type : ''
+    // tokenUsage needs no clock: count the sample even if this event's time is unusable.
+    if (data && (type === 'llm/retry-started' || type === 'assistant/attempt' || type === 'assistant/message')) recordUsage(state, type, data)
+    const time = finite(event.time)
     if (time === null || !data) continue
     const seq = finite(event.seq)
     if (event.type === 'compaction/summary' || event.type === 'compaction/prune') {
@@ -226,14 +296,7 @@ export function foldDshSessionLines(lines: readonly string[]): SessionStats | nu
       }
       case 'assistant/message': {
         const usage = recordOf(data.usage)
-        const uncached = usage ? finite(usage.inputTokens) : null
-        const cacheRead = usage ? finite(usage.cacheReadTokens) : null
-        const cacheWrite = usage ? finite(usage.cacheWriteTokens) : null
         const output = usage ? finite(usage.outputTokens) : null
-        if (uncached !== null) state.uncachedInputTokens += uncached
-        if (cacheRead !== null) state.cacheReadTokens += cacheRead
-        if (cacheWrite !== null) state.cacheWriteTokens += cacheWrite
-        if (output !== null) state.outputTokens += output
         const open = state.openStep
         if (!open || open.turn !== data.turn || open.step !== data.step) break
         // One assembled message closes the step, so a duplicate cannot accrue twice.
@@ -344,36 +407,61 @@ export function findDshSessionFile(sessionId: string, root = dshSessionsRoot()):
 interface CachedStats {
   size: number
   mtimeMs: number
+  maxBytes: number
   stats: SessionStats | null
 }
 const fileCache = new Map<string, CachedStats>()
 
-async function readSessionFile(file: string): Promise<string[] | null> {
+type ReadSessionLog = { lines: string[]; fatal: false } | { lines: null; fatal: boolean }
+
+async function readSessionFile(file: string, maxBytes: number): Promise<ReadSessionLog> {
+  if (!file.endsWith('.zstd')) {
+    try {
+      if (statSync(file).size > maxBytes) return { lines: null, fatal: true }
+      return { lines: readFileSync(file, 'utf8').split(/\r?\n/), fatal: false }
+    } catch {
+      return { lines: null, fatal: true }
+    }
+  }
+  const lines: string[] = []
+  let bytes = 0
+  let overLimit = false
   try {
-    if (!file.endsWith('.zstd')) return readFileSync(file, 'utf8').split(/\r?\n/)
-    const lines: string[] = []
+    // Count decompressed bytes here so a log past the cap is reported. readZstdLines' own limit
+    // just stops without telling the caller, which is indistinguishable from a complete log.
     await readZstdLines(file, (line) => {
+      bytes += Buffer.byteLength(line) + 1
+      if (bytes > maxBytes) { overLimit = true; return false }
       lines.push(line)
       return true
-    }, MAX_SESSION_BYTES)
-    return lines
-  } catch {
-    return null
+    }, Number.POSITIVE_INFINITY)
+  } catch (error) {
+    // DSH appends one frame at a time, so a torn tail is temporary; anything else is not.
+    return { lines: null, fatal: !(error instanceof Error && error.message === 'truncated Zstandard frame') }
   }
+  return overLimit ? { lines: null, fatal: true } : { lines, fatal: false }
 }
 
-export async function readDshSessionStats(file: string): Promise<SessionStats | null> {
+export async function readDshSessionStats(file: string, maxBytes = MAX_SESSION_BYTES): Promise<SessionStats | null> {
   let info: { size: number; mtimeMs: number }
   try {
     const stat = statSync(file)
     info = { size: stat.size, mtimeMs: stat.mtimeMs }
   } catch { return null }
   const cached = fileCache.get(file)
-  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) return cached.stats
-  const lines = await readSessionFile(file)
-  if (lines === null) return cached?.stats ?? null
-  const stats = foldDshSessionLines(lines)
-  fileCache.set(file, { ...info, stats })
+  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs && cached.maxBytes === maxBytes) return cached.stats
+  const read = await readSessionFile(file, maxBytes)
+  if (read.lines === null) {
+    // Never mark an over-limit or undecodable log off as a partial total; remember that failure
+    // for this size so polling does not retry it. A torn tail instead keeps the last good figures.
+    if (read.fatal) {
+      fileCache.set(file, { ...info, maxBytes, stats: null })
+      return null
+    }
+    return cached?.stats ?? null
+  }
+  const stats = foldDshSessionLines(read.lines)
+  fileCache.set(file, { ...info, maxBytes, stats })
   return stats
 }
 

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
-import { dshSessionStats, foldDshSessionLines } from './dsh-session-stats'
+import { dshSessionStats, foldDshSessionLines, readDshSessionStats } from './dsh-session-stats'
 
 const event = (type: string, time: number, data: Record<string, unknown> = {}): string => JSON.stringify({ type, time, data })
 const header = (id: string, cwd = 'C:\\work'): string => JSON.stringify({ type: 'session', version: 4, id, cwd, createdAt: 1 })
@@ -145,5 +145,102 @@ describe('DSH session statistics', () => {
     ].join('\n') + '\n'
     await writeFile(file, Buffer.concat([zstdCompressSync(Buffer.from(first)), zstdCompressSync(Buffer.from(second))]))
     expect(await dshSessionStats(['session-live'], root)).toMatchObject({ turns: 1, steps: 2, llmMs: 50, uncachedInputTokens: 1, cacheReadTokens: 3, outputTokens: 2 })
+  })
+
+  it('counts usage reported on a failed attempt that never assembled a message', () => {
+    const stats = foldDshSessionLines([
+      header('failed'),
+      event('step/start', 1000, { turn: 1, step: 1 }),
+      event('assistant/attempt', 1500, {
+        turn: 1, step: 1,
+        stream: [{ type: 'chunk', chunk: { type: 'usage', usage: usage(100, 20, 50, 5) } }]
+      }),
+      event('step/end', 1600, { turn: 1, step: 1 }),
+      event('turn/end', 1700, { turn: 1, reason: { kind: 'error' } })
+    ])
+    expect(stats).toMatchObject({ steps: 1, uncachedInputTokens: 100, cacheReadTokens: 50, cacheWriteTokens: 5, outputTokens: 20 })
+  })
+
+  it('adds retried attempt usage on top of the settled message, as DSH tokenUsage does', () => {
+    const streamUsage = (sample: Record<string, number>) => ({ type: 'chunk', chunk: { type: 'usage', usage: sample } })
+    const stats = foldDshSessionLines([
+      header('retry'),
+      event('step/start', 1000, { turn: 1, step: 1 }),
+      event('assistant/attempt', 1100, { turn: 1, step: 1, stream: [streamUsage(usage(10, 2, 3, 1))] }),
+      event('llm/retry-started', 1110, { turn: 1, step: 1, retry: 1 }),
+      event('assistant/attempt', 1200, { turn: 1, step: 1, stream: [streamUsage(usage(20, 4, 5, 2))] }),
+      event('llm/retry-started', 1210, { turn: 1, step: 1, retry: 2 }),
+      event('assistant/message', 1500, { turn: 1, step: 1, usage: usage(30, 6, 7, 3) }),
+      event('step/end', 1600, { turn: 1, step: 1 })
+    ])
+    expect(stats).toMatchObject({ uncachedInputTokens: 60, cacheReadTokens: 15, cacheWriteTokens: 6, outputTokens: 12 })
+  })
+
+  it('replaces an attempt sample with its step message and falls back to the stream usage', () => {
+    const stats = foldDshSessionLines([
+      header('replace'),
+      event('step/start', 1000, { turn: 1, step: 1 }),
+      event('assistant/attempt', 1100, {
+        turn: 1, step: 1,
+        stream: [{ type: 'chunk', chunk: { type: 'usage', usage: usage(100, 10, 50, 5) } }]
+      }),
+      // A retry for another step must not drop the sample this step will replace.
+      event('llm/retry-started', 1120, { turn: 2, step: 1, retry: 1 }),
+      event('assistant/message', 1500, {
+        turn: 1, step: 1,
+        stream: [
+          { type: 'chunk', time: 1200, chunk: { type: 'text-delta', index: 0, text: 'Hi' } },
+          { type: 'chunk', time: 1300, chunk: { type: 'usage', usage: usage(120, 12, 60, 6) } }
+        ]
+      }),
+      event('step/end', 1600, { turn: 1, step: 1 })
+    ])
+    expect(stats).toMatchObject({
+      uncachedInputTokens: 120, cacheReadTokens: 60, cacheWriteTokens: 6, outputTokens: 12,
+      ttftMs: 200, ttftSteps: 1, decodeMs: 0, decodeTokens: 0
+    })
+  })
+
+  it('returns null for an over-limit log instead of a partial total, without poisoning the full read', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-cap')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const lines = [header('session-cap'), ...Array.from({ length: 20 }, (_, index) => event('step/end', 10 + index, { turn: 1, step: 1 }))]
+    await writeFile(file, zstdCompressSync(Buffer.from(lines.join('\n') + '\n')))
+    expect(await dshSessionStats(['session-cap'], root)).toMatchObject({ steps: 20 })
+    expect(await readDshSessionStats(file, 200)).toBeNull()
+    expect(await dshSessionStats(['session-cap'], root)).toMatchObject({ steps: 20 })
+  })
+
+  it('stops serving cached figures once the log can no longer be decoded', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-broken')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const text = [header('session-broken'), event('step/end', 10, { turn: 1, step: 1 })].join('\n') + '\n'
+    await writeFile(file, zstdCompressSync(Buffer.from(text)))
+    expect(await dshSessionStats(['session-broken'], root)).toMatchObject({ steps: 1 })
+    await writeFile(file, Buffer.from('this is not a zstandard frame'))
+    expect(await dshSessionStats(['session-broken'], root)).toBeNull()
+    expect(await dshSessionStats(['session-broken'], root)).toBeNull()
+  })
+
+  it('keeps the last good figures while a torn tail frame is still being written', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-torn')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const first = zstdCompressSync(Buffer.from([header('session-torn'), event('step/end', 10, { turn: 1, step: 1 })].join('\n') + '\n'))
+    const tail = zstdCompressSync(Buffer.from(event('step/end', 20, { turn: 1, step: 2 }) + '\n'))
+    await writeFile(file, first)
+    expect(await dshSessionStats(['session-torn'], root)).toMatchObject({ steps: 1 })
+    await writeFile(file, Buffer.concat([first, tail.subarray(0, tail.length - 1)]))
+    expect(await dshSessionStats(['session-torn'], root)).toMatchObject({ steps: 1 })
+    await writeFile(file, Buffer.concat([first, tail]))
+    expect(await dshSessionStats(['session-torn'], root)).toMatchObject({ steps: 2 })
   })
 })

@@ -1015,7 +1015,8 @@ export function createRpcHandlers(
     'conversations.sessionStats': async ({ id }) => {
       const conversation = conversations.get(id)
       if (conversation.agent !== 'dsh') return null
-      const sessions = conversations.stages(id).map((stage) => stage.providerSessionId).filter((sessionId): sessionId is string => sessionId !== null)
+      const sessions = conversations.stages(id).filter((stage) => stage.agent === 'dsh')
+        .map((stage) => stage.providerSessionId).filter((sessionId): sessionId is string => sessionId !== null)
       return dshSessionStats(sessions)
     },
     'conversations.branches': ({ id }) => conversations.branches(id),
