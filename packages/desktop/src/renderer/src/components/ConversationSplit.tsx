@@ -11,6 +11,7 @@ import { ConversationView, useConversationPanel } from './ConversationView'
 import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { PanelSeparator } from './PanelSeparator'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
+import { maskedCredentialTitle } from '../credential-display'
 
 // Narrower than this a column cannot hold the chat's toolbar: below two of them, only the one in
 // front shows, the other a keystroke (or a click in the list) away.
@@ -67,7 +68,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
         {columns.map((column) => (
           <ConversationPaneContext.Provider key={column.id} value={column}>
             {column.index === 1 && !narrow && (
-              <PanelSeparator panelName={t('ConversationSplit.rightPane')} ratio={share} onRatioChange={(value) => setPreference('splitRatio', Math.min(high, Math.max(low, value)))} onReset={() => setPreference('splitRatio', 0.5)} />
+              <PanelSeparator panelName={t('ConversationSplit.rightPane')} ratio={share} onRatioChange={(value) => setPreference('splitRatio', Math.min(high, Math.max(low, value)))} onReset={() => setPreference('splitRatio', 0.5)} minRatio={low} maxRatio={high} />
             )}
             <div
               className="split-pane"
@@ -87,7 +88,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
           widthRatio={inspectorRatio}
           onWidthRatioChange={setInspectorRatio}
           wire={wire}
-          owner={<><span className="pane-chip" data-active="true">{frontIndex + 1}</span><span className="inspector-owner-title">{front.title}</span></>}
+          owner={<><span className="pane-chip" data-active="true">{frontIndex + 1}</span><span className="inspector-owner-title">{maskedCredentialTitle(front.title)}</span></>}
         />
       )}
     </div>

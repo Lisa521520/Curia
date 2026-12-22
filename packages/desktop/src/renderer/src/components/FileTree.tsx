@@ -32,25 +32,31 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const key = fileScopeKey(scope)
   const [listings, setListings] = useState<Record<string, Listing>>({})
   const requested = useRef<{ refresh: string; folders: Set<string> }>({ refresh, folders: new Set() })
+  // A refresh may overlap older `files.list` calls; only the latest generation may write listings.
+  const generation = useRef(0)
   const [filter, setFilter] = useState('')
   const [matches, setMatches] = useState<ProjectFileMatch[] | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const query = filter.startsWith('?') ? filter.slice(1).trim() : null
 
-  useEffect(() => { setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
+  useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
 
   const { rows, needed: shown } = useMemo(() => treeRows(roots, expanded, listings), [roots, expanded, listings, getLocale()])
 
   // The open folders the tree shows; again, all of them, when the disk may have changed.
   useEffect(() => {
     if (!rpc) return
-    if (requested.current.refresh !== refresh) requested.current = { refresh, folders: new Set() }
+    if (requested.current.refresh !== refresh) {
+      requested.current = { refresh, folders: new Set() }
+      generation.current += 1
+    }
+    const token = generation.current
     for (const folder of shown) {
       if (requested.current.folders.has(folder)) continue
       requested.current.folders.add(folder)
       void rpc.call('files.list', { ...fileScopeParams(scope), path: folder })
         .then((listing): Listing => listing, (): Listing => 'error')
-        .then((listing) => setListings((listings) => ({ ...listings, [folder]: listing })))
+        .then((listing) => { if (token === generation.current) setListings((listings) => ({ ...listings, [folder]: listing })) })
     }
   }, [rpc, key, refresh, shown.join('\0')])
 

@@ -15,6 +15,11 @@ export function shownPanes(panes: SplitPanes | null, current: string | null): Sp
   return panes && current && panes.includes(current) ? panes : null
 }
 
+// A saved pair whose conversations have both disappeared cannot be shown or brought forward.
+export function existingPanes(panes: SplitPanes | null, exists: (id: string) => boolean): SplitPanes | null {
+  return panes && panes.every(exists) ? panes : null
+}
+
 // Selecting a conversation: one of the two is brought to the front; another takes the place of the
 // one that was in front, as an editor's tab does; from anywhere else the pair is put away.
 export function panesAfterSelect(panes: SplitPanes | null, current: string | null, id: string | null): SplitPanes | null {
@@ -41,17 +46,22 @@ export function closePane(panes: SplitPanes, id: string): string {
 // What can stand beside another: a conversation of the list, not a task's chat, a helper, a group
 // member, a squad member or a routine's run, and not put away.
 export function canSplit(conversation: Conversation): boolean {
-  return !isHelper(conversation) && !conversation.taskId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && conversation.archivedAt == null
+  return !isHelper(conversation) && !conversation.taskId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId
+    && !conversation.parentConversationId && !conversation.channel && conversation.archivedAt == null
 }
 
 // ⌘\ from one conversation: the pair put away last, as it was, where this is one of it and the
 // other is still there to show; else this one on the left, beside the other of that pair or the
 // conversation the user was in most recently.
 export function restorePanes(current: string, last: readonly string[], conversations: Readonly<Record<string, Conversation>>): SplitPanes | null {
-  const showable = (id: string | undefined) => {
-    const each = id === undefined || id === current ? undefined : conversations[id]
+  const splittable = (id: string | undefined) => {
+    const each = id === undefined ? undefined : conversations[id]
     return each !== undefined && canSplit(each)
   }
+  // The column in front must itself be one that can stand beside another (not archived, not a
+  // delegated child or other conversation the list does not offer).
+  if (!splittable(current)) return null
+  const showable = (id: string | undefined) => id !== current && splittable(id)
   const pair = splitPanesOf(last)
   if (pair?.includes(current)) {
     const other = closePane(pair, current)

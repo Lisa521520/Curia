@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation } from '@antumi/protocol'
-import { canSplit, closePane, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
+import { canSplit, closePane, existingPanes, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
 
 const conversation = (id: string, patch: Partial<Conversation> = {}): Conversation => ({
   id, title: id, titleLocked: false, agent: 'claude', workspacePath: '/w', projectPaths: [], managedWorkspace: true,
@@ -20,6 +20,9 @@ describe('conversation split', () => {
     expect(shownPanes(pair, 'b')).toEqual(pair)
     expect(shownPanes(pair, 'c')).toBeNull()
     expect(shownPanes(pair, null)).toBeNull()
+    expect(existingPanes(pair, (id) => id === 'a')).toBeNull()
+    expect(existingPanes(pair, () => true)).toEqual(pair)
+    expect(existingPanes(null, () => true)).toBeNull()
   })
 
   it('brings one of the two forward, puts another in place of the one in front, and leaves from elsewhere', () => {
@@ -54,6 +57,9 @@ describe('conversation split', () => {
     expect(canSplit(conversation('t', { taskId: 'task' }))).toBe(false)
     expect(canSplit(conversation('h', { helperOf: 'a' }))).toBe(false)
     expect(canSplit(conversation('x', { archivedAt: 1 }))).toBe(false)
+    // A delegated child and a channel conversation are not list conversations either.
+    expect(canSplit(conversation('d', { parentConversationId: 'a' }))).toBe(false)
+    expect(canSplit(conversation('n', { channel: { channelId: '00000000-0000-0000-0000-000000000000', platform: 'feishu', asker: 'x', place: 'y' } }))).toBe(false)
     const conversations = {
       a: conversation('a', { updatedAt: 5 }),
       b: conversation('b', { updatedAt: 1 }),
@@ -69,5 +75,13 @@ describe('conversation split', () => {
     expect(restorePanes('a', ['a', 'gone'], conversations)).toEqual(['a', 'c'])
     expect(restorePanes('a', [], conversations)).toEqual(['a', 'c'])
     expect(restorePanes('a', [], { a: conversations.a })).toBeNull()
+    // An archived current column cannot be paired, nor can a delegated child be its partner.
+    expect(restorePanes('x', [], { x: conversation('x', { archivedAt: 1 }), a: conversations.a })).toBeNull()
+    const fallback = {
+      a: conversations.a,
+      d: conversation('d', { updatedAt: 50, parentConversationId: 'a' }),
+      c: conversations.c
+    }
+    expect(restorePanes('a', [], fallback)).toEqual(['a', 'c'])
   })
 })

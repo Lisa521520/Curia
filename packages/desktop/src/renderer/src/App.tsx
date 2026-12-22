@@ -116,7 +116,12 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat || recordingPanelShortcut()) return
-      const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog')
+      const target = event.target instanceof Element ? event.target : null
+      // Fields on the settings page do not consume Escape (the search box is empty or a native
+      // search input clears only its text); Escape there should still leave settings. Menus and
+      // dialogs inside settings keep their own Escape layer.
+      const settingsField = target !== null && target.closest('.settings') !== null && target.closest('[role="menu"], dialog') === null
+      const typing = target !== null && !settingsField && target.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="menu"], dialog') !== null
       if (event.key === 'Escape' && useCore.getState().settingsOpen && !useCore.getState().newTaskOpen && !document.querySelector('dialog[open]') && !typing) {
         setSettingsOpen(false)
       } else if (event.key === 'Escape' && leavesTask(event)) {

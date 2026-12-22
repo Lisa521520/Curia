@@ -47,7 +47,9 @@ export function PanelSeparator({ panelName, ratio, onRatioChange, onReset, disab
       return
     }
     event.preventDefault()
-    onRatioChange(clampSidePanelRatio(ratio + direction * 0.02, minRatio, maxRatio))
+    // Fixed pixel limits can leave only a few points of travel; keep the arrow key useful there.
+    const step = Math.min(0.02, Math.max(0.0025, (maxRatio - minRatio) / 4))
+    onRatioChange(clampSidePanelRatio(ratio + direction * step, minRatio, maxRatio))
   }
 
   return (

@@ -2,7 +2,7 @@
 import { MAX_CHAT_IMAGES, type BrowserPageContext, type BrowserTab, type ChatImage } from '@antumi/protocol'
 import { t } from './i18n'
 import { insertIntoComposer } from './composer-insertions'
-import { openConversationDraft, selectConversation, selectTask, useCore, type CoreState } from './core-store'
+import { openConversationDraft, selectConversation, selectTask, showView, useCore, type CoreState } from './core-store'
 import { focusChatInput } from './helper-conversations'
 import { composerDraft } from './composer-drafts'
 import { sendPanelBrowserContext } from './desktop-bridge'
@@ -66,6 +66,12 @@ export async function sendBrowserContextToComposer(tab: BrowserTab, text: string
 export function insertBrowserContext(tab: BrowserTab, text: string, images: readonly ChatImage[] = []): boolean {
   const state = useCore.getState()
   const target = browserConversationTarget(state, tab)
+  // A group-chat draft keeps its topic in its own store; writing into the single-chat draft would
+  // hide the capture and report success for content the group page never shows.
+  if (!target && state.conversationDraft && state.conversationDraftMode === 'group') {
+    useCore.setState({ error: t('BrowserActions.groupDraftUnsupported') })
+    return false
+  }
   if (!target && !state.conversationDraft) openConversationDraft()
   const key = target ?? (state.conversationDraft ? state.conversationDraftFrom?.key ?? null : null)
   const draft = composerDraft(key)
@@ -76,7 +82,11 @@ export function insertBrowserContext(tab: BrowserTab, text: string, images: read
   insertIntoComposer(key, { text, images })
   if (target) {
     const task = Object.values(state.tasks).find((task) => task.conversationId === target)
-    if (task && (state.section !== 'tasks' || state.selectedId !== task.id)) selectTask(task.id)
+    if (task && (state.section !== 'tasks' || state.selectedId !== task.id)) {
+      // Even a finished task opens on its chat here: its detail view has no visible composer,
+      // so the captured text would land somewhere the user cannot see.
+      selectTask(task.id, 'chat')
+    } else if (task && state.view !== 'chat') showView('chat')
     else if (!task && (state.section !== 'conversations' || state.selectedConversationId !== target)) selectConversation(target)
     focusChatInput(target)
   }

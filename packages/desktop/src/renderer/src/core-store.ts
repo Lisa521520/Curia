@@ -69,7 +69,7 @@ import { receiveChatDelta, receiveChatItems } from './chat-state'
 import { forgetDiscussionPosts, receiveDiscussionPosts } from './discussions'
 import { fileScopeKey, forgetFileTabs, type FileScope } from './file-tabs'
 import { usePreferences } from './preferences'
-import { closePane, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
+import { canSplit, closePane, existingPanes, panesAfterSelect, panesBeside, restorePanes, shownPanes, splitPanesOf, type SplitPanes } from './conversation-split'
 import type { BrowserStatus } from '@antumi/protocol'
 import { focusBrowserConversation, focusBrowserTab, receiveBrowserTabs } from './browser-state'
 import type { InspectorTab } from './components/Inspector'
@@ -923,13 +923,21 @@ export function useSplitPanes(): SplitPanes | null {
 }
 
 function visiblePanes(s: CoreState): SplitPanes | null {
-  return s.section === 'conversations' ? shownPanes(savedPanes(), s.selectedConversationId) : null
+  if (s.section !== 'conversations') return null
+  const panes = shownPanes(savedPanes(), s.selectedConversationId)
+  // A pane whose conversation disappeared must not be shown or become the selected blank view.
+  return existingPanes(panes, (id) => s.conversations[id] !== undefined)
 }
 
 // Opens a conversation beside the one in front, which stays where it is; the new one comes forward.
 export function openBeside(id: string): void {
   const s = useCore.getState()
   const current = s.section === 'conversations' ? s.selectedConversationId : null
+  const target = s.conversations[id]
+  if (!target || !canSplit(target)) return
+  // Only a conversation that can stand in the split may open another beside it; archived chats
+  // (reached through search) and delegated children do not.
+  if (current !== null && (s.conversations[current] === undefined || !canSplit(s.conversations[current]))) return
   const panes = panesBeside(savedPanes(), current, id)
   if (!panes) return
   setSplitPanes(panes)
@@ -954,6 +962,8 @@ export function toggleSplit(): void {
     return
   }
   if (!current) return
+  const currentConversation = s.conversations[current]
+  if (!currentConversation || !canSplit(currentConversation)) return
   const restored = restorePanes(current, usePreferences.getState().splitLast, s.conversations)
   if (restored) setSplitPanes(restored)
 }

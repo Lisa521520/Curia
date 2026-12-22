@@ -47,6 +47,25 @@ describe('browser feedback in the chat composer', () => {
     expect(takeComposerInsertions(conversation.id)).toEqual([])
   })
 
+  it('does not write a group-chat draft capture into the hidden single-chat draft', async () => {
+    useCore.setState({ section: 'conversations', conversationDraft: true, conversationDraftMode: 'group', selectedConversationId: conversation.id, conversations: { [conversation.id]: conversation } })
+    expect(await sendBrowserContextToComposer(tab, 'Group feedback')).toBe(false)
+    expect(takeComposerInsertions(null)).toEqual([])
+    expect(useCore.getState().error).toBeTruthy()
+  })
+
+  it('opens the task chat when a capture is sent from the task detail view', async () => {
+    const conversationId = 'task-conversation'
+    const task = Task.parse({ id: 'task', title: 'Fix checkout', details: '', status: 'done', agent: 'claude', repos: [], dependsOn: [], conversationId, createdAt: 1, updatedAt: 2 })
+    useCore.setState({
+      section: 'tasks', selectedId: task.id, view: 'detail', tasks: { [task.id]: task },
+      conversations: { [conversationId]: { ...conversation, id: conversationId } }
+    })
+    expect(await sendBrowserContextToComposer(tab, 'Task feedback')).toBe(true)
+    expect(useCore.getState().view).toBe('chat')
+    expect(takeComposerInsertions(conversationId)).toEqual([{ text: 'Task feedback', images: [] }])
+  })
+
   it('forwards detached browser feedback with its image and waits for the main window receipt', async () => {
     vi.stubGlobal('location', { hash: '#panel-browser' })
     let accept: ((value: boolean) => void) | undefined

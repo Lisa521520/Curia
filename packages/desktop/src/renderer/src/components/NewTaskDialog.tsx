@@ -122,7 +122,11 @@ export function NewTaskDialog() {
     if (detailsKey > 0) titleInput.current?.focus()
   }, [detailsKey])
 
-  const close = () => setNewTaskOpen(false)
+  // While the create request is in flight the dialog stays put: dismissing it would let the
+  // finished request navigate away or open the launch dialog after the user thought they cancelled.
+  const close = () => {
+    if (!busy) setNewTaskOpen(false)
+  }
 
   async function submit(launch = false) {
     if (!canSubmit || (launch && !canLaunch) || submitting.current || pendingImages.current) {

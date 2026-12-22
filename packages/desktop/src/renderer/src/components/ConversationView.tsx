@@ -23,6 +23,7 @@ import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { TitleEditor } from './TitleEditor'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { CONVERSATION_DRAG_TYPE, draggedConversation } from '../conversation-drag'
+import { canSplit } from '../conversation-split'
 import type { ConversationPane } from './conversation-pane'
 import { ConversationHeaderContext } from './conversation-header-context'
 import { canReuseConversation, type AgentKind, type Conversation } from '@antumi/protocol'
@@ -109,7 +110,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
   const inspecting = inspectorOpen && (!pane || pane.active)
   const dropProps = pane ? {} : {
     onDragOver: (event: DragEvent) => {
-      if (!event.dataTransfer.types.includes(CONVERSATION_DRAG_TYPE) || draggedConversation() === id) return
+      if (!canSplit(conversation) || !event.dataTransfer.types.includes(CONVERSATION_DRAG_TYPE) || draggedConversation() === id) return
       event.preventDefault()
       event.dataTransfer.dropEffect = 'move'
       if (!dropping) setDropping(true)
@@ -120,11 +121,19 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     onDrop: (event: DragEvent) => {
       const dropped = event.dataTransfer.getData(CONVERSATION_DRAG_TYPE)
       setDropping(false)
+      // An archived chat or other conversation that cannot stand in the list's split takes no drop.
+      if (!canSplit(conversation)) return
       if (dropped && dropped !== id) {
         event.preventDefault()
         openBeside(dropped)
       }
     }
+  }
+  // Focusing the back column's inspector button would bring that column forward before the click
+  // runs, turning its "open inspector" press into a close of the front column's inspector. Leave
+  // that one button to its click handler, which brings the column forward and opens the panel.
+  const activatePane = (event: { target: EventTarget | null }) => {
+    if (pane && !pane.active && !(event.target instanceof Element && event.target.closest('[data-pane-inspector]'))) pane.focus()
   }
   const view = <section
     className={`detail terminal-view conversation-view${groupMember ? ' group-member-view' : ''}`}
@@ -132,8 +141,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     data-split-pane={pane ? pane.index + 1 : undefined}
     data-pane-active={pane ? pane.active : undefined}
     // Working anywhere in a column brings it to the front, the click or key going on as it was.
-    onPointerDownCapture={pane && !pane.active ? pane.focus : undefined}
-    onFocusCapture={pane && !pane.active ? pane.focus : undefined}
+    onPointerDownCapture={pane && !pane.active ? activatePane : undefined}
+    onFocusCapture={pane && !pane.active ? activatePane : undefined}
     {...dropProps}
   >
     <header className="detail-header conversation-header" data-group-member={groupMember || undefined}>
@@ -167,7 +176,15 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
             aria-label={todoLeft > 0 ? t('ConversationView.inspectorToDos_739', { todoLeft: todoLeft }) : t('ConversationView.inspector')}
             aria-pressed={inspecting}
             data-tooltip={inspecting ? t('ConversationView.collapseInspector') : hint}
-            onClick={() => setConversationInspectorOpen(!inspecting)}
+            data-pane-inspector=""
+            onClick={() => {
+              if (pane && !pane.active) {
+                pane.focus()
+                setConversationInspectorOpen(true)
+                return
+              }
+              setConversationInspectorOpen(!inspecting)
+            }}
           >
             <InspectorIcon />
             {helper?.chat?.turn === 'awaiting' && <span className="helper-attention-dot tool-button-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}
