@@ -126,6 +126,9 @@ export type CoreState = {
   // What the page carries over when it switches between one agent and a group: what was written,
   // the projects, and the agent picked. A new object each time, so each switch applies.
   conversationDraftCarry: DraftCarry | null
+  // The group draft the open new-conversation page is editing, so browser capture can append to
+  // its topic; null while the page is on the single-chat draft.
+  conversationDraftDiscussionKey: string | null
   // Group chats as core keeps them; empty on a core without them.
   agentProfiles: Record<string, AgentProfile>
   // What each saved agent remembers, as core last listed it: asked for by whatever shows it (see
@@ -305,6 +308,7 @@ export const useCore = create<CoreState>()(() => {
   discussionDraftFrom: null,
   conversationDraftMode: 'single',
   conversationDraftCarry: null,
+  conversationDraftDiscussionKey: null,
   taskMemberConversationId: null,
   selectedId: null,
   view: 'detail',

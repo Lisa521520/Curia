@@ -1366,6 +1366,7 @@ export const MESSAGES = {
   "BrowserActions.sendToChat": {"zh": "发送到会话", "en": "Add to conversation"},
   "BrowserActions.added": {"zh": "已添加到输入框", "en": "Added to composer"},
   "BrowserActions.groupDraftUnsupported": {"zh": "群聊草稿暂不能接收浏览器内容；请切回单聊草稿，或把内容粘贴到群聊主题。", "en": "Group-chat drafts cannot take browser captures yet; switch to a single-chat draft or paste the content into the topic."},
+  "BrowserActions.groupDraftImagesUnsupported": {"zh": "群聊草稿暂不能接收浏览器截图；请抓取页面或选区文字，或把图片作为附件加入群聊。", "en": "Group-chat drafts cannot take browser screenshots yet; capture page or selection text, or attach the image to the group draft."},
   "BrowserActions.capturing": {"zh": "正在提取页面内容", "en": "Capturing page context"},
   "BrowserActions.addContextHint": {"zh": "添加到当前会话的输入框，由你确认后发送。", "en": "Add to the current composer for you to review and send."},
   "BrowserActions.noSelection": {"zh": "请先在网页中选中文字，再使用此操作。", "en": "Select text on the webpage first."},

@@ -4,6 +4,7 @@ import { BrowserTab, Conversation, Task } from '@antumi/protocol'
 import { browserContextText, browserConversationChoices, browserConversationTarget, sendBrowserContextToComposer, shownChoices } from './browser-context'
 import { useCore } from './core-store'
 import { takeComposerInsertions } from './composer-insertions'
+import { discussionDrafts } from './discussion-drafts'
 
 vi.mock('./helper-conversations', () => ({ focusChatInput: vi.fn() }))
 
@@ -52,6 +53,26 @@ describe('browser feedback in the chat composer', () => {
     expect(await sendBrowserContextToComposer(tab, 'Group feedback')).toBe(false)
     expect(takeComposerInsertions(null)).toEqual([])
     expect(useCore.getState().error).toBeTruthy()
+  })
+
+  it('appends page text to the active group-chat draft topic', async () => {
+    const key = 'new:group-capture-test'
+    discussionDrafts.clear(key)
+    useCore.setState({
+      section: 'conversations', conversationDraft: true, conversationDraftMode: 'group', conversationDraftDiscussionKey: key,
+      conversations: { [conversation.id]: conversation }
+    })
+    expect(await sendBrowserContextToComposer(tab, 'First page')).toBe(true)
+    expect(discussionDrafts.get(key).data.text).toBe('First page')
+    expect(takeComposerInsertions(null)).toEqual([])
+    expect(useCore.getState().error).toBeNull()
+    expect(await sendBrowserContextToComposer(tab, 'Second page')).toBe(true)
+    expect(discussionDrafts.get(key).data.text).toBe('First page\n\nSecond page')
+    // Screenshots still have no attachment route here; the topic must stay untouched and say why.
+    expect(await sendBrowserContextToComposer(tab, 'Shot', [{ id: `${'a'.repeat(64)}.jpg`, width: 10, height: 10 }])).toBe(false)
+    expect(useCore.getState().error).toBeTruthy()
+    expect(discussionDrafts.get(key).data.text).toBe('First page\n\nSecond page')
+    discussionDrafts.clear(key)
   })
 
   it('opens the task chat when a capture is sent from the task detail view', async () => {

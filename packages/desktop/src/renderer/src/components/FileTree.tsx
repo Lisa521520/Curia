@@ -40,6 +40,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const query = filter.startsWith('?') ? filter.slice(1).trim() : null
 
   useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
+  useEffect(() => { generation.current += 1 }, [rpc])
 
   const { rows, needed: shown } = useMemo(() => treeRows(roots, expanded, listings), [roots, expanded, listings, getLocale()])
 

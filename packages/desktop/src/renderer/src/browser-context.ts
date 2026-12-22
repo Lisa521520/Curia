@@ -5,6 +5,7 @@ import { insertIntoComposer } from './composer-insertions'
 import { openConversationDraft, selectConversation, selectTask, showView, useCore, type CoreState } from './core-store'
 import { focusChatInput } from './helper-conversations'
 import { composerDraft } from './composer-drafts'
+import { discussionDrafts } from './discussion-drafts'
 import { sendPanelBrowserContext } from './desktop-bridge'
 import { panelKindFromHash } from '../../shared/panel-window'
 
@@ -70,10 +71,23 @@ export function insertBrowserContext(tab: BrowserTab, text: string, images: read
   const state = useCore.getState()
   const target = browserConversationTarget(state, tab)
   // A group-chat draft keeps its topic in its own store; writing into the single-chat draft would
-  // hide the capture and report success for content the group page never shows.
+  // hide the capture and report success for content the group page never shows. Text goes to
+  // the active group draft's topic; screenshots have no attachment path here yet.
   if (!target && state.conversationDraft && state.conversationDraftMode === 'group') {
-    useCore.setState({ error: t('BrowserActions.groupDraftUnsupported') })
-    return false
+    const key = state.conversationDraftDiscussionKey
+    if (!key) {
+      useCore.setState({ error: t('BrowserActions.groupDraftUnsupported') })
+      return false
+    }
+    if (images.length > 0) {
+      useCore.setState({ error: t('BrowserActions.groupDraftImagesUnsupported') })
+      return false
+    }
+    discussionDrafts.update(key, (data) => ({
+      ...data,
+      text: data.text.trim() ? `${data.text.replace(/\s+$/, '')}\n\n${text}` : text
+    }))
+    return true
   }
   if (!target && !state.conversationDraft) openConversationDraft()
   const key = target ?? (state.conversationDraft ? state.conversationDraftFrom?.key ?? null : null)

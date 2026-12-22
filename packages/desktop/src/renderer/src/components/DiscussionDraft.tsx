@@ -62,6 +62,13 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
     .map((team) => ({ team, roster: rosterFromSquad(team, profiles) }))
   const requested = useCore((s) => s.conversationDraftProjects)
   const [draftKey] = useState(() => carry?.sourceDiscussionDraftKey ?? newDiscussionDraftKey(from?.id))
+  // Only while this group draft is the page on screen may a browser capture append to its topic.
+  useEffect(() => {
+    useCore.setState({ conversationDraftDiscussionKey: draftKey })
+    return () => {
+      if (useCore.getState().conversationDraftDiscussionKey === draftKey) useCore.setState({ conversationDraftDiscussionKey: null })
+    }
+  }, [draftKey])
   const [initialSettings] = useState<Settings>(() => {
     const base = discussionDrafts.get(draftKey).data.settings ?? (from ? settingsFrom(from) : kept ?? { choice: 'auto', rounds: null, anonymous: false, requirements: DEFAULT_DISCUSSION_REQUIREMENTS })
     return carry?.format ? { ...base, choice: carry.format, rounds: null } : base
