@@ -340,3 +340,15 @@ it('removes only file mention ranges from the group topic, preserving typed word
   expect(result.mentions).toEqual([{ ...agent, start: 9, end: 15 }])
   expect(withoutFileMentions({ text, mentions: [] }).text).toBe(text)
 })
+
+it('round-trips an in-sentence file mention and another mention without moving either', () => {
+  const text = 'read report.txt and status'
+  const file = { start: 5, end: 15, target: { kind: 'file' as const, path: '/tmp/report.txt', relative: null } }
+  const agent = { start: 20, end: 26, target: { kind: 'agent' as const, id: '11111111-1111-4111-8111-111111111111', name: 'status' } }
+  const saved = { ...EMPTY_DRAFT, text, mentions: [file, agent] }
+  const group = withoutFileMentions(saved)
+  const back = carryConversationDraft(saved, {
+    text: group.text, projects: [], agent: 'codex', model: null, files: [file.target.path], images: []
+  })
+  expect(back).toEqual(saved)
+})

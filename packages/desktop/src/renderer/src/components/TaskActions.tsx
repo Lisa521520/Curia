@@ -69,9 +69,14 @@ async function moveTask(taskId: string, status: TaskStatus): Promise<void> {
   await perform((rpc) => rpc.call('tasks.move', { id: taskId, status }))
 }
 
-function moveBlocker(task: Task, status: TaskStatus): string | null {
+function moveBlocker(task: Task, status: TaskStatus, turn: ReturnType<typeof useChatTurn> = null): string | null {
   const blocker = checkMove(task, status)
-  return blocker && reasonText(blocker, blocker)
+  if (blocker) return reasonText(blocker, blocker)
+  // Manual completion closes a task; it must not silently leave an agent working in the
+  // background (and let dependants start while the run is still writing). Review acceptance and
+  // idle tasks are unaffected.
+  if (status === 'done' && task.status !== 'review' && (turn === 'running' || turn === 'awaiting')) return reasonText('agent-working', 'agent-working')
+  return null
 }
 
 // Looks disabled while blocked but still answers a click with the reason:
@@ -189,7 +194,7 @@ export type CardAction = { label: string; reason: string | null; run: () => void
 export function cardAction(task: Task, dependencies: readonly Task[], turn: ChatTurnActivity | null, pullRequests: readonly PullRequestLink[] = []): CardAction | null {
   // Work merged on the host is done as far as the host is concerned; accepting it is the user's say.
   if (checkAcceptOnMerge(task, pullRequests) === null && checkMove(task, 'done') === null) {
-    return { label: t('TaskActions.accept'), reason: moveBlocker(task, 'done'), run: () => void moveTask(task.id, 'done'), hint: t('PullRequest.mergedHint') }
+    return { label: t('TaskActions.accept'), reason: moveBlocker(task, 'done', turn), run: () => void moveTask(task.id, 'done'), hint: t('PullRequest.mergedHint') }
   }
   switch (task.status) {
     case 'pending': {
@@ -207,7 +212,7 @@ export function cardAction(task: Task, dependencies: readonly Task[], turn: Chat
       return { label: t('TaskActions.submitForReview'), reason: blocker && reasonText(blocker, blocker), run: () => void submitTask(task.id) }
     }
     case 'review':
-      return { label: t('TaskActions.accept'), reason: moveBlocker(task, 'done'), run: () => void moveTask(task.id, 'done') }
+      return { label: t('TaskActions.accept'), reason: moveBlocker(task, 'done', turn), run: () => void moveTask(task.id, 'done') }
     default:
       return null
   }
@@ -447,13 +452,14 @@ function SubmitButton({ task, labelled }: { task: Task; labelled: boolean }) {
 
 function MoveButton({ task, to, labelled }: { task: Task; to: TaskStatus; labelled: boolean }) {
   const action = moveAction(task.status, to)
+  const turn = useChatTurn(task)
   if (!action) return null
   return (
     <LaunchButton
       label={action.label}
       className={action.primary ? (labelled ? 'primary' : 'run-button') : undefined}
       Icon={action.Icon}
-      reason={moveBlocker(task, to)}
+  reason={moveBlocker(task, to, turn)}
       launch={() => moveTask(task.id, to)}
       labelled={labelled}
     />
@@ -703,6 +709,7 @@ export function TaskToolbar({ task, view }: { task: Task; view: TaskView }) {
 // the moves the user may make from it by hand.
 export function TaskStatusMenu({ task }: { task: Task }) {
   const tasks = useCore((s) => s.tasks)
+  const turn = useChatTurn(task)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
   const waiting = waitingOn(task, tasks)
@@ -725,7 +732,7 @@ export function TaskStatusMenu({ task }: { task: Task }) {
               key={to}
               type="button"
               className="menu-item"
-              disabled={moveBlocker(task, to) !== null}
+              disabled={moveBlocker(task, to, turn) !== null}
               onClick={() => {
                 close()
                 void moveTask(task.id, to)
@@ -780,7 +787,7 @@ export function TaskContextMenu({ task, at, onClose, onRename, chat = null }: {
   }
   for (const status of manualMoves(task.status)) {
     const action = moveAction(task.status, status)
-    const blocker = moveBlocker(task, status)
+    const blocker = moveBlocker(task, status, turn)
     if (action) {
       actions.push(
         <MenuItem key={status} label={action.label} icon={<action.Icon />} hint={blocker} disabled={blocker !== null} onSelect={pick(() => void moveTask(task.id, status))} />

@@ -498,7 +498,9 @@ export function selectTask(id: string | null, view?: TaskView): void {
 }
 
 export function setTaskInspectorTab(tab: InspectorTab): void {
-  useCore.setState({ taskInspectorTab: tab })
+  // A file diff belongs to 变更; leaving that tab drops it, so coming back shows the changes list
+  // instead of silently reopening the old diff.
+  useCore.setState((s) => ({ taskInspectorTab: tab, inspectorFile: s.taskInspectorTab === tab ? s.inspectorFile : null }))
 }
 
 export function showTaskChanges(): void {
@@ -542,7 +544,7 @@ export function setConversationInspectorOpen(open: boolean): void {
 }
 
 export function setConversationInspectorTab(tab: InspectorTab): void {
-  useCore.setState({ conversationInspectorTab: tab })
+  useCore.setState((s) => ({ conversationInspectorTab: tab, inspectorFile: s.conversationInspectorTab === tab ? s.inspectorFile : null }))
 }
 
 export function showConversationChanges(): void {
@@ -896,7 +898,11 @@ export function selectConversation(id: string | null): void {
     return
   }
   const current = s.section === 'conversations' ? s.selectedConversationId : null
-  setSplitPanes(panesAfterSelect(savedPanes(), current, id))
+  // An archived chat (reached through search) or another conversation that cannot stand in a
+  // split must not replace a column of the pair; keep the pair hidden for when one of its own
+  // conversations comes back.
+  const splittable = id !== null && conversation !== undefined && canSplit(conversation)
+  setSplitPanes(panesAfterSelect(savedPanes(), current, splittable ? id : null))
   useCore.setState((s) => {
     const { [id ?? '']: _seen, ...unseen } = s.unseen
     return { selectedConversationId: id, section: 'conversations', inspectorFile: s.section === 'conversations' && s.selectedConversationId === id ? s.inspectorFile : null, settingsOpen: false, worktreesOpen: false, conversationDraft: false, unseen }
@@ -917,7 +923,7 @@ function setSplitPanes(panes: SplitPanes | null): void {
 export function useSplitPanes(): SplitPanes | null {
   const saved = usePreferences((p) => p.splitPanes)
   const current = useCore((s) => (s.section === 'conversations' ? s.selectedConversationId : null))
-  const exists = useCore((s) => saved.every((id) => s.conversations[id]))
+  const exists = useCore((s) => saved.every((id) => { const each = s.conversations[id]; return each !== undefined && canSplit(each) }))
   const panes = useMemo(() => splitPanesOf(saved), [saved, getLocale()])
   return exists ? shownPanes(panes, current) : null
 }
@@ -926,7 +932,7 @@ function visiblePanes(s: CoreState): SplitPanes | null {
   if (s.section !== 'conversations') return null
   const panes = shownPanes(savedPanes(), s.selectedConversationId)
   // A pane whose conversation disappeared must not be shown or become the selected blank view.
-  return existingPanes(panes, (id) => s.conversations[id] !== undefined)
+  return existingPanes(panes, (id) => { const each = s.conversations[id]; return each !== undefined && canSplit(each) })
 }
 
 // Opens a conversation beside the one in front, which stays where it is; the new one comes forward.

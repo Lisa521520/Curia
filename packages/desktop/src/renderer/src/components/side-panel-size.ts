@@ -116,14 +116,14 @@ export type InspectorPanelLimits = {
   overlay: boolean
 }
 
-export function inspectorPanelLimits(containerWidth: number, separatorWidth: number): InspectorPanelLimits {
+export function inspectorPanelLimits(containerWidth: number, separatorWidth: number, minChatWidth = MIN_CHAT_COLUMN_WIDTH): InspectorPanelLimits {
   const availableWidth = Math.max(0, containerWidth - separatorWidth)
   if (availableWidth <= 0) return { availableWidth: 0, minRatio: MIN_SIDE_PANEL_RATIO, maxRatio: MAX_SIDE_PANEL_RATIO, overlay: true }
-  const overlay = availableWidth < MIN_CHAT_COLUMN_WIDTH + MIN_INSPECTOR_WIDTH
+  const overlay = availableWidth < minChatWidth + MIN_INSPECTOR_WIDTH
   const minRatio = Math.min(1, MIN_INSPECTOR_WIDTH / availableWidth)
   const maxRatio = overlay
     ? minRatio
-    : Math.min(1, (availableWidth - MIN_CHAT_COLUMN_WIDTH) / availableWidth)
+    : Math.min(1, (availableWidth - minChatWidth) / availableWidth)
   return { availableWidth, minRatio, maxRatio, overlay }
 }
 

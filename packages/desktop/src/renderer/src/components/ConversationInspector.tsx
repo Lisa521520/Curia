@@ -83,13 +83,14 @@ function ChangeList({ changes, error, onRetry, onOpen }: { changes: FolderChange
 // Beside the transcript, opened by the user or by a plan the agent proposes. A conversation in
 // Curia's own folder has no changes of the user's to show, only its plans. With wire set, the
 // raw traffic with its agent too (settings → 调试).
-export function ConversationInspector({ conversation, widthRatio, onWidthRatioChange, wire = false, owner, shown = true }: {
+export function ConversationInspector({ conversation, widthRatio, onWidthRatioChange, wire = false, owner, shown = true, minChatWidth }: {
   shown?: boolean
   conversation: Conversation
   owner?: ReactNode
   widthRatio: number
   onWidthRatioChange: (ratio: number) => void
   wire?: boolean
+  minChatWidth?: number
 }) {
   const delegationSupported = useAgentCallsSupported(conversation)
   const { calls } = useAgentCalls(delegationSupported ? conversation.id : null)
@@ -123,6 +124,7 @@ export function ConversationInspector({ conversation, widthRatio, onWidthRatioCh
       ratio={widthRatio}
       onRatioChange={onWidthRatioChange}
       onReset={() => onWidthRatioChange(DEFAULT_SIDE_PANEL_RATIO)}
+      minChatWidth={minChatWidth}
       tabs={tabs}
       tab={tab}
       onTab={setConversationInspectorTab}

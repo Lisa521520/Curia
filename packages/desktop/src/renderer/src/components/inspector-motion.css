@@ -69,6 +69,30 @@
   }
 }
 
+/* A split needs room for two columns and the inspector (812 + 220 + the 12px gap). Between the
+   single-chat and split thresholds the inspector floats over the two columns instead of making
+   the pair fall back to one. */
+@container (max-width: 1043px) {
+  .conversation-split[data-split-columns] > .inspector-motion-slot:not([data-maximized]) {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 20;
+    width: min(340px, 100%);
+    flex-basis: 0;
+  }
+  .conversation-split[data-split-columns] > .inspector-motion-slot:not([data-maximized])[data-shown='false'] {
+    display: none;
+  }
+  .conversation-split[data-split-columns] > .inspector-motion-slot:not([data-maximized]) > .inspector-panel {
+    width: 100%;
+    box-shadow: -10px 0 28px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 45%));
+  }
+  .conversation-split[data-split-columns] > .side-panel-separator:has(+ .inspector-motion-slot:not([data-maximized])) {
+    display: none;
+  }
+}
+
 .inspector-motion-slot > .inspector-panel {
   position: absolute;
   top: 0;

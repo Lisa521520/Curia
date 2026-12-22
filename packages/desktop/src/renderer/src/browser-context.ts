@@ -10,8 +10,11 @@ import { panelKindFromHash } from '../../shared/panel-window'
 
 export function browserConversationTarget(state: CoreState, tab: BrowserTab): string | null {
   if (state.section === 'conversations' && state.conversationDraft) return null
+  const selectedTask = state.section === 'tasks' && state.selectedId ? state.tasks[state.selectedId] : null
   const selected = state.section === 'conversations' && !state.conversationDraft ? state.selectedConversationId
-    : state.section === 'tasks' && state.selectedId ? state.tasks[state.selectedId]?.conversationId : null
+    // A source investigation task that has not started a chat yet still talks in its origin
+    // conversation; captures go there instead of silently opening a new single-chat draft.
+    : selectedTask ? selectedTask.conversationId ?? selectedTask.sourceInvestigationConversationId ?? null : null
   const candidate = selected ?? tab.conversationId
   const conversation = candidate ? state.conversations[candidate] : null
   if (!conversation) return candidate && Object.values(state.tasks).some((task) => task.conversationId === candidate) ? candidate : null

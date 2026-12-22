@@ -67,7 +67,7 @@ const TAB_LABEL: Record<InspectorTab, string> = localized(() => ({ changes: t('I
 const TAB_ICON: Record<InspectorTab, () => ReactNode> = { changes: FileChangesIcon, branch: BranchIcon, pullRequest: MergeIcon, source: InboxIcon, plan: DocumentIcon, todos: CheckIcon, wire: CodeIcon, squad: SquadIcon, helper: SparkIcon, delegation: HandoffIcon }
 export const GIT_TABS: readonly InspectorTab[] = ['changes', 'branch']
 
-export function InspectorPanel({ label, ratio, onRatioChange, onReset, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, headerTitle, children }: {
+export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWidth, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, headerTitle, children }: {
   shown?: boolean
   maximized?: boolean
   // Above the tabs, whose it is where that is not plain: a split's column.
@@ -78,6 +78,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, tabs = GI
   onRatioChange: (ratio: number) => void
   // A double click on the divider puts the inspector back at its default share.
   onReset?: () => void
+  minChatWidth?: number
   tabs?: readonly InspectorTab[]
   tab: InspectorTab
   onTab: (tab: InspectorTab) => void
@@ -97,7 +98,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, tabs = GI
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [tab, tabs.length, shown])
   return (
-    <InspectorMotionPane shown={shown} maximized={maximized} ratio={ratio} onRatioChange={onRatioChange} onReset={onReset} label={t('ConversationView.inspector')}>
+    <InspectorMotionPane shown={shown} maximized={maximized} ratio={ratio} onRatioChange={onRatioChange} onReset={onReset} label={t('ConversationView.inspector')} minChatWidth={minChatWidth}>
       <aside
         className="side-panel inspector-panel"
         data-maximized={maximized || undefined}

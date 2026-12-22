@@ -66,6 +66,20 @@ describe('browser feedback in the chat composer', () => {
     expect(takeComposerInsertions(conversationId)).toEqual([{ text: 'Task feedback', images: [] }])
   })
 
+  it('sends a capture to the origin chat of an unstarted source investigation task', async () => {
+    const originId = '22222222-2222-4222-8222-222222222222'
+    const origin = { ...conversation, id: originId }
+    const task = Task.parse({
+      id: 'task', title: 'Investigate', details: '', status: 'pending', agent: 'claude', repos: [], dependsOn: [],
+      conversationId: null, sourceInvestigationOnly: true, sourceInvestigationConversationId: originId, createdAt: 1, updatedAt: 2
+    })
+    useCore.setState({ section: 'tasks', selectedId: task.id, view: 'detail', tasks: { [task.id]: task }, conversations: { [originId]: origin } })
+    expect(browserConversationTarget(useCore.getState(), tab)).toBe(originId)
+    expect(await sendBrowserContextToComposer(tab, 'Investigation feedback')).toBe(true)
+    expect(useCore.getState()).toMatchObject({ section: 'conversations', selectedConversationId: originId })
+    expect(takeComposerInsertions(originId)).toEqual([{ text: 'Investigation feedback', images: [] }])
+  })
+
   it('forwards detached browser feedback with its image and waits for the main window receipt', async () => {
     vi.stubGlobal('location', { hash: '#panel-browser' })
     let accept: ((value: boolean) => void) | undefined

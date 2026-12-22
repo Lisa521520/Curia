@@ -25,13 +25,16 @@ export function useInspectorPresence(open: boolean): boolean {
 
 // The slot changes the layout while the actual pane slides at its full width behind the edge.
 // Keeping the separator beside the slot means its drag still measures their shared parent.
-export function InspectorMotionPane({ shown, maximized = false, ratio, onRatioChange, onReset, label, children }: {
+export function InspectorMotionPane({ shown, maximized = false, ratio, onRatioChange, onReset, label, minChatWidth, children }: {
   shown: boolean
   maximized?: boolean
   ratio: number
   onRatioChange: (ratio: number) => void
   onReset?: () => void
   label: string
+  // The room the inspector must leave for the content beside it: 500px for a chat, 812px for
+  // two split columns. The matching overlay breakpoint is set in inspector-motion.css.
+  minChatWidth?: number
   children: ReactNode
 }) {
   const slot = useRef<HTMLDivElement>(null)
@@ -43,7 +46,7 @@ export function InspectorMotionPane({ shown, maximized = false, ratio, onRatioCh
     if (!parent || !parent.classList.contains('conversation-split')) return
     const measure = () => {
       const separator = Number.parseFloat(getComputedStyle(parent).getPropertyValue('--side-panel-separator-size')) || 0
-      const next = inspectorPanelLimits(parent.clientWidth, separator)
+      const next = inspectorPanelLimits(parent.clientWidth, separator, minChatWidth)
       setLimits((previous) => previous
         && previous.availableWidth === next.availableWidth
         && previous.overlay === next.overlay ? previous : next)
@@ -52,7 +55,7 @@ export function InspectorMotionPane({ shown, maximized = false, ratio, onRatioCh
     const observer = new ResizeObserver(measure)
     observer.observe(parent)
     return () => observer.disconnect()
-  }, [])
+  }, [minChatWidth])
   const effective = limits
     ? Math.min(limits.maxRatio, Math.max(limits.minRatio, ratio))
     : ratio

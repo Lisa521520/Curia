@@ -83,6 +83,24 @@ export function withoutFileMentions(value: MentionedText, keep: readonly string[
 
 export function carryConversationDraft(saved: ReturnType<typeof composerDraft>, carry: DraftCarry | null): ReturnType<typeof composerDraft> {
   if (!carry) return saved
+  // Coming back from group with the topic untouched: the saved single-chat draft still has the
+  // original ranges for agent/conversation mentions and the files where they were written. When
+  // the attachment set is unchanged, restore it as it was instead of clearing the mentions and
+  // appending the files at the end.
+  if (carry.files) {
+    const stripped = withoutFileMentions(saved)
+    if (carry.text === stripped.text) {
+      const savedFiles = new Set(saved.mentions.flatMap(({ target }) => target.kind === 'file' ? [target.path] : []))
+      const carriedFiles = new Set(carry.files)
+      if (savedFiles.size === carriedFiles.size && [...savedFiles].every((path) => carriedFiles.has(path))) {
+        return { ...saved, images: carry.images ?? saved.images }
+      }
+      const existing = new Set(stripped.mentions.flatMap(({ target }) => target.kind === 'file' ? [target.path] : []))
+      const targets = carry.files.filter((path) => !existing.has(path)).map((path) => pathTarget(path, 'file', carry.projects[0] ?? null))
+      const next = placeTargets(stripped, stripped.text.length, stripped.text.length, targets).value
+      return { ...saved, ...next, images: carry.images ?? saved.images }
+    }
+  }
   const base = carry.text === saved.text ? saved : { ...saved, text: carry.text, mentions: [] }
   if (!carry.files) return { ...base, images: carry.images ?? saved.images }
   const remaining = withoutFileMentions(base, carry.files)

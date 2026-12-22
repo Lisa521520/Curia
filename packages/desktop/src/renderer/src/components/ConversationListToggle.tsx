@@ -4,7 +4,7 @@ import { useCore } from '../core-store'
 import { t } from '../i18n'
 import { setPreference, usePreferences } from '../preferences'
 import { ConversationListIcon } from './icons'
-import { inspectorPanelLimits } from './side-panel-size'
+import { MIN_CHAT_COLUMN_WIDTH, inspectorPanelLimits } from './side-panel-size'
 import { COLLAPSED_NAVIGATION_WIDTH, clampSidebarWidth } from '../sidebar-width'
 
 // True while the conversation drawer slides between the expanded list and the icon rail. The list
@@ -49,7 +49,7 @@ function useAutoHiddenConversationList(): boolean {
 // and a full chat at once. Put the conversation list away for the time the inspector is open
 // (it returns when the inspector closes); where even that cannot make room, CSS floats the
 // inspector over the chat instead of squeezing the composer. The task chat uses the same rule.
-export function useInspectorConversationListRoom(shown: boolean, split: RefObject<HTMLElement | null>): void {
+export function useInspectorConversationListRoom(shown: boolean, split: RefObject<HTMLElement | null>, minChatWidth = MIN_CHAT_COLUMN_WIDTH): void {
   const autoHiddenList = useRef(false)
   useEffect(() => {
     const restoreList = () => {
@@ -76,17 +76,17 @@ export function useInspectorConversationListRoom(shown: boolean, split: RefObjec
         const prefs = usePreferences.getState()
         const drawer = clampSidebarWidth(prefs.conversationListWidth, window.innerWidth, COLLAPSED_NAVIGATION_WIDTH)
         const withList = width - Math.max(0, drawer - rail)
-        if (!inspectorPanelLimits(withList, separator).overlay) {
+        if (!inspectorPanelLimits(withList, separator, minChatWidth).overlay) {
           autoHiddenList.current = false
           setAutoHiddenConversationList('inspector', false)
         }
         return
       }
       if (usePreferences.getState().sidebarHidden) return
-      const current = inspectorPanelLimits(width, separator)
+      const current = inspectorPanelLimits(width, separator, minChatWidth)
       if (!current.overlay) return
       if (!panel || panel.offsetWidth <= 0) return
-      const projected = inspectorPanelLimits(width + panel.offsetWidth - rail, separator)
+      const projected = inspectorPanelLimits(width + panel.offsetWidth - rail, separator, minChatWidth)
       if (projected.overlay) return
       autoHiddenList.current = true
       setAutoHiddenConversationList('inspector', true)
@@ -98,7 +98,7 @@ export function useInspectorConversationListRoom(shown: boolean, split: RefObjec
       observer.disconnect()
       restoreList()
     }
-  }, [shown, split])
+  }, [shown, split, minChatWidth])
 }
 
 // Task detail and chat share the same conversation list as ordinary chat. The board and other

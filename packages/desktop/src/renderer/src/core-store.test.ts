@@ -5,7 +5,7 @@ import { actionableItems } from './attention'
 import {
   conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, filesContext,
   openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore,
-  clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion
+  clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab
 } from './core-store'
 import { conversationSurface } from './components/chat-surface'
 import { PluginInfo } from '@antumi/protocol'
@@ -222,6 +222,21 @@ describe('inspector file navigation', () => {
     expect(useCore.getState().inspectorFile).toBeNull()
     showInspectorFile('conversation', chat.id, '/project', 'b.ts')
     showConversationChanges()
+    expect(useCore.getState().inspectorFile).toBeNull()
+  })
+
+  it('drops an opened file diff when leaving the changes tab', () => {
+    selectConversation(chat.id)
+    showInspectorFile('conversation', chat.id, '/project', 'a.ts')
+    setConversationInspectorTab('changes')
+    expect(useCore.getState().inspectorFile?.file).toBe('a.ts')
+    setConversationInspectorTab('branch')
+    expect(useCore.getState().inspectorFile).toBeNull()
+    setConversationInspectorTab('changes')
+    expect(useCore.getState().inspectorFile).toBeNull()
+    selectTask(task.id)
+    showInspectorFile('task', task.id, '/project', 'b.ts')
+    setTaskInspectorTab('branch')
     expect(useCore.getState().inspectorFile).toBeNull()
   })
 })

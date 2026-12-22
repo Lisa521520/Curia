@@ -387,12 +387,13 @@ export function SettingsPage() {
 
       <main className="settings-content" ref={content}>
         <div className="titlebar-drag" aria-hidden="true" />
-        {noMatches
-          ? <SettingsEmptyState icon={<SearchIcon />} title={getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}>
-              {getLocale() === 'zh-CN' ? '换一个关键词试试。' : 'Try a different search.'}
-            </SettingsEmptyState>
-          : sections.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
-        <div key={section.id} className="settings-inner" data-section={section.id} data-settings-hidden={section.id !== active.id} hidden={section.id !== active.id} inert={section.id !== active.id}>
+        {noMatches && <SettingsEmptyState icon={<SearchIcon />} title={getLocale() === 'zh-CN' ? '没有匹配的设置' : 'No matching settings'}>
+          {getLocale() === 'zh-CN' ? '换一个关键词试试。' : 'Try a different search.'}
+        </SettingsEmptyState>}
+        {/* Keep visited sections mounted (with their unsaved drafts) while the empty state is in
+            front; the search only changes what is shown, not what is being edited. */}
+        {sections.filter((section) => section.id === active.id || visited.includes(section.id)).map((section) => (
+        <div key={section.id} className="settings-inner" data-section={section.id} data-settings-hidden={section.id !== active.id} hidden={noMatches || section.id !== active.id} inert={noMatches || section.id !== active.id}>
           <section aria-labelledby={`settings-${section.id}`}>
             <header className="settings-section-header">
               <h2 id={`settings-${section.id}`}>{section.title}</h2>

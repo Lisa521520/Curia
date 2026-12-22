@@ -18,6 +18,9 @@ import { maskedCredentialTitle } from '../credential-display'
 const MIN_PANE_WIDTH = 400
 // `.conversation-split` gives the separator this width; two panes only get what is left.
 const PANE_SEPARATOR_WIDTH = 12
+// With the inspector beside two columns, each column keeps its MIN_PANE_WIDTH (and the inner
+// separator stays usable): 812px, which also sets the overlay breakpoint for split conversations.
+const INSPECTOR_MIN_CHAT_WIDTH = MIN_PANE_WIDTH * 2 + PANE_SEPARATOR_WIDTH
 
 // The share bounds for the right column, and whether both columns fit at all.
 export function splitPaneRatioBounds(width: number): { narrow: boolean; low: number; high: number } {
@@ -40,7 +43,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const showInspector = Boolean(front && hasPanel && inspectorOpen)
   const inspectorPresent = useInspectorPresence(showInspector)
   const root = useRef<HTMLDivElement>(null)
-  useInspectorConversationListRoom(showInspector, root)
+  useInspectorConversationListRoom(showInspector, root, INSPECTOR_MIN_CHAT_WIDTH)
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => {
@@ -63,7 +66,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   const { narrow, low, high } = splitPaneRatioBounds(width)
   const share = Math.min(high, Math.max(low, ratio))
   return (
-    <div className="conversation-split" data-narrow={narrow || undefined} ref={root}>
+    <div className="conversation-split" data-split-columns="" data-narrow={narrow || undefined} ref={root}>
       <div className="conversation-split-panes" ref={box}>
         {columns.map((column) => (
           <ConversationPaneContext.Provider key={column.id} value={column}>
@@ -88,6 +91,7 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
           widthRatio={inspectorRatio}
           onWidthRatioChange={setInspectorRatio}
           wire={wire}
+          minChatWidth={INSPECTOR_MIN_CHAT_WIDTH}
           owner={<><span className="pane-chip" data-active="true">{frontIndex + 1}</span><span className="inspector-owner-title">{maskedCredentialTitle(front.title)}</span></>}
         />
       )}

@@ -143,6 +143,17 @@ describe('the conversation inspector beside the chat', () => {
     expect(clampSidePanelRatio(0.33, 0.27, 0.48)).toBe(0.33)
   })
 
+  it('keeps room for both split columns beside the inspector', () => {
+    const split = inspectorPanelLimits(1080, 12, 812)
+    expect(split.overlay).toBe(false)
+    expect(split.availableWidth).toBe(1068)
+    expect(split.minRatio).toBeCloseTo(220 / 1068)
+    expect(split.maxRatio).toBeCloseTo((1068 - 812) / 1068)
+    expect(Math.round(split.maxRatio * 1068)).toBe(256)
+    expect(inspectorPanelLimits(1044, 12, 812).overlay).toBe(false)
+    expect(inspectorPanelLimits(1043, 12, 812).overlay).toBe(true)
+  })
+
   it('stops the inspector drag where the chat would drop below 500px', () => {
     const limits = inspectorPanelLimits(976, 12)
     expect(sidePanelRatioAtPointer(540, 0, 976, 12, limits.minRatio, limits.maxRatio)).toBeCloseTo(430 / 964)
