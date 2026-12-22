@@ -7414,7 +7414,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* A block so a wide table scrolls by itself; as wide as its columns, so the frame hugs them. */
 .chat-markdown table { display: block; width: max-content; max-width: 100%; margin: 0.6em 0; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); border-collapse: separate; border-spacing: 0; }
 .chat-markdown th,
-.chat-markdown td { padding: 8px 12px; text-align: left; vertical-align: top; }
+.chat-markdown td { padding: 8px 10px; text-align: left; vertical-align: top; }
+/* Words and links in a table cell stay whole; a column that cannot hold them widens the table,
+   which scrolls sideways, instead of splitting "GitHub" across two lines. */
+.chat-markdown td { overflow-wrap: normal; word-break: normal; }
+.chat-markdown table a { white-space: nowrap; }
 .chat-markdown th { background: var(--fill); font-weight: 600; white-space: nowrap; }
 .chat-markdown td { border-top: 1px solid var(--border); }
 .chat-markdown a,
@@ -9986,12 +9990,16 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 /* The browser panel: the strip of tabs as its top bar, the address, the page, a status line. The
    page is a native view main places over the stage; the stage marks where, and frames a tab held
    at a size of its own. */
-.browser-side-header { padding-left: 8px; }
+.browser-side-header { padding-left: 8px; container-type: inline-size; }
 .browser-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .browser-tab-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.browser-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.browser-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .browser-tabs::-webkit-scrollbar { display: none; }
-.browser-tab { display: flex; align-items: center; flex: 0 1 180px; min-width: 64px; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+/* In a dock only 320–460px wide the active tab takes the larger share and other tabs trade their
+   favicon for more title characters; every tab keeps at least its readable minimum. */
+.browser-tab { display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+.browser-tab[data-active] { flex-grow: 1.6; }
+.browser-tab:not([data-active]) { flex-grow: 1; }
 .browser-tab:hover { background: var(--fill); }
 .browser-tab[data-active] { background: var(--surface-muted); color: var(--text); }
 .browser-tab [role='tab'] { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 2px 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--ui-control-size); cursor: pointer; }
@@ -10004,9 +10012,16 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tab[data-active] .browser-tab-name { font-weight: 500; }
 .browser-tab[data-loading] .browser-tab-name { font-style: italic; }
 .browser-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; }
+.browser-tab-close { width: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.browser-tab:hover .browser-tab-close,
+.browser-tab:focus-within .browser-tab-close,
+.browser-tab[data-active] .browser-tab-close { width: 18px; opacity: 1; pointer-events: auto; }
 .browser-tab-close svg { width: 11px; height: 11px; }
 .browser-tab-close:hover { background: var(--fill-2); color: var(--text); }
 .browser-tab-add { flex-shrink: 0; margin-left: 2px; }
+@container (max-width: 459px) {
+  .browser-tab:not([data-active]) .browser-tab-icon { display: none; }
+}
 .browser-address { display: flex; align-items: center; gap: 2px; padding: 8px 8px; border-bottom: 1px solid var(--border); }
 /* The native page covers anything drawn below the address bar. */
 .browser-address [data-tooltip]::after { top: auto; bottom: calc(100% + 6px); }
@@ -12045,6 +12060,15 @@ button.squad-member-main { cursor: pointer; }
 .chat-options > :is(.chat-picker, .chat-add-button, .chat-input-button) { flex-shrink: 0; }
 .chat-options > .chat-picker { max-width: min(220px, 100%); }
 .chat-options .chat-dock-spacer { flex: 1 1 12px; }
+/* In a conversation the toolbar stays on one row as the column narrows: the agent and model
+   names give up width (ellipsized, with their full value in the menu) before the permission
+   choice, the send button or the row itself wraps. Compact helpers and drafts keep their own
+   wrapping. */
+.chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options { flex-wrap: nowrap; }
+.chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker { flex-shrink: 1; }
+.chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker:has(+ .chat-dock-spacer) { flex-shrink: 0; }
+.chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-picker:has(+ .chat-picker) { flex-shrink: 0.35; }
+.chat-view[data-conversation-id]:not([data-variant='compact']) .chat-options > .chat-dock-spacer { flex: 1 1 0; min-width: 0; }
 .chat-options .chat-picker, .chat-options .chat-options-note, .chat-options .segmented button {
   font-family: var(--ui-font-family, var(--font));
   font-size: var(--ui-control-size);

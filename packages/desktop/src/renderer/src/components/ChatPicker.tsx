@@ -2,7 +2,7 @@
 import './chat-picker-avatar.css'
 import { t } from '../i18n'
 import type { ChatModel } from '@antumi/protocol'
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ContextMenu, type MenuPoint } from './ContextMenu'
 import { CheckIcon, ChevronDownIcon } from './icons'
 
@@ -42,7 +42,9 @@ function PickerShell({ id, label, spoken, tone, disabled, title, align, placemen
   children: (close: () => void) => ReactNode
 }) {
   const button = useRef<HTMLButtonElement>(null)
+  const valueRef = useRef<HTMLSpanElement>(null)
   const [at, setAt] = useState<MenuPoint | null>(null)
+  const [clipped, setClipped] = useState(false)
   const close = useCallback(() => {
     setAt(null)
     onClose?.()
@@ -53,6 +55,20 @@ function PickerShell({ id, label, spoken, tone, disabled, title, align, placemen
     onOpen?.()
     setAt({ x: align === 'end' ? box.right : box.left, y: placement === 'above' ? box.top : box.bottom + 4 })
   }
+  // A name squeezed by a narrow composer still says what it is on hover.
+  const measure = () => {
+    const node = valueRef.current
+    if (node) setClipped(node.scrollWidth > node.clientWidth + 1)
+  }
+  // Measured before the first hover too, so the tooltip is already registered when the pointer lands.
+  useEffect(() => {
+    const node = valueRef.current
+    if (!node || iconOnly) return
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [value, iconOnly])
   return (
     <>
       <button
@@ -62,15 +78,18 @@ function PickerShell({ id, label, spoken, tone, disabled, title, align, placemen
         className={iconOnly ? 'tool-button' : 'chat-picker'}
         data-tone={tone}
         data-size={size}
-        data-tooltip={iconOnly && !at ? spoken : undefined}
+        data-tooltip={iconOnly && !at ? spoken : !iconOnly && clipped && at === null && !title ? spoken : undefined}
+        data-tooltip-side={iconOnly ? undefined : 'top'}
         aria-haspopup="menu"
         aria-expanded={at !== null}
         aria-label={spoken}
         title={title}
         disabled={disabled}
         onClick={() => (at ? close() : open())}
+        onPointerEnter={measure}
+        onFocus={measure}
       >
-        {iconOnly ? value : <><span className="chat-picker-value">{value}</span><ChevronDownIcon /></>}
+        {iconOnly ? value : <><span ref={valueRef} className="chat-picker-value">{value}</span><ChevronDownIcon /></>}
       </button>
       {at && (
         <ContextMenu at={at} align={align} above={placement === 'above'} trigger={button.current} width={size === 'field' ? button.current?.getBoundingClientRect().width : undefined} label={label} onClose={close}>

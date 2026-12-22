@@ -35,7 +35,7 @@ export function AgentPicker({
   const recommended = useRecommendation(installed)?.agent
   return (
     <ChatPicker
-      label="Agent"
+      label={t('AgentPicker.label')}
       hideHeading
       value={agent ?? ''}
       placeholder={t('AgentPicker.chooseAgent')}

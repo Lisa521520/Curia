@@ -1215,6 +1215,10 @@ export const MESSAGES = {
     "zh": "Agent 默认模型",
     "en": "Agent default model"
   },
+  "AgentPicker.label": {
+    "zh": "智能体",
+    "en": "Agent"
+  },
   "AgentPicker.chooseAgent": {
     "zh": "选择 Agent",
     "en": "Choose Agent"

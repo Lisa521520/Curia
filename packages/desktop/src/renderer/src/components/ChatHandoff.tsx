@@ -138,7 +138,7 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
     && accountsSupported(conversation.agent) && accountsOf(accounts, conversation.agent).filter((each) => each.signedIn || each.id === account).length >= 2)
   return (
     <ChatPicker
-      label="Agent"
+      label={t('AgentPicker.label')}
       hideHeading
       value={target?.agent ?? from}
       placeholder={agentLabel(from)}
