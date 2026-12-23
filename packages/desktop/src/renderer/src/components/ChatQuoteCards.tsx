@@ -68,6 +68,8 @@ export function QuotePreview({ quotes, onNote, onText, onRemove, onClear, onDone
   return (
     <div className="chat-quote-preview menu-anchor">
       <button type="button" className="chat-quote-preview-trigger" aria-haspopup="dialog" aria-expanded={open}
+        aria-label={t('ChatQuoteCards.showQuotedPassages', { count: quotes.length })}
+        title={t('ChatQuoteCards.showQuotedPassages', { count: quotes.length })}
         onClick={() => open ? close() : setOpen(true)}>
         <QuoteIcon />{count}
       </button>

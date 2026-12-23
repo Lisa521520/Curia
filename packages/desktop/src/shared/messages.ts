@@ -28,6 +28,7 @@ export const MESSAGES = {
   "ComposerStats.contextTools": { "zh": "工具定义", "en": "Tool definitions" },
   "ComposerStats.contextMessages": { "zh": "对话消息", "en": "Messages" },
   "ChatQuoteCards.annotationsCount": { "zh": "{count} 条注释", "en": "Annotations ({count})" },
+  "ChatQuoteCards.showQuotedPassages": { "zh": "查看 {count} 条引用与注释", "en": "Show {count} quoted passages and notes" },
   "ChatQuoteCards.selectedText": { "zh": "所选文本", "en": "Selected text" },
   "ChatQuoteCards.editSelectedText": { "zh": "编辑所选文本", "en": "Edit selected text" },
   "ChatQuoteCards.clearAnnotations": { "zh": "清除所有注释", "en": "Clear all annotations" },
