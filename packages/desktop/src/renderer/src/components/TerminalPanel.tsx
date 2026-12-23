@@ -85,6 +85,9 @@ function tabTitle(terminal: Terminal, owner: string | null): string {
   return `${terminal.conversationId ? t('TerminalPanel.agentRun', { value1: owner ?? t('BrowserPanel.conversation') }) : ''}${terminal.command}\n${terminal.cwd}${ended}`
 }
 
+const terminalTabId = (terminalId: string) => `terminal-tab-${terminalId}`
+const TERMINAL_TABPANEL_ID = 'terminal-panel-tabpanel'
+
 // The app's own terminals: the user's shells, and commands agents run where the user can watch.
 // The dock puts them below the browser when both are open. Hiding the panel leaves them running in
 // the daemon; closing a tab ends what runs in it.
@@ -134,6 +137,8 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
                 <button
                   type="button"
                   role="tab"
+                  id={terminalTabId(terminal.id)}
+                  aria-controls={TERMINAL_TABPANEL_ID}
                   data-terminal-id={terminal.id}
                   tabIndex={terminal.id === active?.id ? 0 : -1}
                   aria-selected={terminal.id === active?.id}
@@ -169,7 +174,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
           <CloseIcon />
         </button>
       </header>
-      <div className="terminal-panel-body" data-ended={active?.exited || undefined}>
+      <div className="terminal-panel-body" id={TERMINAL_TABPANEL_ID} role="tabpanel" aria-labelledby={active ? terminalTabId(active.id) : undefined} data-ended={active?.exited || undefined}>
         {active ? (
           <>
             <SessionTerminal key={active.sessionId} sessionId={active.sessionId} ended={Boolean(active.exited)} selectionAction={(dismiss) => <QuoteSelection terminal={active} dismiss={dismiss} />} />

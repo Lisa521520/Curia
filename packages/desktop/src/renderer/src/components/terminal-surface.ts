@@ -52,9 +52,11 @@ export function terminalSelection(sessionId: string): string {
   return shown.get(sessionId)?.getSelection() ?? ''
 }
 
-// Puts the keyboard back in a session's terminal, after a tab click or a closed neighbour.
+// Puts the keyboard back in a session's terminal, after a tab click or a closed neighbour. An
+// ended command terminal is read-only and must not steal focus from the tab strip.
 export function focusTerminal(sessionId: string): void {
-  shown.get(sessionId)?.focus()
+  const term = shown.get(sessionId)
+  if (term && !term.options.disableStdin) term.focus()
 }
 
 // A buffer line's text and, for each UTF-16 unit, the cell column it occupies: a wide character
