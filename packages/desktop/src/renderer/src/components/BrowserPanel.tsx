@@ -150,6 +150,18 @@ export function BrowserTabStrip() {
     })
   }
   const rightCount = menu ? tabs.findIndex((each) => each.id === menu.tab.id) : -1
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || tabs.length === 0) return
+    const index = tabs.findIndex((each) => each.id === selectedId)
+    if (index < 0) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? tabs[0]
+      : event.key === 'End' ? tabs.at(-1)
+        : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
+    if (!next) return
+    selectBrowserTab(ALL_TABS, next.id)
+    requestAnimationFrame(() => { strip.current?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(next.id)}"] [role="tab"]`)?.focus() })
+  }
   return (
     <>
     <div className="browser-tab-strip">
@@ -159,6 +171,7 @@ export function BrowserTabStrip() {
       aria-label={t('chatTools.tabs')}
       ref={strip}
       data-dragging={dragging || undefined}
+      onKeyDown={onTabKey}
       // Double-clicking empty tab-bar space opens a tab, as a browser does.
       onDoubleClick={(event) => { if (event.target === event.currentTarget) void openUserBrowserTab() }}
     >
@@ -183,12 +196,18 @@ export function BrowserTabStrip() {
           onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
           onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); close(each.id) } }}
           onContextMenu={(event) => openMenu(event, each)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+            event.preventDefault()
+            const bounds = event.currentTarget.getBoundingClientRect()
+            setMenu({ tab: each, at: { x: bounds.left + 12, y: bounds.bottom } })
+          }}
         >
-          <button type="button" role="tab" aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={(event) => { if (suppressClick.current) { event.preventDefault(); return } selectBrowserTab(ALL_TABS, each.id) }}>
+          <button type="button" role="tab" tabIndex={each.id === selectedId ? 0 : -1} aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={(event) => { if (suppressClick.current) { event.preventDefault(); return } selectBrowserTab(ALL_TABS, each.id) }}>
             <span className="browser-tab-icon" aria-hidden="true">{agent ? <AgentIcon agent={agent} /> : <GlobeIcon />}</span>
             <span className="browser-tab-name">{tabName(each)}</span>
           </button>
-          <button type="button" className="browser-tab-close" aria-label={t('BrowserPanel.closeTab', { value1: tabName(each) })} onClick={() => close(each.id)}>
+          <button type="button" className="browser-tab-close" tabIndex={each.id === selectedId ? 0 : -1} aria-label={t('BrowserPanel.closeTab', { value1: tabName(each) })} onClick={() => close(each.id)}>
             <CloseIcon />
           </button>
         </div>
