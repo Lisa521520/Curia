@@ -106,44 +106,84 @@ export type RpcConnection = RpcClient & {
 }
 
 // client: what the connection is to be held to from its first call on (see system.hello).
+const DEFAULT_CONNECT_TIMEOUT_MS = 10_000
+
 export function connectRpc(
-  url: string, client?: RpcParams<'system.hello'>['client'], options?: Pick<RpcParams<'system.hello'>, 'historyDesktop'> & { signal?: AbortSignal }
+  url: string, client?: RpcParams<'system.hello'>['client'], options?: Pick<RpcParams<'system.hello'>, 'historyDesktop'> & { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<RpcConnection> {
   return new Promise((resolve, reject) => {
     const signal = options?.signal
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
     signal?.throwIfAborted()
     const socket = new WebSocket(url)
-    const abort = () => {
-      socket.close()
-      reject(signal?.reason)
-    }
-    signal?.addEventListener('abort', abort, { once: true })
     const rpc = createRpcClient((frame) => socket.send(frame))
     let markClosed: () => void = () => {}
     const closed = new Promise<void>((r) => (markClosed = r))
     let opened = false
+    let settled = false
+    let attemptTimer: ReturnType<typeof setTimeout> | undefined
+    const clearAttemptTimer = () => {
+      if (attemptTimer !== undefined) clearTimeout(attemptTimer)
+      attemptTimer = undefined
+    }
+    const closeSocket = () => {
+      try { socket.close() } catch { /* already closed */ }
+    }
+    const abort = () => {
+      clearAttemptTimer()
+      signal?.removeEventListener('abort', abort)
+      if (!settled) {
+        settled = true
+        const reason = signal?.reason
+        rpc.failAll(reason instanceof Error ? reason : new Error(String(reason)))
+        reject(reason)
+      }
+      closeSocket()
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    // One budget covers both opening the socket and validating system.hello.
+    attemptTimer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      clearAttemptTimer()
+      signal?.removeEventListener('abort', abort)
+      const error = new Error(`Curia core connection timed out after ${timeoutMs} ms`)
+      rpc.failAll(error)
+      reject(error)
+      closeSocket()
+    }, timeoutMs)
 
     socket.onmessage = (event) => rpc.receive(String(event.data))
     socket.onclose = () => {
+      clearAttemptTimer()
       signal?.removeEventListener('abort', abort)
       rpc.failAll(new Error('connection closed'))
       markClosed()
-      if (!opened) {
+      if (!opened && !settled) {
+        settled = true
         reject(new Error(`cannot connect to Curia core`))
       }
     }
     socket.onopen = async () => {
+      if (settled) return
       opened = true
       try {
         const hello = await rpc.call('system.hello', { protocolVersion: PROTOCOL_VERSION, ...(client ? { client } : {}), ...(options?.historyDesktop ? { historyDesktop: options.historyDesktop } : {}) })
+        if (settled) return
         if (hello.protocolVersion !== PROTOCOL_VERSION) {
           throw new Error(
             `protocol mismatch: client ${PROTOCOL_VERSION}, core ${hello.protocolVersion}`
           )
         }
+        settled = true
+        clearAttemptTimer()
         resolve({ ...rpc, close: () => socket.close(), closed, features: hello.features ?? [], ...(hello.home ? { home: hello.home } : {}), ...(hello.worktreesDefault ? { worktreesDefault: hello.worktreesDefault } : {}) })
       } catch (error) {
-        socket.close()
+        if (settled) return
+        settled = true
+        clearAttemptTimer()
+        signal?.removeEventListener('abort', abort)
+        closeSocket()
         reject(error instanceof Error ? error : new Error(String(error)))
       }
     }

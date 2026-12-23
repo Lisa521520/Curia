@@ -76,7 +76,7 @@ describe('findSshBackendPlace', () => {
     expect(await find(host)).toEqual({
       ok: true,
       archive: ARCHIVE,
-      place: { destination: 'dev@box', node: '/usr/local/bin/node', home: '/home/dev', path: '/usr/local/bin:/usr/bin', dir: `/home/dev/.antumi-lite/backend/0.22.0-${'a'.repeat(12)}` }
+      place: { destination: 'dev@box', node: '/usr/local/bin/node', home: '/home/dev', path: '/usr/local/bin:/usr/bin', dir: `/home/dev/.antumi-lite/backend/0.22.0-${'a'.repeat(12)}`, buildId: ARCHIVE.sha256 }
     })
   })
 

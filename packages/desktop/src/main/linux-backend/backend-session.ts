@@ -13,7 +13,7 @@ export type BackendStart<P, E> = { ok: true; place: P; endpoint: CoreEndpoint } 
 export type BackendSessionParts<O, P, E> = {
   ensure(options: O): Promise<BackendStart<P, E>>
   coreEndpoint(place: P): Promise<CoreEndpoint | null>
-  replaceDaemon(place: P, version: string): Promise<void>
+  replaceDaemon(place: P, version: string, options: O): Promise<void>
   link(place: P, log?: (line: string) => void): { connect(ends: BackendLinkEnds): Promise<boolean>; corePort(): number | null; socksPort?(): Promise<number>; stop(): void }
   now(): number
 }
@@ -95,7 +95,7 @@ export class BackendSession<O extends BackendSessionOptions, P extends LinuxBack
   }
 
   async replaceOldDaemon(): Promise<void> {
-    if (this.place && !this.stopped) await this.parts.replaceDaemon(this.place, this.options.version)
+    if (this.place && !this.stopped) await this.parts.replaceDaemon(this.place, this.options.version, this.options)
   }
 
   // Lets go of the tunnel; daemon and core run on, as they do when a local app quits.

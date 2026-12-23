@@ -32,7 +32,11 @@ const awake = new AwakeService()
 const host = createSessionHost((event) => {
   const line = `${JSON.stringify(event)}\n`
   clients.forEach((client) => client.write(line))
-}, awake, { version: packageJson.version, leave: () => shutdown() })
+}, awake, {
+  version: packageJson.version,
+  ...(process.env.ANTUMI_BACKEND_BUILD ? { buildId: process.env.ANTUMI_BACKEND_BUILD } : {}),
+  leave: () => shutdown()
+})
 
 async function dispatch<M extends DaemonMethod>(method: M, raw: unknown): Promise<DaemonResult<M>> {
   const result = await host.handlers[method](daemonSchemas[method].params.parse(raw))

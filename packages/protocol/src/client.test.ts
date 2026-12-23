@@ -99,4 +99,50 @@ describe('connectRpc', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it.each([
+    { behavior: 'never opens', open: false },
+    { behavior: 'ignores system.hello', open: true }
+  ])('times out when the socket $behavior', async ({ open }) => {
+    vi.useFakeTimers()
+    let socket: Socket | undefined
+    class Socket {
+      onopen?: () => void
+      onmessage?: (event: { data: string }) => void
+      onclose?: () => void
+      readonly sent: Array<{ id: number; method: string }> = []
+      closed = false
+
+      constructor() {
+        socket = this
+        if (open) queueMicrotask(() => this.onopen?.())
+      }
+
+      send(frame: string) {
+        this.sent.push(JSON.parse(frame))
+      }
+
+      close() {
+        this.closed = true
+        this.onclose?.()
+      }
+    }
+    vi.stubGlobal('WebSocket', Socket)
+    try {
+      const attempt = connectRpc('ws://localhost', undefined, { timeoutMs: 1000 })
+      const rejection = expect(attempt).rejects.toThrow('Curia core connection timed out after 1000 ms')
+      await Promise.resolve()
+      expect(socket?.sent.map((request) => request.method)).toEqual(open ? ['system.hello'] : [])
+      await vi.advanceTimersByTimeAsync(1000)
+      await rejection
+      expect(socket?.closed).toBe(true)
+      if (!open) {
+        socket?.onopen?.()
+        expect(socket?.sent).toEqual([])
+      }
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
+  })
 })

@@ -25,7 +25,7 @@ export type BackendControlOptions = {
   coreRunning?: () => Promise<boolean>
 }
 
-export const BACKEND_CONTROL_USAGE = 'usage: backend-control prepare <version> [--keep-newer] | replace-daemon <version> [--keep-newer] | endpoint | check'
+export const BACKEND_CONTROL_USAGE = 'usage: backend-control prepare <version> [buildId] [--keep-newer] | replace-daemon <version> [buildId] [--keep-newer] | endpoint | check'
 
 // One command of backend-control (backend-control-main.ts): the answer to print, or why the
 // arguments make no command.
@@ -35,9 +35,15 @@ export async function backendControl(args: string[], options: BackendControlOpti
   const keepNewer = (command === 'prepare' || command === 'replace-daemon') && given.at(-1) === '--keep-newer'
   const rest = keepNewer ? given.slice(0, -1) : given
   const rule = { keepNewer }
-  if (command === 'prepare' && rest.length === 1 && rest[0]) return { answer: { start: await backendToStart(rest[0], options.home, rule) } }
+  if (command === 'prepare' && (rest.length === 1 || rest.length === 2) && rest[0] && (rest.length === 1 || rest[1])) {
+    const target = rest[1] ? { ...rule, buildId: rest[1] } : rule
+    return { answer: { start: await backendToStart(rest[0], options.home, target) } }
+  }
   // As replaceOldDaemon in the desktop app: a daemon to start once an older one left, or none runs.
-  if (command === 'replace-daemon' && rest.length === 1 && rest[0]) return { answer: { start: (await daemonToStart(rest[0], options.home, rule)) ? ['daemon'] : [] } }
+  if (command === 'replace-daemon' && (rest.length === 1 || rest.length === 2) && rest[0] && (rest.length === 1 || rest[1])) {
+    const target = rest[1] ? { ...rule, buildId: rest[1] } : rule
+    return { answer: { start: (await daemonToStart(rest[0], options.home, target)) ? ['daemon'] : [] } }
+  }
   if (command === 'endpoint' && rest.length === 0) {
     const endpoint = await runningCore(options.home)
     return { answer: endpoint ? { endpoint } : { endpoint: null, coreRunning: await (options.coreRunning ?? coreBesideRuns)() } }

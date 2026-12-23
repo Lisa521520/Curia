@@ -78,8 +78,8 @@ export function wslCoreEndpoint(place: WslBackendPlace, host: WslHost = nodeWslH
 }
 
 // The daemon of another build, replaced once it runs nothing: replaceOldDaemon() for the distro.
-export function replaceOldWslDaemon(place: WslBackendPlace, version: string, host: WslHost = nodeWslHost): Promise<void> {
-  return replaceOldLinuxDaemon(wslTarget(place.distro, host), place, version)
+export function replaceOldWslDaemon(place: WslBackendPlace, version: string, host: WslHost = nodeWslHost, buildId?: string): Promise<void> {
+  return replaceOldLinuxDaemon(wslTarget(place.distro, host), place, version, false, buildId)
 }
 
 // ensureBackend() for the distro: installs this build's backend if it is not there, asks an older

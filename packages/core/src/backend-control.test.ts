@@ -23,14 +23,14 @@ afterEach(async () => {
 
 // A core.json naming a port whose authenticated RPC answers system.hello, for a core of this
 // version and pid.
-async function fakeCore(version: string, pid: number): Promise<number> {
+async function fakeCore(version: string, pid: number, buildId?: string): Promise<number> {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
   server.on('connection', (socket) => {
     socket.on('error', () => {})
     socket.on('message', (data) => {
       const frame = JSON.parse(data.toString())
-      socket.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { protocolVersion: 1, serverVersion: version, features: [] } }))
+      socket.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { protocolVersion: 1, serverVersion: version, ...(buildId ? { buildId } : {}), features: [] } }))
     })
   })
   cleanup.push(async () => {
@@ -39,18 +39,18 @@ async function fakeCore(version: string, pid: number): Promise<number> {
   })
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('no port')
-  await writeCoreEndpoint({ port: address.port, token: 't', pid, protocolVersion: 1, version }, home)
+  await writeCoreEndpoint({ port: address.port, token: 't', pid, protocolVersion: 1, version, ...(buildId ? { buildId } : {}) }, home)
   return address.port
 }
 
 // A daemon of this version that answers info and leaves when asked to retire, as an idle one does.
-async function fakeDaemon(version: string): Promise<void> {
+async function fakeDaemon(version: string, buildId?: string): Promise<void> {
   const server = net.createServer((socket) => {
     socket.on('error', () => {})
     socket.on('data', (chunk: Buffer) => {
       for (const line of chunk.toString().split('\n').filter(Boolean)) {
         const { id, method } = JSON.parse(line)
-        if (method === 'info') socket.write(`${JSON.stringify({ id, result: { version, pid: 1 } })}\n`)
+        if (method === 'info') socket.write(`${JSON.stringify({ id, result: { version, pid: 1, ...(buildId ? { buildId } : {}) } })}\n`)
         if (method === 'retire') {
           socket.end(`${JSON.stringify({ id, result: { retired: true, live: 0 } })}\n`)
           server.close()
@@ -66,6 +66,7 @@ async function fakeDaemon(version: string): Promise<void> {
 describe('backendControl', () => {
   it('names what to start', async () => {
     expect(await backendControl(['prepare', '2.0.0'], { home })).toEqual({ answer: { start: ['daemon', 'core'] } })
+    expect(await backendControl(['prepare', '2.0.0', 'archive-b'], { home })).toEqual({ answer: { start: ['daemon', 'core'] } })
   })
 
   it('names a daemon to start once an older one left, or when none runs', async () => {
@@ -79,6 +80,11 @@ describe('backendControl', () => {
     await fakeDaemon('3.0.0')
     expect(await backendControl(['replace-daemon', '2.0.0', '--keep-newer'], { home })).toEqual({ answer: { start: [] } })
     expect(await backendControl(['prepare', '2.0.0', '--keep-newer'], { home })).toEqual({ answer: { start: ['core'] } })
+  })
+
+  it('accepts an archive build for same-version daemon replacement', async () => {
+    await fakeDaemon('2.0.0', 'archive-a')
+    expect(await backendControl(['replace-daemon', '2.0.0', 'archive-b'], { home })).toEqual({ answer: { start: ['daemon'] } })
   })
 
   it('gives the running core, or null', async () => {
@@ -122,7 +128,7 @@ describe('backendControl', () => {
   })
 
   it('refuses anything else', async () => {
-    for (const args of [[], ['prepare'], ['prepare', ''], ['prepare', '1', '2'], ['prepare', '--keep-newer'], ['endpoint', '--keep-newer'], ['replace-daemon'], ['replace-daemon', '1', '2'], ['endpoint', 'x'], ['check', 'x'], ['start']]) {
+    for (const args of [[], ['prepare'], ['prepare', ''], ['prepare', '1', '2', '3'], ['prepare', '--keep-newer'], ['endpoint', '--keep-newer'], ['replace-daemon'], ['replace-daemon', '1', '2', '3'], ['endpoint', 'x'], ['check', 'x'], ['start']]) {
       expect(await backendControl(args, { home })).toEqual({ usage: BACKEND_CONTROL_USAGE })
     }
   })

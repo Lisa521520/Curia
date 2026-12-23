@@ -18,8 +18,8 @@ const realParts: WslSessionParts = {
   ensure: (options) => ensureWslBackend(options),
   coreEndpoint: (place) => wslCoreEndpoint(place),
   // A check on a timer must not start a distro the user stopped: only one that runs is asked.
-  replaceDaemon: async (place, version) => {
-    if ((await isDistroRunning(place.distro)) === 'running') await replaceOldWslDaemon(place, version)
+  replaceDaemon: async (place, version, options) => {
+    if ((await isDistroRunning(place.distro)) === 'running') await replaceOldWslDaemon(place, version, undefined, options.archive.sha256)
   },
   link: (place, log) => new WslLink(place, log ? { log } : {}),
   now: () => Date.now()

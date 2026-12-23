@@ -48,6 +48,7 @@ async function gone(proc: ChildProcess): Promise<boolean> {
 type FakeDaemon = {
   version: string
   pid?: number
+  buildId?: string
   // Sessions it still runs; with none it leaves when asked to retire.
   live?: number
   blockers?: { sessionId: string; agent?: 'claude' }[]
@@ -74,7 +75,7 @@ async function fakeDaemon(fake: FakeDaemon): Promise<{ asked: string[] }> {
         asked.push(method)
         socket.write(`${JSON.stringify({ event: 'exit', sessionId: 'other', exitCode: 0 })}\n`)
         const reply = (body: object) => socket.write(`${JSON.stringify({ id, ...body })}\n`)
-        if (method === 'info') reply({ result: { version: fake.version, ...(fake.pid === undefined ? {} : { pid: fake.pid }) } })
+        if (method === 'info') reply({ result: { version: fake.version, ...(fake.pid === undefined ? {} : { pid: fake.pid }), ...(fake.buildId ? { buildId: fake.buildId } : {}) } })
         else if (method === 'retire' && fake.knowsRetire !== false) {
           const live = fake.live ?? 0
           reply({ result: live === 0 ? { retired: true, live } : { retired: false, live, ...(fake.blockers ? { blockers: fake.blockers } : {}) } })
@@ -111,7 +112,7 @@ function textFrame(value: unknown): Buffer {
 // A minimal authenticated core: enough of the RPC WebSocket for system.hello. With listening
 // false the core.json names a port nothing answers on; withholdHello keeps a real WebSocket open
 // without answering hello, as a busy core does.
-async function fakeCore(version: string | undefined, pid: number, listening = true, options: { served?: string; stored?: string; withholdHello?: boolean } = {}): Promise<void> {
+async function fakeCore(version: string | undefined, pid: number, listening = true, options: { served?: string; stored?: string; withholdHello?: boolean; buildId?: string } = {}): Promise<void> {
   const served = options.served ?? 't'
   const stored = options.stored ?? served
   const sockets = new Set<import('node:net').Socket>()
@@ -169,7 +170,7 @@ async function fakeCore(version: string | undefined, pid: number, listening = tr
         if (opcode !== 1) continue
         const frame = JSON.parse(payload.toString('utf8'))
         if (frame.method === 'system.hello' && !options.withholdHello) {
-          socket.write(textFrame({ jsonrpc: '2.0', id: frame.id, result: { protocolVersion: 1, serverVersion: version ?? '1.0.0', features: [] } }))
+          socket.write(textFrame({ jsonrpc: '2.0', id: frame.id, result: { protocolVersion: 1, serverVersion: version ?? '1.0.0', ...(options.buildId ? { buildId: options.buildId } : {}), features: [] } }))
         }
       }
     })
@@ -184,7 +185,7 @@ async function fakeCore(version: string | undefined, pid: number, listening = tr
       await new Promise<void>((resolve) => server.close(() => resolve()))
     })
   } else await new Promise<void>((resolve) => server.close(() => resolve()))
-  await writeCoreEndpoint({ port: address.port, token: stored, pid, protocolVersion: 1, ...(version === undefined ? {} : { version }) }, home)
+  await writeCoreEndpoint({ port: address.port, token: stored, pid, protocolVersion: 1, ...(version === undefined ? {} : { version }), ...(options.buildId ? { buildId: options.buildId } : {}) }, home)
 }
 
 // Something else listening on the port a stale core.json names; hang keeps the socket open without
@@ -561,6 +562,31 @@ describe('core replacement checks the endpoint before signalling its pid', () =>
     expect(await backendToStart(APP, home)).toEqual(['daemon', 'core'])
     expect(await gone(core.proc)).toBe(true)
     expect(await readCoreEndpoint(home)).toBeNull()
+  })
+
+  it('replaces a same-version core from another archive, and reuses the target build', async () => {
+    const core = await child()
+    await fakeCore(APP, core.pid, true, { buildId: 'archive-a' })
+    expect(await backendToStart(APP, home, { buildId: 'archive-b' })).toEqual(['daemon', 'core'])
+    expect(await gone(core.proc)).toBe(true)
+    await fakeCore(APP, process.pid, true, { buildId: 'archive-b' })
+    expect(await backendToStart(APP, home, { buildId: 'archive-b' })).toEqual(['daemon'])
+  })
+
+  it('upgrades a same-version core that predates build ids', async () => {
+    const core = await child()
+    await fakeCore(APP, core.pid)
+    expect(await backendToStart(APP, home, { buildId: 'archive-b' })).toEqual(['daemon', 'core'])
+    expect(await gone(core.proc)).toBe(true)
+  })
+
+  it('replaces the core without stopping a busy daemon of another archive', async () => {
+    const core = await child()
+    await fakeDaemon({ version: APP, buildId: 'archive-a', live: 1 })
+    await fakeCore(APP, core.pid, true, { buildId: 'archive-a' })
+    expect(await backendToStart(APP, home, { buildId: 'archive-b' })).toEqual(['core'])
+    expect(await gone(core.proc)).toBe(true)
+    expect(await daemonPresence(home)).toBe('there')
   })
 
   it('does not stop an unrelated pid when stopping for install', async () => {

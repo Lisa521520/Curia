@@ -13,11 +13,11 @@ import { compareVersions } from '../version-order'
 // How an app treats a backend of another build. One app per home (this machine, a WSL distro)
 // replaces any. A server several computers reach keeps one newer than the asking app: replacing
 // it would have two apps of different versions take turns at it (docs/REMOTE.md 版本).
-export type ReplaceRule = { keepNewer?: boolean }
+export type ReplaceRule = { keepNewer?: boolean; buildId?: string }
 
 // Whether the app of `version` replaces what runs at `running`.
-function replaces(running: string | undefined, version: string, rule: ReplaceRule): boolean {
-  if (running === version) return false
+function replaces(running: string | undefined, buildId: string | undefined, version: string, rule: ReplaceRule): boolean {
+  if (running === version) return rule.buildId !== undefined && buildId !== rule.buildId
   return !rule.keepNewer || running === undefined || compareVersions(running, version) < 0
 }
 
@@ -29,7 +29,7 @@ function replaces(running: string | undefined, version: string, rule: ReplaceRul
 // answer system.hello, so nothing is stopped until it has.
 const CORE_HELLO_TIMEOUT_MS = 1500
 const CORE_HANDSHAKE_TIMEOUT_MS = 1000
-const CoreHello = z.object({ protocolVersion: z.number().int().positive(), serverVersion: z.string() })
+const CoreHello = z.object({ protocolVersion: z.number().int().positive(), serverVersion: z.string(), buildId: z.string().optional() })
 const CoreReply = z.object({ id: z.unknown(), result: z.unknown().optional(), error: z.unknown().optional() })
 
 type CoreProbe = 'core' | 'stale' | 'unknown'
@@ -89,6 +89,7 @@ function probeHello(endpoint: CoreEndpoint): Promise<HelloProbe> {
       const hello = CoreHello.safeParse(reply.data.result)
       if (reply.data.error !== undefined || !hello.success ||
           hello.data.protocolVersion !== endpoint.protocolVersion ||
+          (endpoint.buildId !== undefined && hello.data.buildId !== endpoint.buildId) ||
           (endpoint.version !== undefined && hello.data.serverVersion !== endpoint.version)) {
         settle('mismatch')
         return
@@ -234,7 +235,7 @@ function daemonCall(method: 'info' | 'retire', home?: string): Promise<Record<st
 let reportedBusy: unknown = null
 export async function retireOldDaemon(version: string, home?: string, rule: ReplaceRule = {}): Promise<boolean> {
   const info = await daemonCall('info', home)
-  if (!info || !replaces(typeof info.version === 'string' ? info.version : undefined, version, rule)) return false
+  if (!info || !replaces(typeof info.version === 'string' ? info.version : undefined, typeof info.buildId === 'string' ? info.buildId : undefined, version, rule)) return false
   const answer = await daemonCall('retire', home)
   if (answer?.retired !== true) {
     // Asked every few minutes: say so once per daemon, not each time.
@@ -304,7 +305,7 @@ export async function backendToStart(version: string, home?: string, rule: Repla
   }
   // A core of this build stays, and a newer one where the rule keeps it: it reconnects to a new
   // daemon by itself.
-  if (core.state === 'core' && !replaces(core.endpoint.version, version, rule)) return daemon ? ['daemon'] : []
+  if (core.state === 'core' && !replaces(core.endpoint.version, core.endpoint.buildId, version, rule)) return daemon ? ['daemon'] : []
   if (core.state === 'core' && !await retireCore(core.endpoint, version, home)) {
     console.warn('[antumi] previous core did not stop; keeping it rather than starting a duplicate')
     return daemon ? ['daemon'] : []

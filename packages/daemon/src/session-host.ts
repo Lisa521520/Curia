@@ -67,7 +67,7 @@ const NO_AWAKE: AwakeController = {
 }
 
 // What the daemon is and how it leaves, for info and retire.
-type Lifecycle = { version: string; leave(): void }
+type Lifecycle = { version: string; buildId?: string; leave(): void }
 const NO_LIFECYCLE: Lifecycle = { version: '0.0.0', leave() {} }
 
 export function createSessionHost(emit: (event: DaemonEvent) => void, awake: AwakeController = NO_AWAKE, lifecycle: Lifecycle = NO_LIFECYCLE, processes: () => Promise<ProcessIdentity[]> = readProcessTable): {
@@ -253,7 +253,12 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     info() {
       // clean-pipe: spawnPipeClean, which an agent answering on a chat platform is started with.
       // unset-env: removes Launch.unsetEnv keys before spawning an agent or login terminal.
-      return { version: lifecycle.version, pid: process.pid, features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env'] }
+      return {
+        version: lifecycle.version,
+        pid: process.pid,
+        ...(lifecycle.buildId ? { buildId: lifecycle.buildId } : {}),
+        features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env']
+      }
     },
     retire() {
       if (retiring) return { retired: true, live: 0, blockers: [] }

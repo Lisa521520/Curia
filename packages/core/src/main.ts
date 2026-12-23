@@ -772,7 +772,8 @@ server = await startRpcServer({
 })
 // Windows can briefly hold the previous endpoint open while the desktop polls for this core.
 await writeCoreEndpoint({
-  port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version
+  port: server.port, token, pid: process.pid, protocolVersion: PROTOCOL_VERSION, version: packageJson.version,
+  ...(process.env.ANTUMI_BACKEND_BUILD ? { buildId: process.env.ANTUMI_BACKEND_BUILD } : {})
 }, undefined, (from, to) => renameWhenFree(from, to, process.platform, 2_000))
 mobile.seed(conversations.list(true, true, true))
 await mobile.start(coreUrl({ port: server.port, token }))

@@ -158,8 +158,8 @@ async function install(target: LinuxTarget, place: LinuxBackendPlace, folder: st
 }
 
 // Starts one of them the way launch() in backend.ts does: so that quitting the app never touches it.
-export async function launchLinuxBackend(target: LinuxTarget, place: LinuxBackendPlace, name: 'daemon' | 'core'): Promise<void> {
-  await target.launch(name, [place.node, `${place.dir}/${name}.mjs`], { PATH: place.path, ANTUMI_HOME: `${place.home}/.antumi-lite`, ANTUMI_MCP_JS: `${place.dir}/mcp.mjs` })
+export async function launchLinuxBackend(target: LinuxTarget, place: LinuxBackendPlace, name: 'daemon' | 'core', buildId?: string): Promise<void> {
+  await target.launch(name, [place.node, `${place.dir}/${name}.mjs`], { PATH: place.path, ANTUMI_HOME: `${place.home}/.antumi-lite`, ANTUMI_MCP_JS: `${place.dir}/mcp.mjs`, ...(buildId ? { ANTUMI_BACKEND_BUILD: buildId } : {}) })
 }
 
 // The core serving that machine's home, if one answers there. Null when none does or it could not
@@ -170,9 +170,9 @@ export async function linuxCoreEndpoint(target: LinuxTarget, place: LinuxBackend
 
 // The daemon of another build, replaced once it runs nothing: replaceOldDaemon() for that machine.
 // `keepNewer` for a machine several apps reach, whose newer daemon stays (docs/REMOTE.md 版本).
-export async function replaceOldLinuxDaemon(target: LinuxTarget, place: LinuxBackendPlace, version: string, keepNewer = false): Promise<void> {
-  const { answer } = await control(target, place, Started, ['replace-daemon', version, ...(keepNewer ? ['--keep-newer'] : [])])
-  for (const name of answer?.start ?? []) await launchLinuxBackend(target, place, name)
+export async function replaceOldLinuxDaemon(target: LinuxTarget, place: LinuxBackendPlace, version: string, keepNewer = false, buildId?: string): Promise<void> {
+  const { answer } = await control(target, place, Started, ['replace-daemon', version, ...(buildId ? [buildId] : []), ...(keepNewer ? ['--keep-newer'] : [])])
+  for (const name of answer?.start ?? []) await launchLinuxBackend(target, place, name, buildId)
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -203,10 +203,10 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
   if (!check.answer) return { ok: false, problem: { kind: 'start', detail: said(check.result) } }
   if (check.answer.pty !== true) return { ok: false, problem: { kind: 'pty', detail: check.answer.pty } }
 
-  const prepared = await control(target, place, Started, ['prepare', options.version, ...(options.keepNewer ? ['--keep-newer'] : [])])
+  const prepared = await control(target, place, Started, ['prepare', options.version, options.archive.sha256, ...(options.keepNewer ? ['--keep-newer'] : [])])
   if (!prepared.answer) return { ok: false, problem: { kind: 'start', detail: said(prepared.result) } }
   try {
-    for (const name of prepared.answer.start) await launchLinuxBackend(target, place, name)
+    for (const name of prepared.answer.start) await launchLinuxBackend(target, place, name, options.archive.sha256)
   } catch (error) {
     return { ok: false, problem: { kind: 'start', detail: String(error) } }
   }
@@ -218,9 +218,16 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
   for (;;) {
     const { answer } = await control(target, place, Endpoint, ['endpoint'])
     if (answer?.endpoint) {
-      // After the start, so what was just asked to leave has left; nothing depends on it.
-      await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version, `${place.home}/.antumi-lite`])
-      return { ok: true, endpoint: answer.endpoint }
+      if (answer.endpoint.buildId === options.archive.sha256) {
+        // After the start, so what was just asked to leave has left; nothing depends on it.
+        await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version, `${place.home}/.antumi-lite`])
+        return { ok: true, endpoint: answer.endpoint }
+      }
+      // prepare may have failed to retire an older core, or could not identify it. That core is
+      // not this archive's endpoint: reusing it would strand the app on the old backend forever.
+      if (!prepared.answer.start.includes('core')) {
+        return { ok: false, problem: { kind: 'start', detail: `running core is not backend ${options.archive.sha256.slice(0, 12)} and was not replaced; see ${log}` } }
+      }
     }
     // Only the core started here: one left running from before may be another build's.
     const gone = prepared.answer.start.includes('core') && answer?.coreRunning === false && Date.now() - launched >= (options.exitGraceMs ?? EXIT_GRACE_MS)

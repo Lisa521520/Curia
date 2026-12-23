@@ -369,6 +369,8 @@ export const rpcMethods = {
     result: z.object({
       protocolVersion: z.number().int(),
       serverVersion: z.string(),
+      // Archive/build identity for replacing a same-version backend. Older cores leave it out.
+      buildId: z.string().optional(),
       features: z.array(z.string()).optional(),
       // The home folder of the user core runs as, which project paths are under: core may run on
       // another machine than the app. Older cores leave it out.
@@ -1450,7 +1452,9 @@ export const CoreEndpoint = z.object({
   protocolVersion: z.number().int(),
   // The core's package version, so an app newer than the core serving its home can replace it.
   // Older cores leave it out, which reads as outdated.
-  version: z.string().optional()
+  version: z.string().optional(),
+  // A rebuilt archive of the same version is still a different backend. Older cores leave it out.
+  buildId: z.string().optional()
 })
 export type CoreEndpoint = z.infer<typeof CoreEndpoint>
 

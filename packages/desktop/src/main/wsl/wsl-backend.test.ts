@@ -73,6 +73,7 @@ function windows(answer: (call: Call) => Reply | undefined) {
 const LIST = '  NAME      STATE           VERSION\n* Ubuntu    Running         2\n  Old       Stopped         1\n'
 const NODE = '/home/me/.nvm/versions/node/v24.21.0/bin/node'
 const LOGIN_PATH = `/home/me/.nvm/versions/node/v24.21.0/bin:/usr/bin:/bin:/mnt/c/Program Files/x`
+const ARCHIVE_SHA = createHash('sha256').update('archive bytes').digest('hex')
 
 // A distro with everything in place; `over` answers first for what a test changes.
 function distro(over: (call: Call) => Reply | undefined = () => undefined) {
@@ -92,7 +93,7 @@ function distro(over: (call: Call) => Reply | undefined = () => undefined) {
     if (program === '/bin/sh' && args[1] === 'test -f "$1"') return { code: 1 }
     if (program === NODE && args[1] === 'check') return { stdout: '{"node":"v24.21.0","arch":"x64","pty":true}\n' }
     if (program === NODE && args[1] === 'prepare') return { stdout: '{"start":["daemon","core"]}\n' }
-    if (program === NODE && args[1] === 'endpoint') return { stdout: '{"endpoint":{"port":4100,"token":"t","pid":9,"protocolVersion":1,"version":"1.2.3"}}\n' }
+    if (program === NODE && args[1] === 'endpoint') return { stdout: `${JSON.stringify({ endpoint: { port: 4100, token: 't', pid: 9, protocolVersion: 1, version: '1.2.3', buildId: ARCHIVE_SHA } })}\n` }
     return undefined
   })
 }
@@ -100,7 +101,7 @@ function distro(over: (call: Call) => Reply | undefined = () => undefined) {
 function archive() {
   const file = join(mkdtempSync(join(tmpdir(), 'antumi-wsl-backend-')), 'backend-linux-x64.tar.gz')
   writeFileSync(file, 'archive bytes')
-  return { file, sha256: createHash('sha256').update('archive bytes').digest('hex') }
+  return { file, sha256: ARCHIVE_SHA }
 }
 
 describe('nodeIsNewEnough', () => {
@@ -192,7 +193,7 @@ describe('ensureWslBackend', () => {
     expect(install?.input).toBe('archive bytes')
 
     const prepare = calls.find((call) => call.argv[2] === 'prepare')
-    expect(prepare?.argv).toEqual([NODE, `/home/me/.antumi-lite/backend/${folder}/backend-control.mjs`, 'prepare', '1.2.3'])
+    expect(prepare?.argv).toEqual([NODE, `/home/me/.antumi-lite/backend/${folder}/backend-control.mjs`, 'prepare', '1.2.3', packed.sha256])
     expect(prepare?.env).toEqual({ PATH: LOGIN_PATH, ANTUMI_HOME: '/home/me/.antumi-lite' })
 
     const launches = calls.filter((call) => call.launching)
@@ -201,7 +202,7 @@ describe('ensureWslBackend', () => {
       ['sh', 'core', NODE, `/home/me/.antumi-lite/backend/${folder}/core.mjs`]
     ])
     expect(launches.every((call) => call.options.detached !== true && call.options.windowsHide === true)).toBe(true)
-    expect(launches[0]?.env).toEqual({ PATH: LOGIN_PATH, ANTUMI_HOME: '/home/me/.antumi-lite', ANTUMI_MCP_JS: `/home/me/.antumi-lite/backend/${folder}/mcp.mjs` })
+    expect(launches[0]?.env).toEqual({ PATH: LOGIN_PATH, ANTUMI_HOME: '/home/me/.antumi-lite', ANTUMI_MCP_JS: `/home/me/.antumi-lite/backend/${folder}/mcp.mjs`, ANTUMI_BACKEND_BUILD: packed.sha256 })
 
     // Other builds' folders are cleared once core answers, this one's named to be kept.
     const tidy = calls.at(-1)
@@ -218,6 +219,27 @@ describe('ensureWslBackend', () => {
     expect((await ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: archive(), host })).ok).toBe(true)
     expect(calls.some((call) => call.argv[2]?.includes('sha256sum -c'))).toBe(false)
     expect(calls.some((call) => call.launching)).toBe(false)
+  })
+
+  it('never accepts an older core when prepare did not start its replacement', async () => {
+    const { host, calls } = distro((call) => {
+      if (call.argv[2] === 'prepare') return { stdout: '{"start":[]}\n' }
+      if (call.argv[2] === 'endpoint') return { stdout: '{"endpoint":{"port":4100,"token":"t","pid":9,"protocolVersion":1,"version":"1.2.3"}}\n' }
+      return undefined
+    })
+    const started = await ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: archive(), host, startWaitMs: 60_000 })
+    expect(started).toMatchObject({ ok: false, problem: { kind: 'start', detail: expect.stringContaining('was not replaced') } })
+    expect(calls.some((call) => call.launching)).toBe(false)
+  })
+
+  it('waits for the target build after asking an older core to leave', async () => {
+    let polls = 0
+    const { host } = distro((call) => {
+      if (call.argv[2] === 'endpoint' && ++polls === 1) return { stdout: '{"endpoint":{"port":4100,"token":"t","pid":9,"protocolVersion":1,"version":"1.2.3"}}\n' }
+      return undefined
+    })
+    expect(await ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: archive(), host, startWaitMs: 60_000 })).toMatchObject({ ok: true, endpoint: { buildId: ARCHIVE_SHA } })
+    expect(polls).toBe(2)
   })
 
   it('stops at what went wrong', async () => {

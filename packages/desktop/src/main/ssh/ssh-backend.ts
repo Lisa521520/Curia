@@ -20,7 +20,7 @@ import { runOverSsh, spawnOverSsh, sshExecutable, type SshHost } from './ssh-com
 // must be, then the steps every Linux machine takes (linux-backend.ts), with ssh as the way in.
 
 // Where the backend runs on the server: what a later call needs to ask it something or start more.
-export type SshBackendPlace = LinuxBackendPlace & { destination: string }
+export type SshBackendPlace = LinuxBackendPlace & { destination: string; buildId?: string }
 
 export type SshBackendOptions = {
   destination: string
@@ -118,7 +118,7 @@ export async function findSshBackendPlace(options: SshBackendOptions): Promise<{
   if (probe.endsSessions) return problem({ kind: 'linger' })
   const found = await findLinuxBackendPlace(target, backendFolder(options.version, archive), { arch: linuxArch(probe.arch) ?? undefined, fetchNode: options.fetchNode ?? null })
   if (!found.ok) return found
-  return { ok: true, place: { ...found.place, destination: options.destination }, archive }
+  return { ok: true, place: { ...found.place, destination: options.destination, buildId: archive.sha256 }, archive }
 }
 
 export function sshCoreEndpoint(host: SshHost, place: SshBackendPlace): Promise<CoreEndpoint | null> {
@@ -126,7 +126,7 @@ export function sshCoreEndpoint(host: SshHost, place: SshBackendPlace): Promise<
 }
 
 export function replaceOldSshDaemon(host: SshHost, place: SshBackendPlace, version: string): Promise<void> {
-  return replaceOldLinuxDaemon(sshTarget(host, place.destination), place, version, true)
+  return replaceOldLinuxDaemon(sshTarget(host, place.destination), place, version, true, place.buildId)
 }
 
 // ensureBackend() for the server: installs this build's backend if it is not there, asks an older
