@@ -951,6 +951,10 @@ export const MESSAGES = {
     "zh": "Claude 的用量到了上限，{value1}{time} 恢复",
     "en": "Claude's usage limit was reached. Resets {value1}{time}"
   },
+  "chatNotices.claudeNotLoggedIn": {
+    "zh": "Claude Code 还没有登录。请在运行位置的终端里运行 claude，再输入 /login 登录后重试",
+    "en": "Claude Code is not logged in. Run claude in the terminal of the current backend location, then enter /login and try again"
+  },
   "chatState.listedToDos": {
     "zh": "列出 {value1} 项待办",
     "en": "Listed {value1} to-dos"

@@ -32,6 +32,69 @@ async function launchOutput(launch: Launch, timeout = 10_000): Promise<string> {
   return (await execute(launch.file, launch.args, { env: launch.env, timeout, windowsHide: true, maxBuffer: 1024 * 1024 })).stdout
 }
 
+async function launchText(launch: Launch, timeout = 15_000): Promise<string> {
+  try {
+    const result = await execute(launch.file, launch.args, { env: launch.env, timeout, windowsHide: true, maxBuffer: 1024 * 1024 })
+    return `${result.stdout}\n${result.stderr}`
+  } catch {
+    return ''
+  }
+}
+
+const resolvedDshHomes = new Map<string, string>()
+const probingDshHomes = new Map<string, Promise<string>>()
+
+// A dsh launcher may choose a home of its own (a wrapper that exports DSH_HOME, or a newer default)
+// instead of the ~/.dsh Curia assumes. Ask the CLI where the profile actually lives: pnpm's list
+// header names the profile directory, and initializing a profile names it on stderr. Without a
+// usable answer, keep the old default.
+export function dshHomeFromList(output: string): string | null {
+  const plain = output.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+  for (const raw of plain.split(/\r?\n/)) {
+    const line = raw.trim()
+    for (const pattern of [
+      /^dsh: initialized profile antumi-lite at (.+)$/,
+      /^dsh-profile-antumi-lite\s+(.+?)\s+\((?:PRIVATE|PUBLIC)\)$/
+    ]) {
+      const match = pattern.exec(line)
+      if (!match) continue
+      const rawProfile = match[1]
+      if (!rawProfile) continue
+      const profile = rawProfile.trim().replace(/^(['"])(.*)\1$/, '$2')
+      if (path.basename(profile) !== 'antumi-lite') continue
+      return path.dirname(path.dirname(profile))
+    }
+  }
+  return null
+}
+
+export async function resolveDshHome(command: string): Promise<string> {
+  const fallback = process.env.DSH_HOME?.trim() || path.join(homedir(), '.dsh')
+  const key = `${command}\0${process.env.DSH_HOME ?? ''}\0${homedir()}`
+  const known = resolvedDshHomes.get(key)
+  if (known) return known
+  const running = probingDshHomes.get(key)
+  if (running) return running
+  const probing = (async () => {
+    let found: string | null = null
+    try {
+      await refreshActiveAgentProxy()
+      // No DSH_HOME override here: the launcher's own choice is exactly what we need to learn.
+      found = dshHomeFromList(await launchText(launchFile(command, ['plugin', '--profile', 'antumi-lite', 'list'], buildActiveAgentChildEnv('dsh', {}))))
+    } catch {
+      found = null
+    }
+    if (found) resolvedDshHomes.set(key, found)
+    return found ?? fallback
+  })()
+  probingDshHomes.set(key, probing)
+  try {
+    return await probing
+  } finally {
+    probingDshHomes.delete(key)
+  }
+}
+
 type DshProbe = { host: LaunchHost; output(launch: Launch): Promise<string> }
 
 async function versionOf(command: string, env: NodeJS.ProcessEnv, probe: DshProbe): Promise<string | null> {
@@ -156,19 +219,20 @@ export function bundledDsh(): string {
   return existsSync(packaged) ? packaged : fileURLToPath(new URL('../../../../dsh-runtime/dist/runtime.tgz', import.meta.url))
 }
 
-export async function prepareDshProfile(command: string, bundle = bundledDsh(), home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): Promise<void> {
+export async function prepareDshProfile(command: string, bundle = bundledDsh(), home?: string): Promise<void> {
+  const root = home ?? await resolveDshHome(command)
   const hash = createHash('sha256').update(await readFile(bundle).catch(() => { throw new Rejection('dsh-runtime-missing', 'DeepSeek Harness 运行时插件缺失，请重新构建或安装 Curia') })).digest('hex')
-  const key = `${home}:${hash}`
+  const key = `${root}:${hash}`
   const pending = prepares.get(key)
   if (pending) return pending
   const preparation = (async () => {
-    const profile = path.join(home, 'profiles', 'antumi-lite')
+    const profile = path.join(root, 'profiles', 'antumi-lite')
     const marker = path.join(profile, '.antumi-runtime')
     const installed = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime', 'package.json')
-    if ((await readFile(marker, 'utf8').catch(() => '')) === hash && existsSync(installed)) { await inheritDshChatBundles(home); return }
+    if ((await readFile(marker, 'utf8').catch(() => '')) === hash && existsSync(installed)) { await inheritDshChatBundles(root); return }
     const run = async (...args: string[]) => {
       await refreshActiveAgentProxy()
-      return launchOutput(launchFile(command, ['plugin', '--profile', 'antumi-lite', ...args], buildActiveAgentChildEnv('dsh', { DSH_HOME: home })), 180_000)
+      return launchOutput(launchFile(command, ['plugin', '--profile', 'antumi-lite', ...args], buildActiveAgentChildEnv('dsh', { DSH_HOME: root })), 180_000)
     }
     // Some pnpm releases keep the tarball they already resolved at this path, so drop the old plugin first.
     if (existsSync(installed)) await run('remove', '@antumi/dsh-runtime').catch(() => {})
@@ -177,10 +241,16 @@ export async function prepareDshProfile(command: string, bundle = bundledDsh(), 
     } catch {
       throw new Rejection('dsh-runtime-install-failed', 'DeepSeek Harness 运行时准备失败，请检查网络和 pnpm 后重试；已有配置已保留')
     }
-    const manifest = z.looseObject({ name: z.literal('@antumi/dsh-runtime') }).safeParse(JSON.parse(await readFile(installed, 'utf8')))
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(await readFile(installed, 'utf8'))
+    } catch {
+      throw new Rejection('dsh-runtime-install-failed', 'DeepSeek Harness 运行时没有装进当前配置目录；请检查 dsh 使用的 DSH_HOME 和网络后重试')
+    }
+    const manifest = z.looseObject({ name: z.literal('@antumi/dsh-runtime') }).safeParse(parsed)
     if (!manifest.success) throw new Rejection('dsh-runtime-install-failed', 'DeepSeek Harness 未能安装 Curia 运行时插件，请重试')
     await writeFile(marker, hash, { mode: 0o600 })
-    await inheritDshChatBundles(home)
+    await inheritDshChatBundles(root)
   })()
   prepares.set(key, preparation)
   try { await preparation } finally { prepares.delete(key) }
@@ -265,8 +335,8 @@ export async function inheritDshChatBundles(home = process.env.DSH_HOME || path.
 
 export async function prepareDsh(stage: AgentStage, useAntumiProvider: boolean): Promise<{ command: string; args: string[] }> {
   const command = await requireDsh()
-  await prepareDshProfile(command)
-  const home = process.env.DSH_HOME || path.join(homedir(), '.dsh')
+  const home = await resolveDshHome(command)
+  await prepareDshProfile(command, undefined, home)
   await inheritDshChatBundles(home)
   let inheritedTerminal = false
   try {
@@ -284,13 +354,13 @@ export async function prepareDsh(stage: AgentStage, useAntumiProvider: boolean):
 
 export async function dshCatalog(cwd: string): Promise<ChatCatalog | null> {
   const command = await requireDsh()
-  await prepareDshProfile(command)
+  const home = await resolveDshHome(command)
+  await prepareDshProfile(command, undefined, home)
   const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] })
   // Read the catalog from session/new's configOptions (the native models the user's DSH offers,
   // with their groups), not from the runtime's _antumi/models listing: that listing stopped
   // answering within the probe timeout after the DSH runtime/plugin changed. Pass the user's own
   // DSH desktop patch so its personal providers (Kimi, Qwen ...) appear too.
-  const home = process.env.DSH_HOME || path.join(homedir(), '.dsh')
   const personal = personalDshPatch(home)
   const { models: _listing, ...dialect } = dshDialect
   return probeChatCatalog(new AcpDriver(dialect, 'catalog', { cwd, extraDirs: [], resume: null }, true),

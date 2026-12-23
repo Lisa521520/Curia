@@ -8,6 +8,7 @@ export function isCompaction(text: string): boolean {
 // Claude Code once said when a usage limit lifts only as epoch seconds after a bar; say the local
 // time instead.
 export function readableNotice(text: string): string {
+  if (/^Not logged in\b|Please run \/login\b/i.test(text.trim())) return t('chatNotices.claudeNotLoggedIn')
   const provider = cursorProviderError(text.trim(), getLocale())
   if (provider && !provider.rest) return provider.summary
   return text.replace(/Claude AI usage limit reached\|(\d{10})/g, (_match, seconds: string) => {

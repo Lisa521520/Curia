@@ -62,7 +62,7 @@ export const pi: AgentAdapter = {
       return { command, args: ['--extension', await writePiExtension(stage)] }
     },
     ready: async (stage) => {
-      if (!await mcpReadyWithin(readyFile(stage), MCP_WAIT_MS)) throw new Rejection('pi-mcp-unavailable', 'Pi 未能加载 Curia MCP，请检查 Pi 版本（需要 0.99 以上）后重试')
+      if (!await mcpReadyWithin(readyFile(stage), MCP_WAIT_MS)) throw new Rejection('pi-mcp-unavailable', 'Pi 未能加载 Curia MCP：请确认 Pi 在 0.99 以上，并停用 pi-mcp-adapter 等会替换内置 MCP 的扩展后重试')
     }
   },
   optionsFromState: true,

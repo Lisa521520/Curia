@@ -492,7 +492,9 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
   const foldedTurns = useContext(FoldedTurns)
   // A stored reply can still end in Cursor's raw transport error. Say what happened instead.
   const failure = item.streaming ? null : cursorProviderError(item.text, getLocale())
-  const text = failure ? failure.rest : item.text
+  // A Claude Code logged out of the current backend answers with a synthetic English reply.
+  const loggedOut = !item.streaming && /^Not logged in\b|Please run \/login\b/i.test(item.text.trim())
+  const text = failure ? failure.rest : loggedOut ? t('chatNotices.claudeNotLoggedIn') : item.text
   const parentId = useCore((s) => s.conversations[conversationId]?.helperOf)
   const box = useRef<HTMLDivElement>(null)
   // Finished once it has its time, or once a change card below carries its actions.

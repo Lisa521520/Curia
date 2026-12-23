@@ -1,10 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { existsSync } from 'node:fs'
 import { mkdtemp, writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Launch, LaunchHost } from '@antumi/protocol/node'
-import { detectDsh, dshOverlay, inheritDshChatBundles, prepareDshProfile } from './dsh-cli'
+import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDshProfile } from './dsh-cli'
 
 const desktopBin = 'D:\\DeepSeek Harness\\resources\\runtime\\cli\\bin'
 const npmBin = 'C:\\Users\\user\\AppData\\Roaming\\npm'
@@ -228,6 +229,63 @@ describe.skipIf(process.platform === 'win32')('DSH managed profile', () => {
     await expect(prepareDshProfile(f.command, f.bundle, f.home)).rejects.toMatchObject({ reason: 'dsh-runtime-install-failed' })
     await prepareDshProfile(f.command, f.bundle, f.home)
     expect(await readFile(existing, 'utf8')).toBe('user-config')
+  })
+})
+
+describe('DSH home chosen by the launcher', () => {
+  it('reads the profile directory from list output and first-use initialization', () => {
+    const root = path.resolve('/tmp/antumi-dsh-home')
+    const profile = path.join(root, 'profiles', 'antumi-lite')
+    expect(dshHomeFromList(`Legend: production dependency\n\ndsh-profile-antumi-lite ${profile} (PRIVATE)\n\ndependencies:\n`)).toBe(root)
+    expect(dshHomeFromList(`dsh: initialized profile antumi-lite at ${profile}\n`)).toBe(root)
+    expect(dshHomeFromList('dsh-profile-other /tmp/other/profiles/other (PRIVATE)')).toBeNull()
+    expect(dshHomeFromList('not a profile listing')).toBeNull()
+  })
+
+  it.skipIf(process.platform === 'win32')('follows the launcher home instead of the inherited DSH_HOME', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-wrapper-'))
+    roots.push(root)
+    const fallback = path.join(root, 'fallback')
+    const wrapperHome = path.join(root, 'launcher-home')
+    const command = path.join(root, 'dsh')
+    const bundle = path.join(root, 'runtime.tgz')
+    await writeFile(bundle, 'wrapper-bundle')
+    // A launcher such as the WSL dsh wrapper exports its own DSH_HOME after inheriting ours.
+    await writeFile(command, `#!/usr/bin/env node
+const fs = require('node:fs')
+const path = require('node:path')
+const own = ${JSON.stringify(wrapperHome)}
+const profile = path.join(own, 'profiles', 'antumi-lite')
+const argv = process.argv.slice(2)
+if (argv.join('|') === 'plugin|--profile|antumi-lite|list') {
+  console.log('dsh-profile-antumi-lite ' + profile + ' (PRIVATE)')
+  process.exit(0)
+}
+if (argv.slice(0, 3).join('|') !== 'plugin|--profile|antumi-lite' || argv[3] !== 'add') process.exit(2)
+const install = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime')
+fs.mkdirSync(install, { recursive: true })
+fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({ name: '@antumi/dsh-runtime' }))
+fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(${JSON.stringify(bundle)}))
+`, { mode: 0o700 })
+    vi.stubEnv('DSH_HOME', fallback)
+    await prepareDshProfile(command, bundle)
+    expect(await readFile(path.join(wrapperHome, 'profiles', 'antumi-lite', 'node_modules', '@antumi', 'dsh-runtime', 'bundle'), 'utf8')).toBe('wrapper-bundle')
+    expect(existsSync(path.join(fallback, 'profiles', 'antumi-lite'))).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('reports a failed install as a rejection when the CLI exits without installing', async () => {
+    const f = await fixture()
+    await writeFile(f.command, `#!/usr/bin/env node
+const fs = require('node:fs')
+const path = require('node:path')
+const profile = path.join(process.env.DSH_HOME, 'profiles', 'antumi-lite')
+fs.mkdirSync(profile, { recursive: true })
+const argv = process.argv.slice(2)
+if (argv[3] === 'list') { console.log('dsh-profile-antumi-lite ' + profile + ' (PRIVATE)'); process.exit(0) }
+if (argv[3] === 'add') process.exit(0)
+process.exit(2)
+`, { mode: 0o700 })
+    await expect(prepareDshProfile(f.command, f.bundle, f.home)).rejects.toMatchObject({ reason: 'dsh-runtime-install-failed' })
   })
 })
 
