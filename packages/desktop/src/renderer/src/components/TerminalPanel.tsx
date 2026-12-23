@@ -100,10 +100,17 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
   const conversations = useCore((s) => s.conversations)
   const active = terminals.find((terminal) => terminal.id === activeId) ?? terminals.at(-1)
   const tabStrip = useRef<HTMLDivElement>(null)
-  // Keep the shown tab in sight when the terminals overflow the strip.
+  // Keep the shown tab in sight when the terminals overflow the strip, including after the
+  // strip itself is resized (narrowing the panel can otherwise leave that tab off-screen).
   useEffect(() => {
     if (!active?.id) return
-    tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const element = tabStrip.current
+    if (!element) return
+    const show = () => element.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [active?.id, terminals.length])
   // Closing a background tab must not take the keyboard out of the shell that is still on show.
   const closeTab = async (terminal: Terminal) => {
