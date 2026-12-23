@@ -10076,7 +10076,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tabs[data-dragging] { cursor: grabbing; user-select: none; }
 /* They share the strip when it is narrow, but stop growing into empty blocks in a wide dock. */
 .browser-tab { max-width: 220px; }
-.browser-tab[data-active] { flex-grow: 1.6; }
+.browser-tab[data-active] { flex-grow: 1.6; min-width: 104px; }
 .browser-tab:not([data-active]) { flex-grow: 1; }
 .browser-tab:hover { background: var(--fill); }
 .browser-tab[data-active] { background: var(--surface-muted); color: var(--text); }
