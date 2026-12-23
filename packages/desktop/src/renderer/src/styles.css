@@ -3364,6 +3364,12 @@ body.side-panel-resizing * {
   .file-tree-filter > svg { display: none; }
   .file-tree-search { padding-right: 2px; gap: 0; }
   .file-tree-refresh { width: 22px; height: 24px; }
+  /* Search results put the path's end (with the extension) on a second line, since the name alone
+     truncates two siblings to the same prefix in this width. */
+  .file-tree-row[data-search] { height: auto; min-height: 28px; flex-wrap: wrap; padding-top: 4px; padding-bottom: 4px; row-gap: 0; }
+  .file-tree-row[data-search] .file-tree-name { flex: 1 1 0; min-width: 0; }
+  .file-tree-row[data-search] .file-tree-detail { flex: 0 0 100%; box-sizing: border-box; margin: 1px 0 0; padding-left: 20px; text-align: left; color: var(--text-3); direction: rtl; }
+  .file-tree-row[data-search][data-kind='file'] .file-tree-chevron { display: none; }
 }
 .file-tree-list { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 8px; }
 .file-tree .file-menu-target { display: block; }

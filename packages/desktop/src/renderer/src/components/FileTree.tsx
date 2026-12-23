@@ -192,6 +192,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
           data-path={row.path}
           data-folder={row.folder}
           data-kind={row.kind}
+          data-search={query !== null || undefined}
           disabled={row.kind === 'other'}
           title={row.detail ?? row.folder ?? row.path}
           onClick={() => choose(row)}
