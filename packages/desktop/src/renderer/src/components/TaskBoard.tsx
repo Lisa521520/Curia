@@ -243,7 +243,17 @@ function TaskCard({ task, tasks, now, appearance, renaming, menuOpen, onRenamed,
   const title = renaming ? (
     <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={onRenamed} />
   ) : (
-    <button type="button" className="task-card-title" title={task.title}>
+    <button type="button" className="task-card-title" title={task.title} onKeyDown={(event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+      const titles = [...document.querySelectorAll<HTMLButtonElement>('.task-board .task-card-title')].filter((each) => each.getClientRects().length > 0)
+      if (titles.length === 0) return
+      event.preventDefault()
+      const index = Math.max(0, titles.indexOf(event.currentTarget))
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? titles.length - 1
+          : Math.max(0, Math.min(titles.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))
+      titles[next]?.focus()
+    }}>
       {task.title}
       {dependencies.length > 0 && <span className="visually-hidden">{t('TaskBoard.dependencies', { titles: dependencies.map((dependency) => dependency.title).join(getLocale() === 'en' ? ', ' : '、') })}</span>}
     </button>
