@@ -106,6 +106,7 @@ function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCo
       aria-valuetext={t('UtilityPanelDock.usesPixels', { value1: panelName, value2: Math.round(width) })}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={handleKeyDown}
+      onDoubleClick={() => { if (limits && !disabled) onWidthChange(limits.defaultPanelWidth) }}
       onPointerDown={(event) => {
         if (disabled || !limits || event.button !== 0) return
         event.preventDefault()
