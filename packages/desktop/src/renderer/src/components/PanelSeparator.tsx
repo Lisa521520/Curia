@@ -42,6 +42,11 @@ export function PanelSeparator({ panelName, ratio, onRatioChange, onReset, disab
     setDragging(false)
   }
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      onRatioChange(event.key === 'Home' ? minRatio : maxRatio)
+      return
+    }
     const direction = event.key === 'ArrowLeft' ? 1 : event.key === 'ArrowRight' ? -1 : 0
     if (direction === 0) {
       return
