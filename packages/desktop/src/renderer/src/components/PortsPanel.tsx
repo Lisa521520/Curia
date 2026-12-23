@@ -23,7 +23,19 @@ function PortRow({ port }: { port: ListeningPort }) {
   const closeConfirm = useCallback(() => setConfirm(false), [])
   const stop = async () => {
     setBusy(true)
-    try { if (await stopPort(port)) setConfirm(false) } finally { setBusy(false) }
+    try {
+      if (await stopPort(port)) {
+        setConfirm(false)
+        // The stopped row (and the button that had focus) goes away; keep the keyboard in the
+        // panel instead of letting focus fall back to the page body.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const panel = document.querySelector('.ports-panel')
+          if (!panel || panel.contains(document.activeElement)) return
+          const next = panel.querySelector<HTMLElement>('.port-row .port-stop:not(:disabled), .port-row .port-actions button:not(:disabled), .ports-toolbar button:not(:disabled), .ports-panel-header button:not(:disabled)')
+          next?.focus()
+        }))
+      }
+    } finally { setBusy(false) }
   }
   return (
     <div className="port-row">
