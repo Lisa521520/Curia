@@ -349,6 +349,15 @@ function History({ target, gitRef, query, refreshKey, remotes, selected, hasHead
       onKeyDown={(event) => {
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
           event.preventDefault(); const bounds = event.currentTarget.getBoundingClientRect(); setMenu({ commit, at: { x: bounds.left, y: bounds.bottom } })
+          return
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+          const rows = [...(event.currentTarget.closest('.git-history-list')?.querySelectorAll<HTMLButtonElement>('.git-commit-row') ?? [])]
+          if (rows.length === 0) return
+          event.preventDefault()
+          const at = rows.indexOf(event.currentTarget)
+          const next = event.key === 'Home' ? rows[0] : event.key === 'End' ? rows.at(-1) : rows[Math.max(0, Math.min(rows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))]
+          next?.focus()
         }
       }}
       title={`${commit.sha}\n${commit.subject}\n${commit.author} · ${new Date(commit.date).toLocaleString(getLocale())}`}>
