@@ -8,7 +8,7 @@ import { canOpenWith } from '../desktop-bridge'
 import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath, parentFolder } from '../file-links'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
-import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
+import { DEFAULT_FILE_TREE_WIDTH, MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { promoteOpenedFile, recordOpenedFile } from '../recent-files'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
@@ -111,8 +111,10 @@ function TreeResizer({ width, onWidth }: { width: number; onWidth(width: number)
     onPointerMove={(event) => { if (dragging !== null) onWidth(clamp(event.clientX - dragging)) }}
     onPointerUp={() => setDragging(null)}
     onPointerCancel={() => setDragging(null)}
+    onDoubleClick={() => onWidth(clamp(DEFAULT_FILE_TREE_WIDTH))}
     onKeyDown={(event) => {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); onWidth(clamp(current + (event.key === 'ArrowLeft' ? -16 : 16))) }
+      else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); onWidth(event.key === 'Home' ? MIN_FILE_TREE_WIDTH : limit) }
     }}
   />
 }
