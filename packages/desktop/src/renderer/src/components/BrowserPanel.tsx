@@ -44,10 +44,17 @@ export function BrowserTabStrip() {
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
   const [menu, setMenu] = useState<{ at: MenuPoint; tab: BrowserTab } | null>(null)
   const close = (tabId: string) => { void perform((rpc) => rpc.call('browser.closeTab', { tabId })) }
-  // The shown tab is scrolled into the strip when there are more than fit.
+  // The shown tab is scrolled into the strip when there are more than fit, and again when the
+  // strip is resized (narrowing the panel can otherwise leave that tab off-screen).
   useEffect(() => {
     if (!selectedId) return
-    strip.current?.querySelector<HTMLElement>(`[data-tab-id="${selectedId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const element = strip.current
+    if (!element) return
+    const show = () => element.querySelector<HTMLElement>(`[data-tab-id="${selectedId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [selectedId, tabs.length])
   // Dragging a tab reorders the strip: a bar marks where it lands, the strip scrolls at either end,
   // and dropping asks the host. The wheel rolls the strip sideways, as a browser's tab bar does.
