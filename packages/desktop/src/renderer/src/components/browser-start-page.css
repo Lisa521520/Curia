@@ -1,0 +1,51 @@
+/* The browser's new tab: a search box over the user's bookmarks and most visited pages. It stands
+   in for the native page view, so it is laid out like the empty panel was but scrolls on its own. */
+/* The start page is the whole panel until a tab exists; downloads keep their corner. */
+.browser-start-host { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.browser-start {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: clamp(24px, 7vh, 72px) 20px 32px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui-font-family, var(--font));
+  font-size: var(--ui-control-size);
+  line-height: 22px;
+}
+.browser-start-inner { width: min(680px, 100%); display: flex; flex-direction: column; align-items: stretch; }
+.browser-start-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 8px 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text-muted);
+}
+.browser-start-search:focus-within { border-color: var(--accent); }
+.browser-start-search > svg { flex: none; width: 18px; height: 18px; color: var(--text-3); }
+.browser-start-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
+.browser-start-input::placeholder { color: var(--text-3); }
+.browser-start-go { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--surface); cursor: pointer; }
+.browser-start-go svg { width: 15px; height: 15px; }
+.browser-start-go:disabled { background: var(--fill); color: var(--text-3); cursor: default; }
+.browser-start-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.browser-start-engines { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 8px 0; color: var(--text-3); font-size: var(--ui-secondary-size); }
+.browser-start-engines .segmented button { height: 24px; padding: 0 9px; font-size: var(--ui-secondary-size); }
+.browser-start-section { flex: none; display: flex; flex-direction: column; gap: 8px; margin-top: 28px; min-height: 0; }
+.browser-start-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; padding: 0 2px; color: var(--text); }
+.browser-start-head strong { margin-right: auto; }
+.browser-start-head > span { color: var(--text-muted); font-size: var(--ui-secondary-size); }
+.browser-start-empty { margin: 0; padding: 14px 16px; border: 1px dashed var(--border); border-radius: var(--radius-lg); color: var(--text-muted); line-height: 1.5; }
+.browser-start-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 2px; list-style: none; }
+/* The frequent-pages section keeps its history controls, but the start page scrolls as one column. */
+.browser-start .browser-history { flex: none; width: 100%; margin-top: 28px; }
+.browser-start .browser-history .browser-site-grid { overflow: visible; }

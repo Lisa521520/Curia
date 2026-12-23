@@ -121,6 +121,8 @@ const Preferences = z.object({
   openBrowserOnTab: z.boolean().catch(false),
   // On, the browser's history lists and suggests the pages agents opened too, not only the user's.
   browserHistoryAgents: z.boolean().catch(false),
+  // What the browser's address bar and start page search with when what was typed is no address.
+  browserSearchEngine: z.enum(['bing', 'baidu', 'google']).catch('bing'),
   // Set once Curia has decided whether to show the guide at first launch, so it never comes up
   // unasked again.
   guideSeen: z.boolean().catch(false),

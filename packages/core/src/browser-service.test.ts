@@ -165,6 +165,23 @@ describe('BrowserService', () => {
     expect(service.tabOf(opened.tab.id)?.userDriving).toBe(false)
   })
 
+  it('marks a user\'s blank new tab and carries a link-opened tab\'s request to come to the front', async () => {
+    const panel = fakeConnection()
+    service.watchAll(panel)
+    const blank = await service.newTab(panel, null, undefined)
+    expect(blank).toMatchObject({ conversationId: null, url: 'about:blank', newTab: true })
+    const loaded = await service.newTab(panel, null, 'http://localhost:5173/')
+    expect(loaded.newTab).toBeUndefined()
+    expect(loaded.url).toBe('http://localhost:5173/')
+    const agent = await service.open(CONV_A)
+    expect(agent.tab.newTab).toBeUndefined()
+    // A link the user clicked in a page opens a tab marked to take the panel.
+    const link = { ...blank, id: randomUUID(), url: 'http://localhost:5173/after', title: 'After', active: true, userFocus: true }
+    host.emit({ event: 'tabs', tabs: [blank, loaded, agent.tab, link] })
+    expect(service.allTabs().find((tab) => tab.id === link.id)).toMatchObject({ userFocus: true })
+    expect(events.some((event) => event.type === 'tabs' && event.tabs.some((tab) => tab.id === link.id && tab.userFocus === true))).toBe(true)
+  })
+
   it('says when a conversation\'s agent is given something of a page, and not before', async () => {
     const served: string[] = []
     service.onPageServed((conversationId) => served.push(conversationId))

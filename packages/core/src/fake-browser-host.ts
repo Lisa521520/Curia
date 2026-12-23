@@ -49,6 +49,7 @@ export function fakeBrowserHost() {
     if (outcome === 'done') {
       current.url = url
       current.title = `Title of ${new URL(url).hostname}`
+      delete current.newTab
     }
     tabsEvent()
     return { tab: current, outcome, snapshot: outcome === 'done' ? `- heading "${current.title}" [ref=e1]` : null }
@@ -59,7 +60,7 @@ export function fakeBrowserHost() {
     status: () => ({ state: 'ready', running: true }),
     'tabs.list': () => ({ tabs: [...tabs.values()] }),
     'tabs.open': async ({ conversationId, url, viewport }) => {
-      const opened: HostTab = { id: randomUUID(), conversationId: conversationId ?? null, userOwned: !conversationId, url: 'about:blank', title: '', loading: false, active: true, viewport: viewport ?? null, createdAt: Date.now() }
+      const opened: HostTab = { id: randomUUID(), conversationId: conversationId ?? null, userOwned: !conversationId, url: 'about:blank', title: '', loading: false, active: true, ...(!conversationId && !url ? { newTab: true } : {}), viewport: viewport ?? null, createdAt: Date.now() }
       tabs.set(opened.id, opened)
       activate(opened.id)
       tabsEvent()

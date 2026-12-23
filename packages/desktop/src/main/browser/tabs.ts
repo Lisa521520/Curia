@@ -32,6 +32,10 @@ export type Tab = {
   loading: boolean
   // The size the tab is held at, or null while it follows the panel.
   viewport: BrowserViewport | null
+  // A new tab of the user's own: the panel shows its start page until something loads.
+  newTab: boolean
+  // A page opened this tab for the user's own click, in the foreground.
+  userFocus: boolean
   createdAt: number
   messages: ConsoleEntry[]
   errors: string[]
@@ -48,7 +52,7 @@ export class TabRegistry {
 
   constructor(private readonly changed: () => void) {}
 
-  add(conversationId: string | null, page: Page, attachment: TabAttachment, viewport: BrowserViewport | null = null, userOwned = conversationId === null): Tab {
+  add(conversationId: string | null, page: Page, attachment: TabAttachment, viewport: BrowserViewport | null = null, userOwned = conversationId === null, newTab = false, userFocus = false): Tab {
     const tab: Tab = {
       id: randomUUID(),
       conversationId,
@@ -60,6 +64,8 @@ export class TabRegistry {
       title: '',
       loading: false,
       viewport,
+      newTab,
+      userFocus,
       createdAt: Date.now(),
       messages: [],
       errors: [],
@@ -165,6 +171,20 @@ export class TabRegistry {
     this.changed()
   }
 
+  // Once the new tab is taken somewhere, it is a page like any other.
+  clearNewTab(tab: Tab): void {
+    if (!tab.newTab) return
+    tab.newTab = false
+    this.changed()
+  }
+
+  // A page that never loaded leaves the tab as new, so its start page can be tried again.
+  restoreNewTab(tab: Tab): void {
+    if (tab.newTab) return
+    tab.newTab = true
+    this.changed()
+  }
+
   ofConversation(conversationId: string | null): Tab[] {
     return [...this.tabs.values()].filter((tab) => tab.conversationId === conversationId)
   }
@@ -191,6 +211,8 @@ export class TabRegistry {
       title: tab.title.slice(0, 500),
       loading: tab.loading,
       active: this.activeByConversation.get(owner(tab.conversationId)) === tab.id,
+      ...(tab.newTab ? { newTab: true } : {}),
+      ...(tab.userFocus ? { userFocus: true } : {}),
       viewport: tab.viewport,
       createdAt: tab.createdAt
     }

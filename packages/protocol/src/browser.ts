@@ -27,6 +27,11 @@ export const BrowserTab = z.object({
   loading: z.boolean(),
   // The conversation's tab its tools act on when they name none: the one last used.
   active: z.boolean(),
+  // A new tab of the user's own with nothing loaded yet: the browser panel shows its start page.
+  newTab: z.boolean().optional(),
+  // A tab a page opened in front of the user (a link click, not Ctrl/middle click): the panel
+  // switches to it as it appears, as a browser does.
+  userFocus: z.boolean().optional(),
   // The user is acting in the live view; the agent's calls on the tab are refused meanwhile.
   userDriving: z.boolean().default(false),
   // One of the agent's calls is under way on the tab.

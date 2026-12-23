@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { UserInputs } from './user-input'
+import { opensInForeground, UserInputs } from './user-input'
 
 describe('UserInputs', () => {
   it('tells core of the user\'s clicks and keys at most once a second, never of an agent\'s or of scrolling', () => {
@@ -23,5 +23,14 @@ describe('UserInputs', () => {
     expect(inputs.opensForUser('other', false, 10_300)).toBe(false)
     inputs.forget('t')
     expect(inputs.opensForUser('t', false, 10_300)).toBe(false)
+  })
+
+  it('brings a link the user clicked to the front, but leaves ctrl/middle clicks in the background', () => {
+    expect(opensInForeground(true, 'foreground-tab')).toBe(true)
+    expect(opensInForeground(true, 'new-window')).toBe(true)
+    expect(opensInForeground(true, 'default')).toBe(true)
+    expect(opensInForeground(true, 'background-tab')).toBe(false)
+    expect(opensInForeground(false, 'foreground-tab')).toBe(false)
+    expect(opensInForeground(false, 'background-tab')).toBe(false)
   })
 })

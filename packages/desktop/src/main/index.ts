@@ -545,11 +545,13 @@ ipcMain.on('antumi:panel-shortcuts', (event, settings: unknown) => {
   const parsed = ShortcutSettings.safeParse(settings)
   if (parsed.success) slot.setPanelShortcuts(parsed.data)
 })
-ipcMain.handle('antumi:browser-show', (event, tabId: unknown) => {
+ipcMain.handle('antumi:browser-show', (event, tabId: unknown, focus: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
   if (!owner) return
   const id = typeof tabId === 'string' ? tabId : null
-  slot.show(owner, id, id ? (browserHost?.viewOf(id) ?? null) : null, id ? (browserHost?.viewportOf(id) ?? null) : null)
+  const view = id ? browserHost?.viewOf(id) ?? null : null
+  slot.show(owner, id, view, id ? (browserHost?.viewportOf(id) ?? null) : null)
+  if (focus === true && view && !view.webContents.isDestroyed()) view.webContents.focus()
 })
 ipcMain.on('antumi:browser-bounds', (event, bounds: unknown) => {
   const owner = BrowserWindow.fromWebContents(event.sender)

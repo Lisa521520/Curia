@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserTab } from '@antumi/protocol'
-import { ALL_TABS, fileUrl, firstBrowserCall, receiveAllBrowserTabs, receiveBrowserTabs, selectAfter, useBrowserTabs, USER_TABS } from './browser-state'
+import { ALL_TABS, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, selectAfter, selectBrowserTab, useBrowserTabs, USER_TABS } from './browser-state'
 
-const tab = (id: string, active = false): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1 })
+const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
 
 describe('selectAfter', () => {
   it('keeps the selection while its tab is open, else follows the agent, else the newest', () => {
@@ -10,6 +10,40 @@ describe('selectAfter', () => {
     expect(selectAfter({ tabs: [], selectedId: 'a' }, [tab('a'), tab('b', true)]).selectedId).toBe('a')
     expect(selectAfter({ tabs: [], selectedId: 'gone' }, [tab('a'), tab('b')]).selectedId).toBe('b')
     expect(selectAfter({ tabs: [], selectedId: 'a' }, []).selectedId).toBeNull()
+  })
+
+  it('takes the tab to the right when the shown tab closes, else the one to its left', () => {
+    expect(selectAfter({ tabs: [tab('a'), tab('b'), tab('c')], selectedId: 'b' }, [tab('a'), tab('c')]).selectedId).toBe('c')
+    expect(selectAfter({ tabs: [tab('a'), tab('b'), tab('c')], selectedId: 'c' }, [tab('a'), tab('b')]).selectedId).toBe('b')
+    expect(selectAfter({ tabs: [tab('a'), tab('b')], selectedId: 'b' }, [tab('a')]).selectedId).toBe('a')
+    // A tab far to the right closed: the one to its left stays next even if other owners' tabs sit in between.
+    expect(selectAfter({ tabs: [tab('x'), tab('a'), tab('b')], selectedId: 'b' }, [tab('x'), tab('a')]).selectedId).toBe('a')
+  })
+})
+
+describe('a tab a page opens for the user', () => {
+  it('takes the panel when it first appears, once, and not from a link that opened in the background', () => {
+    useBrowserTabs.setState({}, true)
+    receiveAllBrowserTabs([tab('a'), tab('b', true)])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('b')
+    // An agent's or a background tab appears: the view stays on what the user was looking at.
+    receiveBrowserTabs('c', [tab('a'), tab('b'), tab('popup', true)])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('b')
+    // A link the user clicked opens in front: the panel follows it.
+    receiveBrowserTabs('c', [tab('a'), tab('b'), tab('popup'), tab('detail', true, { userFocus: true })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('detail')
+    // Choosing another tab is the user's call, even while the new tab is still open.
+    selectBrowserTab(ALL_TABS, 'a')
+    receiveBrowserTabs('c', [tab('a'), tab('b'), tab('popup'), tab('detail', true, { userFocus: true, title: 'loaded' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+  })
+})
+
+describe('isStartPageTab', () => {
+  it('is only the user\'s own blank new tab, never a conversation\'s scratch tab', () => {
+    expect(isStartPageTab({ conversationId: null, newTab: true })).toBe(true)
+    expect(isStartPageTab({ conversationId: null })).toBe(false)
+    expect(isStartPageTab({ conversationId: 'c', newTab: true })).toBe(false)
   })
 })
 

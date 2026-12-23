@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { app, net, session, shell, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
+import { app, net, session, shell, webContents, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
 import { chromium } from 'playwright-core'
 import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostResult } from '@antumi/protocol/node'
 import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
@@ -18,7 +18,7 @@ import { bindBrowserShortcuts } from './browser-shortcuts'
 import { bindBrowserZoom } from './browser-zoom'
 import { BrowserCapture } from './browser-capture'
 import { BrowserDownloads, type DownloadMirror } from './browser-downloads'
-import { UserInputs } from './user-input'
+import { opensInForeground, UserInputs } from './user-input'
 import { pluginSessionRequest } from './plugin-session-request'
 import { runBrowserShutdown } from './browser-shutdown'
 
@@ -161,7 +161,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     registry.remove(tab.id)
   }
 
-  const open = async (conversationId: string | null, viewport: BrowserViewport | null, userOwned = conversationId === null, partition = PARTITION): Promise<Tab> => {
+  const open = async (conversationId: string | null, viewport: BrowserViewport | null, userOwned = conversationId === null, partition = PARTITION, options: { newTab?: boolean; userFocus?: boolean } = {}): Promise<Tab> => {
     // Off the panel a tab rests as a hidden page does (see WindowSlot), its frames and timers held
     // back, so a video or an animation left open costs nothing; keepAwake lifts that for the agent.
     const view = new WebContentsView({ webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false } })
@@ -237,7 +237,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
         registry.setViewport(tab, next)
         slot.setViewport(tab.id, next)
       }
-    }, viewport, userOwned)
+    }, viewport, userOwned, options.newTab ?? false, options.userFocus ?? false)
     captures.set(tab.id, capture)
     views.set(tab.id, view)
     if (partition !== PARTITION) pluginPartitions.set(tab.id, partition)
@@ -247,13 +247,28 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       void close()
     })
     // A link that wants a window of its own gets a tab of the same owner's instead; one the user
-    // just clicked takes that tab for them before it goes, as their click took this one.
-    contents.setWindowOpenHandler(({ url }) => {
+    // just clicked takes that tab for them before it goes, as their click took this one, and the
+    // panel switches to it unless they asked for the background.
+    contents.setWindowOpenHandler(({ url, disposition }) => {
       if (!/^https?:\/\//i.test(url)) return { action: 'deny' }
       const byUser = userInputs.opensForUser(tab.id, agentActing.has(tab.id), Date.now())
-      void open(tab.conversationId, null, tab.userOwned, partition).then((opened) => {
+      const userFocus = opensInForeground(byUser, disposition)
+      // A tab opened behind the one on show must not take the keyboard from the page the user is
+      // still on: remember where it was, and give it back once the background page has loaded.
+      const focused = userFocus ? null : webContents.getFocusedWebContents()
+      void open(tab.conversationId, null, tab.userOwned, partition, { userFocus }).then((opened) => {
         if (byUser) server?.emit({ event: 'userInput', tabId: opened.id })
-        return goto(opened, { url })
+        const nav = goto(opened, { url })
+        if (focused) {
+          const keep = () => {
+            const own = views.get(opened.id)?.webContents
+            if (!focused.isDestroyed() && own && webContents.getFocusedWebContents() === own) focused.focus()
+          }
+          // Loading the new view can take the keyboard while it is still hidden.
+          setTimeout(keep, 200)
+          void nav.then(keep, keep)
+        }
+        return nav
       }).catch(() => {})
       return { action: 'deny' }
     })
@@ -277,12 +292,20 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
 
   const goto = async (tab: Tab, to: BrowserNavigateTo): Promise<Navigation> => {
     const { page } = tab
+    let wasNewTab = false
     try {
-      if ('url' in to) await page.goto(normalizeBrowserUrl(to.url), { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
+      if ('url' in to) {
+        // Once the new tab is taken somewhere, it is a page like any other.
+        wasNewTab = tab.newTab
+        registry.clearNewTab(tab)
+        await page.goto(normalizeBrowserUrl(to.url), { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
+      }
       else if (to.history === 'back') await page.goBack({ waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
       else if (to.history === 'forward') await page.goForward({ waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
       else await page.reload({ waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS })
     } catch (error) {
+      // A page that never loaded leaves the new tab as it was, so the start page can try again.
+      if (wasNewTab && page.url() === 'about:blank') registry.restoreNewTab(tab)
       const outcome = gate.takeOutcome(tab.id)
       if (outcome !== 'done') return { tab: registry.describe(tab), outcome, snapshot: null }
       const message = error instanceof Error ? error.message : String(error)
@@ -375,7 +398,9 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     status: () => READY,
     'tabs.list': () => ({ tabs: registry.list() }),
     'tabs.open': async ({ conversationId, url, viewport }) => {
-      const tab = await open(conversationId ?? null, viewport ?? null)
+      // A tab the user starts with no address is a new tab: its start page stands in until a page loads.
+      // A conversation's tab opens behind the panel's current one; a user's tab is taken to by the panel.
+      const tab = await open(conversationId ?? null, viewport ?? null, conversationId == null, PARTITION, { newTab: conversationId == null && !url })
       if (!url) return { tab: registry.describe(tab), outcome: 'done', snapshot: null }
       return keepAwake(tab.id, () => goto(tab, { url }))
     },

@@ -2,9 +2,11 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
-import { ALL_TABS, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
+import { ALL_TABS, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
 import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
+import { browserDestination } from '../browser-search'
+import { usePreferences } from '../preferences'
 import { BookmarksButton, BookmarkStar } from './BrowserBookmarks'
 import { ChatPicker } from './ChatPicker'
 import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, CustomSizeIcon, FitPanelIcon, GlobeIcon, LaptopIcon, MonitorIcon, PhoneIcon, PlusIcon, RefreshIcon, TabletIcon } from './icons'
@@ -12,7 +14,8 @@ import { Spinner } from './Spinner'
 import { BrowserCaptureButton, BrowserDeveloperButton, BrowserShareButton } from './BrowserActions'
 import { BrowserDownloadsButton, useBrowserDownloads } from './BrowserDownloads'
 import { useFrozenBrowserFrame } from '../browser-occlusion'
-import { ADDRESS_SUGGESTIONS, AddressSuggestions, FrequentPages, useBrowserHistory } from './BrowserHistory'
+import { ADDRESS_SUGGESTIONS, AddressSuggestions, useBrowserHistory, type AddressSuggestion } from './BrowserHistory'
+import { BrowserStartPage } from './BrowserStartPage'
 
 // The hostname a tab shows in its strip, or what it has while it has no page.
 function tabName(tab: BrowserTab): string {
@@ -34,6 +37,7 @@ export function BrowserTabStrip() {
   const ownerAgent = useConversationAgents()
   const { tabs, selectedId } = useBrowserTabs((s) => s[ALL_TABS]) ?? { tabs: [], selectedId: null }
   const strip = useRef<HTMLDivElement>(null)
+  const close = (tabId: string) => { void perform((rpc) => rpc.call('browser.closeTab', { tabId })) }
   // The shown tab is scrolled into the strip when there are more than fit.
   useEffect(() => {
     if (!selectedId) return
@@ -46,12 +50,21 @@ export function BrowserTabStrip() {
         const owner = ownerName(each.conversationId)
         const agent = ownerAgent(each.conversationId)
         return (
-        <div key={each.id} className="browser-tab" data-tab-id={each.id} data-active={each.id === selectedId || undefined} data-loading={each.loading || undefined}>
+        <div
+          key={each.id}
+          className="browser-tab"
+          data-tab-id={each.id}
+          data-active={each.id === selectedId || undefined}
+          data-loading={each.loading || undefined}
+          // The middle button closes a tab, as it does in a browser; it never starts autoscroll here.
+          onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
+          onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); close(each.id) } }}
+        >
           <button type="button" role="tab" aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={() => selectBrowserTab(ALL_TABS, each.id)}>
             <span className="browser-tab-icon" aria-hidden="true">{agent ? <AgentIcon agent={agent} /> : <GlobeIcon />}</span>
             <span className="browser-tab-name">{tabName(each)}</span>
           </button>
-          <button type="button" className="browser-tab-close" aria-label={t('BrowserPanel.closeTab', { value1: tabName(each) })} onClick={() => void perform((rpc) => rpc.call('browser.closeTab', { tabId: each.id }))}>
+          <button type="button" className="browser-tab-close" aria-label={t('BrowserPanel.closeTab', { value1: tabName(each) })} onClick={() => close(each.id)}>
             <CloseIcon />
           </button>
         </div>
@@ -136,7 +149,8 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
       const shouldShow = visible.width >= 1 && visible.height >= 1
       if (shouldShow !== shown) {
         shown = shouldShow
-        showNativeBrowserTab(shown ? tab.id : null)
+        // Showing a page hands it the keyboard, as a browser does when a tab comes to the front.
+        showNativeBrowserTab(shown ? tab.id : null, shown)
       }
       if (shown) reportBrowserBounds(visible)
       if (held && shown) {
@@ -187,32 +201,49 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
 export function BrowserPanel() {
   const status = useCore((s) => s.browser)
   const collaboration = useCore((state) => state.rpc?.features.includes('browser-collaboration') ?? false)
+  const engine = usePreferences((state) => state.browserSearchEngine)
   const { tabs, selectedId } = useWatchAllBrowser()
   const downloads = useBrowserDownloads()
   const tab = tabs.find((each) => each.id === selectedId) ?? null
+  const startPage = tab ? isStartPageTab(tab) : false
   const [address, setAddress] = useState('')
   const [editing, setEditing] = useState(false)
   useEffect(() => {
-    if (!editing) setAddress(tab?.url ?? '')
-  }, [tab?.url, editing])
-  // What is typed, once it differs from the page, is looked up in the history; Esc puts the list away until the next keystroke.
+    // A new tab's address waits empty, as a browser's new tab does, until something is loaded.
+    if (!editing) setAddress(startPage ? '' : tab?.url ?? '')
+  }, [tab?.url, startPage, editing])
+  // What is typed in the address bar is a search or a page in the history; Esc puts the list away
+  // until the next keystroke.
   const [picked, setPicked] = useState(-1)
   const [dismissed, setDismissed] = useState(false)
-  const typed = editing && !dismissed && address.trim() !== '' && address !== tab?.url
-  const suggestions = useBrowserHistory(address.trim(), ADDRESS_SUGGESTIONS, typed) ?? []
-  const suggesting = typed && suggestions.length > 0
+  const query = address.trim()
+  const typed = editing && !dismissed && query !== '' && (startPage || address !== tab?.url)
+  const destination = typed ? browserDestination(query, engine) : null
+  const historyMatches = useBrowserHistory(query, ADDRESS_SUGGESTIONS, typed) ?? []
+  const suggestions: AddressSuggestion[] = destination
+    ? [
+        ...(destination.search ? [{ kind: 'search' as const, url: destination.url, query, engine }] : []),
+        ...historyMatches.map((entry) => ({ kind: 'history' as const, url: entry.url, entry }))
+      ]
+    : []
+  const suggesting = suggestions.length > 0
 
   const navigate = (url: string) => {
     if (!tab) return
+    const tabId = tab.id
     setEditing(false)
     setAddress(url)
-    void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { url } }))
+    void perform((rpc) => rpc.call('browser.userNavigate', { tabId, to: { url } }))
+    // Enter in the address bar hands the keyboard back to the page, as a browser does; a new tab's
+    // page is shown (and focused) by its stage once the start page steps aside.
+    if (!startPage) requestAnimationFrame(() => { if (useBrowserTabs.getState()[ALL_TABS]?.selectedId === tabId) showNativeBrowserTab(tabId, true) })
   }
   const go = (event: FormEvent) => {
     event.preventDefault()
-    const chosen = suggesting ? suggestions[picked] : undefined
-    if (chosen) navigate(chosen.url)
-    else if (address.trim()) navigate(address.trim())
+    const chosen = picked >= 0 ? suggestions[picked] : undefined
+    // Enter on words that are no address searches for them, as a browser does.
+    const target = chosen?.url ?? (query ? browserDestination(query, engine).url : null)
+    if (target) navigate(target)
   }
   const suggestionKeys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (!suggesting) return
@@ -251,6 +282,7 @@ export function BrowserPanel() {
                 className="input browser-url mono"
                 disabled={tab.debugging}
                 value={address}
+                placeholder={t('BrowserSearch.placeholder')}
                 aria-label={t('BrowserPanel.address')}
                 aria-autocomplete="list"
                 aria-expanded={suggesting}
@@ -269,7 +301,7 @@ export function BrowserPanel() {
                 }}
               />
               <BookmarkStar tab={tab} />
-              {suggesting && <AddressSuggestions entries={suggestions} picked={picked} onPick={(entry) => navigate(entry.url)} />}
+              {suggesting && <AddressSuggestions suggestions={suggestions} picked={picked} onPick={(suggestion) => navigate(suggestion.url)} />}
             </div>
             <BookmarksButton tab={tab} />
             <BrowserDownloadsButton downloads={downloads} />
@@ -286,15 +318,13 @@ export function BrowserPanel() {
             </button>}
             </div>
           </form>
-          <NativeStage key={tab.id} tab={tab} />
+          {startPage ? <BrowserStartPage key={tab.id} tab={tab} /> : <NativeStage key={tab.id} tab={tab} />}
         </>
       ) : (
-        <div className="browser-empty">
+        <div className="browser-start-host">
           {/* Downloads outlive the tabs that made them, so the list stays reachable, but only once there is one. */}
           {downloads.length > 0 && <div className="browser-empty-actions"><BrowserDownloadsButton downloads={downloads} /></div>}
-          <p>{t('BrowserPanel.noTabsOpenYet')}</p>
-          <button type="button" className="button" onClick={() => void openUserBrowserTab()}>{t('BrowserPanel.newTab')}</button>
-          <FrequentPages />
+          <BrowserStartPage tab={null} />
         </div>
       )}
     </div>

@@ -83,6 +83,26 @@ describe('TabRegistry', () => {
     expect(registry.console(tab, true).errors).toEqual(['boom'])
   })
 
+  it('marks a user\'s blank new tab and a link-opened foreground tab, and clears the start page on loading', () => {
+    const changes: number[] = []
+    const registry = new TabRegistry(() => changes.push(1))
+    const blank = registry.add(null, new FakePage().asPage(), attachment, null, true, true)
+    expect(registry.describe(blank)).toMatchObject({ newTab: true })
+    expect(registry.describe(blank).userFocus).toBeUndefined()
+    expect(changes.length).toBe(1)
+    registry.clearNewTab(blank)
+    expect(registry.describe(blank).newTab).toBeUndefined()
+    expect(changes.length).toBe(2)
+    registry.clearNewTab(blank)
+    expect(changes.length).toBe(2)
+    const agent = registry.add('conv', new FakePage().asPage(), attachment, null, false, false, true)
+    expect(registry.describe(agent)).toMatchObject({ conversationId: 'conv', userFocus: true })
+    expect(registry.describe(agent).newTab).toBeUndefined()
+    const normal = registry.add(null, new FakePage().asPage(), attachment)
+    expect(registry.describe(normal).newTab).toBeUndefined()
+    expect(registry.describe(normal).userFocus).toBeUndefined()
+  })
+
   it('carries the size a tab is held at', () => {
     const registry = new TabRegistry(() => {})
     const tab = registry.add(null, new FakePage().asPage(), attachment, { width: 390, height: 844 })

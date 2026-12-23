@@ -4,6 +4,12 @@ const TELL_EVERY_MS = 1_000
 // A page's window.open answers the click that asked for it at once; one long after came of itself.
 const OPENED_BY_INPUT_MS = 2_000
 
+// A link the user clicked opens its tab in front of them, unless the click asked for the background
+// (Chromium reports Ctrl/⌘-click and the middle button as a background tab).
+export function opensInForeground(byUser: boolean, disposition: string): boolean {
+  return byUser && disposition !== 'background-tab'
+}
+
 // The user's clicks and keys in tabs' pages, apart from an agent's own actions: what core is told
 // so the tab is the user's to take somewhere, and whether a tab a page opens was opened by them.
 export class UserInputs {

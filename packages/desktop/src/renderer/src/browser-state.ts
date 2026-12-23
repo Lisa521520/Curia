@@ -50,20 +50,33 @@ function scopeOf(conversationId: string | null): string {
   return conversationId ?? USER_TABS
 }
 
-// Every tab, grouped by owner, with the scope of all kept in step.
+// Every tab, grouped by owner, with the scope of all kept in step. A tab a page opened in front of
+// the user (a link click) takes the panel when it first appears, as a browser's new tab does.
 function withAll(state: Record<string, BrowserTabs>): Record<string, BrowserTabs> {
   const all = Object.entries(state).filter(([key]) => key !== ALL_TABS).flatMap(([, each]) => each.tabs)
   const awaited = wantedAmong(all)
   if (awaited) wanted = null
-  const next = selectAfter(state[ALL_TABS], all)
-  return { ...state, [ALL_TABS]: awaited ? { ...next, selectedId: awaited.id } : next }
+  const previous = state[ALL_TABS]
+  const opened = previous ? all.find((tab) => tab.userFocus && !previous.tabs.some((each) => each.id === tab.id)) : undefined
+  const next = selectAfter(previous, all)
+  return { ...state, [ALL_TABS]: { ...next, selectedId: awaited?.id ?? opened?.id ?? next.selectedId } }
 }
 
 // The selection stays where it was while that tab is open; otherwise the one the agent last used,
-// else the newest.
+// else the newest. When the shown tab closes, the one to its right takes over, else the one to its
+// left, as in a browser.
 export function selectAfter(current: BrowserTabs | undefined, tabs: readonly BrowserTab[]): BrowserTabs {
-  const kept = current?.selectedId && tabs.some((tab) => tab.id === current.selectedId) ? current.selectedId : null
-  return { tabs: [...tabs], selectedId: kept ?? tabs.find((tab) => tab.active)?.id ?? tabs.at(-1)?.id ?? null }
+  const list = [...tabs]
+  const selected = current?.selectedId ?? null
+  if (selected && list.some((tab) => tab.id === selected)) return { tabs: list, selectedId: selected }
+  const before = current?.tabs ?? []
+  const index = selected ? before.findIndex((tab) => tab.id === selected) : -1
+  if (index >= 0) {
+    const open = new Set(list.map((tab) => tab.id))
+    const next = before.slice(index + 1).find((tab) => open.has(tab.id)) ?? before.slice(0, index).reverse().find((tab) => open.has(tab.id))
+    if (next) return { tabs: list, selectedId: next.id }
+  }
+  return { tabs: list, selectedId: list.find((tab) => tab.active)?.id ?? list.at(-1)?.id ?? null }
 }
 
 export function receiveBrowserTabs(conversationId: string | null, tabs: readonly BrowserTab[]): void {
@@ -124,10 +137,16 @@ export function focusBrowserTab(tabId: string): void {
 }
 
 // Only tabs the user starts without an address inherit the local browser's homepage.
-export async function openUserBrowserTab(): Promise<void> {
-  const url = await browserHomepage()
-  const opened = await perform((rpc) => rpc.call('browser.newTab', url ? { url } : {}))
+export async function openUserBrowserTab(url?: string): Promise<void> {
+  const target = url ?? await browserHomepage()
+  const opened = await perform((rpc) => rpc.call('browser.newTab', target ? { url: target } : {}))
   if (opened) focusBrowserTab(opened.id)
+}
+
+// A new tab of the user's own with nothing loaded yet shows the start page; a conversation's blank
+// tab stays a blank page for its agent.
+export function isStartPageTab(tab: Pick<BrowserTab, 'newTab' | 'conversationId'>): boolean {
+  return tab.newTab === true && tab.conversationId === null
 }
 
 // A file URL for an absolute path.

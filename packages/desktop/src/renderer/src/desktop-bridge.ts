@@ -76,8 +76,9 @@ declare global {
       requestPopupLayout?(layout: { visible: boolean; height: number }): void
       requestPopupInteractive?(interactive: boolean): void
       openFromRequestPopup?(target: unknown): Promise<unknown>
-      // The built-in browser's tab on show, a native view main places over the panel.
-      browserShow?(tabId: string | null): Promise<unknown>
+      // The built-in browser's tab on show, a native view main places over the panel; focus gives
+      // the page the keyboard, as clicking into it would.
+      browserShow?(tabId: string | null, focus?: boolean): Promise<unknown>
       browserHomepage?(): Promise<unknown>
       browserBounds?(bounds: { x: number; y: number; width: number; height: number }): void
       browserOccluded?(occluded: boolean): Promise<unknown>
@@ -399,9 +400,10 @@ export async function browserHomepage(): Promise<string | null> {
   return ['http:', 'https:'].includes(parsed.protocol) && !parsed.username && !parsed.password ? parsed.href : null
 }
 
-// Which tab main puts over the panel; null takes it down.
-export function showNativeBrowserTab(tabId: string | null): void {
-  void window.antumi?.browserShow?.(tabId).catch(() => {})
+// Which tab main puts over the panel; null takes it down. Focus also hands the page the keyboard,
+// as a browser does when a tab comes to the front or the address bar sends it somewhere.
+export function showNativeBrowserTab(tabId: string | null, focus = false): void {
+  void window.antumi?.browserShow?.(tabId, focus).catch(() => {})
 }
 
 // Where the panel's stage is, in CSS pixels, for main to place the view.

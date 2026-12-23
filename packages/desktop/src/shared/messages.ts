@@ -1546,6 +1546,34 @@ export const MESSAGES = {
     "zh": "还没有打开标签页。",
     "en": "No tabs open yet."
   },
+  "BrowserSearch.placeholder": {
+    "zh": "搜索或输入网址",
+    "en": "Search or type a URL"
+  },
+  "BrowserSearch.submit": {
+    "zh": "搜索",
+    "en": "Search"
+  },
+  "BrowserSearch.engine": {
+    "zh": "搜索引擎",
+    "en": "Search engine"
+  },
+  "BrowserSearch.searchWith": {
+    "zh": "用 {engine} 搜索“{query}”",
+    "en": "Search {engine} for “{query}”"
+  },
+  "BrowserStart.bookmarks": {
+    "zh": "收藏",
+    "en": "Bookmarks"
+  },
+  "BrowserStart.noBookmarks": {
+    "zh": "还没有收藏。浏览网页时点地址栏里的 ☆ 即可收藏。",
+    "en": "No bookmarks yet. Click the star in the address bar while browsing to keep a page."
+  },
+  "BrowserStart.moreBookmarks": {
+    "zh": "还有 {count} 个收藏，可在地址栏的收藏菜单里查看",
+    "en": "{count} more in the bookmarks menu of the address bar"
+  },
   "BrowserSidePanel.browser": {
     "zh": "浏览器",
     "en": "Browser"

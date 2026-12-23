@@ -5,8 +5,9 @@ import type { BrowserHistoryEntry } from '@antumi/protocol'
 import { perform, useBrowserHistorySupported, useCore } from '../core-store'
 import { focusBrowserTab, useConversationNames } from '../browser-state'
 import { useOccludesBrowser } from '../browser-occlusion'
+import { BROWSER_SEARCH_NAMES, type BrowserSearchEngine } from '../browser-search'
 import { agoText } from '../labels'
-import { GlobeIcon } from './icons'
+import { GlobeIcon, SearchIcon } from './icons'
 import { setPreference, usePreferences } from '../preferences'
 
 // Cards the empty panel shows, and rows the address bar suggests.
@@ -26,7 +27,7 @@ function siteOf(url: string): { origin: string; host: string } | null {
   }
 }
 
-function hostOf(url: string): string {
+export function hostOf(url: string): string {
   return siteOf(url)?.host ?? url
 }
 
@@ -67,7 +68,7 @@ const keyOf = (entry: BrowserHistoryEntry) => `${entry.conversationId ?? ''} ${e
 // The site's own icon, as browsers find it when a page names none; a letter in one of the
 // graph colours, the same for a site each time, where it has none or it does not load, and a
 // globe for an address with no name to take a letter from.
-function SiteIcon({ url }: { url: string }) {
+export function SiteIcon({ url }: { url: string }) {
   const site = siteOf(url)
   // Which origin failed, not whether: a reset run after mount could land after the error and
   // leave the broken image showing.
@@ -86,12 +87,14 @@ function Opener({ conversationId }: { conversationId: string | null }) {
 }
 
 // The pages visited most, as cards, for the panel with no tab open: one opens in a new tab of the
-// user's own. A search narrows them, most visited still first.
-export function FrequentPages() {
+// user's own, unless the start page sends it through its own tab instead. A search narrows them,
+// most visited still first.
+export function FrequentPages({ onOpen }: { onOpen?: (url: string) => void } = {}) {
   const [query, setQuery] = useState('')
   const [clearing, setClearing] = useState(false)
   const agents = usePreferences((s) => s.browserHistoryAgents)
   const entries = useBrowserHistory(query.trim(), FREQUENT, true, 'frequent')
+  const open = onOpen ?? ((url: string) => void openInNewTab(url))
   // Nothing to show before anything was visited, nor from a core that keeps no history; the
   // switch stays once on, as the agents' pages may be all there is.
   if (entries === null || (entries.length === 0 && !query.trim() && !agents)) return null
@@ -119,7 +122,7 @@ export function FrequentPages() {
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && entries[0]) {
             event.preventDefault()
-            void openInNewTab(entries[0].url)
+            open(entries[0].url)
           }
         }}
         aria-label={t('BrowserHistory.frequentPages')}
@@ -131,7 +134,7 @@ export function FrequentPages() {
             const title = entry.title || hostOf(entry.url)
             return (
               <li key={keyOf(entry)} className="browser-site">
-                <button type="button" className="browser-site-card" title={entry.url} onClick={() => void openInNewTab(entry.url)}>
+                <button type="button" className="browser-site-card" title={entry.url} onClick={() => open(entry.url)}>
                   <span className="browser-site-head">
                     <SiteIcon url={entry.url} />
                     <span className="browser-site-host">{hostOf(entry.url)}</span>
@@ -156,14 +159,19 @@ export function FrequentPages() {
   )
 }
 
-// Pages from the history that match what is typed in the address bar, under it. The page's view
-// is taken down while they show, as nothing drawn here can cover it.
-export function AddressSuggestions({ entries, picked, onPick }: { entries: BrowserHistoryEntry[]; picked: number; onPick: (entry: BrowserHistoryEntry) => void }) {
+// What the address bar offers under what is typed: a search of the words when they are no address,
+// followed by the pages from the history that match. The page's view is taken down while they show,
+// as nothing drawn here can cover it.
+export type AddressSuggestion =
+  | { kind: 'search'; url: string; query: string; engine: BrowserSearchEngine }
+  | { kind: 'history'; url: string; entry: BrowserHistoryEntry }
+
+export function AddressSuggestions({ suggestions, picked, onPick }: { suggestions: readonly AddressSuggestion[]; picked: number; onPick: (suggestion: AddressSuggestion) => void }) {
   useOccludesBrowser()
   return (
     <ul className="menu menu-list browser-suggestions" role="listbox" aria-label={t('BrowserHistory.suggestions')}>
-      {entries.map((entry, index) => (
-        <li key={keyOf(entry)} role="option" aria-selected={index === picked}>
+      {suggestions.map((suggestion, index) => (
+        <li key={suggestion.kind === 'search' ? 'search' : keyOf(suggestion.entry)} role="option" aria-selected={index === picked}>
           <button
             type="button"
             tabIndex={-1}
@@ -171,13 +179,25 @@ export function AddressSuggestions({ entries, picked, onPick }: { entries: Brows
             data-picked={index === picked ? '' : undefined}
             // Before the address bar blurs, which would close the list under the click.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onPick(entry)}
+            onClick={() => onPick(suggestion)}
           >
-            <SiteIcon url={entry.url} />
-            <span className="browser-bookmark-text">
-              <span className="menu-item-title"><Opener conversationId={entry.conversationId} />{entry.title || hostOf(entry.url)}</span>
-              <span className="browser-bookmark-where">{entry.url}</span>
-            </span>
+            {suggestion.kind === 'search' ? (
+              <>
+                <span className="browser-site-icon" data-globe><SearchIcon /></span>
+                <span className="browser-bookmark-text">
+                  <span className="menu-item-title">{t('BrowserSearch.searchWith', { engine: BROWSER_SEARCH_NAMES[suggestion.engine], query: suggestion.query })}</span>
+                  <span className="browser-bookmark-where">{suggestion.url}</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <SiteIcon url={suggestion.entry.url} />
+                <span className="browser-bookmark-text">
+                  <span className="menu-item-title"><Opener conversationId={suggestion.entry.conversationId} />{suggestion.entry.title || hostOf(suggestion.entry.url)}</span>
+                  <span className="browser-bookmark-where">{suggestion.entry.url}</span>
+                </span>
+              </>
+            )}
           </button>
         </li>
       ))}
