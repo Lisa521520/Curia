@@ -215,7 +215,7 @@ function TerminalCommandsMenu({ terminal, onClose }: { terminal: Terminal; onClo
         )}
         {all.length === 0 && <p className="menu-note">{query.trim() ? t('TerminalCommandsMenu.noMatchingCommands') : t('TerminalCommandsMenu.noSavedCommandsAvailableForThisTerminal')}</p>}
         <div className="menu-separator" />
-        <button type="button" className="menu-item" onClick={() => setDraft(newDraft())}>{tr('TerminalCommandsMenu.addSavedCommand_2121', { value1: <PlusIcon />, value2: <span className="menu-item-path">{t('TerminalCommandsMenu.selectedTerminalTextIsFilledInAutomatically')}</span> })}</button>
+        <button type="button" className="menu-item" onClick={() => setDraft(newDraft())}><PlusIcon /><span className="menu-item-label">{t('TerminalCommandsMenu.addSavedCommand')}</span><span className="menu-item-path">{t('TerminalCommandsMenu.selectedTerminalTextIsFilledInAutomatically')}</span></button>
       </div>
     </Popover>
   )
