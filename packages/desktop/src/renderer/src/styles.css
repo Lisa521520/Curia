@@ -3349,7 +3349,7 @@ body.side-panel-resizing * {
 .file-fold-marker { display: inline-block; color: var(--text-3); transition: transform 120ms; }
 .file-fold-marker[data-open='true'] { transform: rotate(90deg); }
 .cm-gutters:not(:hover) .file-fold-marker[data-open='true'] { visibility: hidden; }
-.file-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.file-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; container: file-tree / inline-size; }
 .file-tree-search { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
 .file-tree-search .file-tree-filter { flex: 1; min-width: 0; }
 .file-tree-refresh { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; }
@@ -3357,6 +3357,14 @@ body.side-panel-resizing * {
 .file-tree-filter:focus-within { border-color: var(--text-3); }
 .file-tree-filter svg { width: 14px; height: 14px; flex-shrink: 0; }
 .file-tree-filter input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); outline: none; }
+/* In a tree this narrow the magnifier and roomy margins leave the filter input barely four
+   characters wide, hiding most of a `?query` that is already typed. Drop the icon and tighten it. */
+@container file-tree (max-width: 200px) {
+  .file-tree-filter { margin: 4px 2px 4px 4px; padding: 0 6px; gap: 4px; }
+  .file-tree-filter > svg { display: none; }
+  .file-tree-search { padding-right: 2px; gap: 0; }
+  .file-tree-refresh { width: 22px; height: 24px; }
+}
 .file-tree-list { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 0 4px 8px; }
 .file-tree .file-menu-target { display: block; }
 .file-tree-row { display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); text-align: left; cursor: pointer; white-space: nowrap; }
