@@ -156,9 +156,16 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   }, [editor, key, active?.file.path, active?.reveal, roots.join('\0')])
 
   const tabStrip = useRef<HTMLDivElement>(null)
-  // Keep the active tab in sight when the open files overflow the bar.
+  // Keep the active tab in sight when the open files overflow the bar, including after the
+  // strip itself is resized (narrowing the panel can otherwise leave that tab off-screen).
   useEffect(() => {
-    tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const element = tabStrip.current
+    if (!element) return
+    const show = () => element.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(element)
+    return () => observer.disconnect()
   }, [state.active, state.tabs.length])
 
   const close = async (tab: FileTab) => {
