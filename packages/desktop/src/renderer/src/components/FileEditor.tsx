@@ -80,23 +80,39 @@ function Breadcrumb({ file, onFolder }: { file: ResolvedFile; onFolder(folder: s
 
 function TreeResizer({ width, onWidth }: { width: number; onWidth(width: number): void }) {
   const [dragging, setDragging] = useState<number | null>(null)
-  const clamp = (value: number) => Math.round(Math.min(MAX_FILE_TREE_WIDTH, Math.max(MIN_FILE_TREE_WIDTH, value)))
+  const [limit, setLimit] = useState(MAX_FILE_TREE_WIDTH)
+  const self = useRef<HTMLDivElement>(null)
+  // The stylesheet caps the tree at 40% of the editor, so the resizer must stop there too: a
+  // larger preference would leave the handle motionless while aria-valuenow and the stored width
+  // kept growing, and after narrowing the panel the first drag would have to undo the excess.
+  useEffect(() => {
+    const parent = self.current?.parentElement
+    if (!parent) return
+    const measure = () => setLimit(Math.min(MAX_FILE_TREE_WIDTH, Math.max(MIN_FILE_TREE_WIDTH, Math.floor(parent.getBoundingClientRect().width * 0.4))))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [])
+  const current = Math.min(width, limit)
+  const clamp = (value: number) => Math.round(Math.min(limit, Math.max(MIN_FILE_TREE_WIDTH, value)))
   return <div
+    ref={self}
     className="file-editor-resizer"
     role="separator"
     aria-orientation="vertical"
     aria-label={t('FileEditor.resizeFileTree')}
-    aria-valuenow={width}
+    aria-valuenow={current}
     aria-valuemin={MIN_FILE_TREE_WIDTH}
-    aria-valuemax={MAX_FILE_TREE_WIDTH}
+    aria-valuemax={limit}
     tabIndex={0}
     data-dragging={dragging !== null || undefined}
-    onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setDragging(event.clientX - width) }}
+    onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); setDragging(event.clientX - current) }}
     onPointerMove={(event) => { if (dragging !== null) onWidth(clamp(event.clientX - dragging)) }}
     onPointerUp={() => setDragging(null)}
     onPointerCancel={() => setDragging(null)}
     onKeyDown={(event) => {
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); onWidth(clamp(width + (event.key === 'ArrowLeft' ? -16 : 16))) }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); onWidth(clamp(current + (event.key === 'ArrowLeft' ? -16 : 16))) }
     }}
   />
 }
