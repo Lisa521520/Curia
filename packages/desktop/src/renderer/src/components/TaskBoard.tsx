@@ -292,6 +292,17 @@ function TaskCard({ task, tasks, now, appearance, renaming, menuOpen, onRenamed,
         event.preventDefault()
         onMenu(menuPoint(event))
       }}
+      onKeyDown={(event) => {
+        if (renaming) return
+        // The title is a button; the menu key there opens the task's menu, while action buttons
+        // inside the card keep their own keys.
+        const fromTitle = event.target instanceof HTMLElement && event.target.classList.contains('task-card-title')
+        if (event.target !== event.currentTarget && !fromTitle) return
+        if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+        event.preventDefault()
+        const bounds = event.currentTarget.getBoundingClientRect()
+        onMenu({ x: bounds.left + 12, y: bounds.bottom, origin: event.currentTarget })
+      }}
     >
       {appearance === 'row' ? (
         <>
