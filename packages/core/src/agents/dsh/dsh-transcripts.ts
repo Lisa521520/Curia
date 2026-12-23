@@ -3,10 +3,12 @@ import path from 'node:path'
 import { fileTranscriptSource, type FileTranscriptParser } from '../../file-transcript-source'
 import { TranscriptBuilder, transcriptImages } from '../../transcript-builder'
 import { array, contentText, json, number, object, string, timestamp } from '../../transcript-values'
+import { configuredDshHome, locatedDshHome } from './dsh-home'
 
 export function dshSessionsRoot(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
-  const configured = env.DSH_HOME?.trim() ? env.DSH_HOME : path.join(home, '.dsh')
-  const root = configured.startsWith('~/') ? path.join(home, configured.slice(2)) : configured
+  const root = env === process.env && home === os.homedir()
+    ? locatedDshHome() ?? configuredDshHome(env, home)
+    : configuredDshHome(env, home)
   return path.join(root, 'sessions')
 }
 

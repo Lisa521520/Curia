@@ -1,13 +1,13 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { parse as parseYaml } from 'yaml'
 import { DSH_CONFIG_ENV, DSH_PROVIDER_KEY_ENV, DshRuntimeConfig, DshMode } from '@antumi/protocol'
 import { antumiReadTools, type AgentCommand } from '../../agent-command'
 import type { AgentLaunch } from '../agent-adapter'
 import { PROVIDER_MARK_ENV, providerChatModels, type ProviderLaunch } from '../../provider-launch'
 import { anthropicBaseUrl } from '../../provider-request'
+import { configuredDshHome, locatedDshHome } from './dsh-home'
 
 export const DSH_PROVIDER_ENV = 'ANTUMI_DSH_PROVIDER'
 const providerName = (provider: Pick<ProviderLaunch, 'providerId'>) => `antumi-${provider.providerId}`
@@ -36,7 +36,7 @@ export function dshProvider(provider: ProviderLaunch): Record<string, unknown> {
 // When Curia injects its provider the overlay replaces the whole llm-pi-ai config, so their
 // providers are merged back in beside Curia's. Only the llm-pi-ai entry is parsed: the `!!js` tags
 // elsewhere in that patch are never evaluated here. Read on every launch so edits apply at once.
-export function personalDshProviders(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): Record<string, unknown> {
+export function personalDshProviders(home = locatedDshHome() ?? configuredDshHome()): Record<string, unknown> {
   try {
     const text = readFileSync(path.join(home, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8')
     const head = /^- id: llm-pi-ai\s*$/m.exec(text)

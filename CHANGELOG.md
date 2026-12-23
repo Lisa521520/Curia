@@ -22,7 +22,7 @@
 
 ### 修复
 
-- 在 WSL 里用 DeepSeek Harness 发首条消息不再报 internal error：运行时会装进 dsh 启动器实际使用的配置目录。
+- 在 WSL 里用 DeepSeek Harness 发首条消息不再报 internal error，会话统计也能读取：运行时会装进 dsh 启动器实际使用的配置目录。
 - Pi 加载 Curia MCP 失败时，提示会说明需要停用 pi-mcp-adapter 等替换内置 MCP 的扩展。
 - Claude Code 未登录时的回复和失败原因改为提示在当前运行位置的终端运行 claude 并执行 /login。
 - 拖动浏览器等工具与对话之间的分隔条，不再把对话栏挤到看不见输入框；到最小宽度后继续拖会收起工具或让工具占满窗口。

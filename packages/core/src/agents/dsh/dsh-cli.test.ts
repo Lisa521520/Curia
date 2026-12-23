@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Launch, LaunchHost } from '@antumi/protocol/node'
 import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDshProfile } from './dsh-cli'
+import { dshSessionsRoot } from './dsh-transcripts'
 
 const desktopBin = 'D:\\DeepSeek Harness\\resources\\runtime\\cli\\bin'
 const npmBin = 'C:\\Users\\user\\AppData\\Roaming\\npm'
@@ -271,6 +272,7 @@ fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(${JSON.stringify(
     await prepareDshProfile(command, bundle)
     expect(await readFile(path.join(wrapperHome, 'profiles', 'antumi-lite', 'node_modules', '@antumi', 'dsh-runtime', 'bundle'), 'utf8')).toBe('wrapper-bundle')
     expect(existsSync(path.join(fallback, 'profiles', 'antumi-lite'))).toBe(false)
+    expect(dshSessionsRoot()).toBe(path.join(wrapperHome, 'sessions'))
   })
 
   it.skipIf(process.platform === 'win32')('reports a failed install as a rejection when the CLI exits without installing', async () => {

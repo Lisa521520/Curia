@@ -1,6 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { buildConversationExport, conversationExportList, ConversationExportTransfers, type ExportScope } from './conversation-export'
 import { realpath } from 'node:fs/promises'
+import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { MobileService } from './mobile-service'
 import type { WechatRemoteService } from './wechat-remote'
@@ -66,6 +67,7 @@ import type { DiscussionService } from './discussion-service'
 import { AgentTerminals } from './agent-terminals'
 import { AgentCliInstaller } from './agent-cli-installation'
 import { dshSessionStats } from './agents/dsh/dsh-session-stats'
+import { requireDsh, resolveDshHome } from './agents/dsh/dsh-cli'
 import { dashboardSince, summarizeDashboard } from './dashboard-stats'
 import { PortService } from './port-service'
 import type { WireLog } from './wire-log'
@@ -1017,7 +1019,8 @@ export function createRpcHandlers(
       if (conversation.agent !== 'dsh') return null
       const sessions = conversations.stages(id).filter((stage) => stage.agent === 'dsh')
         .map((stage) => stage.providerSessionId).filter((sessionId): sessionId is string => sessionId !== null)
-      return dshSessionStats(sessions)
+      const root = await resolveDshHome(await requireDsh()).then((home) => path.join(home, 'sessions')).catch(() => null)
+      return dshSessionStats(sessions, root ?? undefined)
     },
     'conversations.branches': ({ id }) => conversations.branches(id),
     'conversations.branchOptions': ({ id }) => conversations.branchOptions(id),
