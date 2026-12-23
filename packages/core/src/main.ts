@@ -267,7 +267,7 @@ const browser = new BrowserService(
       browserHistory.record(conversationId, tabs)
       ;[...(server?.connections ?? [])]
         .filter((c) => c.browsing.has(WATCH_ALL) || (conversationId !== null && c.browsing.has(conversationId)))
-        .forEach((c) => c.notify('browser.tabsChanged', { conversationId, tabs }))
+        .forEach((c) => c.notify('browser.tabsChanged', { conversationId, tabs, ...(c.browsing.has(WATCH_ALL) ? { all: browser.allTabs() } : {}) }))
     }
   }
 )

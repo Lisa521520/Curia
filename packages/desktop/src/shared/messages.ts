@@ -437,6 +437,11 @@ export const MESSAGES = {
   "KeyboardShortcuts.files": {"zh": "显示 / 隐藏文件栏", "en": "Toggle files panel"},
   "KeyboardShortcuts.terminal": {"zh": "显示 / 隐藏终端栏", "en": "Toggle terminal panel"},
   "KeyboardShortcuts.browser": {"zh": "显示 / 隐藏浏览器栏", "en": "Toggle browser panel"},
+  "KeyboardShortcuts.newBrowserTab": {"zh": "新建浏览器标签页", "en": "New browser tab"},
+  "KeyboardShortcuts.closeBrowserTab": {"zh": "关闭当前浏览器标签页", "en": "Close browser tab"},
+  "KeyboardShortcuts.nextBrowserTab": {"zh": "下一个浏览器标签页", "en": "Next browser tab"},
+  "KeyboardShortcuts.previousBrowserTab": {"zh": "上一个浏览器标签页", "en": "Previous browser tab"},
+  "KeyboardShortcuts.reloadBrowserTab": {"zh": "刷新当前浏览器标签页", "en": "Reload browser tab"},
   "KeyboardShortcuts.git": {"zh": "显示 / 隐藏 Git", "en": "Toggle Git"},
   "antumiTools.profileList": {"zh": "查看智能体配置", "en": "List agent profiles"},
   "antumiTools.profileCreate": {"zh": "创建智能体", "en": "Create agent"},
@@ -1449,6 +1454,26 @@ export const MESSAGES = {
   "BrowserPanel.closeTab": {
     "zh": "关闭标签页 {value1}",
     "en": "Close tab {value1}"
+  },
+  "BrowserPanel.tabActions": {
+    "zh": "标签页操作",
+    "en": "Tab actions"
+  },
+  "BrowserPanel.reloadTab": {
+    "zh": "重新加载",
+    "en": "Reload"
+  },
+  "BrowserPanel.copyTabUrl": {
+    "zh": "复制链接地址",
+    "en": "Copy link address"
+  },
+  "BrowserPanel.closeOtherTabs": {
+    "zh": "关闭其他标签页",
+    "en": "Close other tabs"
+  },
+  "BrowserPanel.closeThisTab": {
+    "zh": "关闭标签页",
+    "en": "Close tab"
   },
   "BrowserPanel.phone390844": {
     "zh": "手机 390×844",

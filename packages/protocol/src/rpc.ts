@@ -863,6 +863,8 @@ export const rpcMethods = {
   // For a conversation the connection watches, or, with none, a tab of the user's own.
   'browser.newTab': { params: z.object({ conversationId: z.string().uuid().optional(), url: BrowserUrl.optional() }), result: BrowserTab },
   'browser.closeTab': { params: z.object({ tabId: BrowserTabId }), result: Ok },
+  // Drag-reordering in the browser panel: the tab goes before beforeId, or last when null.
+  'browser.moveTab': { params: z.object({ tabId: BrowserTabId, beforeId: BrowserTabId.nullable() }), result: Ok },
   'browser.handBack': { params: z.object({ tabId: BrowserTabId }), result: Ok },
   'browser.userScreenshot': { params: z.object({ tabId: BrowserTabId }), result: AttachmentInfo },
   'browser.shareTab': { params: z.object({ tabId: BrowserTabId, conversationId: z.string().uuid().nullable() }), result: BrowserTab },
@@ -1360,7 +1362,8 @@ export const rpcNotifications = {
   // watching them (browser.watch).
   'browser.changed': z.object({ status: BrowserStatus }),
   'browser.showTab': z.object({ tabId: z.string() }),
-  'browser.tabsChanged': z.object({ conversationId: z.string().nullable(), tabs: z.array(BrowserTab) }),
+  // `all` comes to a connection watching every tab, in the host's order (the panel's tab strip).
+  'browser.tabsChanged': z.object({ conversationId: z.string().nullable(), tabs: z.array(BrowserTab), all: z.array(BrowserTab).optional() }),
   'browser.downloadsChanged': z.object({ downloads: z.array(BrowserDownload) }),
   // Worktrees were cleaned, or their sizes counted: list them again.
   'worktrees.changed': z.object({}),

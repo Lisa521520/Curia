@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { ALL_TABS, focusBrowserConversation, focusBrowserTab, useBrowserTabs } from './browser-state'
+import { ALL_TABS, focusBrowserConversation, focusBrowserTab, runBrowserShortcut, useBrowserTabs } from './browser-state'
 import { dockPanelWindow, hidePanelWindow, onPanelCommand, onPanelRequestClose, sendPanelQuote } from './desktop-bridge'
 import { exportFileTabs, fileScopeKey, importFileTabs, revealedFolder, updateFileTabs } from './file-tabs'
 import { showResolvedFile } from './file-actions'
@@ -77,6 +77,10 @@ function apply(command: PanelCommand): void {
   }
   if (command.type === 'focus-tab') {
     focusBrowserTab(command.tabId)
+    return
+  }
+  if (command.type === 'browser-key') {
+    runBrowserShortcut(command.command)
     return
   }
   if (command.type === 'select-terminal') {

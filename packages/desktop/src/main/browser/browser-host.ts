@@ -408,6 +408,10 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       await registry.get(tabId).attachment.close()
       return { ok: true }
     },
+    'tabs.move': ({ tabId, beforeId }) => {
+      registry.move(tabId, beforeId)
+      return { ok: true }
+    },
     'tabs.closeAll': async ({ conversationId }) => {
       for (const tab of registry.ofConversation(conversationId)) {
         if (tab.userOwned) registry.share(tab, null)

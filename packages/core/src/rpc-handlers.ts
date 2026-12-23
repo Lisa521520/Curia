@@ -1072,6 +1072,10 @@ export function createRpcHandlers(
     'browser.userNavigate': ({ tabId, to }, connection) => browser.userNavigate(connection, tabId, to),
     'browser.userViewport': ({ tabId, viewport }, connection) => browser.userViewport(connection, tabId, viewport),
     'browser.newTab': ({ conversationId, url }, connection) => browser.newTab(connection, conversationId ?? null, url),
+    'browser.moveTab': async ({ tabId, beforeId }, connection) => {
+      await browser.moveTab(connection, tabId, beforeId)
+      return OK
+    },
     'browser.closeTab': async ({ tabId }, connection) => {
       await browser.closeTab(connection, tabId)
       return OK

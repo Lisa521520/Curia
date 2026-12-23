@@ -182,6 +182,24 @@ describe('BrowserService', () => {
     expect(events.some((event) => event.type === 'tabs' && event.tabs.some((tab) => tab.id === link.id && tab.userFocus === true))).toBe(true)
   })
 
+  it('reorders the strip for a panel watching every tab, and only for it', async () => {
+    const panel = fakeConnection()
+    service.watchAll(panel)
+    const a = await service.newTab(panel, null, 'http://localhost:5173/a')
+    const b = await service.newTab(panel, null, 'http://localhost:5173/b')
+    const c = await service.newTab(panel, null, 'http://localhost:5173/c')
+    await service.moveTab(panel, c.id, a.id)
+    expect(service.allTabs().map((tab) => tab.id)).toEqual([c.id, a.id, b.id])
+    expect(events.at(-1)).toMatchObject({ type: 'tabs', conversationId: null })
+    await service.moveTab(panel, c.id, null)
+    expect(service.allTabs().map((tab) => tab.id)).toEqual([a.id, b.id, c.id])
+    const agent = fakeConnection()
+    service.watch(agent, CONV_A)
+    const conv = await service.open(CONV_A, 'http://localhost:5173/conv')
+    await expect(service.moveTab(agent, conv.tab.id, null)).rejects.toMatchObject({ reason: 'browser-not-watching' })
+    await expect(service.moveTab(panel, 'missing-tab', null)).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
+  })
+
   it('says when a conversation\'s agent is given something of a page, and not before', async () => {
     const served: string[] = []
     service.onPageServed((conversationId) => served.push(conversationId))

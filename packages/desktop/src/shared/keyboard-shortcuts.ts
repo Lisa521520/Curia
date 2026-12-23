@@ -36,6 +36,12 @@ export const SHORTCUTS = {
   // On macOS ⌘J too, as editors toggle their bottom panel; elsewhere Ctrl+J is the shell's.
   'toggle-terminal': { label: 'KeyboardShortcuts.terminal', group: 'panels', scope: 'app', defaults: (platform: ShortcutPlatform) => [...(platform === 'darwin' ? primary('j')(platform) : []), defaultPanelShortcut('toggle-terminal', platform)], browser: true },
   'toggle-browser': { label: 'KeyboardShortcuts.browser', group: 'panels', scope: 'app', defaults: (platform: ShortcutPlatform) => [defaultPanelShortcut('toggle-browser', platform)], browser: true },
+  // Browser tab keys, live only while the browser panel is up, as in a browser window.
+  'browser-new-tab': { label: 'KeyboardShortcuts.newBrowserTab', group: 'panels', scope: 'app', defaults: primary('t'), browser: true },
+  'browser-close-tab': { label: 'KeyboardShortcuts.closeBrowserTab', group: 'panels', scope: 'app', defaults: primary('w'), browser: true },
+  'browser-next-tab': { label: 'KeyboardShortcuts.nextBrowserTab', group: 'panels', scope: 'app', defaults: primary('Tab'), browser: true },
+  'browser-previous-tab': { label: 'KeyboardShortcuts.previousBrowserTab', group: 'panels', scope: 'app', defaults: primary('Tab', true), browser: true },
+  'browser-reload': { label: 'KeyboardShortcuts.reloadBrowserTab', group: 'panels', scope: 'app', defaults: (platform: ShortcutPlatform) => [...primary('r')(platform), ...plain('F5')()], browser: true },
   'toggle-git': { label: 'KeyboardShortcuts.git', group: 'panels', scope: 'app', defaults: primary('g'), browser: true },
   'submit-form': { label: 'KeyboardShortcuts.submitForm', group: 'forms', scope: 'form', defaults: primary('Enter') }
 } as const

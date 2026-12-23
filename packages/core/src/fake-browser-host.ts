@@ -77,6 +77,17 @@ export function fakeBrowserHost() {
       tabsEvent()
       return { ok: true }
     },
+    'tabs.move': ({ tabId, beforeId }) => {
+      tab(tabId)
+      if (beforeId !== null && beforeId !== tabId) tab(beforeId)
+      const order = [...tabs.keys()].filter((id) => id !== tabId)
+      order.splice(beforeId === null ? order.length : order.indexOf(beforeId), 0, tabId)
+      const moved = order.map((id) => tabs.get(id)).filter((each): each is HostTab => each !== undefined)
+      tabs.clear()
+      for (const each of moved) tabs.set(each.id, each)
+      tabsEvent()
+      return { ok: true }
+    },
     'tabs.share': ({ tabId, conversationId }) => {
       const current = tab(tabId)
       if (!current.userOwned) throw new Rejection('browser-tab-owned')

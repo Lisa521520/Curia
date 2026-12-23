@@ -103,6 +103,24 @@ describe('TabRegistry', () => {
     expect(registry.describe(normal).userFocus).toBeUndefined()
   })
 
+  it('reorders tabs by drag without changing the active one, across owners too', () => {
+    const registry = new TabRegistry(() => {})
+    const a = registry.add('conv', new FakePage().asPage(), attachment)
+    const b = registry.add('conv', new FakePage().asPage(), attachment)
+    const user = registry.add(null, new FakePage().asPage(), attachment)
+    registry.move(user.id, a.id)
+    expect(registry.all().map((tab) => tab.id)).toEqual([user.id, a.id, b.id])
+    expect(registry.describe(user).active).toBe(true)
+    expect(registry.describe(b).active).toBe(true)
+    registry.move(user.id, null)
+    expect(registry.all().map((tab) => tab.id)).toEqual([a.id, b.id, user.id])
+    expect(registry.ofConversation('conv').map((tab) => tab.id)).toEqual([a.id, b.id])
+    expect(() => registry.move('missing', null)).toThrow('标签页不存在')
+    expect(() => registry.move(a.id, 'missing')).toThrow('标签页不存在')
+    registry.move(a.id, a.id)
+    expect(registry.all().map((tab) => tab.id)).toEqual([a.id, b.id, user.id])
+  })
+
   it('carries the size a tab is held at', () => {
     const registry = new TabRegistry(() => {})
     const tab = registry.add(null, new FakePage().asPage(), attachment, { width: 390, height: 844 })

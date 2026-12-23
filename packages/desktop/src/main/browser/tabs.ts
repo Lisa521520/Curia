@@ -171,6 +171,20 @@ export class TabRegistry {
     this.changed()
   }
 
+  // Drag-reordered in the strip: the tab goes before beforeId, or last when null. Order is only
+  // the strip's: which tab is active does not change.
+  move(tabId: string, beforeId: string | null): void {
+    this.get(tabId)
+    if (beforeId === tabId) return
+    if (beforeId !== null) this.get(beforeId)
+    const order = [...this.tabs.keys()].filter((id) => id !== tabId)
+    order.splice(beforeId === null ? order.length : order.indexOf(beforeId), 0, tabId)
+    const tabs = order.map((id) => this.tabs.get(id)).filter((tab): tab is Tab => tab !== undefined)
+    this.tabs.clear()
+    for (const tab of tabs) this.tabs.set(tab.id, tab)
+    this.changed()
+  }
+
   // Once the new tab is taken somewhere, it is a page like any other.
   clearNewTab(tab: Tab): void {
     if (!tab.newTab) return

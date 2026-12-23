@@ -334,6 +334,14 @@ export class BrowserService {
     await link.request('tabs.close', { tabId })
   }
 
+  // Drag-reordering in the browser panel; only a connection watching every tab sees the strip.
+  async moveTab(connection: Connection, tabId: string, beforeId: string | null): Promise<void> {
+    if (!connection.browsing.has(WATCH_ALL)) throw new Rejection('browser-not-watching', '请先打开浏览器面板')
+    this.checkWatching(connection, tabId)
+    if (beforeId !== null) this.checkWatching(connection, beforeId)
+    await (await this.ensureLink()).request('tabs.move', { tabId, beforeId })
+  }
+
   handBack(connection: Connection, tabId: string): void {
     this.checkWatching(connection, tabId)
     this.stopDriving(tabId)

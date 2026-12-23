@@ -5,6 +5,7 @@ import { ShortcutAction, SHORTCUTS, type ShortcutInput } from '../../shared/keyb
 import { closePanelWindow, focusPanelWindow, forwardPanelShortcut, onBrowserShortcut, sendPanelCommand, syncPanelShortcuts } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
 import { focusSplitPane, openConversationDraft, openSearch, setNewTaskOpen, toggleSplit, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, setSettingsOpen, useCore } from './core-store'
+import { runBrowserShortcut, type BrowserShortcut } from './browser-state'
 import { usePreferences } from './preferences'
 import { chooseSearchFolder } from './search-folder'
 import { isShortcut, recordingShortcut, useShortcutLabel } from './keyboard-shortcuts'
@@ -48,10 +49,35 @@ function browserKey(addressFocused?: boolean): void {
   setTimeout(() => focus(20), 0)
 }
 
+// The browser's own keys, live only while its panel is up: in a window of its own the panel gets
+// them as commands, since its selection and URL live there.
+const BROWSER_KEYS: Partial<Record<ShortcutAction, BrowserShortcut>> = {
+  'browser-new-tab': 'new-tab',
+  'browser-close-tab': 'close-tab',
+  'browser-next-tab': 'next-tab',
+  'browser-previous-tab': 'previous-tab',
+  'browser-reload': 'reload'
+}
+
+// A browser key typed in this window counts only while the keyboard is in the browser panel; in the
+// chat or another tool Ctrl+T and Ctrl+W are nobody's shortcut.
+function inBrowserPanel(action: ShortcutAction): boolean {
+  if (!(action in BROWSER_KEYS)) return true
+  return document.activeElement instanceof Element && document.activeElement.closest('.browser-panel, .browser-side-panel') !== null
+}
+
 function runAppShortcut(action: ShortcutAction, addressFocused?: boolean): boolean {
   const state = useCore.getState()
   if (action === 'open-settings') { setSettingsOpen(!state.settingsOpen); return true }
   if (state.settingsOpen) return false
+  const tabKey = BROWSER_KEYS[action]
+  if (tabKey) {
+    const detached = state.panelWindows.includes('browser')
+    if (!state.browserPanelOpen && !detached) return false
+    if (detached) sendPanelCommand('browser', { type: 'browser-key', command: tabKey })
+    else runBrowserShortcut(tabKey)
+    return true
+  }
   if (action === 'toggle-files') toggleFilesPanel()
   else if (action === 'toggle-terminal') void toggleTerminalPanel()
   else if (action === 'toggle-browser') browserKey(addressFocused)
@@ -90,6 +116,7 @@ export function usePanelWindowShortcuts(kind: PanelKind): void {
       if (overlayOpen()) return
       const action = ShortcutAction.options.find((candidate) => SHORTCUTS[candidate].scope === 'app' && isShortcut(candidate, event))
       if (!action || event.repeat) return
+      if (!inBrowserPanel(action) && kind !== 'browser') return
       const terminal = event.target instanceof Element && event.target.closest('.xterm') !== null
       if (terminal && event.ctrlKey && !event.metaKey && !event.shiftKey && /^[a-z]$/i.test(event.key)) return
       event.preventDefault()
@@ -113,7 +140,7 @@ export function usePanelShortcuts(): void {
       if (recordingShortcut()) return
       if (overlayOpen()) return
       const action = ShortcutAction.options.find((candidate) => SHORTCUTS[candidate].scope === 'app' && isShortcut(candidate, event))
-      if (!action) return
+      if (!action || !inBrowserPanel(action)) return
       const terminal = event.target instanceof Element && event.target.closest('.xterm') !== null
       if (terminal && event.ctrlKey && !event.metaKey && !event.shiftKey && /^[a-z]$/i.test(event.key)) return
       if (!event.repeat && !runAppShortcut(action)) return

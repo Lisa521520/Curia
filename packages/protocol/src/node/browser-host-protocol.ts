@@ -37,6 +37,8 @@ export const browserHostMethods = {
   // Without a conversation, the tab is the user's own. A viewport holds the tab at that size.
   'tabs.open': { params: z.object({ conversationId: z.string().uuid().optional(), url: BrowserUrl.optional(), viewport: BrowserViewport.nullable().optional() }), result: NavigationResult },
   'tabs.close': { params: TabRef, result: Ok },
+  // Reorders the strip: the tab goes before beforeId, or last when null.
+  'tabs.move': { params: TabRef.extend({ beforeId: BrowserTabId.nullable() }), result: Ok },
   'tabs.closeAll': { params: z.object({ conversationId: z.string().uuid() }), result: Ok },
   'tabs.share': { params: TabRef.extend({ conversationId: z.string().uuid().nullable() }), result: HostTab },
   capture: { params: TabRef.extend(BrowserCaptureOptions.shape), result: BrowserPageContext.omit({ image: true }).extend({ jpeg: z.string().optional() }).nullable() },

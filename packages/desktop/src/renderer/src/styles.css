@@ -10019,11 +10019,18 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-side-header { padding-left: 8px; container-type: inline-size; }
 .browser-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .browser-tab-strip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
-.browser-tabs { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.browser-tabs { flex: 1 1 auto; min-width: 0; min-height: 26px; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .browser-tabs::-webkit-scrollbar { display: none; }
 /* In a dock only 320–460px wide the active tab takes the larger share and other tabs trade their
    favicon for more title characters; every tab keeps at least its readable minimum. */
-.browser-tab { display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+.browser-tab { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+/* A tab being dragged dims in place; a bar at the edge of the tab it would land beside marks the spot. */
+.browser-tab[data-dragging] { opacity: 0.4; }
+.browser-tab[data-drop='before']::before,
+.browser-tab[data-drop='after']::after { content: ''; position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.browser-tab[data-drop='before']::before { left: -2px; }
+.browser-tab[data-drop='after']::after { right: -2px; }
+.browser-tabs[data-dragging] { cursor: grabbing; user-select: none; }
 /* They share the strip when it is narrow, but stop growing into empty blocks in a wide dock. */
 .browser-tab { max-width: 220px; }
 .browser-tab[data-active] { flex-grow: 1.6; }

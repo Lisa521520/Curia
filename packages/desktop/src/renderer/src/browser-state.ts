@@ -50,15 +50,17 @@ function scopeOf(conversationId: string | null): string {
   return conversationId ?? USER_TABS
 }
 
-// Every tab, grouped by owner, with the scope of all kept in step. A tab a page opened in front of
-// the user (a link click) takes the panel when it first appears, as a browser's new tab does.
-function withAll(state: Record<string, BrowserTabs>): Record<string, BrowserTabs> {
-  const all = Object.entries(state).filter(([key]) => key !== ALL_TABS).flatMap(([, each]) => each.tabs)
-  const awaited = wantedAmong(all)
+// Every tab, grouped by owner, with the scope of all kept in step. `all` is the host's order when a
+// watcher of every tab heard a change: the strip's order, which dragging reorders. A tab a page
+// opened in front of the user (a link click) takes the panel when it first appears, as a browser's
+// new tab does.
+function mergeAll(state: Record<string, BrowserTabs>, all?: readonly BrowserTab[]): Record<string, BrowserTabs> {
+  const tabs = all ?? Object.entries(state).filter(([key]) => key !== ALL_TABS).flatMap(([, each]) => each.tabs)
+  const awaited = wantedAmong(tabs)
   if (awaited) wanted = null
   const previous = state[ALL_TABS]
-  const opened = previous ? all.find((tab) => tab.userFocus && !previous.tabs.some((each) => each.id === tab.id)) : undefined
-  const next = selectAfter(previous, all)
+  const opened = previous ? tabs.find((tab) => tab.userFocus && !previous.tabs.some((each) => each.id === tab.id)) : undefined
+  const next = selectAfter(previous, tabs)
   return { ...state, [ALL_TABS]: { ...next, selectedId: awaited?.id ?? opened?.id ?? next.selectedId } }
 }
 
@@ -79,12 +81,13 @@ export function selectAfter(current: BrowserTabs | undefined, tabs: readonly Bro
   return { tabs: list, selectedId: list.find((tab) => tab.active)?.id ?? list.at(-1)?.id ?? null }
 }
 
-export function receiveBrowserTabs(conversationId: string | null, tabs: readonly BrowserTab[]): void {
+export function receiveBrowserTabs(conversationId: string | null, tabs: readonly BrowserTab[], all?: readonly BrowserTab[]): void {
   const scope = scopeOf(conversationId)
-  useBrowserTabs.setState((s) => withAll({ ...s, [scope]: selectAfter(s[scope], tabs) }))
+  useBrowserTabs.setState((s) => mergeAll({ ...s, [scope]: selectAfter(s[scope], tabs) }, all))
 }
 
-// Everything at once, as watchAll answers: each owner's tabs replace what was known of them.
+// Everything at once, as watchAll answers: each owner's tabs replace what was known of them, in the
+// order the host has them.
 export function receiveAllBrowserTabs(tabs: readonly BrowserTab[]): void {
   useBrowserTabs.setState((s) => {
     const next: Record<string, BrowserTabs> = {}
@@ -93,7 +96,7 @@ export function receiveAllBrowserTabs(tabs: readonly BrowserTab[]): void {
       const scope = scopeOf(tab.conversationId)
       next[scope] = selectAfter(s[scope], [...(next[scope]?.tabs ?? []), tab])
     }
-    return withAll({ ...next, ...(s[ALL_TABS] ? { [ALL_TABS]: s[ALL_TABS] } : {}) })
+    return mergeAll({ ...next, ...(s[ALL_TABS] ? { [ALL_TABS]: s[ALL_TABS] } : {}) }, tabs)
   })
 }
 
@@ -147,6 +150,33 @@ export async function openUserBrowserTab(url?: string): Promise<void> {
 // tab stays a blank page for its agent.
 export function isStartPageTab(tab: Pick<BrowserTab, 'newTab' | 'conversationId'>): boolean {
   return tab.newTab === true && tab.conversationId === null
+}
+
+export type BrowserShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab' | 'reload'
+
+// Keys a browser user expects, run against the strip the panel is watching (every tab). A detached
+// panel window receives them as commands, so its own selection and URL are the ones acted on.
+export function runBrowserShortcut(command: BrowserShortcut): void {
+  if (command === 'new-tab') {
+    void openUserBrowserTab()
+    return
+  }
+  const state = useBrowserTabs.getState()[ALL_TABS]
+  const selected = state?.selectedId ?? null
+  if (command === 'close-tab') {
+    if (selected) void perform((rpc) => rpc.call('browser.closeTab', { tabId: selected }))
+    return
+  }
+  if (command === 'reload') {
+    const tab = state?.tabs.find((each) => each.id === selected)
+    if (tab && !isStartPageTab(tab)) void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: 'reload' } }))
+    return
+  }
+  if (!state || state.tabs.length < 2) return
+  const index = state.tabs.findIndex((tab) => tab.id === selected)
+  const step = command === 'next-tab' ? 1 : -1
+  const next = state.tabs[(index + step + state.tabs.length) % state.tabs.length]
+  if (next) selectBrowserTab(ALL_TABS, next.id)
 }
 
 // A file URL for an absolute path.

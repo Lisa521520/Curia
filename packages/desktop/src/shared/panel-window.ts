@@ -75,6 +75,8 @@ export const PanelCommand = z.discriminatedUnion('type', [
   z.object({ type: z.literal('show-git'), location: GitLocation.nullable() }),
   z.object({ type: z.literal('focus-conversation'), conversationId: z.string() }),
   z.object({ type: z.literal('focus-tab'), tabId: z.string() }),
+  // A browser key pressed in the main window, to act on the panel window's own shown tab.
+  z.object({ type: z.literal('browser-key'), command: z.enum(['new-tab', 'close-tab', 'next-tab', 'previous-tab', 'reload']) }),
   z.object({ type: z.literal('select-terminal'), id: z.string().nullable() }),
   z.object({ type: z.literal('show-files'), scope: FileScopeMessage.nullable().optional() }),
   z.object({ type: z.literal('open-file'), scope: FileScopeMessage, file: ResolvedFile, line: z.number().nullable(), heading: z.string().optional() }),

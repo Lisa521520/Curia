@@ -1975,7 +1975,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         listen('system.chatSettingsChanged', ({ settings }) => useCore.setState({ chatSettings: settings }))
         listen('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
         listen('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
-        listen('browser.tabsChanged', ({ conversationId, tabs }) => receiveBrowserTabs(conversationId, tabs))
+        listen('browser.tabsChanged', ({ conversationId, tabs, all }) => receiveBrowserTabs(conversationId, tabs, all))
         listen('usage.changed', ({ usage }) =>
           useCore.setState((s) => withUsage([...s.accountUsage.filter((entry) => entry.agent !== usage.agent || usageAccount(entry) !== usageAccount(usage)), usage], s.accounts))
         )

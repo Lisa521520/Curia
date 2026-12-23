@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BrowserTab } from '@antumi/protocol'
-import { ALL_TABS, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, selectAfter, selectBrowserTab, useBrowserTabs, USER_TABS } from './browser-state'
+import { ALL_TABS, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, USER_TABS } from './browser-state'
 
 const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
 
@@ -39,6 +39,22 @@ describe('a tab a page opens for the user', () => {
   })
 })
 
+describe('browser tab shortcuts', () => {
+  it('cycles through the strip in order, wrapping at either end', () => {
+    useBrowserTabs.setState({}, true)
+    receiveAllBrowserTabs([tab('a', true), tab('b'), tab('c')])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+    runBrowserShortcut('next-tab')
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('b')
+    runBrowserShortcut('next-tab')
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('c')
+    runBrowserShortcut('next-tab')
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+    runBrowserShortcut('previous-tab')
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('c')
+  })
+})
+
 describe('isStartPageTab', () => {
   it('is only the user\'s own blank new tab, never a conversation\'s scratch tab', () => {
     expect(isStartPageTab({ conversationId: null, newTab: true })).toBe(true)
@@ -56,6 +72,22 @@ describe('the scope of every tab', () => {
     expect(useBrowserTabs.getState()[ALL_TABS]?.tabs.map((each) => each.id)).toEqual(['a', 'u'])
     receiveBrowserTabs('c1', [])
     expect(useBrowserTabs.getState()[ALL_TABS]?.tabs.map((each) => each.id)).toEqual(['u'])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u')
+  })
+})
+
+describe('the order of every tab', () => {
+  it('follows the host\'s order from a watch of all tabs, so a dragged strip stays put', () => {
+    useBrowserTabs.setState({}, true)
+    receiveAllBrowserTabs([{ ...tab('a'), conversationId: 'c1' }, { ...tab('u'), conversationId: null }])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.tabs.map((each) => each.id)).toEqual(['a', 'u'])
+    // A conversation's change arrives with every tab in the host's new order.
+    const a = { ...tab('a'), conversationId: 'c1' }
+    const u = { ...tab('u'), conversationId: null }
+    receiveBrowserTabs('c1', [a], [u, a])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.tabs.map((each) => each.id)).toEqual(['u', 'a'])
+    expect(useBrowserTabs.getState()['c1']?.tabs.map((each) => each.id)).toEqual(['a'])
+    expect(useBrowserTabs.getState()[USER_TABS]?.tabs.map((each) => each.id)).toEqual(['u'])
     expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u')
   })
 })

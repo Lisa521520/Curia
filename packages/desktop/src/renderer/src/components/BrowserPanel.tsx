@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
 import { ALL_TABS, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
@@ -9,7 +9,8 @@ import { browserDestination } from '../browser-search'
 import { usePreferences } from '../preferences'
 import { BookmarksButton, BookmarkStar } from './BrowserBookmarks'
 import { ChatPicker } from './ChatPicker'
-import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, CustomSizeIcon, FitPanelIcon, GlobeIcon, LaptopIcon, MonitorIcon, PhoneIcon, PlusIcon, RefreshIcon, TabletIcon } from './icons'
+import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
+import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, CopyIcon, CustomSizeIcon, FitPanelIcon, GlobeIcon, LaptopIcon, MonitorIcon, PhoneIcon, PlusIcon, RefreshIcon, TabletIcon } from './icons'
 import { Spinner } from './Spinner'
 import { BrowserCaptureButton, BrowserDeveloperButton, BrowserShareButton } from './BrowserActions'
 import { BrowserDownloadsButton, useBrowserDownloads } from './BrowserDownloads'
@@ -37,15 +38,109 @@ export function BrowserTabStrip() {
   const ownerAgent = useConversationAgents()
   const { tabs, selectedId } = useBrowserTabs((s) => s[ALL_TABS]) ?? { tabs: [], selectedId: null }
   const strip = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: string; startX: number; active: boolean } | null>(null)
+  const suppressClick = useRef(false)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
+  const [menu, setMenu] = useState<{ at: MenuPoint; tab: BrowserTab } | null>(null)
   const close = (tabId: string) => { void perform((rpc) => rpc.call('browser.closeTab', { tabId })) }
   // The shown tab is scrolled into the strip when there are more than fit.
   useEffect(() => {
     if (!selectedId) return
     strip.current?.querySelector<HTMLElement>(`[data-tab-id="${selectedId}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [selectedId, tabs.length])
+  // Dragging a tab reorders the strip: a bar marks where it lands, the strip scrolls at either end,
+  // and dropping asks the host. The wheel rolls the strip sideways, as a browser's tab bar does.
+  useEffect(() => {
+    const place = (id: string, clientX: number): { id: string; after: boolean } | null => {
+      const element = strip.current
+      if (!element) return null
+      const others = [...element.querySelectorAll<HTMLElement>('.browser-tab')].filter((tab) => tab.getAttribute('data-tab-id') !== id)
+      if (others.length === 0) return null
+      for (const tab of others) {
+        const rect = tab.getBoundingClientRect()
+        if (clientX < rect.left + rect.width / 2) return { id: tab.getAttribute('data-tab-id') ?? '', after: false }
+      }
+      const last = others.at(-1)
+      return last ? { id: last.getAttribute('data-tab-id') ?? '', after: true } : null
+    }
+    const onMove = (event: PointerEvent) => {
+      const state = drag.current
+      if (!state) return
+      if (!state.active) {
+        if (Math.abs(event.clientX - state.startX) < 5) return
+        state.active = true
+        suppressClick.current = true
+        setDragging(state.id)
+      }
+      event.preventDefault()
+      const element = strip.current
+      if (element) {
+        const bounds = element.getBoundingClientRect()
+        if (event.clientX < bounds.left + 28) element.scrollLeft -= 12
+        else if (event.clientX > bounds.right - 28) element.scrollLeft += 12
+      }
+      setDrop(place(state.id, event.clientX))
+    }
+    const onUp = (event: PointerEvent) => {
+      const state = drag.current
+      if (!state) return
+      drag.current = null
+      if (!state.active) return
+      const target = place(state.id, event.clientX)
+      setDragging(null)
+      setDrop(null)
+      if (!target) return
+      const order = useBrowserTabs.getState()[ALL_TABS]?.tabs.map((tab) => tab.id) ?? []
+      const rest = order.filter((id) => id !== state.id)
+      const at = rest.indexOf(target.id)
+      const beforeId = target.after ? rest[at + 1] ?? null : target.id
+      // Dropping a tab back where it already sits asks the host for nothing.
+      const currentlyNext = order.slice(order.indexOf(state.id) + 1).find((id) => id !== state.id) ?? null
+      if (beforeId !== currentlyNext) void perform((rpc) => rpc.call('browser.moveTab', { tabId: state.id, beforeId }))
+    }
+    const onCancel = () => { drag.current = null; setDragging(null); setDrop(null) }
+    const onWheel = (event: WheelEvent) => {
+      const element = strip.current
+      if (!element || element.scrollWidth <= element.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      element.scrollLeft += event.deltaY
+      event.preventDefault()
+    }
+    const element = strip.current
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    element?.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      element?.removeEventListener('wheel', onWheel)
+    }
+  }, [])
+  const openMenu = (event: ReactMouseEvent<HTMLDivElement>, tab: BrowserTab): void => {
+    event.preventDefault()
+    setMenu({ at: menuPoint(event), tab })
+  }
+  const closeOthers = (keepId: string): void => {
+    // The tab that was right-clicked becomes the one left, as a browser leaves it.
+    selectBrowserTab(ALL_TABS, keepId)
+    for (const each of useBrowserTabs.getState()[ALL_TABS]?.tabs ?? []) {
+      if (each.id !== keepId) close(each.id)
+    }
+  }
   return (
+    <>
     <div className="browser-tab-strip">
-    <div className="browser-tabs" role="tablist" aria-label={t('chatTools.tabs')} ref={strip}>
+    <div
+      className="browser-tabs"
+      role="tablist"
+      aria-label={t('chatTools.tabs')}
+      ref={strip}
+      data-dragging={dragging || undefined}
+      // Double-clicking empty tab-bar space opens a tab, as a browser does.
+      onDoubleClick={(event) => { if (event.target === event.currentTarget) void openUserBrowserTab() }}
+    >
       {tabs.map((each) => {
         const owner = ownerName(each.conversationId)
         const agent = ownerAgent(each.conversationId)
@@ -56,11 +151,19 @@ export function BrowserTabStrip() {
           data-tab-id={each.id}
           data-active={each.id === selectedId || undefined}
           data-loading={each.loading || undefined}
+          data-dragging={each.id === dragging || undefined}
+          data-drop={drop?.id === each.id ? (drop.after ? 'after' : 'before') : undefined}
+          onPointerDown={(event) => {
+            suppressClick.current = false
+            if (event.button !== 0 || (event.target instanceof Element && event.target.closest('.browser-tab-close'))) return
+            drag.current = { id: each.id, startX: event.clientX, active: false }
+          }}
           // The middle button closes a tab, as it does in a browser; it never starts autoscroll here.
           onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
           onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); close(each.id) } }}
+          onContextMenu={(event) => openMenu(event, each)}
         >
-          <button type="button" role="tab" aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={() => selectBrowserTab(ALL_TABS, each.id)}>
+          <button type="button" role="tab" aria-selected={each.id === selectedId} aria-label={owner ? t('BrowserPanel.tabOfConversation', { value1: tabName(each), value2: owner }) : undefined} title={owner ? t('BrowserPanel.tabOwnerTooltip', { value1: owner, value2: each.url }) : each.url} onClick={(event) => { if (suppressClick.current) { event.preventDefault(); return } selectBrowserTab(ALL_TABS, each.id) }}>
             <span className="browser-tab-icon" aria-hidden="true">{agent ? <AgentIcon agent={agent} /> : <GlobeIcon />}</span>
             <span className="browser-tab-name">{tabName(each)}</span>
           </button>
@@ -73,6 +176,15 @@ export function BrowserTabStrip() {
     </div>
     <button type="button" className="tool-button browser-tab-add" aria-label={t('BrowserPanel.newTab')} data-tooltip={t('BrowserPanel.newTab')} onClick={() => void openUserBrowserTab()}><PlusIcon /></button>
     </div>
+    {menu && (
+      <ContextMenu at={menu.at} align="end" label={t('BrowserPanel.tabActions')} onClose={() => setMenu(null)}>
+        <MenuItem label={t('BrowserPanel.reloadTab')} icon={<RefreshIcon />} disabled={menu.tab.newTab === true} onSelect={() => { setMenu(null); void perform((rpc) => rpc.call('browser.userNavigate', { tabId: menu.tab.id, to: { history: 'reload' } })) }} />
+        <MenuItem label={t('BrowserPanel.copyTabUrl')} icon={<CopyIcon />} disabled={!menu.tab.url || menu.tab.url === 'about:blank'} onSelect={() => { setMenu(null); void navigator.clipboard.writeText(menu.tab.url).catch(() => {}) }} />
+        <MenuItem label={t('BrowserPanel.closeOtherTabs')} icon={<CloseIcon />} disabled={tabs.length <= 1} onSelect={() => { setMenu(null); closeOthers(menu.tab.id) }} />
+        <MenuItem label={t('BrowserPanel.closeThisTab')} icon={<CloseIcon />} onSelect={() => { setMenu(null); close(menu.tab.id) }} />
+      </ContextMenu>
+    )}
+    </>
   )
 }
 
