@@ -11,8 +11,8 @@ import { useInstalledAgents } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { confirmQuota, modelText } from './AgentQuota'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
-import { ModelBrandIcon } from './ModelBrandIcon'
 import { ProviderPicker } from './ProviderPicker'
+import { AgentIcon } from './icons'
 import { defaultStartMode, effortLabel, PermissionPicker, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { startOptions } from './ConversationActions'
 import { askConfirm } from '../confirm-dialog'
@@ -125,9 +125,6 @@ export function useComposerHandoff(conversation: Conversation, images: readonly 
 // Who the chat is with, and the switch to another agent; the picked one stands out until it is sent.
 export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conversationId: string; handoff: ComposerHandoff; disabled: boolean }) {
   const { from, targets, target } = handoff
-  const providers = useCore((s) => s.modelProviders)
-  const chosen = useCore((s) => s.conversations[conversationId]?.modelProvider ?? null)
-  const model = useCore((s) => s.conversations[conversationId]?.chatOptions?.model) ?? providerFor(providers, chosen, from)?.defaultModel
   const conversation = useCore((s) => s.conversations[conversationId])
   const accounts = useCore((s) => s.accounts)
   const accountsFeature = useCore((s) => s.rpc?.features.includes('conversation-accounts') ?? false)
@@ -143,8 +140,11 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
       value={target?.agent ?? from}
       placeholder={agentLabel(from)}
       options={[
-        { value: from, label: agentLabel(from), icon: <ModelBrandIcon agent={from} model={model} /> },
-        ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={target?.agent === agent ? target.model?.id : undefined} /> }))
+        // Picking an agent, not a model: keep each agent's own mark here. A routing/brand icon
+        // changed the same "DeepSeek Harness" entry between the DeepSeek model mark and the DSH
+        // whale depending on the conversation's provider/model, which made the list look wrong.
+        { value: from, label: agentLabel(from), icon: <AgentIcon agent={from} /> },
+        ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} /> }))
       ]}
       disabled={disabled}
       onChange={(value) => {

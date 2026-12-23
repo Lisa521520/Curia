@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { AgentProfile, Conversation, ModelProvider, Task, RpcRequest, createRpcClient, type ChatImage, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { chooseHandoffModel, chooseHandoffProvider, proposeHandoff, useHandoffs } from '../chat-handoff'
-import { HandoffProviderPicker, useComposerHandoff, type ComposerHandoff } from './ChatHandoff'
+import { HandoffAgentPicker, HandoffProviderPicker, useComposerHandoff, type ComposerHandoff } from './ChatHandoff'
 
 vi.mock('zustand', async (load) => {
   const zustand = await load<typeof import('zustand')>()
@@ -118,4 +118,21 @@ it('uses the target account when the inherited provider does not serve it, and p
   // An older core is sent no provider at all.
   useCore.setState({ rpc: { ...rpc, features: [] } })
   expect(readHandoff(conversation, []).target?.options).not.toHaveProperty('modelProvider')
+})
+
+it('shows agent marks, not model brands, in the handoff agent picker', () => {
+  const id = '22222222-2222-4222-8222-222222222222'
+  const conversation = Conversation.parse({
+    id, title: 'Pick an agent', titleLocked: false, agent: 'dsh', profile: null,
+    chatOptions: { permissionMode: null, model: JSON.stringify(['deepseek', 'deepseek-flash']), effort: null },
+    workspacePath: '/project', projectPaths: ['/project'], managedWorkspace: false, sessionId: null, createdAt: 1, updatedAt: 1
+  })
+  useCore.setState({ conversations: { [id]: conversation } })
+  const handoff: ComposerHandoff = { from: 'dsh', targets: [], target: null, blocker: null, stopsRunning: false, send: async () => false }
+  const html = renderToStaticMarkup(createElement(HandoffAgentPicker, { conversationId: id, handoff, disabled: false }))
+  // DSH keeps its own whale mark even when the conversation's model routes through DeepSeek.
+  expect(html).toContain('agent-mark')
+  expect(html).not.toContain('data-model-brand')
+  expect(html).not.toContain('model-brand-mark')
+  expect(html).toContain('DeepSeek Harness')
 })
