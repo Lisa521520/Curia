@@ -852,7 +852,8 @@ body.stacked-panel-resizing * {
 .conversation-group[data-tree] .conversation-group-fold:hover { color: var(--text); }
 .conversation-group[data-tree] .count { font-size: var(--ui-secondary-size); color: var(--text-3); }
 .conversation-group[data-tree] .conversation-group-fold > svg { opacity: 0; transition: opacity 0.12s, transform 0.15s; }
-.conversation-group[data-tree] .conversation-group-title:hover .conversation-group-fold > svg { opacity: 1; }
+.conversation-group[data-tree] .conversation-group-title:hover .conversation-group-fold > svg,
+.conversation-group[data-tree] .conversation-group-title:focus-within .conversation-group-fold > svg { opacity: 1; }
 .conversation-group-mark { width: 16px; height: 16px; display: grid; place-items: center; flex-shrink: 0; }
 .conversation-group-title .conversation-group-mark svg { width: 16px; height: 16px; transition: none; }
 .conversation-group-mark .agent-mark { width: 14px; height: 14px; }
