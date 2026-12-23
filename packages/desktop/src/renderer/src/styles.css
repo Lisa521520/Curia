@@ -684,6 +684,11 @@ body.stacked-panel-resizing * {
   min-width: 0;
 }
 
+/* A command that has ended stays readable and copyable, but no longer looks or acts like an input. */
+.terminal-panel-body[data-ended] { flex-direction: column; gap: 6px; }
+.terminal-ended-note { flex: 0 0 auto; margin: 0; padding: 4px 8px; border-radius: var(--radius-sm); background: var(--fill); color: var(--text-muted); font-size: var(--ui-secondary-size); }
+.terminal-frame[data-ended] .xterm-cursor { visibility: hidden; }
+
 .terminal-commands {
   width: 360px;
   max-width: 100%;

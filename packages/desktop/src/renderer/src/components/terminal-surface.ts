@@ -18,11 +18,21 @@ const shown = new Map<string, Terminal>()
 // before Enter runs them.
 export function typeIntoTerminal(sessionId: string, command: string, run: boolean): boolean {
   const term = shown.get(sessionId)
-  if (!term) return false
+  if (!term || term.options.disableStdin) return false
   term.paste(pastedCommand(command, term.modes.bracketedPasteMode))
   if (run) term.input('\r')
   term.focus()
   return true
+}
+
+// A finite command's tab stays for reading and copying its output; once it has exited, typing must
+// not go anywhere and the blinking cursor would suggest otherwise.
+export function setTerminalEnded(sessionId: string, ended: boolean): void {
+  const term = shown.get(sessionId)
+  if (!term) return
+  term.options.disableStdin = ended
+  term.options.cursorBlink = !ended
+  if (ended) term.blur()
 }
 
 // Resolves once the session's terminal is on screen and its shell has printed something, its prompt

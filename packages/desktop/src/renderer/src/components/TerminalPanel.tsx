@@ -169,9 +169,14 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
           <CloseIcon />
         </button>
       </header>
-      <div className="terminal-panel-body">
+      <div className="terminal-panel-body" data-ended={active?.exited || undefined}>
         {active ? (
-          <SessionTerminal key={active.sessionId} sessionId={active.sessionId} selectionAction={(dismiss) => <QuoteSelection terminal={active} dismiss={dismiss} />} />
+          <>
+            <SessionTerminal key={active.sessionId} sessionId={active.sessionId} ended={Boolean(active.exited)} selectionAction={(dismiss) => <QuoteSelection terminal={active} dismiss={dismiss} />} />
+            {active.exited && <p className="terminal-ended-note" role="status">
+              {active.exitCode === null || active.exitCode === undefined ? t('TerminalPanel.commandEnded') : t('TerminalPanel.commandEndedWithCode', { value1: active.exitCode })}
+            </p>}
+          </>
         ) : (
           <p className="inspector-empty muted">{t('TerminalPanel.noOpenTerminals')}</p>
         )}

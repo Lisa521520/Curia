@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useCore } from '../core-store'
-import { createTerminalSurface } from './terminal-surface'
+import { createTerminalSurface, setTerminalEnded } from './terminal-surface'
 import { attachTerminalSession } from './terminal-session'
 import { terminalSelectionPlace, trackTerminalSelection, type TerminalSelectionPoint } from './terminal-selection'
 
@@ -8,7 +8,7 @@ const ignore = () => {}
 
 // selectionAction: shown by a passage just selected with the mouse, until it is cleared, the view
 // scrolls or the user types; dismiss puts it away.
-export function SessionTerminal({ sessionId, selectionAction }: { sessionId: string; selectionAction?: (dismiss: () => void) => ReactNode }) {
+export function SessionTerminal({ sessionId, selectionAction, ended = false }: { sessionId: string; selectionAction?: (dismiss: () => void) => ReactNode; ended?: boolean }) {
   const container = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const rpc = useCore((s) => s.rpc)
@@ -49,10 +49,14 @@ export function SessionTerminal({ sessionId, selectionAction }: { sessionId: str
     }
   }, [rpc, sessionId])
 
+  // The surface above exists after its effect ran; apply the read-only state now and whenever it
+  // changes. A shell remains interactive, only a finite command that has exited is frozen.
+  useEffect(() => { setTerminalEnded(sessionId, ended) }, [ended, sessionId])
+
   // FitAddon sizes rows from the host's box and ignores its padding, so the
   // padding and background live on a frame around a padding-free host.
   return (
-    <div className="terminal-frame" ref={frame}>
+    <div className="terminal-frame" ref={frame} data-ended={ended || undefined}>
       <div className="terminal" ref={container} />
       {picked && selectionAction && <SelectionAction at={picked} frame={frame.current}>{selectionAction(dismiss)}</SelectionAction>}
     </div>

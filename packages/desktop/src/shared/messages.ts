@@ -7371,6 +7371,14 @@ export const MESSAGES = {
     "zh": "结束并关闭",
     "en": "End and close"
   },
+  "TerminalPanel.commandEnded": {
+    "zh": "命令已结束。输出仍可选择和复制。",
+    "en": "Command ended. Output can still be selected and copied."
+  },
+  "TerminalPanel.commandEndedWithCode": {
+    "zh": "命令已结束，退出码 {value1}。输出仍可选择和复制。",
+    "en": "Command ended with exit code {value1}. Output can still be selected and copied."
+  },
   "TerminalPanel.closeEndThisTerminal": {
     "zh": "关闭：结束这个终端",
     "en": "Close: end this terminal"
