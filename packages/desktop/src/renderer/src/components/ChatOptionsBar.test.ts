@@ -103,6 +103,16 @@ describe('models before an imported session resumes', () => {
   })
 })
 
+it('leaves enabled value pickers in the composer free of hover hints', () => {
+  const html = renderToStaticMarkup(createElement(ChatOptionsBar, { conversation, state }))
+  expect(html).toContain('GLM Flash')
+  // The old "applies when you send the next message" title is gone, and neither picker attaches
+  // a title or a clipped-value tooltip while it can be used.
+  expect(html).not.toContain('发下一条消息时按这个启动')
+  expect(html).not.toMatch(/class="chat-picker"[^>]*\btitle=/)
+  expect(html).not.toContain('data-tooltip=')
+})
+
 describe('provider picker', () => {
   const gateway = ModelProvider.parse({
     id: 'gateway', name: 'Gateway', preset: 'custom',

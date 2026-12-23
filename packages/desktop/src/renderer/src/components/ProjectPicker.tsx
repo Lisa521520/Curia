@@ -264,7 +264,6 @@ export function ProjectPicker({
       <span className="menu-anchor project-picker-summary">
         <button type="button" className="chat-projects" aria-haspopup="dialog" aria-expanded={open}
           aria-label={primary ? projectNames(paths) : label}
-          title={primary ? [t('ProjectPicker.primaryProject', { value1: primary }), ...extras].join('\n') : label}
           disabled={locked} onClick={() => setOpen(!open)}>
           {primary ? <ProjectIcon path={primary} /> : <FolderIcon />}
           <span className="chat-projects-name">{label}</span>

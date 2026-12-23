@@ -35,8 +35,8 @@ export function permissionLabel(agent: AgentKind, mode: string): string {
   return permissionOptions(agent, [mode])[0]?.label ?? mode
 }
 
-export function PermissionPicker({ options, value, onChange, disabled, title, tone }: {
-  options: readonly PickerOption[]; value: string | null; onChange(value: string): void; disabled?: boolean; title?: string; tone?: string
+export function PermissionPicker({ options, value, onChange, disabled, title, tone, hoverHint }: {
+  options: readonly PickerOption[]; value: string | null; onChange(value: string): void; disabled?: boolean; title?: string; tone?: string; hoverHint?: boolean
 }) {
   // Read-only stays valid for old and managed conversations, but is not an extra selectable
   // mode in the ordinary approval menu. Keep a read-only-only control renderable.
@@ -50,7 +50,7 @@ export function PermissionPicker({ options, value, onChange, disabled, title, to
   // Existing read-only sessions keep their actual current mode until the user changes it.
   const current = options.find((option) => option.value === value)?.label ?? label
   return <ChatPicker label={label} hideHeading value={value} placeholder={current} options={visible}
-    disabled={disabled} title={title} tone={tone} onChange={onChange} />
+    disabled={disabled} title={title} tone={tone} hoverHint={hoverHint} onChange={onChange} />
 }
 
 // Only the modes worth a second look stand out: planning, and running with nothing asked.
@@ -178,11 +178,10 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
   const models = model || !modelId
     ? availableModels
     : [{ id: modelId, label: modelId, description: null, efforts: [], isDefault: false }, ...availableModels]
-  const later = running ? null : t('ChatOptionsBar.appliesWhenYouSendTheNextMessage')
   return (
     <>
       {providerSwitchable && (
-        <ProviderPicker agent={agent} value={conversation.modelProvider ?? null} hideWhenLocalOnly remember={false} onChange={(modelProvider) => void changeProvider(modelProvider)} />
+        <ProviderPicker agent={agent} value={conversation.modelProvider ?? null} hideWhenLocalOnly remember={false} hoverHint={false} onChange={(modelProvider) => void changeProvider(modelProvider)} />
       )}
       {modes.length > 0 && (
         <PermissionPicker
@@ -190,7 +189,9 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
           options={(conversation.workspaceReadOnly && !memberMode ? modeOptions(agent, modes, offered) : permissionOptions(agent, modes, offered)).map((option) => conversation.workspaceReadOnly && !memberMode ? { ...option, label: conversation.squadRunId || conversation.discussionId || conversation.profile ? t('ChatOptionsBar.readOnly') : t('ChatOptionsBar.readOnlyCoordination') } : option)}
           tone={modeTone(permissionMode)}
           disabled={Boolean(conversation.discussionId) || managed || switchingPermission || (!optionsWhileBusy && !idle)}
-          title={conversation.discussionId ? t('DiscussionPermission.groupSetting') : managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : switchingPermission ? t('ChatOptionsBar.switchingPermission') : later ?? undefined}
+          // Only a locked control explains itself on hover; an enabled picker already shows its value.
+          title={conversation.discussionId ? t('DiscussionPermission.groupSetting') : managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : switchingPermission ? t('ChatOptionsBar.switchingPermission') : undefined}
+          hoverHint={false}
           onChange={(mode) => { if (!conversation.discussionId) set('permissionMode', mode) }}
         />
       )}
@@ -204,7 +205,8 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
           model={modelId}
           effort={effort}
           disabled={managed || switchingPermission || (!modelWhileBusy && !idle)}
-          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : (!modelWhileBusy && !idle ? t('ChatOptionsBar.changeModelAndReasoningEffortAfterThisTurn') : later ?? undefined)}
+          title={managed ? t(conversation.profile ? 'AgentProfiles.fixedConfig' : 'ChatOptionsBar.useThisSquadSConfiguration') : (!modelWhileBusy && !idle ? t('ChatOptionsBar.changeModelAndReasoningEffortAfterThisTurn') : undefined)}
+          hoverHint={false}
           onModel={(value) => set('model', value)}
           onEffort={(value) => set('effort', value)}
         />

@@ -140,7 +140,6 @@ export function ChatProjects({ conversation }: { conversation: Conversation }) {
         aria-haspopup="menu"
         aria-expanded={at !== null}
         aria-label={t('ChatProjects.conversationProjects', { value1: conversation.projectPaths.map(projectName).join('、') })}
-        title={[t('ChatProjects.primaryProject', { primary: primary }), ...extras].join('\n')}
         disabled={busy}
         onClick={() => (at ? close() : open())}
       >

@@ -147,6 +147,7 @@ export function HandoffAgentPicker({ conversationId, handoff, disabled }: { conv
         ...targets.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <AgentIcon agent={agent} /> }))
       ]}
       disabled={disabled}
+      hoverHint={false}
       onChange={(value) => {
         const agent = targets.find((each) => each === value)
         if (agent) proposeHandoff(conversationId, agent)

@@ -20,7 +20,7 @@ export function modelMeta(model: Pick<ChatModel, 'contextWindow' | 'costRate'>):
 // A choice in the composer's toolbar: its value as a small button as wide as its words, and a menu
 // above it. A native select is as wide as its longest option, which left most values far from their
 // arrow.
-function PickerShell({ id, label, spoken, tone, disabled, title, align, placement = 'above', size, iconOnly = false, value, onClose, onOpen, children }: {
+function PickerShell({ id, label, spoken, tone, disabled, title, align, placement = 'above', size, iconOnly = false, hoverHint = true, value, onClose, onOpen, children }: {
   id?: string
   label: string
   // The button's name for a screen reader, which cannot see the value's colour or suffix.
@@ -36,6 +36,8 @@ function PickerShell({ id, label, spoken, tone, disabled, title, align, placemen
   size?: PickerSize
   // A toolbar button showing only the value's icon, named by its tooltip.
   iconOnly?: boolean
+  // Value pickers already show what they are; a clipped value or picked option needs no extra hint.
+  hoverHint?: boolean
   value: ReactNode
   onClose?: () => void
   onOpen?: () => void
@@ -78,7 +80,7 @@ function PickerShell({ id, label, spoken, tone, disabled, title, align, placemen
         className={iconOnly ? 'tool-button' : 'chat-picker'}
         data-tone={tone}
         data-size={size}
-        data-tooltip={iconOnly && !at ? spoken : !iconOnly && clipped && at === null && !title ? spoken : undefined}
+        data-tooltip={!hoverHint ? undefined : iconOnly ? (!at ? spoken : undefined) : clipped && at === null && !title ? spoken : undefined}
         data-tooltip-side={iconOnly ? undefined : 'top'}
         aria-haspopup="menu"
         aria-expanded={at !== null}
@@ -126,7 +128,7 @@ export function PickerItem({ option, checked, onSelect }: { option: PickerOption
 }
 
 // One setting: its options listed with what each means, the current one checked.
-export function ChatPicker({ id, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, search, footer, allowReselect = false, hideHeading = false, onOpen }: {
+export function ChatPicker({ id, label, value, placeholder, options, onChange, disabled = false, title, tone, align = 'start', placement, size, iconOnly = false, search, footer, allowReselect = false, hideHeading = false, hoverHint = true, onOpen }: {
   id?: string
   label: string
   value: string | null
@@ -147,13 +149,14 @@ export function ChatPicker({ id, label, value, placeholder, options, onChange, d
   footer?: (close: () => void) => ReactNode
   allowReselect?: boolean
   hideHeading?: boolean
+  hoverHint?: boolean
   onOpen?: () => void
 }) {
   const picked = options.find((option) => option.value === value)
   const current = picked?.label ?? placeholder
   const shown = iconOnly ? picked?.icon : picked?.icon ? <><span className="chat-picker-icon" aria-hidden="true">{picked.icon}</span>{current}</> : current
   return (
-    <PickerShell id={id} label={label} spoken={`${label}：${current}`} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} onOpen={onOpen} value={picked?.fontFamily ? <span style={{ fontFamily: picked.fontFamily }}>{shown}</span> : shown}>
+    <PickerShell id={id} label={label} spoken={`${label}：${current}`} tone={tone} disabled={disabled} title={title} align={align} placement={placement} size={size} iconOnly={iconOnly} hoverHint={hoverHint} onOpen={onOpen} value={picked?.fontFamily ? <span style={{ fontFamily: picked.fontFamily }}>{shown}</span> : shown}>
       {(close) => (
         <>
           {!hideHeading && <div className="chat-picker-heading">{label}</div>}
@@ -208,10 +211,11 @@ function selectableEfforts(option: Pick<ModelOption, 'efforts'> | undefined): re
 // The model and how hard it thinks, as one button: "Opus 5.5 · 高". Its menu lists the models
 // first, then the picked one's efforts as chips pinned to its foot, so a long list cannot scroll
 // them away. Picking a model that has efforts keeps the menu open for them.
-export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size, allowReselect = false, showSelectedIcon = true }: {
+export function ChatModelPicker({ models, model, effort, onModel, onEffort, disabled = false, title, align = 'end', placement, size, allowReselect = false, showSelectedIcon = true, hoverHint = true }: {
   models: readonly ModelOption[]
   allowReselect?: boolean
   showSelectedIcon?: boolean
+  hoverHint?: boolean
   model: string | null
   effort: string | null
   onModel: (model: string) => void
@@ -240,6 +244,7 @@ export function ChatModelPicker({ models, model, effort, onModel, onEffort, disa
       align={align}
       placement={placement}
       size={size}
+      hoverHint={hoverHint}
       value={<>{showSelectedIcon && selectedModel?.icon && <span className="chat-picker-icon" aria-hidden="true">{selectedModel.icon}</span>}{modelLabel}</>}
       onClose={forget}
     >
