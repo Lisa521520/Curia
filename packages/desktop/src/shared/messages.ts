@@ -5737,8 +5737,8 @@ export const MESSAGES = {
     "en": "Stop service on port {value1}"
   },
   "PortsPanel.stop": {
-    "zh": "停止 {value1} :{value2}？",
-    "en": "Stop {value1} :{value2}?"
+    "zh": "停止 {value1}（端口 {value2}）？",
+    "en": "Stop {value1} (port {value2})?"
   },
   "PortsPanel.service": {
     "zh": "服务",
