@@ -135,6 +135,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
                   type="button"
                   role="tab"
                   data-terminal-id={terminal.id}
+                  tabIndex={terminal.id === active?.id ? 0 : -1}
                   aria-selected={terminal.id === active?.id}
                   title={tabTitle(terminal, terminal.conversationId ? conversations[terminal.conversationId]?.title ?? null : null)}
                   onClick={() => { selectTerminal(terminal.id); if (terminal.id === active?.id) focusTerminal(terminal.sessionId) }}
