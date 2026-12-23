@@ -342,6 +342,15 @@ export class BrowserService {
     await (await this.ensureLink()).request('tabs.move', { tabId, beforeId })
   }
 
+  // Brings back the last tab the user closed, in front of them; null when there is none to bring back.
+  async reopenTab(connection: Connection): Promise<BrowserTab | null> {
+    if (!connection.browsing.has(WATCH_ALL)) throw new Rejection('browser-not-watching', '请先打开浏览器面板')
+    const opened = await (await this.ensureLink()).request('tabs.reopen', {})
+    if (!opened.tab) return null
+    this.tabs.set(opened.tab.id, opened.tab)
+    return this.describe(opened.tab)
+  }
+
   handBack(connection: Connection, tabId: string): void {
     this.checkWatching(connection, tabId)
     this.stopDriving(tabId)

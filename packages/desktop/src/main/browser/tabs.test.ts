@@ -121,6 +121,23 @@ describe('TabRegistry', () => {
     expect(registry.all().map((tab) => tab.id)).toEqual([a.id, b.id, user.id])
   })
 
+  it('reports whether the page can go back or forward, and only notifies on a change', () => {
+    const changes: number[] = []
+    const registry = new TabRegistry(() => changes.push(1))
+    const tab = registry.add(null, new FakePage().asPage(), attachment)
+    expect(registry.describe(tab).canGoBack).toBeUndefined()
+    expect(registry.describe(tab).canGoForward).toBeUndefined()
+    registry.setHistory(tab, true, false)
+    expect(registry.describe(tab)).toMatchObject({ canGoBack: true })
+    expect(registry.describe(tab).canGoForward).toBeUndefined()
+    expect(changes.length).toBe(2)
+    registry.setHistory(tab, true, false)
+    expect(changes.length).toBe(2)
+    registry.setHistory(tab, true, true)
+    expect(registry.describe(tab)).toMatchObject({ canGoBack: true, canGoForward: true })
+    expect(changes.length).toBe(3)
+  })
+
   it('carries the size a tab is held at', () => {
     const registry = new TabRegistry(() => {})
     const tab = registry.add(null, new FakePage().asPage(), attachment, { width: 390, height: 844 })

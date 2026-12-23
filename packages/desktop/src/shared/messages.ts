@@ -439,6 +439,7 @@ export const MESSAGES = {
   "KeyboardShortcuts.browser": {"zh": "显示 / 隐藏浏览器栏", "en": "Toggle browser panel"},
   "KeyboardShortcuts.newBrowserTab": {"zh": "新建浏览器标签页", "en": "New browser tab"},
   "KeyboardShortcuts.closeBrowserTab": {"zh": "关闭当前浏览器标签页", "en": "Close browser tab"},
+  "KeyboardShortcuts.reopenBrowserTab": {"zh": "重新打开刚关闭的浏览器标签页", "en": "Reopen the closed browser tab"},
   "KeyboardShortcuts.nextBrowserTab": {"zh": "下一个浏览器标签页", "en": "Next browser tab"},
   "KeyboardShortcuts.previousBrowserTab": {"zh": "上一个浏览器标签页", "en": "Previous browser tab"},
   "KeyboardShortcuts.reloadBrowserTab": {"zh": "刷新当前浏览器标签页", "en": "Reload browser tab"},
@@ -1463,9 +1464,17 @@ export const MESSAGES = {
     "zh": "重新加载",
     "en": "Reload"
   },
+  "BrowserPanel.duplicateTab": {
+    "zh": "复制标签页",
+    "en": "Duplicate tab"
+  },
   "BrowserPanel.copyTabUrl": {
     "zh": "复制链接地址",
     "en": "Copy link address"
+  },
+  "BrowserPanel.closeTabsRight": {
+    "zh": "关闭右侧标签页",
+    "en": "Close tabs to the right"
   },
   "BrowserPanel.closeOtherTabs": {
     "zh": "关闭其他标签页",

@@ -152,13 +152,18 @@ export function isStartPageTab(tab: Pick<BrowserTab, 'newTab' | 'conversationId'
   return tab.newTab === true && tab.conversationId === null
 }
 
-export type BrowserShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab' | 'reload'
+export type BrowserShortcut = 'new-tab' | 'close-tab' | 'reopen-tab' | 'next-tab' | 'previous-tab' | 'reload'
 
 // Keys a browser user expects, run against the strip the panel is watching (every tab). A detached
 // panel window receives them as commands, so its own selection and URL are the ones acted on.
 export function runBrowserShortcut(command: BrowserShortcut): void {
   if (command === 'new-tab') {
     void openUserBrowserTab()
+    return
+  }
+  if (command === 'reopen-tab') {
+    // The reopened tab comes to the front (it is marked for the user), so nothing more to select.
+    void perform((rpc) => rpc.call('browser.reopenTab', {}))
     return
   }
   const state = useBrowserTabs.getState()[ALL_TABS]

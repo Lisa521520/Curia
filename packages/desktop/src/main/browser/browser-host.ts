@@ -1,10 +1,10 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { app, net, session, shell, webContents, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
+import { app, BrowserWindow, clipboard, Menu, net, session, shell, webContents, WebContentsView, type DownloadItem, type Event, type Session, type WebContents } from 'electron'
 import { chromium } from 'playwright-core'
 import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostResult } from '@antumi/protocol/node'
-import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport } from '@antumi/protocol'
+import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport, type UiLocale } from '@antumi/protocol'
 import * as actions from './actions'
 import { HostError } from './host-error'
 import { HostGate } from './host-gate'
@@ -19,6 +19,7 @@ import { bindBrowserZoom } from './browser-zoom'
 import { BrowserCapture } from './browser-capture'
 import { BrowserDownloads, type DownloadMirror } from './browser-downloads'
 import { opensInForeground, UserInputs } from './user-input'
+import { pageMenuTemplate } from './page-menu'
 import { pluginSessionRequest } from './plugin-session-request'
 import { runBrowserShutdown } from './browser-shutdown'
 
@@ -103,12 +104,15 @@ export type BrowserHost = {
 // out), and how a finished download is put there for core to read.
 export type BrowserServer = { proxy: string | null; mirror: DownloadMirror | null }
 
-export async function startBrowserHost(slot: WindowSlot, hostFile: string, confirmLeave: () => boolean, remote: BrowserServer | null = null): Promise<BrowserHost> {
+export async function startBrowserHost(slot: WindowSlot, hostFile: string, confirmLeave: () => boolean, remote: BrowserServer | null = null, uiLocale: () => UiLocale = () => 'en'): Promise<BrowserHost> {
   const tabSession = session.fromPartition(PARTITION)
   // Chromium sends loopback addresses past any proxy unless told not to.
   if (remote?.proxy) await tabSession.setProxy({ proxyRules: remote.proxy, proxyBypassRules: '<-loopback>' })
   siteUserAgents(tabSession)
   const views = new Map<string, WebContentsView>()
+  // Pages the user closed, newest last, for Ctrl/⌘+Shift+T to bring back.
+  const closed: Array<{ conversationId: string | null; userOwned: boolean; partition: string; url: string; viewport: BrowserViewport | null }> = []
+  const CLOSED_LIMIT = 12
   const captures = new Map<string, BrowserCapture>()
   const pluginPartitions = new Map<string, string>()
   const pluginRequests = new Map<string, Set<AbortController>>()
@@ -118,6 +122,14 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   const registry = new TabRegistry(() => server?.emit({ event: 'tabs', tabs: registry.list() }))
   const downloads = new BrowserDownloads(path.join(app.getPath('downloads'), 'Curia'), (downloads) => server?.emit({ event: 'downloads', downloads }), remote?.mirror ?? null)
   const tabOf = (webContentsId: number) => registry.all().find((tab) => views.get(tab.id)?.webContents.id === webContentsId) ?? null
+  const syncHistory = (tab: Tab): void => {
+    const current = views.get(tab.id)?.webContents
+    if (!current || current.isDestroyed()) return
+    const history = current.navigationHistory
+    // A new tab starts on about:blank; that first blank is not a page to go back to, as in a browser.
+    if (history.getAllEntries().length > 1 && history.getAllEntries()[0]?.url === 'about:blank' && history.getActiveIndex() > 0) history.removeEntryAtIndex(0)
+    registry.setHistory(tab, history.canGoBack(), history.canGoForward())
+  }
   const onDownload = (_event: Event, item: DownloadItem, contents: WebContents) => {
     const tab = tabOf(contents.id)
     if (tab) downloads.start(item, tab)
@@ -212,8 +224,15 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       try { contents.openDevTools({ mode: 'detach', activate: true }) }
       catch (error) { await restore(); throw error }
     }
-    const close = async () => {
+    const rememberClosed = () => {
+      const url = tab.page.url()
+      if (!/^(https?:|file:)/i.test(url) || pluginPartitions.has(tab.id)) return
+      closed.push({ conversationId: tab.conversationId, userOwned: tab.userOwned, partition, url, viewport: tab.viewport })
+      if (closed.length > CLOSED_LIMIT) closed.shift()
+    }
+    const close = async (rememberTab = true) => {
       if (!views.has(tab.id)) return
+      if (rememberTab) rememberClosed()
       await capture.cancel()
       forget(tab)
       await browser.close().catch(() => {})
@@ -245,6 +264,34 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     contents.once('destroyed', () => {
       userInputs.forget(tab.id)
       void close()
+    })
+    // The panel's back and forward arrows follow the page's own history.
+    contents.on('did-navigate', () => syncHistory(tab))
+    contents.on('did-navigate-in-page', () => syncHistory(tab))
+    // The page's own right-click menu: links, fields, selected text, history, print and DevTools.
+    contents.on('context-menu', (_event, params) => {
+      const owner = BrowserWindow.fromWebContents(contents) ?? undefined
+      const menu = Menu.buildFromTemplate(pageMenuTemplate({
+        linkURL: params.linkURL,
+        selectionText: params.selectionText,
+        isEditable: params.isEditable,
+        editFlags: params.editFlags,
+        canGoBack: contents.navigationHistory.canGoBack(),
+        canGoForward: contents.navigationHistory.canGoForward()
+      }, {
+        openLink: () => openLinkForUser(tab, partition, params.linkURL),
+        copyLink: () => clipboard.writeText(params.linkURL),
+        cut: () => contents.cut(),
+        copy: () => contents.copy(),
+        paste: () => contents.paste(),
+        selectAll: () => contents.selectAll(),
+        back: () => { void goto(tab, { history: 'back' }).catch(() => {}) },
+        forward: () => { void goto(tab, { history: 'forward' }).catch(() => {}) },
+        reload: () => { void goto(tab, { history: 'reload' }).catch(() => {}) },
+        print: () => { try { contents.print() } catch { /* no printer available */ } },
+        devtools: () => { void tab.attachment.devtools?.().catch(() => {}) }
+      }, uiLocale()))
+      menu.popup({ window: owner })
     })
     // A link that wants a window of its own gets a tab of the same owner's instead; one the user
     // just clicked takes that tab for them before it goes, as their click took this one, and the
@@ -314,7 +361,16 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       if (!/Timeout/i.test(message)) throw new HostError('browser-navigation-failed', (message.split('\n')[0] ?? message).replace(/^page\.\w+: /, ''))
     }
     await registry.refreshTitle(tab)
+    syncHistory(tab)
     return { tab: registry.describe(tab), outcome: 'done', snapshot: await actions.snapshot(page) }
+  }
+
+  // A link chosen from the page's menu is the user's click: its tab comes to the front and is theirs.
+  const openLinkForUser = (from: Tab, partition: string, url: string): void => {
+    void open(from.conversationId, null, from.userOwned, partition, { userFocus: true }).then((opened) => {
+      server?.emit({ event: 'userInput', tabId: opened.id })
+      return goto(opened, { url })
+    }).catch(() => {})
   }
 
   // An action on a tab, then the page as it stands afterwards.
@@ -412,10 +468,17 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       registry.move(tabId, beforeId)
       return { ok: true }
     },
+    'tabs.reopen': async () => {
+      const entry = closed.pop()
+      if (!entry) return { tab: null }
+      const opened = await open(entry.conversationId, entry.viewport, entry.userOwned, entry.partition, { userFocus: true })
+      await goto(opened, { url: entry.url }).catch(() => null)
+      return { tab: registry.describe(opened) }
+    },
     'tabs.closeAll': async ({ conversationId }) => {
       for (const tab of registry.ofConversation(conversationId)) {
         if (tab.userOwned) registry.share(tab, null)
-        else await tab.attachment.close().catch(() => {})
+        else await tab.attachment.close(false).catch(() => {})
       }
       return { ok: true }
     },

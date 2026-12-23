@@ -38,6 +38,9 @@ export const BrowserTab = z.object({
   agentActing: z.boolean().default(false),
   // The size the tab is held at, or null while it follows the panel.
   viewport: BrowserViewport.nullable().default(null),
+  // Whether the page has somewhere to go back or forward to; absent means it has not.
+  canGoBack: z.boolean().optional(),
+  canGoForward: z.boolean().optional(),
   createdAt: z.number()
 })
 export type BrowserTab = z.infer<typeof BrowserTab>

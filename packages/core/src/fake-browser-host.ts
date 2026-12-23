@@ -11,6 +11,7 @@ type Check = { checkId: string; tabId: string; resolve: (allow: boolean) => void
 // development raises a hostCheck and waits for host.resolve, as the real gate does.
 export function fakeBrowserHost() {
   const tabs = new Map<string, HostTab>()
+  const closedTabs: HostTab[] = []
   const downloads: BrowserDownload[] = []
   const checks: Check[] = []
   const calls: Array<{ method: string; params: unknown }> = []
@@ -67,10 +68,23 @@ export function fakeBrowserHost() {
       return url ? navigate(opened.id, url) : { tab: opened, outcome: 'done', snapshot: null }
     },
     'tabs.close': ({ tabId }) => {
-      tab(tabId)
+      const closing = tab(tabId)
+      if (/^(https?:|file:)/i.test(closing.url)) {
+        closedTabs.push({ ...closing })
+        if (closedTabs.length > 12) closedTabs.shift()
+      }
       tabs.delete(tabId)
       tabsEvent()
       return { ok: true }
+    },
+    'tabs.reopen': () => {
+      const previous = closedTabs.pop()
+      if (!previous) return { tab: null }
+      const opened: HostTab = { ...previous, id: randomUUID(), active: true, userFocus: true, createdAt: Date.now() }
+      tabs.set(opened.id, opened)
+      activate(opened.id)
+      tabsEvent()
+      return { tab: opened }
     },
     'tabs.closeAll': ({ conversationId }) => {
       for (const each of [...tabs.values()]) if (each.conversationId === conversationId) { if (each.userOwned) each.conversationId = null; else tabs.delete(each.id) }

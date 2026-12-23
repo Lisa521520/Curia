@@ -865,6 +865,8 @@ export const rpcMethods = {
   'browser.closeTab': { params: z.object({ tabId: BrowserTabId }), result: Ok },
   // Drag-reordering in the browser panel: the tab goes before beforeId, or last when null.
   'browser.moveTab': { params: z.object({ tabId: BrowserTabId, beforeId: BrowserTabId.nullable() }), result: Ok },
+  // Brings back the last tab the user closed, in front of them; null when there is none.
+  'browser.reopenTab': { params: z.object({}), result: BrowserTab.nullable() },
   'browser.handBack': { params: z.object({ tabId: BrowserTabId }), result: Ok },
   'browser.userScreenshot': { params: z.object({ tabId: BrowserTabId }), result: AttachmentInfo },
   'browser.shareTab': { params: z.object({ tabId: BrowserTabId, conversationId: z.string().uuid().nullable() }), result: BrowserTab },

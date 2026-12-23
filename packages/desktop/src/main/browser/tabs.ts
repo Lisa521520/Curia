@@ -12,7 +12,8 @@ const CONSOLE_LIMIT = 200
 
 // The app's own hold on a tab's page, beyond what Playwright sees of it.
 export type TabAttachment = {
-  close(): Promise<void>
+  // false when the tab is being taken away for good (its conversation is gone), not just closed.
+  close(remember?: boolean): Promise<void>
   // Last resort during app quit, when capture/CDP close never settles.
   forceClose?(): void
   setViewport(viewport: BrowserViewport | null): Promise<void>
@@ -32,6 +33,8 @@ export type Tab = {
   loading: boolean
   // The size the tab is held at, or null while it follows the panel.
   viewport: BrowserViewport | null
+  canGoBack: boolean
+  canGoForward: boolean
   // A new tab of the user's own: the panel shows its start page until something loads.
   newTab: boolean
   // A page opened this tab for the user's own click, in the foreground.
@@ -64,6 +67,8 @@ export class TabRegistry {
       title: '',
       loading: false,
       viewport,
+      canGoBack: false,
+      canGoForward: false,
       newTab,
       userFocus,
       createdAt: Date.now(),
@@ -185,6 +190,14 @@ export class TabRegistry {
     this.changed()
   }
 
+  // Whether the shown page has anywhere to go back or forward to, for the panel's arrows.
+  setHistory(tab: Tab, canGoBack: boolean, canGoForward: boolean): void {
+    if (tab.canGoBack === canGoBack && tab.canGoForward === canGoForward) return
+    tab.canGoBack = canGoBack
+    tab.canGoForward = canGoForward
+    this.changed()
+  }
+
   // Once the new tab is taken somewhere, it is a page like any other.
   clearNewTab(tab: Tab): void {
     if (!tab.newTab) return
@@ -225,6 +238,8 @@ export class TabRegistry {
       title: tab.title.slice(0, 500),
       loading: tab.loading,
       active: this.activeByConversation.get(owner(tab.conversationId)) === tab.id,
+      ...(tab.canGoBack ? { canGoBack: true } : {}),
+      ...(tab.canGoForward ? { canGoForward: true } : {}),
       ...(tab.newTab ? { newTab: true } : {}),
       ...(tab.userFocus ? { userFocus: true } : {}),
       viewport: tab.viewport,

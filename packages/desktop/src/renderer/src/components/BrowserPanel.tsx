@@ -2,7 +2,7 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
-import { ALL_TABS, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
+import { ALL_TABS, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
 import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
 import { browserDestination } from '../browser-search'
@@ -129,6 +129,20 @@ export function BrowserTabStrip() {
       if (each.id !== keepId) close(each.id)
     }
   }
+  const closeRight = (keepId: string): void => {
+    const list = useBrowserTabs.getState()[ALL_TABS]?.tabs ?? tabs
+    const at = list.findIndex((each) => each.id === keepId)
+    if (at < 0) return
+    for (const each of list.slice(at + 1)) close(each.id)
+  }
+  const duplicate = (tab: BrowserTab): void => {
+    void perform(async (rpc) => {
+      const opened = await rpc.call('browser.newTab', { ...(tab.conversationId ? { conversationId: tab.conversationId } : {}), ...(tab.newTab ? {} : { url: tab.url }) })
+      if (opened) focusBrowserTab(opened.id)
+      return opened
+    })
+  }
+  const rightCount = menu ? tabs.findIndex((each) => each.id === menu.tab.id) : -1
   return (
     <>
     <div className="browser-tab-strip">
@@ -179,8 +193,10 @@ export function BrowserTabStrip() {
     {menu && (
       <ContextMenu at={menu.at} align="end" label={t('BrowserPanel.tabActions')} onClose={() => setMenu(null)}>
         <MenuItem label={t('BrowserPanel.reloadTab')} icon={<RefreshIcon />} disabled={menu.tab.newTab === true} onSelect={() => { setMenu(null); void perform((rpc) => rpc.call('browser.userNavigate', { tabId: menu.tab.id, to: { history: 'reload' } })) }} />
+        <MenuItem label={t('BrowserPanel.duplicateTab')} icon={<CopyIcon />} onSelect={() => { setMenu(null); duplicate(menu.tab) }} />
         <MenuItem label={t('BrowserPanel.copyTabUrl')} icon={<CopyIcon />} disabled={!menu.tab.url || menu.tab.url === 'about:blank'} onSelect={() => { setMenu(null); void navigator.clipboard.writeText(menu.tab.url).catch(() => {}) }} />
         <MenuItem label={t('BrowserPanel.closeOtherTabs')} icon={<CloseIcon />} disabled={tabs.length <= 1} onSelect={() => { setMenu(null); closeOthers(menu.tab.id) }} />
+        <MenuItem label={t('BrowserPanel.closeTabsRight')} icon={<CloseIcon />} disabled={rightCount < 0 || rightCount >= tabs.length - 1} onSelect={() => { setMenu(null); closeRight(menu.tab.id) }} />
         <MenuItem label={t('BrowserPanel.closeThisTab')} icon={<CloseIcon />} onSelect={() => { setMenu(null); close(menu.tab.id) }} />
       </ContextMenu>
     )}
@@ -318,12 +334,13 @@ export function BrowserPanel() {
   const downloads = useBrowserDownloads()
   const tab = tabs.find((each) => each.id === selectedId) ?? null
   const startPage = tab ? isStartPageTab(tab) : false
+  // A new tab's address waits empty, as a browser's new tab does, until something is loaded.
+  const shownAddress = startPage ? '' : tab?.url ?? ''
   const [address, setAddress] = useState('')
   const [editing, setEditing] = useState(false)
   useEffect(() => {
-    // A new tab's address waits empty, as a browser's new tab does, until something is loaded.
-    if (!editing) setAddress(startPage ? '' : tab?.url ?? '')
-  }, [tab?.url, startPage, editing])
+    if (!editing) setAddress(shownAddress)
+  }, [shownAddress, editing])
   // What is typed in the address bar is a search or a page in the history; Esc puts the list away
   // until the next keystroke.
   const [picked, setPicked] = useState(-1)
@@ -358,14 +375,25 @@ export function BrowserPanel() {
     if (target) navigate(target)
   }
   const suggestionKeys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      // Esc puts back the page's address and leaves the bar, as a browser's does.
+      if (address !== shownAddress) {
+        event.preventDefault()
+        setAddress(shownAddress)
+        setEditing(false)
+        setDismissed(true)
+        event.currentTarget.blur()
+      } else if (suggesting) {
+        event.preventDefault()
+        setDismissed(true)
+      }
+      return
+    }
     if (!suggesting) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
       setPicked((was) => Math.max(-1, Math.min(suggestions.length - 1, was + step)))
-    } else if (event.key === 'Escape') {
-      event.preventDefault()
-      setDismissed(true)
     }
   }
   const history = (step: 'back' | 'forward' | 'reload') => {
@@ -386,8 +414,8 @@ export function BrowserPanel() {
       {tab ? (
         <>
           <form className="browser-address" onSubmit={go}>
-            <button type="button" className="tool-button" disabled={tab.debugging} aria-label={t('BrowserPanel.back')} data-tooltip={t('BrowserPanel.back')} onClick={() => history('back')}><ArrowLeftIcon /></button>
-            <button type="button" className="tool-button" disabled={tab.debugging} aria-label={t('BrowserPanel.forward')} data-tooltip={t('BrowserPanel.forward')} onClick={() => history('forward')}><ArrowRightIcon /></button>
+            <button type="button" className="tool-button" disabled={tab.debugging || !tab.canGoBack} aria-label={t('BrowserPanel.back')} data-tooltip={t('BrowserPanel.back')} onClick={() => history('back')}><ArrowLeftIcon /></button>
+            <button type="button" className="tool-button" disabled={tab.debugging || !tab.canGoForward} aria-label={t('BrowserPanel.forward')} data-tooltip={t('BrowserPanel.forward')} onClick={() => history('forward')}><ArrowRightIcon /></button>
             <button type="button" className="tool-button" disabled={tab.debugging} aria-label={t('BrowserPanel.reload')} data-tooltip={t('BrowserPanel.reload')} onClick={() => history('reload')}><RefreshIcon /></button>
             <div className="browser-url-field">
               <input

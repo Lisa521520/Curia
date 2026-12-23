@@ -54,6 +54,7 @@ function browserKey(addressFocused?: boolean): void {
 const BROWSER_KEYS: Partial<Record<ShortcutAction, BrowserShortcut>> = {
   'browser-new-tab': 'new-tab',
   'browser-close-tab': 'close-tab',
+  'browser-reopen-tab': 'reopen-tab',
   'browser-next-tab': 'next-tab',
   'browser-previous-tab': 'previous-tab',
   'browser-reload': 'reload'

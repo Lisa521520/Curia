@@ -1076,6 +1076,7 @@ export function createRpcHandlers(
       await browser.moveTab(connection, tabId, beforeId)
       return OK
     },
+    'browser.reopenTab': (_params, connection) => browser.reopenTab(connection),
     'browser.closeTab': async ({ tabId }, connection) => {
       await browser.closeTab(connection, tabId)
       return OK

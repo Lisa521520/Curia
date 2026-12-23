@@ -39,6 +39,8 @@ export const browserHostMethods = {
   'tabs.close': { params: TabRef, result: Ok },
   // Reorders the strip: the tab goes before beforeId, or last when null.
   'tabs.move': { params: TabRef.extend({ beforeId: BrowserTabId.nullable() }), result: Ok },
+  // Brings back the last closed tab; null when there is none.
+  'tabs.reopen': { params: z.object({}), result: z.object({ tab: HostTab.nullable() }) },
   'tabs.closeAll': { params: z.object({ conversationId: z.string().uuid() }), result: Ok },
   'tabs.share': { params: TabRef.extend({ conversationId: z.string().uuid().nullable() }), result: HostTab },
   capture: { params: TabRef.extend(BrowserCaptureOptions.shape), result: BrowserPageContext.omit({ image: true }).extend({ jpeg: z.string().optional() }).nullable() },

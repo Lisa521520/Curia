@@ -200,6 +200,22 @@ describe('BrowserService', () => {
     await expect(service.moveTab(panel, 'missing-tab', null)).rejects.toMatchObject({ reason: 'browser-tab-not-found' })
   })
 
+  it('brings back the last tab the panel closed, in front, and nothing when there is none', async () => {
+    const panel = fakeConnection()
+    service.watchAll(panel)
+    const first = await service.newTab(panel, null, 'http://localhost:5173/a')
+    const second = await service.newTab(panel, null, 'http://localhost:5173/b')
+    await service.closeTab(panel, second.id)
+    const reopened = await service.reopenTab(panel)
+    expect(reopened).toMatchObject({ url: 'http://localhost:5173/b', conversationId: null, userFocus: true, active: true })
+    expect(service.allTabs().map((tab) => tab.url)).toEqual(['http://localhost:5173/a', 'http://localhost:5173/b'])
+    expect(await service.reopenTab(panel)).toBeNull()
+    const agent = fakeConnection()
+    service.watch(agent, CONV_A)
+    await expect(service.reopenTab(agent)).rejects.toMatchObject({ reason: 'browser-not-watching' })
+    expect(first.url).toBe('http://localhost:5173/a')
+  })
+
   it('says when a conversation\'s agent is given something of a page, and not before', async () => {
     const served: string[] = []
     service.onPageServed((conversationId) => served.push(conversationId))
