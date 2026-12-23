@@ -42,7 +42,9 @@ describe('ScheduleService', () => {
   let task: Task | null
   let blocker: ScheduleTaskBlocker | null
   let startFails: Error | null
+  let initialFails: Error | null
   let starts: Array<{ id: string; unattended: UnattendedMode }>
+  let startRefs: Array<string | undefined>
   let dependencies: Map<string, Task>
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -76,11 +78,23 @@ describe('ScheduleService', () => {
         autoRuns: autoRun ? () => task?.autoRun ? [task] : [] : undefined,
         disableAutoRun: (id) => { if (task?.id === id) task = { ...task, autoRun: false } },
         scheduleBlocker: () => blocker,
-        start: async (id, _allowBypass, unattended) => {
+        start: async (id, _allowBypass, unattended, options) => {
           starts.push({ id, unattended })
+          startRefs.push(options?.deliveryRef)
           if (startFails) throw startFails
-          const started: Task = { ...pendingTask(), status: 'running', conversationId: 'chat-of-task' }
+          const resume = task?.conversationId != null
+          const conversationId = task?.conversationId ?? (await conversations.create('claude', [])).id
+          const started: Task = { ...pendingTask(), status: 'running', conversationId }
           task = started
+          if (resume) await conversations.continue(conversationId)
+          if (initialFails) {
+            const error = initialFails
+            initialFails = null
+            throw error
+          }
+          if (options?.deliveryRef) {
+            await conversations.send(conversationId, 'initial task instruction', [], false, false, options.deliveryRef)
+          }
           return started
         },
         resumeChat: async () => pendingTask()
@@ -166,7 +180,9 @@ describe('ScheduleService', () => {
     task = null
     blocker = null
     startFails = null
+    initialFails = null
     starts = []
+    startRefs = []
     dependencies = new Map()
     routine = null
     picked = 'claude'
@@ -389,7 +405,7 @@ describe('ScheduleService', () => {
     expect(() => schedules.create({ kind: 'task', taskId: 'task-1' }, null)).toThrow(expect.objectContaining({ reason: 'already-scheduled' }))
 
     mode = 'bypass'
-    expect(await schedules.runNow(scheduled.id)).toMatchObject({ status: 'started', conversationId: 'chat-of-task' })
+    expect(await schedules.runNow(scheduled.id)).toMatchObject({ status: 'started', conversationId: task?.conversationId })
     expect(starts).toEqual([{ id: 'task-1', unattended: 'bypass' }])
 
     task = pendingTask()
@@ -457,6 +473,37 @@ describe('ScheduleService', () => {
     schedules.start()
     expect(run(scheduled.id)).toMatchObject({ status: 'started', conversationId: conversation.id })
     expect(schedules.openCount()).toBe(0)
+  })
+
+  it('resubmits a task whose core stopped before its initial instruction was submitted, only once', async () => {
+    task = pendingTask()
+    const scheduled = schedules.create({ kind: 'task', taskId: 'task-1' }, null)
+    initialFails = new Rejection('daemon-unavailable')
+    await due()
+    const conversationId = task?.conversationId
+    expect(conversationId).toBeTruthy()
+    expect(run(scheduled.id)).toMatchObject({ status: 'waiting', error: 'daemon-unavailable' })
+    expect(starts).toHaveLength(1)
+    expect(startRefs[0]).toBe(`schedule:${scheduled.id}`)
+
+    withTestDatabase(database, (raw) => raw.prepare("UPDATE scheduled_runs SET status = 'starting' WHERE id = ?").run(scheduled.id))
+    await schedules.stop()
+    serve()
+    schedules.start()
+    expect(run(scheduled.id)).toMatchObject({ status: 'waiting' })
+    await due()
+    expect(run(scheduled.id)).toMatchObject({ status: 'started', conversationId })
+    expect(starts).toHaveLength(2)
+    expect(startRefs[1]).toBe(`schedule:${scheduled.id}`)
+    expect(userTexts(conversationId!).filter((text) => text === 'initial task instruction')).toHaveLength(1)
+
+    withTestDatabase(database, (raw) => raw.prepare("UPDATE scheduled_runs SET status = 'starting' WHERE id = ?").run(scheduled.id))
+    await schedules.stop()
+    serve()
+    schedules.start()
+    expect(run(scheduled.id)).toMatchObject({ status: 'started', conversationId })
+    expect(starts).toHaveLength(2)
+    expect(userTexts(conversationId!).filter((text) => text === 'initial task instruction')).toHaveLength(1)
   })
 
   it('lets the user edit, cancel and run a waiting run, and not one that is settled', async () => {

@@ -737,7 +737,7 @@ export class TaskService {
   // What `options` leaves out comes from the task's launch, which a start by hand then keeps.
   // coordinator: a squad leader's brief; resume, when the leader planned the task itself, goes on
   // from that planning with what it read and settled instead of starting over.
-  async start(id: string, allowBypass?: boolean, unattended?: UnattendedMode, options: TaskLaunchOptions = {}, coordinator?: string, resume = false, profile?: AgentProfile, hooks?: SquadOpeningHooks & {
+  async start(id: string, allowBypass?: boolean, unattended?: UnattendedMode, options: TaskLaunchOptions & { deliveryRef?: string } = {}, coordinator?: string, resume = false, profile?: AgentProfile, hooks?: SquadOpeningHooks & {
     onLeaderReady?: (conversationId: string, handoffPath: string | null, worktrees: string[]) => void
     onAdoptedSetup?: (conversationId: string, worktrees: string[]) => void
     onLaunchSaved?: (launch: Task['launch']) => void
@@ -746,11 +746,19 @@ export class TaskService {
       if (unattended) throw new Rejection('squad-schedule-unsupported')
       return this.requireSquads().start(id, allowBypass, options)
     }
+    const { deliveryRef: initialDeliveryRef, ...launchOptions } = options
     const chats = this.requireChats()
     const task = this.get(id)
+    if (initialDeliveryRef) hooks = { ...hooks, deliveryRef: hooks?.deliveryRef ?? initialDeliveryRef }
     if (task.sourceInvestigationOnly) throw new Rejection('missing-repo', '请在原分析会话确认要改的项目后启动')
     const initial = this.sourceInitial(task)
-    const firstStart = initial && task.status === 'running' ? { ...task, status: 'pending' as const } : task
+    // A scheduled run may have saved running and even opened its chat before core stopped, yet never
+    // submitted the first instruction. Only its durable delivery ref distinguishes that from sent.
+    const firstUndelivered = (() => {
+      if (!initialDeliveryRef || task.status !== 'running') return false
+      try { return !task.conversationId || !chats.sentRef?.(task.conversationId, initialDeliveryRef, 0) } catch { return true }
+    })()
+    const firstStart = initial && task.status === 'running' ? { ...task, status: 'pending' as const } : firstUndelivered ? { ...task, status: 'pending' as const } : task
     const startable = initial ? { ...firstStart, conversationId: null } : firstStart
     const dependencies = this.dependenciesOf(task)
     const blocker = unattended ? checkScheduleTask(startable, dependencies) : checkStart(startable, dependencies)
@@ -766,7 +774,7 @@ export class TaskService {
     return this.launchChat(task, async () => {
       const previousConversation = task.conversationId && !initial ? chats.get(task.conversationId) : null
       const rerouted = previousConversation !== null && previousConversation.agent !== agent
-      const launch = { ...task.launch, ...options, ...(previousConversation && !rerouted ? { modelProvider: previousConversation.modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
+      const launch = { ...task.launch, ...launchOptions, ...(previousConversation && !rerouted ? { modelProvider: previousConversation.modelProvider ?? null } : {}), ...(profile?.modelProvider ? { modelProvider: profile.modelProvider } : {}) }
       // A redo with a different agent names the target route deliberately. Missing choice
       // means that agent's own account, never the incompatible previous conversation provider.
       const provider = rerouted ? chats.pickedProvider(agent, launch.modelProvider ?? null) : initial ? launch.modelProvider ?? undefined : this.providerOf(task, launch)

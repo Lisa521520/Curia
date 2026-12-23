@@ -20,6 +20,7 @@ import {
   type RoutineOutcome,
   type ScheduleTaskBlocker,
   type Task,
+  type TaskLaunchOptions,
   type UnattendedMode
 } from '@antumi/protocol'
 import { CONTINUE_TEXT } from './agent-prompt'
@@ -91,7 +92,7 @@ export type ScheduleDeps = {
   tasks: {
     get(id: string): Task | null
     scheduleBlocker(id: string): ScheduleTaskBlocker | null
-    start(id: string, allowBypass: boolean | undefined, unattended: UnattendedMode): Promise<Task>
+    start(id: string, allowBypass: boolean | undefined, unattended: UnattendedMode, options?: TaskLaunchOptions & { deliveryRef?: string }): Promise<Task>
     resumeChat(id: string, allowBypass?: boolean): Promise<Task>
     autoRuns?(): Task[]
     disableAutoRun?(id: string): void
@@ -609,7 +610,7 @@ export class ScheduleService {
         if (!current?.autoRun || current.dependsOn.length === 0) throw new Rejection('auto-run-cancelled')
         if (this.autoRunBlocked(run)) throw new Rejection('chat-busy')
       }
-      const task = await this.deps.tasks.start(target.taskId, bypass, mode)
+      const task = await this.deps.tasks.start(target.taskId, bypass, mode, { deliveryRef: scheduleRef(run) })
       return task.conversationId
     }
     if (target.kind === 'routine') return this.fireRoutine(run, target.routineId, mode, bypass)
@@ -659,7 +660,12 @@ export class ScheduleService {
     const { target } = run
     if (target.kind === 'task') {
       const task = this.deps.tasks.get(target.taskId)
-      return task && task.status !== 'pending' ? task.conversationId : undefined
+      if (!task || task.status === 'pending' || !task.conversationId) return undefined
+      try {
+        return this.deps.conversations.sentRef(task.conversationId, scheduleRef(run), run.createdAt) ? task.conversationId : undefined
+      } catch {
+        return undefined
+      }
     }
     const conversationId = target.kind === 'routine' ? run.id : target.conversationId
     try {
