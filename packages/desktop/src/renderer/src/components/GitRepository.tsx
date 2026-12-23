@@ -8,6 +8,7 @@ import { perform, openGit, openTerminal, useCore } from '../core-store'
 import { gitGraph } from '../git-graph'
 import { gitHistoryView, shownGitHistory, type GitHistoryPage } from '../git-history-page'
 import { commitRefs } from '../git-refs'
+import { trailingDebounce } from '../trailing-debounce'
 import { GitBranchTree } from './GitBranchTree'
 import { GitLayout } from './GitLayout'
 import { reasonText } from '../labels'
@@ -55,6 +56,16 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
   const [version, setVersion] = useState(0)
   const [selected, setSelected] = useState('HEAD')
   const [query, setQuery] = useState('')
+  const [historyQuery, setHistoryQuery] = useState('')
+  // Let the input echo every keystroke; only the last value after a short pause queries git, so a
+  // fast typist does not start a history read per character. Clearing or picking a branch is
+  // immediate.
+  const [searchDelay] = useState(() => trailingDebounce(200, (value: string) => setHistoryQuery(value)))
+  useEffect(() => () => searchDelay.cancel(), [searchDelay])
+  const changeQuery = (value: string) => {
+    setQuery(value)
+    if (!value) { searchDelay.cancel(); setHistoryQuery('') } else searchDelay.schedule(value)
+  }
   const [selectedCommit, setSelectedCommit] = useState<string | null>(null)
   const [detailView, setDetailView] = useState(false)
   // The branch or commit compared with HEAD, while a comparison shows.
@@ -267,12 +278,12 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
         </div>
       </div>}
       <GitLayout detail={detailView}>
-        <div className="git-branches" data-collapsed={branchesCollapsed || undefined}><button className="git-tree-filter git-branch-toggle" aria-expanded={!branchesCollapsed} onClick={() => setBranchesCollapsed((value) => !value)}>{branchesCollapsed ? t('GitInspector.branches') : t('GitInspector.branches_1024')}</button><div className="git-branch-tree"><GitBranchTree directory={status.directory} tags={status.tags ?? []} recent={status.recentBranches ?? []} tagActions={tagActions} branches={status.branches} selected={ref} current={status.branch} pick={(entry) => { setQuery(''); pick(entry) }} actions={branchActions} toggleFavorite={favoritesSupported ? (entry) => void toggleFavorite(entry) : undefined} favoriting={favoriting} onMenuClose={() => setTrackOpen(false)} /></div></div>
+        <div className="git-branches" data-collapsed={branchesCollapsed || undefined}><button className="git-tree-filter git-branch-toggle" aria-expanded={!branchesCollapsed} onClick={() => setBranchesCollapsed((value) => !value)}>{branchesCollapsed ? t('GitInspector.branches') : t('GitInspector.branches_1024')}</button><div className="git-branch-tree"><GitBranchTree directory={status.directory} tags={status.tags ?? []} recent={status.recentBranches ?? []} tagActions={tagActions} branches={status.branches} selected={ref} current={status.branch} pick={(entry) => { changeQuery(''); pick(entry) }} actions={branchActions} toggleFavorite={favoritesSupported ? (entry) => void toggleFavorite(entry) : undefined} favoriting={favoriting} onMenuClose={() => setTrackOpen(false)} /></div></div>
         <div className="git-history">
           <div className="git-history-tools"><span className="mono" title={ref}>{ref === 'all' ? t('GitInspector.allBranches') : ref === 'HEAD' ? t('GitInspector.currentBranch') : ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>
-            <input className="input" maxLength={500} aria-label={t('GitInspector.searchCommits')} placeholder={t('GitInspector.subjectAuthorOrSha')} value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); setQuery('') } }} />
+            <input className="input" maxLength={500} aria-label={t('GitInspector.searchCommits')} placeholder={t('GitInspector.subjectAuthorOrSha')} value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); changeQuery('') } }} />
           </div>
-          <History target={target} gitRef={ref} query={query} refreshKey={refreshKey} remotes={status.remotes} selected={selectedCommit} hasHead={Boolean(status.head)} pick={(sha) => { setSelectedCommit(sha); setComparison(null); setDetailView(true) }} actions={commitActions} />
+          <History target={target} gitRef={ref} query={historyQuery} refreshKey={refreshKey} remotes={status.remotes} selected={selectedCommit} hasHead={Boolean(status.head)} pick={(sha) => { setSelectedCommit(sha); setComparison(null); setDetailView(true) }} actions={commitActions} />
         </div>
         <div className="git-details">
           <button className="button git-detail-back" onClick={() => setDetailView(false)}>{t('GitInspector.backToHistory')}</button>
