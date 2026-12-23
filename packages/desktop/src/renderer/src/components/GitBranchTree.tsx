@@ -70,7 +70,10 @@ export function GitBranchTree({ branches, tags, recent, selected, current, direc
     <div className="git-branch-search">
       <input className="input" aria-label={t('ConversationBranches.searchBranches')} placeholder={t('GitPage.searchRefs')} value={query}
         onChange={(event) => { setQuery(event.target.value); setActive('') }}
-        onKeyDown={(event) => { if (event.key === 'ArrowDown') { event.preventDefault(); setActive(rows[0]?.id ?? ''); tree.current?.focus() } if (event.key === 'Escape') setQuery('') }} />
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') { event.preventDefault(); setActive(rows[0]?.id ?? ''); tree.current?.focus() }
+          if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); setQuery('') }
+        }} />
       {toggleFavorite && <button className="tool-button git-branch-star" aria-label={t('GitInspector.favoritesOnly')} title={t('GitInspector.favoritesOnly')} aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly((value) => !value)}><StarIcon /></button>}
       {/* One button for both: while any group is open it folds them all, and once none is, opens them. */}
       <button type="button" className="tool-button" aria-label={t(anyOpen ? 'GitPage.collapseAll' : 'GitPage.expandAll')} data-tooltip={t(searching ? 'GitPage.searchAutoExpands' : anyOpen ? 'GitPage.collapseAll' : 'GitPage.expandAll')} disabled={searching || !groupIds.length} onClick={() => expandAll(!anyOpen)}>{anyOpen ? <CollapseAllIcon /> : <ExpandAllIcon />}</button>
