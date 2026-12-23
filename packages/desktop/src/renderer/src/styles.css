@@ -3299,7 +3299,9 @@ body.side-panel-resizing * {
 .file-editor-bar { display: flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .file-editor-bar > .tool-button[aria-pressed='true'] { background: var(--accent-bg); color: var(--accent); }
 .file-editor-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; gap: 4px; scrollbar-width: none; }
-.file-editor-tab { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; max-width: 240px; border-radius: var(--radius-sm); }
+/* Keep each tab at least its readable text width; when the bar is narrow the strip scrolls
+   (the active tab is scrolled into view) instead of squeezing lookalike prefixes. */
+.file-editor-tab { display: flex; flex: 0 0 auto; align-items: center; min-width: 0; max-width: 240px; border-radius: var(--radius-sm); }
 .file-editor-tab[data-active] { background: var(--fill-2); }
 .file-editor-tab:hover { background: var(--fill); }
 .file-editor-tab[data-active]:hover { background: var(--fill-2); }
