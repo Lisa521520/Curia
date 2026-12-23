@@ -2,6 +2,7 @@ import { t, tr } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Terminal } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
+import { askConfirm } from '../confirm-dialog'
 import { closeTerminal, openTerminal, selectTerminal, setTerminalMaximized, toggleTerminalPanel, useCore, useTerminalCommandsSupported, type CoreState } from '../core-store'
 import { hideThisPanel, quoteFromPanel, thisPanelKind } from '../panel-window-page'
 import { AgentIcon, CloseIcon, MaximizeIcon, PlusIcon, QuoteIcon, RestoreIcon } from './icons'
@@ -9,6 +10,7 @@ import { PanelWindowButton } from './PanelWindowButton'
 import { SessionTerminal } from './SessionTerminal'
 import { TerminalCommandsButton } from './TerminalCommandsMenu'
 import { focusTerminal, terminalSelection } from './terminal-surface'
+import { confirmsBeforeClosing } from '../terminal-close'
 import { usePanelShortcut } from '../panel-shortcuts'
 
 // Where a passage of the terminal goes: the conversation whose agent runs it, else the chat the
@@ -101,7 +103,13 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
     tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active?.id, terminals.length])
   // Closing a background tab must not take the keyboard out of the shell that is still on show.
-  const closeTab = (terminal: Terminal) => {
+  const closeTab = async (terminal: Terminal) => {
+    // One misclick on the close button must not silently kill a running dev server or long command.
+    if (confirmsBeforeClosing(terminal) && !await askConfirm({
+      message: t('TerminalPanel.commandStillRunningClose', { value1: terminal.title }),
+      confirm: t('TerminalPanel.endAndClose'),
+      danger: true
+    })) return
     const wasActive = terminal.id === active?.id
     closeTerminal(terminal.id)
     if (!wasActive && active) requestAnimationFrame(() => focusTerminal(active.sessionId))
@@ -133,7 +141,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
                 >
                   <TabLabel terminal={terminal} />
                 </button>
-                <button type="button" className="terminal-tab-close" aria-label={t('TerminalPanel.closeTerminal', { value1: terminal.title })} title={t('TerminalPanel.closeEndThisTerminal')} onClick={() => closeTab(terminal)}>
+                <button type="button" className="terminal-tab-close" aria-label={t('TerminalPanel.closeTerminal', { value1: terminal.title })} title={t('TerminalPanel.closeEndThisTerminal')} onClick={() => void closeTab(terminal)}>
                   ×
                 </button>
               </div>

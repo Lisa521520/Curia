@@ -7351,6 +7351,14 @@ export const MESSAGES = {
     "zh": "关闭终端 {value1}",
     "en": "Close terminal {value1}"
   },
+  "TerminalPanel.commandStillRunningClose": {
+    "zh": "「{value1}」仍在运行，关闭会结束这个命令。",
+    "en": "“{value1}” is still running. Closing ends this command."
+  },
+  "TerminalPanel.endAndClose": {
+    "zh": "结束并关闭",
+    "en": "End and close"
+  },
   "TerminalPanel.closeEndThisTerminal": {
     "zh": "关闭：结束这个终端",
     "en": "Close: end this terminal"
