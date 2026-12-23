@@ -23,6 +23,7 @@ export type HostServer = {
   token: string
   emit(event: BrowserHostEvent): void
   close(): Promise<void>
+  forceClose(): void
 }
 
 function tokenMatches(url: string | undefined, token: string): boolean {
@@ -41,6 +42,7 @@ function errorLine(id: number, reason: string, message: string): string {
 export function startHostServer(handlers: HostHandlers): Promise<HostServer> {
   const token = randomBytes(24).toString('hex')
   const sockets = new Set<WebSocket>()
+  let closing: Promise<void> | null = null
 
   async function handle(text: string): Promise<string | null> {
     let json: unknown
@@ -104,11 +106,14 @@ export function startHostServer(handlers: HostHandlers): Promise<HostServer> {
             if (socket.readyState === WebSocket.OPEN) socket.send(line)
           }
         },
-        close: () =>
-          new Promise((done) => {
-            for (const socket of sockets) socket.close()
-            wss.close(() => done())
-          })
+        close: () => closing ??= new Promise((done) => {
+          for (const socket of sockets) socket.close()
+          wss.close(() => done())
+        }),
+        forceClose: () => {
+          for (const socket of sockets) socket.terminate()
+          closing ??= new Promise((done) => { wss.close(() => done()) })
+        }
       })
     })
   })

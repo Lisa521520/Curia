@@ -17,6 +17,7 @@ import { applicationMenu } from './application-menu'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
 import { applyNativeWindowGlass, controlNativeWindow } from './native-window-glass'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
+import { quitAfterBrowserShutdown } from './app-quit'
 import { ShortcutAction, ShortcutSettings } from '../shared/keyboard-shortcuts'
 import { AppBackend } from './app-backend'
 import { localWindowsFolderStart } from './wsl/wsl-folder-picker'
@@ -1122,7 +1123,12 @@ app.on('before-quit', (event) => {
   if (browserShuttingDown || !browserHost) return
   event.preventDefault()
   browserShuttingDown = true
-  void browserHost.shutdown().finally(() => app.quit())
+  const host = browserHost
+  void quitAfterBrowserShutdown({
+    shutdown: () => host.shutdown(),
+    quit: () => app.quit(),
+    exit: (code) => app.exit(code)
+  })
 })
 
 app.on('window-all-closed', () => {

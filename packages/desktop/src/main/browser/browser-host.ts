@@ -20,6 +20,7 @@ import { BrowserCapture } from './browser-capture'
 import { BrowserDownloads, type DownloadMirror } from './browser-downloads'
 import { UserInputs } from './user-input'
 import { pluginSessionRequest } from './plugin-session-request'
+import { runBrowserShutdown } from './browser-shutdown'
 
 // One session for every tab: cookies and logins outlive the app, apart from its own UI's.
 const PARTITION = 'persist:antumi-browser'
@@ -112,7 +113,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
   const pluginPartitions = new Map<string, string>()
   const pluginRequests = new Map<string, Set<AbortController>>()
   let server: HostServer | null = null
-  let closing = false
+  let shutdownPromise: Promise<void> | null = null
 
   const registry = new TabRegistry(() => server?.emit({ event: 'tabs', tabs: registry.list() }))
   const downloads = new BrowserDownloads(path.join(app.getPath('downloads'), 'Curia'), (downloads) => server?.emit({ event: 'downloads', downloads }), remote?.mirror ?? null)
@@ -219,8 +220,16 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
       proxy.close()
       if (!contents.isDestroyed()) contents.close()
     }
+    const forceClose = () => {
+      if (views.has(tab.id)) forget(tab)
+      void capture.cancel().catch(() => {})
+      void browser.close().catch(() => {})
+      proxy.close()
+      if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false })
+    }
     tab = registry.add(conversationId, page, {
       close,
+      forceClose,
       devtools,
       cancelCapture: () => capture.cancel(),
       setViewport: async (next) => {
@@ -300,16 +309,29 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     return { tab: registry.describe(tab), snapshot: await actions.snapshot(tab.page) }
   })
 
-  const shutdown = async () => {
-    if (closing) return
-    closing = true
-    for (const requests of pluginRequests.values()) for (const request of requests) request.abort()
-    gate.cancelAll()
-    tabSession.removeListener('will-download', onDownload)
-    downloads.dispose()
-    await Promise.all(registry.all().map((tab) => tab.attachment.close()))
-    await server?.close()
-    await rm(hostFile, { force: true }).catch(() => {})
+  const shutdown = (): Promise<void> => {
+    if (shutdownPromise) return shutdownPromise
+    const tabs = registry.all()
+    shutdownPromise = runBrowserShutdown({
+      cleanup: async () => {
+        for (const requests of pluginRequests.values()) for (const request of requests) request.abort()
+        gate.cancelAll()
+        tabSession.removeListener('will-download', onDownload)
+        downloads.dispose()
+        await Promise.all(tabs.map((tab) => tab.attachment.close()))
+        await server?.close()
+      },
+      forceClose: () => {
+        for (const tab of tabs) {
+          try { tab.attachment.forceClose?.() }
+          catch (error) { console.error('[browser] forced tab cleanup failed', error) }
+        }
+        try { server?.forceClose() }
+        catch (error) { console.error('[browser] forced host cleanup failed', error) }
+      },
+      withdrawHost: () => rm(hostFile, { force: true })
+    })
+    return shutdownPromise
   }
 
   server = await startHostServer({

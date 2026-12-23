@@ -13,6 +13,8 @@ const CONSOLE_LIMIT = 200
 // The app's own hold on a tab's page, beyond what Playwright sees of it.
 export type TabAttachment = {
   close(): Promise<void>
+  // Last resort during app quit, when capture/CDP close never settles.
+  forceClose?(): void
   setViewport(viewport: BrowserViewport | null): Promise<void>
   devtools?(): Promise<void>
   cancelCapture?(): Promise<void>
