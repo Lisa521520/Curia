@@ -43,7 +43,11 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const filterInput = useRef<HTMLInputElement>(null)
-  const query = filter.startsWith('?') ? filter.slice(1).trim() : null
+  const searchText = filter.startsWith('?') ? filter.slice(1).trim() : null
+  const query = searchText || null
+  // Just `?`, or a query deleted back to nothing: wait for a term instead of scanning the whole
+  // project for an empty string and flashing the first batch of unrelated files.
+  const waitingForSearch = searchText !== null && query === null
 
   useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
   // A reconnect is a fresh read of the same folders, not an excuse to keep the old connection's tree.
@@ -84,9 +88,10 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
 
   const shownRows: Row[] = query !== null
     ? (matches ?? []).map((match) => ({ path: match.path, name: baseName(match.path), kind: match.kind, depth: 0, root: match.root, detail: match.relative }))
-    : filter.trim()
-      ? rows.filter((row) => row.depth > 0 && row.kind !== 'other' && row.name.toLowerCase().includes(filter.trim().toLowerCase())).map((row) => ({ ...row, depth: 0, detail: relativeTo(row.root, row.path) }))
-      : rows
+    : waitingForSearch ? []
+      : filter.trim()
+        ? rows.filter((row) => row.depth > 0 && row.kind !== 'other' && row.name.toLowerCase().includes(filter.trim().toLowerCase())).map((row) => ({ ...row, depth: 0, detail: relativeTo(row.root, row.path) }))
+        : rows
 
   // A file opened is scrolled to once: tried again as rows change, since its folders open and load
   // one by one, but no more once it is shown, or every folder opened after (and every refresh)
@@ -208,10 +213,11 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       })}
       {loadingRoot && <p className="file-tree-empty muted" role="status">{t('FileTree.loadingFolders')}</p>}
       {emptyProject && <p className="file-tree-empty muted">{t('FileTree.folderEmpty')}</p>}
+      {waitingForSearch && <p className="file-tree-empty muted">{t('FileTree.enterSearchQuery')}</p>}
       {query !== null && rpc && roots.length > 0 && !searchFailed && matches === null && <p className="file-tree-empty muted" role="status">{t('FileTree.searching')}</p>}
       {query !== null && !searchFailed && matches?.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchingFiles')}</p>}
       {query !== null && searchFailed && <p className="file-tree-empty muted" role="alert">{t('FileTree.searchFailed')}</p>}
-      {query === null && filter.trim() && shownRows.length === 0 && <div className="file-tree-empty file-tree-filter-empty muted">
+      {!waitingForSearch && query === null && filter.trim() && shownRows.length === 0 && <div className="file-tree-empty file-tree-filter-empty muted">
         <span>{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</span>
         <button type="button" className="link-button" onClick={() => {
           setFilter(`?${filter.trim()}`)

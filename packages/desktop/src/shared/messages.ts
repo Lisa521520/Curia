@@ -4801,6 +4801,10 @@ export const MESSAGES = {
     "zh": "搜索失败，可点刷新重试。",
     "en": "Search failed. Refresh to try again."
   },
+  "FileTree.enterSearchQuery": {
+    "zh": "输入文件名或路径，搜索整个项目。",
+    "en": "Type a file name or path to search the project."
+  },
   "FileTree.noMatchesInExpandedFoldersStartWithTo": {
     "zh": "没有匹配项。",
     "en": "No matches."
