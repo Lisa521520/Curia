@@ -23,6 +23,7 @@
 ### 修复
 
 - WSL 或 SSH 后端同版本重新构建后也会正确替换；旧 core 未退出时不再误连，连接或握手超时后会自动重试。
+- 队列消息在发送或切换阶段的崩溃边界后不再丢失；恢复会续传未迁移的消息且不重复。
 - 在 WSL 里用 DeepSeek Harness 发首条消息不再报 internal error，会话统计、个人模型配置与外部会话导入也使用 dsh 启动器实际的配置目录。
 - Pi 加载 Curia MCP 失败时，提示会说明需要停用 pi-mcp-adapter 等替换内置 MCP 的扩展。
 - Claude Code 未登录时提示在当前运行位置的终端运行 claude 并执行 /login；其它智能体或正常的 /login 说明不再被替换。

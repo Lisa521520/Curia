@@ -1108,6 +1108,8 @@ export class ConversationService {
     if (live && launch.session === 'resume' && same) {
       if (launch.profile) this.store.setProfile(id, launch.profile)
       if (launch.deferOpening && launch.opening) this.deferredOpenings.set(id, { text: launch.opening.text, imageIds: [...launch.opening.imageIds], handoffPath: null })
+      const stage = this.store.activeStage(id)
+      if (stage) this.restoreQueue(id, stage)
       return this.get(id)
     }
     if (conversation.sessionId && !this.chats.idle(id)) throw new Rejection('chat-busy', 'the agent is still working')
@@ -1326,7 +1328,11 @@ export class ConversationService {
     const current = this.free(id)
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (this.launching.has(id)) throw new Rejection('conversation-running')
-    if (current.sessionId && this.chats.activity(id) !== null) return this.ready(current)
+    if (current.sessionId && this.chats.activity(id) !== null) {
+      const stage = this.store.activeStage(id)
+      if (stage) this.restoreQueue(id, stage)
+      return this.ready(current)
+    }
     if (allowBypass !== undefined && !current.discussionId) this.store.setChatOptions(id, { allowBypass })
     if (current.sessionId) await this.stop(id)
     // Marked before anything reads the launch's end: those that react to it run on a later tick.
@@ -1341,7 +1347,11 @@ export class ConversationService {
   async resumeDelegation(id: string): Promise<Conversation> {
     const current = this.writable(id)
     if (!current.taskId) return this.continue(id)
-    if (current.sessionId && this.chats.activity(id) !== null) return current
+    if (current.sessionId && this.chats.activity(id) !== null) {
+      const stage = this.store.activeStage(id)
+      if (stage) this.restoreQueue(id, stage)
+      return current
+    }
     return this.start(id, current.agent, '', false, { planOnly: current.planOnly })
   }
 
@@ -2167,8 +2177,7 @@ export class ConversationService {
       throw error
     }
     // Only move queued messages after startup can no longer delete the new stage on rollback.
-    const previous = this.store.stages(id).filter((candidate) => candidate.id !== stage.id).at(-1)
-    if (previous) this.chats.restoreQueue(id, this.chatStage(current, previous))
+    this.restoreQueue(id, stage)
     // Announced again now that the agent can take a message: clients learn it is idle.
     return this.changed(this.store.touch(id))
   }
@@ -3618,7 +3627,10 @@ export class ConversationService {
           else this.launches.set(info.sessionId, { ...launched, at: stage.startedAt })
           await this.chats.open(this.chatStage(conversation, stage), info.sessionId, this.store.chatOffset(stage.id), false)
           // A question left open across a restart has no browser navigation waiting on it now.
-          if (!info.exited) this.chats.cancelAsks(conversation.id)
+          if (!info.exited) {
+            this.chats.cancelAsks(conversation.id)
+            this.restoreQueue(conversation.id, stage)
+          }
           if (info.exited) this.handleExit(info.sessionId, info.exitCode ?? -1)
         }
       } catch (error) {
@@ -3636,6 +3648,13 @@ export class ConversationService {
       }
       await new Promise<void>((resolve) => setImmediate(resolve))
     }
+  }
+
+  private restoreQueue(id: string, target: ConversationStage): void {
+    const stages = this.store.stages(id)
+    const index = stages.findIndex((stage) => stage.id === target.id)
+    const previous = index > 0 ? stages[index - 1] : undefined
+    if (previous) this.chats.restoreQueue(id, this.chatStage(this.get(id), previous))
   }
 
   // A stage's launch files go with its process.

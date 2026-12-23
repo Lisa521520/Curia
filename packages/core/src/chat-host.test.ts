@@ -423,6 +423,31 @@ describe('ChatHost', () => {
     host.forget(sessionId, STAGE.stageId)
   })
 
+  it('keeps an immediate queued send recoverable at the crash boundary before its out record', async () => {
+    const { host, sessionId } = await started()
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'first')
+    await host.send(STAGE.conversationId, 'second', [], true, false, 'second')
+    let queueAtCrash: unknown = null
+    const append = ChatLog.prototype.append
+    const spy = vi.spyOn(ChatLog.prototype, 'append').mockImplementation(function (this: ChatLog, records) {
+      if (records.some((record) => record.dir === 'out' && record.ref === 'second')) {
+        const replayed = new ChatHost(daemon, root, attachments, recordingSink().sink)
+        const state = stateOf(replayed)
+        queueAtCrash = state?.kind === 'state' ? state.queue : null
+        throw new Error('simulated core crash')
+      }
+      return append.call(this, records)
+    })
+    try {
+      await expect(host.sendQueued(STAGE.conversationId, 'second', true)).rejects.toThrow('simulated core crash')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(queueAtCrash).toMatchObject([{ ref: 'second', text: 'second' }])
+    host.forget(sessionId, STAGE.stageId)
+  })
+
   it('warns about silence without stopping or resending, and clears the warning after output', async () => {
     vi.useFakeTimers()
     try {

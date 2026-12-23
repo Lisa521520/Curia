@@ -989,6 +989,68 @@ describe('ConversationService', () => {
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [] })
   })
 
+  it.each(['continue', 'reconcile', 'task'] as const)('resumes a partially migrated queue without duplicates (%s)', async (retry) => {
+    const taskService = retry === 'task' ? new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service) : null
+    const task = taskService?.create({ title: 'Queued task', agent: 'claude', repos: [root] })
+    const first = task ? await service.startForTask({ id: task.id, title: task.title, agent: 'claude' }, {
+      cwd: root, extraDirs: [], planOnly: true, session: 'new'
+    }) : await service.create('claude', [])
+    daemon.reply = () => {}
+    await service.send(first.id, 'first')
+    await service.send(first.id, 'second', [], true, false, 'second')
+    await service.send(first.id, 'third', [], true, false, 'third')
+    const previous = service.stages(first.id).at(-1)!
+    const previousLog = ChatLog.of(path.join(root, 'sessions'), first.id, previous.id).file
+    daemon.exit(first.sessionId!, 137)
+    await settle()
+    const resume = async () => {
+      if (task) await service.startForTask({ id: task.id, title: task.title, agent: 'claude' }, {
+        cwd: root, extraDirs: [], planOnly: true, session: 'resume'
+      })
+      else await service.continue(first.id)
+    }
+
+    const append = ChatLog.prototype.append
+    let failed = false
+    const spy = vi.spyOn(ChatLog.prototype, 'append').mockImplementation(function (this: ChatLog, records) {
+      if (!failed && this.file !== previousLog && records.some((record) => record.dir === 'queue' && record.text === 'third')) {
+        failed = true
+        throw new Error('injected partial queue migration failure')
+      }
+      return append.call(this, records)
+    })
+    try {
+      await expect(resume()).rejects.toThrow('injected partial queue migration failure')
+    } finally {
+      spy.mockRestore()
+    }
+    expect(service.stages(first.id)).toHaveLength(2)
+    await service.send(first.id, 'current turn', [], false, false, 'current-turn')
+    await service.send(first.id, 'target only', [], true, false, 'target-only')
+
+    const recover = async () => {
+      if (retry === 'reconcile') {
+        service = serve()
+        await service.reconcile((await daemon.request('list', {})).sessions)
+      } else await resume()
+    }
+    await recover()
+    const current = service.stages(first.id).at(-1)!
+    const queue = () => {
+      const state = service.stageChatItems(first.id, current.id).findLast((item) => item.kind === 'state')
+      return state?.kind === 'state' ? state.queue : []
+    }
+    expect(queue()).toMatchObject([{ ref: 'second', held: true }, { ref: 'third', held: true }, { ref: 'target-only', held: false }])
+    await recover()
+    expect(queue()).toMatchObject([{ ref: 'second', held: true }, { ref: 'third', held: true }, { ref: 'target-only', held: false }])
+    const copied = ChatLog.of(path.join(root, 'sessions'), first.id, current.id).read().records
+      .flatMap((record) => record.dir === 'queue' && record.text !== null ? [record.ref] : [])
+    expect(copied.filter((ref) => ref === 'second')).toHaveLength(1)
+    expect(copied.filter((ref) => ref === 'third')).toHaveLength(1)
+    const oldState = service.stageChatItems(first.id, previous.id).findLast((item) => item.kind === 'state')
+    expect(oldState?.kind === 'state' ? oldState.queue : []).toEqual([])
+  })
+
   it('persists a rejected send as undelivered and lets the same ref be sent after reconnecting', async () => {
     const first = await service.create('claude', [])
     const image = await attachmentsAt(root).put(pngBytes(2, 2))

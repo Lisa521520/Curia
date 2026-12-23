@@ -454,9 +454,15 @@ export class ChatHost {
     if (!records.some((record) => record.dir === 'note' && record.id?.startsWith('send-failed:') || record.dir === 'exit' && record.code !== 0)) return
     const live = this.running(conversationId)
     const state = this.items(previous).find((item) => item.kind === 'state')
+    const targetRecords = live.log.read().records
+    const targetRefs = new Set(targetRecords.flatMap((record) => (record.dir === 'queue' || record.dir === 'out') && record.ref ? [record.ref] : []))
+    const sourceRefs = new Set(records.flatMap((record) => record.dir === 'queue' && record.ref ? [record.ref] : []))
+    // Target evidence completes a copy even when the source tombstone was lost. Entries from older
+    // stages stay before messages first queued in this one, including after a partial retry.
+    const before = this.queued(live).find((entry) => !sourceRefs.has(entry.ref))?.ref
     for (const entry of state?.queue ?? []) {
       if (!canRestoreChatQueueEntry(records, entry.ref)) continue
-      this.record(live, { dir: 'queue', at: this.now(), ...entry, held: true })
+      if (!targetRefs.has(entry.ref)) this.record(live, { dir: 'queue', at: this.now(), ...entry, held: true, ...(before ? { before } : {}) })
       source.append([{ dir: 'queue', at: this.now(), ref: entry.ref, text: null }])
     }
     this.history.delete(previous.stageId)
@@ -571,7 +577,6 @@ export class ChatHost {
         return
       }
       if (live.driver.activity() !== 'idle' && !live.driver.canSteer()) throw new Rejection('chat-no-steer', 'the agent takes no message into a running turn')
-      this.record(live, { dir: 'queue', at: this.now(), text: null, ref: entry.ref })
       try {
         const files = this.files(entry.images)
         const message = inTurn(live.driver) ? live.driver.steer(entry.text, files, entry.references, entry.literalSlashPrompt)
