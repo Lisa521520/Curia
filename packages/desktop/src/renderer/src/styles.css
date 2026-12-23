@@ -10417,6 +10417,13 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .git-summary svg { width: 16px; height: 16px; }
 .git-toolbar .button { padding: 4px 8px; font-size: var(--chat-font-small, 12px); }
 .git-toolbar .button svg { width: 14px; height: 14px; flex-shrink: 0; }
+/* In a narrow dock the five actions share one row even at the largest interface font: tighten the
+   gaps and horizontal padding first, so 提交 never drops onto a row of its own. Wider docks, where
+   the buttons already fit, keep the regular spacing. */
+@container git (max-width: 480px) {
+  .git-toolbar { gap: 6px; padding-inline: 10px; }
+  .git-toolbar .button { padding-inline: 6px; }
+}
 /* Why the buttons are off, beside them; wraps under them once the row runs out of room. */
 .git-toolbar-note { min-width: 0; overflow-wrap: anywhere; font-size: var(--chat-font-small, 12px); }
 .git-message { margin: 0; padding: 8px 12px; overflow-wrap: anywhere; font-size: var(--chat-font-small, 12px); }

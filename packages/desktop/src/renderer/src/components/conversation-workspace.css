@@ -49,14 +49,17 @@
 }
 :root .conversation-draft-page .chat-draft-agents {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  /* A column must hold an icon, a name, its gap and the radio without the name wrapping. In em
+     (the card text's own size), a larger reading font turns the cards into one full-width column
+     instead of squeezing or breaking "DeepSeek Harness" onto two lines. */
+  grid-template-columns: repeat(auto-fit, minmax(min(13.5em, 100%), 1fr));
   justify-content: stretch;
   gap: 4px 14px;
   align-items: stretch;
   padding-top: 6px;
 }
 :root .conversation-draft-page .chat-draft-agents.draft-choice-cards {
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(16.25em, 100%), 1fr));
 }
 :root .conversation-draft-page .chat-draft-agent {
   width: 100%;
@@ -111,8 +114,10 @@
 }
 :root .conversation-draft-page .chat-draft-agent > span:not(.agent-mark, .draft-team-marks, .draft-team-avatar, .agent-recommended) {
   min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 :root .conversation-draft-page .chat-draft-agent .agent-recommended {
   position: static;

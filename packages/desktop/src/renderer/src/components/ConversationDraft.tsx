@@ -376,6 +376,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                     role="radio"
                     aria-checked={agent === kind}
                     className="chat-draft-agent"
+                    title={agentLabel(kind)}
                     disabled={busy}
                     onClick={() => { setAgent(kind); setProviderId(usePreferences.getState().defaultProviders[kind] ?? null); setPicks({}) }}
                   >

@@ -14,6 +14,16 @@
 }
 .task-workspace-inner > .task-workspace-header { flex-shrink: 0; }
 
+/* Above the narrow breakpoint the heading and its tools share one row at every interface size:
+   the title keeps its width and the search box gives up the few pixels before the tools could
+   drop under it. Below the breakpoint the header still wraps as before. */
+@container management-content (min-width: 761px) {
+  .task-workspace-header { flex-wrap: nowrap; }
+  .task-workspace-heading { flex-shrink: 0; }
+  .task-workspace-tools { flex: 0 1 auto; min-width: 0; }
+  .task-workspace-tools .task-board-search-wrap { flex-shrink: 1; }
+}
+
 
 .task-workspace-heading { display: flex; align-items: baseline; gap: 10px; }
 .task-workspace-heading > .count { font-size: var(--management-meta); color: var(--text-muted); font-variant-numeric: tabular-nums; }

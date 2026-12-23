@@ -4765,6 +4765,10 @@ export const MESSAGES = {
     "zh": "筛选已展开的文件；以 ? 开头搜索整个项目",
     "en": "Filter expanded files; start with ? to search the whole project"
   },
+  "FileTree.filterShort": {
+    "zh": "筛选",
+    "en": "Filter"
+  },
   "FileTree.loadingFolders": {
     "zh": "正在加载文件夹…",
     "en": "Loading folders…"
