@@ -4802,8 +4802,8 @@ export const MESSAGES = {
     "en": "Search failed. Refresh to try again."
   },
   "FileTree.noMatchesInExpandedFoldersStartWithTo": {
-    "zh": "已展开的目录中没有匹配项。以 ? 开头可搜索整个项目。",
-    "en": "No matches in expanded folders. Start with ? to search the entire project"
+    "zh": "没有匹配项。用 ? 搜索整个项目。",
+    "en": "No matches. Start with ? to search the whole project."
   },
   "GitInspector.loadingProject": {
     "zh": "正在读取项目…",
