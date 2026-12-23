@@ -281,7 +281,10 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
         <div className="git-branches" data-collapsed={branchesCollapsed || undefined}><button className="git-tree-filter git-branch-toggle" aria-expanded={!branchesCollapsed} onClick={() => setBranchesCollapsed((value) => !value)}>{branchesCollapsed ? t('GitInspector.branches') : t('GitInspector.branches_1024')}</button><div className="git-branch-tree"><GitBranchTree directory={status.directory} tags={status.tags ?? []} recent={status.recentBranches ?? []} tagActions={tagActions} branches={status.branches} selected={ref} current={status.branch} pick={(entry) => { changeQuery(''); pick(entry) }} actions={branchActions} toggleFavorite={favoritesSupported ? (entry) => void toggleFavorite(entry) : undefined} favoriting={favoriting} onMenuClose={() => setTrackOpen(false)} /></div></div>
         <div className="git-history">
           <div className="git-history-tools"><span className="mono" title={ref}>{ref === 'all' ? t('GitInspector.allBranches') : ref === 'HEAD' ? t('GitInspector.currentBranch') : ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>
-            <input className="input" maxLength={500} aria-label={t('GitInspector.searchCommits')} placeholder={t('GitInspector.subjectAuthorOrSha')} value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query) { event.preventDefault(); changeQuery('') } }} />
+            <input className="input" maxLength={500} aria-label={t('GitInspector.searchCommits')} placeholder={t('GitInspector.subjectAuthorOrSha')} value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.git-history-list .git-commit-row')?.focus() }
+              else if (event.key === 'Escape' && query) { event.preventDefault(); changeQuery('') }
+            }} />
           </div>
           <History target={target} gitRef={ref} query={historyQuery} refreshKey={refreshKey} remotes={status.remotes} selected={selectedCommit} hasHead={Boolean(status.head)} pick={(sha) => { setSelectedCommit(sha); setComparison(null); setDetailView(true) }} actions={commitActions} />
         </div>
