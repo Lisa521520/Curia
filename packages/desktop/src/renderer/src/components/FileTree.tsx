@@ -154,6 +154,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
           value={filter}
           aria-label={t('FileTree.filterFiles')}
           placeholder={t('FileTree.filterFiles')}
+          title={t('FileTree.filterHint')}
           spellCheck={false}
           onChange={(event) => setFilter(event.target.value)}
           onKeyDown={(event) => {
