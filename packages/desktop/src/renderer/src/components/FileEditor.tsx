@@ -172,6 +172,14 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
     if (tab.dirty && !await askConfirm({ message: t('FileEditor.hasUnsavedChangesCloseAndDiscardThem', { value1: tab.file.path.split(/[\\/]/).at(-1) }), confirm: t('ConfirmDialog.discardAndClose'), danger: true })) return
     updateFileTabs(key, (state) => closedFile(state, tab.file.path))
     dropFileDraft(key, tab.file.path)
+    // Closing from the tab's × removes the focused button; keep the keyboard in the files area
+    // instead of dropping to the page body — the next active tab, or the tree filter when none remain.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      const next = tabStrip.current?.querySelector<HTMLElement>('.file-editor-tab [role="tab"][aria-selected="true"], .file-editor-tab [role="tab"]')
+      const fallback = next ?? window.document.querySelector<HTMLElement>('.file-tree-filter input, .file-tree-row')
+      fallback?.focus()
+    }))
   }
   const open = (file: ResolvedFile) => {
     recordOpenedFile(scope, file)
