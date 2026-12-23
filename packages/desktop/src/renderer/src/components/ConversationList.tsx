@@ -4,7 +4,7 @@ import { maskedCredentialTitle } from '../credential-display'
 import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { t } from '../i18n'
-import { useCallback, useEffect, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { sourceLabel, type Conversation, type Discussion, type Task } from '@antumi/protocol'
 import { openBeside, openSearch, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes } from '../core-store'
 import { arrangeItems, conversationItem, discussionItem, itemArchived, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
@@ -358,7 +358,17 @@ export function ConversationList() {
             aria-label={t('ConversationList.newConversation')} data-tooltip={newChatHint} onClick={() => newConversation()}><PlusIcon /></button>
         </div>}
       </header>
-      <div id="sidebar-conversations" className="sidebar-section-content">
+      <div id="sidebar-conversations" className="sidebar-section-content" onKeyDown={(event) => {
+        // Rows are separate buttons; arrows move focus without opening anything, Enter still does.
+        if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('.conversation-row')) return
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
+        const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button.conversation-row')]
+        const index = rows.indexOf(event.target)
+        if (index < 0 || rows.length === 0) return
+        event.preventDefault()
+        const next = event.key === 'Home' ? rows[0] : event.key === 'End' ? rows.at(-1) : rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
+        next?.focus()
+      }}>
       {free.length === 0 && <p className="task-list-empty">{t('ConversationList.noConversationsYetClickAtTheTopRight')}</p>}
       {groups.map((group) => {
           const place = group.project ? projectPlace(group.project, backend) : null
