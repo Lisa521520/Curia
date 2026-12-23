@@ -7270,7 +7270,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-markdown .chat-alert[data-alert='important'] { --alert: var(--accent); }
 .chat-markdown .chat-alert[data-alert='warning'] { --alert: var(--warning); }
 .chat-markdown .chat-alert[data-alert='caution'] { --alert: var(--danger); }
-/* A file a reply names: its code, underlined, showing the file in the file manager. */
+/* A file a reply names: the reply's own reading face, underlined, showing the file in the file manager. */
 .chat-file-link {
   display: inline;
   padding: 0;
@@ -7280,7 +7280,17 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font: inherit;
   cursor: pointer;
 }
-.chat-file-link code { text-decoration: underline dotted color-mix(in srgb, var(--text-muted) 70%, transparent); text-underline-offset: 2px; }
+/* The link reads as the sentence around it, not as an inline code chip: same face, size and rhythm. */
+.chat-file-link code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted color-mix(in srgb, var(--text-muted) 70%, transparent);
+  text-underline-offset: 2px;
+}
 .chat-file-link:hover code { color: var(--accent); text-decoration-color: currentColor; }
 
 /* A reply's link to a file or a local image: a button, since Curia shows it rather than following it. */
@@ -11723,6 +11733,8 @@ button.squad-member-main { cursor: pointer; }
   .markdown-content > :first-child, .markdown-content blockquote > :first-child { margin-top: 0 !important; }
   .markdown-content > :last-child, .markdown-content blockquote > :last-child { margin-bottom: 0 !important; }
   .markdown-content :is(pre, code) { font-family: var(--mono) !important; }
+  /* A file link is the sentence's own text, not a code chip: same reading face, size and rhythm. */
+  .markdown-content .chat-file-link code { font: inherit !important; }
   /* A `text` fence is prose — formulas, notes, reports — not code: set it in the reading face,
      not mono Latin + a YaHei fallback. Must live in this layer to beat the !important rule above. */
   .markdown-content .chat-code:is([data-language='text'], [data-language='plaintext'], [data-language='txt']) pre,

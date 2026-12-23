@@ -3,7 +3,7 @@ import { t } from './i18n'
 import { RpcError, type ResolvedFile } from '@antumi/protocol'
 import { perform, showFilesPanel, showError, useCore } from './core-store'
 import { canRevealFile, focusPanelWindow, openFile, revealFile, sendPanelCommand } from './desktop-bridge'
-import { fileCandidates, type FileReference } from './file-links'
+import { fileCandidates, folderContains, isAbsolutePath, type FileReference } from './file-links'
 import { forgetRecentFile, recentFileConnection, recordOpenedFile, type RecentFile } from './recent-files'
 import { fileScopeKey, fileScopeParams, openedFile, revealedFolder, updateFileTabs, type FileScope } from './file-tabs'
 
@@ -72,22 +72,58 @@ export function revealFilesFolder(scope: FileScope, folder: string): void {
   showFilesPanel(scope)
 }
 
-export async function resolveChatFile(scope: FileScope, reference: FileReference): Promise<ResolvedFile | null> {
-  return perform(async (rpc) => {
-    const found = await rpc.call('files.resolve', { ...fileScopeParams(scope), path: reference.path })
-    if (!found) showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
-    return found
-  })
+export async function findChatFile(scope: FileScope, reference: FileReference): Promise<ResolvedFile | null> {
+  return perform(async (rpc) => rpc.call('files.resolve', { ...fileScopeParams(scope), path: reference.path }))
 }
 
-export async function showChatFile(scope: FileScope, reference: FileReference): Promise<void> {
+export async function resolveChatFile(scope: FileScope, reference: FileReference): Promise<ResolvedFile | null> {
+  const found = await findChatFile(scope, reference)
+  if (!found) showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
+  return found
+}
+
+// A folder a reply names opens as a folder: inside the conversation's folders it is shown in its
+// tree; anywhere else the panel is pointed at that folder itself so its files can be browsed.
+export function openChatFolder(scope: FileScope, folder: string): void {
+  if (!scope.roots.some((root) => folderContains(root, folder))) {
+    if (useCore.getState().rpc?.features.includes('project-files')) showFilesPanel({ conversationId: null, roots: [folder] })
+    else if (canRevealFile()) void revealFile([folder])
+    return
+  }
+  if (filesAreOut()) { revealFilesFolder(scope, folder); return }
+  updateFileTabs(fileScopeKey(scope), (state) => ({ ...revealedFolder({ ...state, tree: true }, scope.roots, folder), active: null }))
+  showFilesPanel(scope)
+}
+
+function openFoundFile(scope: FileScope, found: ResolvedFile, reference: FileReference): void {
+  if (found.kind === 'directory') { openChatFolder(scope, found.path); return }
+  showResolvedFile(scope, found, reference.line, reference.heading)
+}
+
+export async function showChatFile(scope: FileScope, reference: FileReference, searchRoots: readonly string[] = []): Promise<void> {
   if (filePreviewSupported()) {
-    const found = await resolveChatFile(scope, reference)
-    if (found) showResolvedFile(scope, found, reference.line, reference.heading)
+    const found = await findChatFile(scope, reference)
+    if (found) { openFoundFile(scope, found, reference); return }
+    if (!isAbsolutePath(reference.path)) {
+      // A reply may have read the file from a folder it named outside the project: look there too,
+      // and open the file with that folder as its root so it previews and its siblings can be browsed.
+      for (const root of searchRoots) {
+        const external = await perform((rpc) => rpc.call('files.resolve', { roots: [root], path: reference.path }))
+        if (!external) continue
+        if (external.kind === 'directory') { openChatFolder({ conversationId: null, roots: [root] }, external.path); return }
+        if (useCore.getState().rpc?.features.includes('project-files')) {
+          showResolvedFile({ conversationId: null, roots: [external.root ?? root] }, external, reference.line, reference.heading)
+          return
+        }
+        if (await revealFile([external.path])) return
+      }
+    }
+    showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
   } else if (canRevealFile()) {
-    if (await revealFile(fileCandidates(reference.path, scope.roots))) return
+    const roots = [...scope.roots, ...searchRoots]
+    if (await revealFile(fileCandidates(reference.path, roots))) return
     const found = useCore.getState().rpc?.features.includes('find-file')
-      ? await perform((rpc) => rpc.call('projects.findFile', { roots: [...scope.roots], path: reference.path })) : null
+      ? await perform((rpc) => rpc.call('projects.findFile', { roots, path: reference.path })) : null
     if (found?.length && await revealFile(found)) return
     showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
   }

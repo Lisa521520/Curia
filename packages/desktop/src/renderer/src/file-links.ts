@@ -53,6 +53,38 @@ export function fileCandidates(path: string, roots: readonly string[]): string[]
   return [...new Set(roots.map((root) => joined(root, path)))]
 }
 
+// Whether a folder is `folder` itself or below it, in the platform's own idea of a path.
+export function folderContains(root: string, folder: string): boolean {
+  const strip = (value: string) => value.replace(/[\\/]+$/, '')
+  let parent = strip(root)
+  let child = strip(folder)
+  if (!parent || !child) return false
+  if (isWindowsPath(parent) || isWindowsPath(child)) {
+    parent = parent.toLowerCase()
+    child = child.toLowerCase()
+  }
+  return child === parent || (child.startsWith(parent) && /^[\\/]/.test(child.slice(parent.length)))
+}
+
+// Folders a reply names in code, the folder itself and the one above it: a reply that read a file
+// from a folder outside the project (a purchase folder on the desktop, say) lets that file be
+// found beside the folder it just named, without searching the whole disk.
+export function namedFolders(text: string): string[] {
+  const folders: string[] = []
+  const add = (raw: string) => {
+    const target = linkTarget(raw.trim())
+    if (target?.kind !== 'file' || !isAbsolutePath(target.path)) return
+    const path = target.path.replace(/[\\/]+$/, '')
+    if (!path) return
+    folders.push(path)
+    const end = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    if (end > 0) folders.push(path.slice(0, end))
+  }
+  for (const match of text.matchAll(/`([^`\n]+)`/g)) add(match[1] ?? '')
+  for (const match of text.matchAll(/\(file:\/\/[^)\s]+\)/g)) add(match[0].slice(1, -1))
+  return [...new Set(folders)]
+}
+
 // What a link in a reply leads to: a page for the browser, a file on this machine, or a note in
 // Obsidian, the one app whose scheme a reply may open (the user's own knowledge base). Anything
 // else (mailto:, an anchor, another app's scheme) is none of these.

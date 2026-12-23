@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileCandidates, fileReference, isImagePath, linkTarget, previewUrl } from './file-links'
+import { fileCandidates, fileReference, folderContains, isImagePath, linkTarget, namedFolders, previewUrl } from './file-links'
 
 describe('fileReference', () => {
   it('reads Windows paths and filenames containing spaces or Unicode', () => {
@@ -38,6 +38,30 @@ describe('fileCandidates', () => {
     expect(fileCandidates('src/a.ts', ['C:\\wt\\web'])).toEqual(['C:\\wt\\web\\src\\a.ts'])
     expect(fileCandidates('..\\api\\ping.js', ['C:\\wt\\web'])).toEqual(['C:\\wt\\api\\ping.js'])
     expect(fileCandidates('D:\\abs\\a.ts', ['C:\\wt\\web'])).toEqual(['D:\\abs\\a.ts'])
+  })
+})
+
+describe('folders a reply names', () => {
+  it('keeps the folder a reply read from and the one above it, not the bare file name it names beside them', () => {
+    const reply = '我查了 `C:\\Users\\Administrator\\Desktop\\采购` 里的全部采购申请单，其中最近一次是 `采购申请单20261217-超滤管等订购-刘京.xlsx`'
+    const roots = namedFolders(reply)
+    expect(roots).toContain('C:\\Users\\Administrator\\Desktop\\采购')
+    expect(roots).toContain('C:\\Users\\Administrator\\Desktop')
+    expect(roots).not.toContain('采购申请单20261217-超滤管等订购-刘京.xlsx')
+  })
+
+  it('takes the folder of a file named by its full path, and leaves relative names and code alone', () => {
+    expect(namedFolders('改了 `C:\\repo\\采购\\单.xlsx` 和 `src/app.ts`')).toEqual(['C:\\repo\\采购\\单.xlsx', 'C:\\repo\\采购'])
+    expect(namedFolders('`module.exports` 和 `采购申请单.xlsx`')).toEqual([])
+    expect(namedFolders('[打开](file:///C:/repo/采购/)')).toEqual(['C:/repo/采购', 'C:/repo'])
+  })
+
+  it('tells a folder inside a project from a neighbouring one', () => {
+    expect(folderContains('C:\\Users\\Administrator\\Desktop\\Antumi', 'C:\\Users\\Administrator\\Desktop\\Antumi\\docs')).toBe(true)
+    expect(folderContains('C:\\Users\\Administrator\\Desktop\\Antumi', 'C:\\Users\\Administrator\\Desktop\\采购')).toBe(false)
+    expect(folderContains('c:\\users\\administrator\\desktop\\antumi', 'C:\\Users\\Administrator\\Desktop\\Antumi')).toBe(true)
+    expect(folderContains('/wt/web', '/wt/website')).toBe(false)
+    expect(folderContains('/wt/web/', '/wt/web/src')).toBe(true)
   })
 })
 

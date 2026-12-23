@@ -11,7 +11,7 @@ import { remarkChatLinks } from '../markdown-links'
 import { normalizeMarkdownMath } from '../markdown-math'
 import { perform, showError, useCore, useFindFileSupported } from '../core-store'
 import { canRevealFile, revealFile } from '../desktop-bridge'
-import { fileCandidates, fileReference, isAbsolutePath, isImagePath, linkTarget, previewUrl, type FileReference, type LinkTarget } from '../file-links'
+import { fileCandidates, fileReference, isAbsolutePath, isImagePath, linkTarget, namedFolders, previewUrl, type FileReference, type LinkTarget } from '../file-links'
 import { CopyButton } from './CopyButton'
 import { ChatCodeRun, ChatRunnable } from './ChatCodeRun'
 import { ChatDiagram } from './ChatDiagram'
@@ -29,22 +29,27 @@ import { ChatVisualization, type VisualizationScope } from './ChatVisualization'
 
 // The folders a conversation works in, the primary first: where a file a reply names is looked for.
 export const ChatRoots = createContext<readonly string[]>([])
+// Folders a reply itself names in code (it read files from there), where a file it names beside
+// them may also be found when it is not under the conversation's folders.
+export const ChatNamedRoots = createContext<readonly string[]>([])
 
 // Files open in the chat inspector; outside a chat, or on older cores, they are revealed.
 function FileLink({ reference, code = true, children }: { reference: FileReference; code?: boolean; children: ReactNode }) {
   const roots = useContext(ChatRoots)
+  const named = useContext(ChatNamedRoots)
   const searchable = useFindFileSupported()
   const scope = useChatFiles()
   const supported = useFilePreviewSupported()
-  const candidates = fileCandidates(reference.path, roots)
+  const candidates = fileCandidates(reference.path, roots.length ? roots : named)
   if ((!canRevealFile() && !(scope && supported)) || candidates.length === 0) return code ? <code>{children}</code> : <>{children}</>
   // A reply from a former workspace must keep resolving relative paths there.
   const target = scope && roots !== scope.roots && candidates.length === 1 ? { ...reference, path: candidates[0]! } : reference
   const reveal = async () => {
-    if (scope) return showChatFile(scope, target)
+    if (scope) return showChatFile(scope, target, named)
     if (await revealFile(candidates)) return
-    const found = searchable && roots.length > 0 && !isAbsolutePath(reference.path)
-      ? await perform((rpc) => rpc.call('projects.findFile', { roots: [...roots], path: reference.path }))
+    const search = [...new Set([...roots, ...named])]
+    const found = searchable && search.length > 0 && !isAbsolutePath(reference.path)
+      ? await perform((rpc) => rpc.call('projects.findFile', { roots: search, path: reference.path }))
       : null
     if (found && found.length > 0 && await revealFile(found)) return
     showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
@@ -301,14 +306,16 @@ export function ChatMarkdown({ text, highlight = true, runnable = false, visuali
   const packs = usePreferences((state) => state.markdownThemePacks)
   const windowsPaths = useCore((state) => state.rpc?.home?.windows) ?? (globalThis.window?.antumi?.platform === 'win32')
   return (
-    <MarkdownSurface theme={theme} packs={packs}>
-      <ChatRunnable.Provider value={runnable}>
-        <ChatSettled.Provider value={highlight}>
-          {(visualization ? codexVisualizations(text, !highlight) : [{ kind: 'markdown' as const, text }]).map((part, index) => part.kind === 'visualization' && visualization
-            ? <ChatVisualization key={`${index}:${part.reference.path}`} scope={visualization} reference={part.reference} />
-            : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : katexOnly} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{normalizeMarkdownMath(part.text)}</Markdown> : null)}
-        </ChatSettled.Provider>
-      </ChatRunnable.Provider>
-    </MarkdownSurface>
+    <ChatNamedRoots.Provider value={namedFolders(text)}>
+      <MarkdownSurface theme={theme} packs={packs}>
+        <ChatRunnable.Provider value={runnable}>
+          <ChatSettled.Provider value={highlight}>
+            {(visualization ? codexVisualizations(text, !highlight) : [{ kind: 'markdown' as const, text }]).map((part, index) => part.kind === 'visualization' && visualization
+              ? <ChatVisualization key={`${index}:${part.reference.path}`} scope={visualization} reference={part.reference} />
+              : part.kind === 'markdown' ? <Markdown key={index} remarkPlugins={chatRemarkPlugins} rehypePlugins={highlight ? rehypePlugins : katexOnly} components={components} urlTransform={(url) => urlTransform(url, windowsPaths)}>{normalizeMarkdownMath(part.text)}</Markdown> : null)}
+          </ChatSettled.Provider>
+        </ChatRunnable.Provider>
+      </MarkdownSurface>
+    </ChatNamedRoots.Provider>
   )
 }
