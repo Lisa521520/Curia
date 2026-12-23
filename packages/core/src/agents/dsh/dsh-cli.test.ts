@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdtemp, writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -7,9 +7,10 @@ import path from 'node:path'
 import type { Launch, LaunchHost } from '@antumi/protocol/node'
 import type { AgentLaunch } from '../agent-adapter'
 import type { ProviderLaunch } from '../../provider-launch'
-import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDsh, prepareDshProfile } from './dsh-cli'
+import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDsh, prepareDshProfile, resolveDshHome } from './dsh-cli'
 import { DSH_PROVIDER_ENV } from './dsh-command'
 import { dshSessionsRoot, dshTranscripts } from './dsh-transcripts'
+import { dshSessionStats } from './dsh-session-stats'
 
 const desktopBin = 'D:\\DeepSeek Harness\\resources\\runtime\\cli\\bin'
 const npmBin = 'C:\\Users\\user\\AppData\\Roaming\\npm'
@@ -237,6 +238,12 @@ describe.skipIf(process.platform === 'win32')('DSH managed profile', () => {
 })
 
 describe('DSH home chosen by the launcher', () => {
+  beforeEach(async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-known-homes-'))
+    roots.push(root)
+    vi.stubEnv('ANTUMI_HOME', path.join(root, 'curia'))
+  })
+
   async function launcher(root: string, home: string): Promise<{ command: string; bundle: string }> {
     const command = path.join(root, 'dsh')
     const bundle = path.join(root, 'runtime.tgz')
@@ -259,6 +266,20 @@ fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({ name: '@an
 fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(argv[4]))
 `, { mode: 0o700 })
     return { command, bundle }
+  }
+
+  async function homeProbe(root: string, name: string, home: string, delayMs: number): Promise<string> {
+    const script = `setTimeout(() => console.log(${JSON.stringify(`dsh-profile-antumi-lite ${path.join(home, 'profiles', 'antumi-lite')} (PRIVATE)`)}), ${delayMs})`
+    if (process.platform === 'win32') {
+      const filename = `${name}.cjs`
+      await writeFile(path.join(root, filename), script)
+      const command = path.join(root, `${name}.cmd`)
+      await writeFile(command, npmShim.replace(npmEntry, filename))
+      return command
+    }
+    const command = path.join(root, name)
+    await writeFile(command, `#!/usr/bin/env node\n${script}`, { mode: 0o700 })
+    return command
   }
 
   it('reads the profile directory from list output and first-use initialization', () => {
@@ -321,6 +342,76 @@ fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(argv[4]))
     expect(dshSessionsRoot()).toBe(path.join(fallback, 'sessions'))
     const imported = await dshTranscripts().scan()
     expect(imported.map((session) => session.sessionId)).toEqual(['session-1'])
+  })
+
+  it('persists concurrent launcher homes without mixing their answers', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-concurrent-homes-'))
+    roots.push(root)
+    const homeA = path.join(root, 'home-a')
+    const homeB = path.join(root, 'home-b')
+    const commandA = await homeProbe(root, 'slow-a', homeA, 100)
+    const commandB = await homeProbe(root, 'fast-b', homeB, 0)
+    vi.stubEnv('ANTUMI_HOME', path.join(root, 'curia'))
+    vi.stubEnv('DSH_HOME', path.join(root, 'fallback'))
+    const [resolvedA, resolvedB] = await Promise.all([resolveDshHome(commandA), resolveDshHome(commandB)])
+    expect(resolvedA).toBe(homeA)
+    expect(resolvedB).toBe(homeB)
+    const saved = JSON.parse(await readFile(path.join(root, 'curia', 'dsh-homes.json'), 'utf8'))
+    expect(saved.version).toBe(1)
+    expect(new Set(saved.homes)).toEqual(new Set([homeA, homeB]))
+  })
+
+  it.skipIf(process.platform === 'win32')('keeps A history and statistics after switching to B without mixing providers', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-switch-homes-'))
+    roots.push(root)
+    const rootA = path.join(root, 'a')
+    const rootB = path.join(root, 'b')
+    const homeA = path.join(rootA, 'home')
+    const homeB = path.join(rootB, 'home')
+    await mkdir(rootA, { recursive: true })
+    await mkdir(rootB, { recursive: true })
+    await launcher(rootA, homeA)
+    await launcher(rootB, homeB)
+    for (const [home, provider] of [[homeA, 'personal-a'], [homeB, 'personal-b']] as const) {
+      await mkdir(path.join(home, 'profiles', 'desktop'), { recursive: true })
+      await writeFile(path.join(home, 'profiles', 'desktop', 'cordis.patch.yml'), [
+        '- id: llm-pi-ai', '  config:', '    providers:', `      ${provider}:`, '        apiKeyEnv: PERSONAL_KEY'
+      ].join('\n'))
+    }
+    const sessionDir = path.join(homeA, 'sessions', 'project', 'session-a')
+    await mkdir(sessionDir, { recursive: true })
+    await writeFile(path.join(sessionDir, 'session.v4.jsonl'), [
+      JSON.stringify({ type: 'session', version: 4, id: 'session-a', cwd: root, createdAt: 1 }),
+      JSON.stringify({ type: 'user/message', time: 2, seq: 1, data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'from A' }] } }),
+      JSON.stringify({ type: 'step/start', time: 10, data: { turn: 1, step: 1 } }),
+      JSON.stringify({ type: 'assistant/message', time: 60, seq: 2, data: { turn: 1, step: 1, usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 }, message: { role: 'assistant', content: [{ type: 'text', text: 'answer' }] } } }),
+      JSON.stringify({ type: 'step/end', time: 70, data: { turn: 1, step: 1 } }),
+      JSON.stringify({ type: 'turn/end', time: 80, data: { reason: 'completed' } })
+    ].join('\n') + '\n')
+    const searchPath = process.env.PATH ?? ''
+    vi.stubEnv('DSH_HOME', path.join(root, 'fallback'))
+    const provider: ProviderLaunch = {
+      headers: {}, providerId: 'test', apiKey: 'secret-test-key',
+      endpoint: { wire: 'openai-chat', baseUrl: 'https://provider.example/v1/', anthropic: null },
+      defaultModel: 'model', smallModel: 'model',
+      models: [{ id: 'model', label: 'Test model', contextWindow: 32000, maxOutput: 4096, efforts: ['high'] }]
+    }
+    const launch: AgentLaunch = { providerSessionId: null, resume: false, handoffPath: null, extraProjects: [], provider }
+    const stage = { sessionsRoot: path.join(root, 'stages'), conversationId: '00000000-0000-4000-8000-000000000001', stageId: '00000000-0000-4000-8000-000000000002', planOnly: false }
+    vi.stubEnv('PATH', `${rootA}${path.delimiter}${searchPath}`)
+    await prepareDsh(stage, launch)
+    vi.stubEnv('PATH', `${rootB}${path.delimiter}${searchPath}`)
+    const prepared = await prepareDsh(stage, launch)
+    const providers = JSON.parse(String(prepared.env?.[DSH_PROVIDER_ENV]))
+    expect(providers['personal-b']).toBeDefined()
+    expect(providers['personal-a']).toBeUndefined()
+    const expectedStats = { turns: 1, steps: 1, llmMs: 50, uncachedInputTokens: 1, outputTokens: 2 }
+    expect(await dshSessionStats(['session-a'])).toMatchObject(expectedStats)
+    expect((await dshTranscripts().scan()).map((session) => session.sessionId)).toEqual(['session-a'])
+    // Once neither launcher can run, the persisted set still finds the old plain JSONL log.
+    vi.stubEnv('PATH', '')
+    expect(await dshSessionStats(['session-a'])).toMatchObject(expectedStats)
+    expect((await dshTranscripts().scan()).map((session) => session.sessionId)).toEqual(['session-a'])
   })
 
   it.skipIf(process.platform === 'win32')('reports a failed install as a rejection when the CLI exits without installing', async () => {

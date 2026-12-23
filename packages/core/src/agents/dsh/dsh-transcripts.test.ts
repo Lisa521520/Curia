@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
@@ -35,5 +35,21 @@ describe('DSH transcript generations', () => {
 
   it('reads the latest generation when the home path contains a version-like segment', async () => {
     expect((await scan('home.v2.x')).map((entry) => entry.title)).toEqual(['NEW'])
+  })
+
+  it('merges roots and keeps only the newest copy of a session id', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-multiple-roots-'))
+    roots.push(root)
+    const oldFile = path.join(root, 'a', 'sessions', 'project', 'session-1', 'session.v1.jsonl')
+    const newFile = path.join(root, 'b', 'sessions', 'project', 'session-1', 'session.v1.jsonl')
+    await mkdir(path.dirname(oldFile), { recursive: true })
+    await mkdir(path.dirname(newFile), { recursive: true })
+    await writeFile(oldFile, session('OLD ROOT'))
+    await writeFile(newFile, session('NEW ROOT'))
+    await utimes(oldFile, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'))
+    await utimes(newFile, new Date('2026-02-01T00:00:00Z'), new Date('2026-02-01T00:00:00Z'))
+    const scanned = await dshTranscripts(() => [path.join(root, 'a', 'sessions'), path.join(root, 'b', 'sessions')]).scan()
+    expect(scanned).toHaveLength(1)
+    expect(scanned[0]).toMatchObject({ title: 'NEW ROOT', file: newFile })
   })
 })

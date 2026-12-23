@@ -128,6 +128,23 @@ describe('DSH session statistics', () => {
     expect(await dshSessionStats(['missing'], root)).toBeNull()
   })
 
+  it('counts a session id only once across candidate roots', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const write = async (home: string, steps: number) => {
+      const dir = path.join(home, 'project', 'session-duplicate')
+      await mkdir(dir, { recursive: true })
+      const lines = [header('session-duplicate')]
+      for (let index = 0; index < steps; index += 1) lines.push(event('step/end', index + 1, { turn: 1, step: index + 1 }))
+      await writeFile(path.join(dir, 'session.v4.jsonl'), lines.join('\n') + '\n')
+    }
+    const rootA = path.join(root, 'a')
+    const rootB = path.join(root, 'b')
+    await write(rootA, 1)
+    await write(rootB, 2)
+    expect(await dshSessionStats(['session-duplicate'], [rootA, rootB])).toMatchObject({ turns: 1, steps: 1 })
+  })
+
   it('picks up appended frames on the next read', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
     roots.push(root)

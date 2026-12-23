@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { SessionContextBreakdown, SessionStats } from '@antumi/protocol'
 import { readZstdFrames } from '../../zstd-transcripts'
 import { dshSessionsRoot } from './dsh-transcripts'
+import { knownDshHomes } from './dsh-home'
 
 // DeepSeek Harness writes its own session log; DSH's stats projection folds it into whole-session
 // figures (see @deepseek-ai/dsh-session-stats). Curia reads that same durable log with the same
@@ -565,16 +566,24 @@ async function readDshSessionStatsNow(file: string, maxBytes: number): Promise<S
   return stats
 }
 
-// Sums the sessions a conversation has run on DeepSeek Harness (one per DSH session it started),
-// in stage order. A session whose log is gone contributes nothing.
-export async function dshSessionStats(sessionIds: readonly string[], root = dshSessionsRoot()): Promise<SessionStats | null> {
+// Sums one log per DSH session. Candidate roots put the active home first, so a duplicated id left
+// by a launcher switch cannot contribute twice; an explicit string keeps the old single-root API.
+export async function dshSessionStats(sessionIds: readonly string[], root?: string | readonly string[]): Promise<SessionStats | null> {
   const unique = [...new Set(sessionIds.filter((id): id is string => typeof id === 'string' && id.length > 0))]
   if (unique.length === 0) return null
+  const candidates = root === undefined
+    ? (await knownDshHomes()).map((home) => path.join(home, 'sessions'))
+    : typeof root === 'string' ? [root] : root
+  const roots = [...new Set(candidates)]
   let found = false
   let total: SessionStats = { ...ZERO }
   let breakdown: SessionContextBreakdown | undefined
   for (const id of unique) {
-    const file = findDshSessionFile(id, root)
+    let file: string | null = null
+    for (const candidate of roots) {
+      file = findDshSessionFile(id, candidate)
+      if (file) break
+    }
     if (!file) continue
     const stats = await readDshSessionStats(file)
     if (!stats) continue

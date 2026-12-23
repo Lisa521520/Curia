@@ -15,6 +15,7 @@ export type ParsedTranscript = {
   transcript: Transcript
 }
 export type FileTranscriptParser = (lines: string[], file: string, modifiedAt: number, attachments?: AttachmentStore) => Promise<ParsedTranscript | null>
+export type FileTranscriptRoots = string | readonly string[]
 
 export async function transcriptLines(file: string, limit = Infinity): Promise<string[]> {
   if (file.endsWith('.json')) return [await readFile(file, 'utf8')]
@@ -25,19 +26,23 @@ export async function transcriptLines(file: string, limit = Infinity): Promise<s
   return lines
 }
 
-export function fileTranscriptSource(root: () => string | Promise<string>, wanted: (name: string) => boolean, parse: FileTranscriptParser, select: (files: Awaited<ReturnType<typeof findFiles>>) => Awaited<ReturnType<typeof findFiles>> = (files) => files, dependencies: (file: string) => readonly string[] = () => []): TranscriptSource {
+export function fileTranscriptSource(root: () => FileTranscriptRoots | Promise<FileTranscriptRoots>, wanted: (name: string) => boolean, parse: FileTranscriptParser, select: (files: Awaited<ReturnType<typeof findFiles>>) => Awaited<ReturnType<typeof findFiles>> = (files) => files, dependencies: (file: string) => readonly string[] = () => []): TranscriptSource {
   const cache = new SummaryCache()
   const warnings: string[] = []
   return {
     diagnostics: () => [...warnings],
     async scan() {
       warnings.length = 0
-      const directory = await root()
-      try { await stat(directory) } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
-        throw error
-      }
-      const files = select(await findFiles(directory, 5, wanted, (name) => name === 'subagents'))
+      const roots = await root()
+      const directories = [...new Set(typeof roots === 'string' ? [roots] : roots)]
+      const found = await Promise.all(directories.map(async (directory) => {
+        try { await stat(directory) } catch (error) {
+          if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
+          throw error
+        }
+        return findFiles(directory, 5, wanted, (name) => name === 'subagents')
+      }))
+      const files = select(found.flat())
       const result: TranscriptSummary[] = []
       // Bound decompression and JSON parsing concurrency even for a large history.
       for (const file of files) {

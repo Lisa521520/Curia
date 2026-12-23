@@ -1,9 +1,10 @@
 import os from 'node:os'
 import path from 'node:path'
-import { fileTranscriptSource, type FileTranscriptParser } from '../../file-transcript-source'
+import { fileTranscriptSource, type FileTranscriptParser, type FileTranscriptRoots } from '../../file-transcript-source'
+import type { TranscriptSummary } from '../../agent-transcripts'
 import { TranscriptBuilder, transcriptImages } from '../../transcript-builder'
 import { array, contentText, json, number, object, string, timestamp } from '../../transcript-values'
-import { configuredDshHome } from './dsh-home'
+import { configuredDshHome, knownDshHomes } from './dsh-home'
 
 export function dshSessionsRoot(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
   return path.join(configuredDshHome(env, home), 'sessions')
@@ -49,21 +50,12 @@ export const parseDshTranscript: FileTranscriptParser = async (lines, _file, mod
   return { sessionId: string(header.id), cwd, startedAt: timestamp(header.createdAt, modifiedAt), transcript: builder.build() }
 }
 
-export async function dshResolvedSessionsRoot(): Promise<string> {
-  // Loaded only for a scan: the adapter constructs its transcript source while the agent registry
-  // is still initializing, so a static CLI import would cycle back through that registry.
-  try {
-    const { requireDsh, resolveDshHome } = await import('./dsh-cli')
-    const command = await requireDsh()
-    return path.join(await resolveDshHome(command), 'sessions')
-  } catch {
-    // Importing existing history does not require a working CLI; keep the conventional home then.
-    return dshSessionsRoot()
-  }
+export async function dshResolvedSessionsRoots(): Promise<string[]> {
+  return (await knownDshHomes()).map((home) => path.join(home, 'sessions'))
 }
 
-export function dshTranscripts(root: () => string | Promise<string> = dshResolvedSessionsRoot) {
-  return fileTranscriptSource(root, (name) => /^session(?:\.v[1-9]\d*)?\.jsonl(?:\.zstd)?$/.test(name), parseDshTranscript, (files) => {
+export function dshTranscripts(root: () => FileTranscriptRoots | Promise<FileTranscriptRoots> = dshResolvedSessionsRoots) {
+  const source = fileTranscriptSource(root, (name) => /^session(?:\.v[1-9]\d*)?\.jsonl(?:\.zstd)?$/.test(name), parseDshTranscript, (files) => {
     const generations = new Map<string, typeof files[number]>()
     const generation = (file: string) => Number(/\.v(\d+)\./.exec(path.basename(file))?.[1] ?? 0)
     for (const file of files) {
@@ -72,4 +64,15 @@ export function dshTranscripts(root: () => string | Promise<string> = dshResolve
     }
     return [...generations.values()]
   })
+  return {
+    ...source,
+    async scan() {
+      const sessions = new Map<string, TranscriptSummary>()
+      for (const summary of await source.scan()) {
+        const previous = sessions.get(summary.sessionId)
+        if (!previous || summary.modifiedAt > previous.modifiedAt) sessions.set(summary.sessionId, summary)
+      }
+      return [...sessions.values()]
+    }
+  }
 }

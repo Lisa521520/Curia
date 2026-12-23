@@ -19,7 +19,7 @@ import { probeChatCatalog } from '../../chat-catalog'
 import type { AgentDetection, AgentLaunch, AgentStage } from '../agent-adapter'
 import { dshDialect } from './dsh-dialect'
 import { DSH_PROVIDER_ENV, dshCommand, personalDshProviders } from './dsh-command'
-import { configuredDshHome } from './dsh-home'
+import { configuredDshHome, rememberDshHome } from './dsh-home'
 
 const execute = promisify(execFile)
 const prepares = new Map<string, Promise<void>>()
@@ -85,8 +85,13 @@ export async function resolveDshHome(command: string): Promise<string> {
     } catch {
       found = null
     }
-    if (found) resolvedDshHomes.set(key, found)
-    return found ?? fallback
+    if (found) {
+      const home = path.resolve(found)
+      resolvedDshHomes.set(key, home)
+      await rememberDshHome(home)
+      return home
+    }
+    return fallback
   })()
   probingDshHomes.set(key, probing)
   try {
