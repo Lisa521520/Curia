@@ -1364,7 +1364,7 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
   background: var(--surface);
   box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
   color: var(--text);
-  font-size: var(--ui-secondary-size);
+  font-size: var(--ui-control-size);
   line-height: 1.5;
   pointer-events: none;
 }
@@ -1374,7 +1374,7 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 .conversation-peek dd { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin: 0; }
 .conversation-peek .conversation-peek-agent { flex-direction: row; align-items: center; gap: 8px; }
 .conversation-peek-agent .agent-mark { width: 14px; height: 14px; flex-shrink: 0; }
-.conversation-peek-path { font-family: var(--mono); font-size: var(--ui-secondary-size); overflow-wrap: anywhere; }
+.conversation-peek-path { font-family: var(--mono); font-size: var(--ui-control-size); overflow-wrap: anywhere; }
 /* A group chat's members, one to a line, with what the busy ones are doing at the end. */
 .conversation-peek dd > .conversation-peek-agent { display: flex; }
 .conversation-peek-member-status { margin-left: auto; padding-left: 8px; flex-shrink: 0; color: var(--text-muted); }
@@ -1796,9 +1796,9 @@ button.task-tag:hover {
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  font-size: var(--ui-secondary-size);
+  font-size: var(--ui-control-size);
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.5;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -4542,7 +4542,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .usage-card-meter-info svg { width: 14px; height: 14px; }
 .usage-card-meter-info:hover, .usage-card-meter-info:focus-visible { background: var(--fill); color: var(--text-muted); }
 .usage-card-meter-info:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-.usage-card-meter-tooltip { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1; visibility: hidden; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-muted); font-weight: 400; line-height: 1.5; }
+.usage-card-meter-tooltip { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1; visibility: hidden; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-muted); font-size: var(--ui-control-size); font-weight: 400; line-height: 1.5; }
 .usage-card-meter-hint:hover .usage-card-meter-tooltip, .usage-card-meter-info:focus-visible + .usage-card-meter-tooltip { visibility: visible; }
 
 /* Credits follow the windows in one block with announced resets: one divider, not one per part. */
@@ -4720,7 +4720,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .usage-card-global-info { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: help; }
 .usage-card-global-info svg { width: 14px; height: 14px; }
 .usage-card-global-info:hover, .usage-card-global-info:focus-visible { background: var(--fill); color: var(--text-muted); }
-.usage-card-global-tooltip { position: absolute; bottom: 24px; left: 0; right: 0; z-index: 1; visibility: hidden; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 400; line-height: 1.5; }
+.usage-card-global-tooltip { position: absolute; bottom: 24px; left: 0; right: 0; z-index: 1; visibility: hidden; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-float); color: var(--text-muted); font-size: var(--ui-control-size); font-weight: 400; line-height: 1.5; }
 .usage-card-global-tooltip::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 8px; }
 .usage-card-global-attribution:hover .usage-card-global-tooltip, .usage-card-global-attribution:focus-within .usage-card-global-tooltip { visibility: visible; }
 .usage-card-global-tooltip a { color: inherit; text-decoration: underline; }
@@ -8646,7 +8646,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font-size: var(--ui-control-size);
   box-shadow: 0 10px 28px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 45%));
 }
-.chat-send-card-note { padding: 4px 8px 6px; color: var(--text-muted); font-size: var(--ui-secondary-size); }
+.chat-send-card-note { padding: 4px 8px 6px; color: var(--text-muted); font-size: var(--ui-control-size); }
 .chat-send-card-row {
   display: flex;
   align-items: center;
@@ -8667,15 +8667,15 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-send-card-keys kbd {
   display: grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
   border: 1px solid var(--border-2);
   border-radius: var(--radius-xs);
   background: var(--fill);
   color: var(--text);
   /* The mono face draws ⌘ ⇧ ↩ at half the size of the interface face. */
-  font: 13px/1 var(--font);
+  font: var(--ui-control-size)/1 var(--font);
 }
 .chat-input-button:disabled { background: transparent; color: var(--text-muted); cursor: default; }
 /* Stop is the send button with the arrow replaced by the filled square: same fill and ink, so the
@@ -12023,9 +12023,9 @@ button.squad-member-main { cursor: pointer; }
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
-  font-size: var(--ui-secondary-size);
+  font-size: var(--ui-control-size);
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.5;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
