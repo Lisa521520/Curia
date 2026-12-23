@@ -3369,6 +3369,9 @@ body.side-panel-resizing * {
 /* A narrow tree is barely wider than the hint; balance any wrapped line so a lone final character
    or word does not sit on a line of its own. */
 .file-tree-empty { padding: 8px; font-size: var(--chat-font-small, 12px); text-wrap: balance; }
+.file-tree-filter-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.file-tree-filter-empty > span { text-wrap: balance; }
+.file-tree-filter-empty .link-button { padding: 0; font-size: inherit; text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-ui-motion='on']) .file-tree-chevron, :root:not([data-ui-motion='on']) .file-fold-marker { transition: none; }
 }

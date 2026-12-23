@@ -199,7 +199,10 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       {query !== null && rpc && roots.length > 0 && !searchFailed && matches === null && <p className="file-tree-empty muted" role="status">{t('FileTree.searching')}</p>}
       {query !== null && !searchFailed && matches?.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchingFiles')}</p>}
       {query !== null && searchFailed && <p className="file-tree-empty muted" role="alert">{t('FileTree.searchFailed')}</p>}
-      {query === null && filter.trim() && shownRows.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</p>}
+      {query === null && filter.trim() && shownRows.length === 0 && <div className="file-tree-empty file-tree-filter-empty muted">
+        <span>{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</span>
+        <button type="button" className="link-button" onClick={() => setFilter(`?${filter.trim()}`)}>{t('FileTree.searchWholeProject')}</button>
+      </div>}
     </div>
   </div>
 }
