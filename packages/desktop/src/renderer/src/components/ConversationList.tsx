@@ -225,6 +225,13 @@ export function ConversationList() {
     event.preventDefault()
     setMenu({ id, at: menuPoint(event) })
   }
+  // ContextMenu / Shift+F10 on a focused row opens the same menu under it, as in the Git lists.
+  const keyboardMenu = (id: string) => (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+    event.preventDefault()
+    const bounds = event.currentTarget.getBoundingClientRect()
+    setMenu({ id, at: { x: bounds.left + 12, y: bounds.bottom, origin: event.currentTarget } })
+  }
 
   // heading: what the group the row is listed under is named after (its primary project, its agent).
   const conversationRow = (conversation: Conversation, heading: GroupHeading) => {
@@ -254,6 +261,7 @@ export function ConversationList() {
           // ⌘-click opens it beside the one in front, as a link opens in a new tab.
           onClick={(event) => (hasPrimaryModifier(event) && splitWith(conversation) ? openBeside(conversation.id) : selectConversation(conversation.id))}
           onContextMenu={openMenu(conversation.id)}
+          onKeyDown={keyboardMenu(conversation.id)}
         >
           <ConversationMark conversation={conversation} />
           <span className="conversation-row-title">
@@ -290,6 +298,7 @@ export function ConversationList() {
           {...rowProps(discussion.id)}
           onClick={() => selectDiscussion(discussion.id)}
           onContextMenu={openMenu(discussion.id)}
+          onKeyDown={keyboardMenu(discussion.id)}
         >
           <DiscussionMark discussion={discussion} />
           <span className="task-row-title">{maskedCredentialTitle(discussion.title)}</span>
@@ -323,6 +332,7 @@ export function ConversationList() {
           {...rowProps(task.id)}
           onClick={() => selectTask(task.id, 'chat')}
           onContextMenu={openMenu(task.id)}
+          onKeyDown={keyboardMenu(task.id)}
         >
           <TaskMark task={task} conversation={conversation} />
           <span className="conversation-row-title">
