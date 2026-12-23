@@ -39,6 +39,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const generation = useRef(0)
   const [filter, setFilter] = useState('')
   const [matches, setMatches] = useState<ProjectFileMatch[] | null>(null)
+  const [searchFailed, setSearchFailed] = useState(false)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const query = filter.startsWith('?') ? filter.slice(1).trim() : null
@@ -71,10 +72,11 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   }, [rpc, key, refresh, shown.join('\0')])
 
   useEffect(() => {
-    if (query === null || !rpc || roots.length === 0) { setMatches(null); return }
+    setMatches(null); setSearchFailed(false)
+    if (query === null || !rpc || roots.length === 0) return
     let current = true
     const timer = setTimeout(() => {
-      void rpc.call('projects.searchFiles', { roots: [...roots], query }).catch(() => []).then((found) => { if (current) setMatches(found) })
+      void rpc.call('projects.searchFiles', { roots: [...roots], query }).then((found) => { if (current) setMatches(found) }, () => { if (current) setSearchFailed(true) })
     }, SEARCH_DELAY_MS)
     return () => { current = false; clearTimeout(timer) }
   }, [rpc, query, roots.join('\0'), refresh])
@@ -194,7 +196,9 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       })}
       {loadingRoot && <p className="file-tree-empty muted" role="status">{t('FileTree.loadingFolders')}</p>}
       {emptyProject && <p className="file-tree-empty muted">{t('FileTree.folderEmpty')}</p>}
-      {query !== null && matches?.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchingFiles')}</p>}
+      {query !== null && rpc && roots.length > 0 && !searchFailed && matches === null && <p className="file-tree-empty muted" role="status">{t('FileTree.searching')}</p>}
+      {query !== null && !searchFailed && matches?.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchingFiles')}</p>}
+      {query !== null && searchFailed && <p className="file-tree-empty muted" role="alert">{t('FileTree.searchFailed')}</p>}
       {query === null && filter.trim() && shownRows.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</p>}
     </div>
   </div>

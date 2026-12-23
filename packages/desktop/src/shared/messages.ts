@@ -4793,6 +4793,14 @@ export const MESSAGES = {
     "zh": "没有匹配的文件",
     "en": "No matching files"
   },
+  "FileTree.searching": {
+    "zh": "正在搜索…",
+    "en": "Searching…"
+  },
+  "FileTree.searchFailed": {
+    "zh": "搜索失败，可点刷新重试。",
+    "en": "Search failed. Refresh to try again."
+  },
   "FileTree.noMatchesInExpandedFoldersStartWithTo": {
     "zh": "已展开的目录中没有匹配项。以 ? 开头可搜索整个项目。",
     "en": "No matches in expanded folders. Start with ? to search the entire project"
