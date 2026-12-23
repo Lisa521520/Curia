@@ -37,6 +37,20 @@ describe('findLinks', () => {
     expect(found[0]).toMatchObject({ startLine: 1, startCol: 2, endLine: 2, endCol: 6 })
   })
 
+  it('places a link by terminal columns after wide Chinese characters', () => {
+    const url = 'https://a.test/x'
+    const text = `中文 ${url}`
+    const columns = [0, 2, 4, ...Array.from({ length: url.length }, (_, i) => 5 + i)]
+    expect(findLinks([{ text, wrapped: false, columns }])).toEqual([{ url, startLine: 0, startCol: 5, endLine: 0, endCol: 5 + url.length }])
+  })
+
+  it('gives both units of an emoji the same starting column', () => {
+    const url = 'https://a.test/x'
+    const text = `😀 ${url}`
+    const columns = [0, 0, 2, ...Array.from({ length: url.length }, (_, i) => 3 + i)]
+    expect(findLinks([{ text, wrapped: false, columns }])[0]).toMatchObject({ url, startCol: 3, endCol: 3 + url.length })
+  })
+
   it('finds several addresses, and none in plain text', () => {
     expect(findLinks(lines('a http://x.test/1 b https://y.test/2.')).map((link) => link.url)).toEqual(['http://x.test/1', 'https://y.test/2'])
     expect(findLinks(lines('no address here', 'http:// is not one', 'ftp://x.test is not web'))).toEqual([])

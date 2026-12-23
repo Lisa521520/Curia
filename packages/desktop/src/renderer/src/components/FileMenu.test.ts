@@ -33,6 +33,13 @@ describe('FileMenuItems', () => {
     expect(html).not.toContain('在侧栏打开')
   })
 
+  it('offers to open the folder of a file that sits outside the project', () => {
+    const external: ResolvedFile = { path: '/tmp/previews/a.html', relative: null, root: null, kind: 'file' }
+    const html = renderToStaticMarkup(createElement(FileMenuItems, { scope, file: external, inPanel: true, onClose: () => {} }))
+    expect(html).toContain('打开所在文件夹')
+    expect(renderToStaticMarkup(createElement(FileMenuItems, { scope, file, inPanel: true, onClose: () => {} }))).not.toContain('打开所在文件夹')
+  })
+
   it('does not offer to send a file when no conversation is available', () => {
     const html = renderToStaticMarkup(createElement(FileMenuItems, { scope: { conversationId: null, roots: ['/repo'] }, file, inPanel: true, onClose: () => {} }))
     expect(html).not.toContain('将文件加入会话')

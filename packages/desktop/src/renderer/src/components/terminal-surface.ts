@@ -1,5 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type IBufferLine } from '@xterm/xterm'
 import type { RpcConnection } from '@antumi/protocol'
 import { onThemeChange } from '../appearance'
 import { codeFontStack } from '../code-font'
@@ -42,10 +42,31 @@ export function terminalSelection(sessionId: string): string {
   return shown.get(sessionId)?.getSelection() ?? ''
 }
 
+// Puts the keyboard back in a session's terminal, after a tab click or a closed neighbour.
+export function focusTerminal(sessionId: string): void {
+  shown.get(sessionId)?.focus()
+}
+
+// A buffer line's text and, for each UTF-16 unit, the cell column it occupies: a wide character
+// (Chinese, emoji) takes two columns, so a URL after one is not where its string index says.
+function linkLineOf(line: IBufferLine): LinkLine {
+  const text = line.translateToString(false)
+  const columns: number[] = []
+  for (let x = 0; x < line.length && columns.length < text.length; x++) {
+    const cell = line.getCell(x)
+    if (!cell || cell.getWidth() === 0) continue
+    const chars = cell.getChars() || ' '
+    for (let unit = 0; unit < chars.length && columns.length < text.length; unit++) columns.push(x)
+  }
+  while (columns.length < text.length) columns.push(columns.at(-1) ?? 0)
+  return { text, columns, wrapped: false }
+}
+
 export function createTerminalSurface(element: HTMLElement, rpc: RpcConnection, sessionId: string | null) {
   const preferences = usePreferences.getState()
   const term = new Terminal({
     allowTransparency: true,
+    scrollback: 8000,
     fontSize: preferences.terminalFontSize,
     fontFamily: codeFontStack(preferences.codeFontFamily, preferences.codeCjkFontFamily),
     lineHeight: preferences.terminalLineHeight,
@@ -74,7 +95,7 @@ export function createTerminalSurface(element: HTMLElement, rpc: RpcConnection, 
       for (let y = first; y < buffer.length; y++) {
         const line = buffer.getLine(y)
         if (!line || (y > first && !line.isWrapped)) break
-        lines.push({ text: line.translateToString(false), wrapped: y > first })
+        lines.push({ ...linkLineOf(line), wrapped: y > first })
       }
       const links = findLinks(lines).filter((found) => found.startLine + first <= lineNumber - 1 && lineNumber - 1 <= found.endLine + first)
       callback(links.length === 0 ? undefined : links.map((found) => ({

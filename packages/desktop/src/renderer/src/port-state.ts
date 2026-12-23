@@ -2,7 +2,7 @@ import { t } from './i18n'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { Conversation, ListeningPort, PortList, RpcConnection, Task, Terminal } from '@antumi/protocol'
-import { perform, showBrowserPanel, showBrowserTab, useCore } from './core-store'
+import { perform, showBrowserTab, useCore } from './core-store'
 
 export const usePorts = create<{ list: PortList; loading: boolean }>()(() => ({ list: { ports: [], problem: null }, loading: true }))
 
@@ -11,11 +11,13 @@ export function usePortPolling(): void {
   const rpc = useCore((s) => s.rpc)
   const open = useCore((s) => s.portsPanelOpen)
   useEffect(() => {
-    if (!rpc) {
-      usePorts.setState({ list: { ports: [], problem: null }, loading: true })
+    // Without a connection (or an older core without ports) there is nothing to poll: end the
+    // loading state so the panel can say why instead of spinning forever.
+    if (!rpc || !rpc.features.includes('ports')) {
+      usePorts.setState({ list: { ports: [], problem: null }, loading: false })
       return
     }
-    if (!open || !rpc.features.includes('ports')) return
+    if (!open) return
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const poll = async () => {
@@ -43,6 +45,22 @@ export function portUrl(port: Pick<ListeningPort, 'address' | 'port'>): string {
   return `http://${host}:${port.port}/`
 }
 
+function loopback(host: string): boolean {
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+}
+
+// Whether an open browser tab already shows this port's page: the same scheme and port, on any
+// spelling of loopback (localhost / 127.0.0.1 / [::1]), whatever path it has navigated to since.
+export function samePortTab(url: string, port: Pick<ListeningPort, 'address' | 'port'>): boolean {
+  try {
+    const tab = new URL(url)
+    const target = new URL(portUrl(port))
+    return tab.protocol === target.protocol && tab.port === target.port && (tab.hostname === target.hostname || (loopback(tab.hostname) && loopback(target.hostname)))
+  } catch {
+    return false
+  }
+}
+
 export function portGroups(ports: readonly ListeningPort[], tasks: Record<string, Task>, conversations: Record<string, Conversation>, terminals: readonly Terminal[]): Array<{ id: string; title: string; conversation: Conversation | undefined; ports: ListeningPort[] }> {
   const groups = new Map<string, { id: string; title: string; conversation: Conversation | undefined; ports: ListeningPort[] }>()
   for (const port of ports) {
@@ -58,14 +76,13 @@ export function portGroups(ports: readonly ListeningPort[], tasks: Record<string
 }
 
 export async function openPort(port: ListeningPort): Promise<void> {
-  showBrowserPanel(null)
+  // Open the browser only once the tab exists, so a failed call leaves the ports panel as it was.
   const tab = await perform(async (rpc) => {
-    const url = portUrl(port)
     const tabs = await rpc.call('browser.watchAll', {})
-    const existing = tabs.find((each) => each.url === url && each.conversationId === port.conversationId)
+    const existing = tabs.find((each) => samePortTab(each.url, port) && each.conversationId === port.conversationId)
     return existing
       ? rpc.call('browser.userNavigate', { tabId: existing.id, to: { history: 'reload' } })
-      : rpc.call('browser.newTab', { ...(port.conversationId ? { conversationId: port.conversationId } : {}), url })
+      : rpc.call('browser.newTab', { ...(port.conversationId ? { conversationId: port.conversationId } : {}), url: portUrl(port) })
   })
   if (tab) showBrowserTab(tab.id)
 }

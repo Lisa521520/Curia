@@ -3,7 +3,7 @@ import { t } from './i18n'
 import { RpcError, type ResolvedFile } from '@antumi/protocol'
 import { perform, showFilesPanel, showError, useCore } from './core-store'
 import { canRevealFile, focusPanelWindow, openFile, revealFile, sendPanelCommand } from './desktop-bridge'
-import { fileCandidates, folderContains, isAbsolutePath, type FileReference } from './file-links'
+import { fileCandidates, folderContains, isAbsolutePath, parentFolder, type FileReference } from './file-links'
 import { forgetRecentFile, recentFileConnection, recordOpenedFile, type RecentFile } from './recent-files'
 import { fileScopeKey, fileScopeParams, openedFile, revealedFolder, updateFileTabs, type FileScope } from './file-tabs'
 
@@ -83,7 +83,14 @@ export type LinkedChatFile = { file: ResolvedFile; scope: FileScope }
 // A file found there opens with that folder as its scope, so it previews and its siblings browse.
 export async function resolveLinkedFile(scope: FileScope, reference: FileReference, searchRoots: readonly string[] = []): Promise<LinkedChatFile | null> {
   const found = await findChatFile(scope, reference)
-  if (found) return { file: found, scope }
+  if (found) {
+    // A file opened by absolute path that sits outside the project's folders (a deliverable in the
+    // session's previews, say) opens with its own folder as the scope: its tree, siblings and
+    // editing work like any other file's instead of a read-only orphan in the project's tree.
+    const parent = found.kind === 'file' && found.root === null ? parentFolder(found.path) : null
+    if (parent) return { file: { ...found, root: parent, relative: found.path.split(/[\\/]/).at(-1) ?? found.path }, scope: { conversationId: null, roots: [parent] } }
+    return { file: found, scope }
+  }
   if (isAbsolutePath(reference.path)) return null
   for (const root of searchRoots) {
     const external = await perform(async (rpc) => rpc.call('files.resolve', { roots: [root], path: reference.path }))

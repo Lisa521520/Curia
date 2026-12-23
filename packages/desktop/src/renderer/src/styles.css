@@ -3344,6 +3344,9 @@ body.side-panel-resizing * {
 .file-fold-marker[data-open='true'] { transform: rotate(90deg); }
 .cm-gutters:not(:hover) .file-fold-marker[data-open='true'] { visibility: hidden; }
 .file-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.file-tree-search { display: flex; align-items: center; gap: 2px; padding-right: 4px; }
+.file-tree-search .file-tree-filter { flex: 1; min-width: 0; }
+.file-tree-refresh { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; }
 .file-tree-filter { display: flex; align-items: center; gap: 8px; margin: 8px; padding: 0 8px; height: 28px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-3); }
 .file-tree-filter:focus-within { border-color: var(--text-3); }
 .file-tree-filter svg { width: 14px; height: 14px; flex-shrink: 0; }

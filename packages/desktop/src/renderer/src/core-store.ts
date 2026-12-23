@@ -837,13 +837,16 @@ export function filesContext(s: CoreState): { key: string; scope: FileScope | nu
     const discussion = s.selectedDiscussionId ? s.discussions[s.selectedDiscussionId] : undefined
     return { key: `discussion:${s.selectedDiscussionId ?? ''}`, scope: discussion?.projectPaths.length ? { conversationId: null, roots: discussion.projectPaths } : null }
   }
+  // Core resolves a project-less chat's files against its managed workspace, so the panel follows
+  // that folder too: a file opened from such a chat has a tree, siblings, search and writable tabs.
+  const folders = (conversation: Conversation): string[] => conversation.projectPaths.length ? conversation.projectPaths : conversation.workspacePath ? [conversation.workspacePath] : []
   if (s.section === 'conversations') {
     const conversation = s.selectedConversationId ? s.conversations[s.selectedConversationId] : undefined
-    return { key: `conversation:${s.selectedConversationId ?? ''}`, scope: conversation ? { conversationId: conversation.id, roots: conversation.projectPaths } : null }
+    return { key: `conversation:${s.selectedConversationId ?? ''}`, scope: conversation ? { conversationId: conversation.id, roots: folders(conversation) } : null }
   }
   const task = s.selectedId ? s.tasks[s.selectedId] : undefined
   const conversation = task?.conversationId ? s.conversations[task.conversationId] : undefined
-  const scope: FileScope | null = conversation ? { conversationId: conversation.id, roots: conversation.projectPaths }
+  const scope: FileScope | null = conversation ? { conversationId: conversation.id, roots: folders(conversation) }
     : task?.repos.length ? { conversationId: null, roots: task.repos.map((repo) => repo.worktreePath ?? repo.path) } : null
   return { key: `task:${s.selectedId ?? ''}`, scope }
 }

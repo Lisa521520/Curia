@@ -208,7 +208,9 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
 }) {
   const [savedWidth, setSavedWidth] = useState<number | null>(null)
   const [metrics, setMetrics] = useState<UtilityDockMetrics | null>(null)
-  const [upperRatio, setUpperRatio] = useState(DEFAULT_STACKED_PANEL_RATIO)
+  // Each pair of stacked tools keeps its own split; opening a different pair starts even instead of
+  // inheriting a sliver the user once dragged for another pair.
+  const [ratios, setRatios] = useState<Record<string, number>>({})
   const openOrder = visibleUtilityPanelOrder(order, open)
   const visibleOrder = openOrder.filter((panel) => !maximized || panel === maximized)
   const hasOpen = visibleOrder.length > 0
@@ -227,6 +229,9 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   const renderedOrder = retainedOrder.map((panel) => open[panel] ? openOrder[nextActivePosition++] ?? panel : panel)
   const layoutOrder = hasOpen ? visibleOrder : lastVisible.current.filter((panel) => renderedOrder.includes(panel))
   const [upperPanel = 'browser', lowerPanel = 'terminal'] = layoutOrder
+  const pairKey = layoutOrder.length > 1 ? layoutOrder.slice(0, 2).join('>') : ''
+  const upperRatio = pairKey ? ratios[pairKey] ?? DEFAULT_STACKED_PANEL_RATIO : DEFAULT_STACKED_PANEL_RATIO
+  const setUpperRatio = (value: number) => { if (pairKey) setRatios((current) => ({ ...current, [pairKey]: value })) }
   const stacked = layoutOrder.length > 1
   const covering = Boolean(maximized) || coveringWorkspace
 

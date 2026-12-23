@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createRpcClient, Task, type ListeningPort, type RpcConnection } from '@antumi/protocol'
-import { portGroups, portKey, portUrl, openPort } from './port-state'
+import { portGroups, portKey, portUrl, openPort, samePortTab } from './port-state'
 import { setPortsMaximized, showBrowserTab, showTerminal, toggleBrowserPanel, togglePortsPanel, toggleTerminalPanel, useCore } from './core-store'
 
 const port: ListeningPort = { sessionId: 'session', pid: 123, startedAt: 'start', port: 3000, address: '127.0.0.1', command: 'node', canStop: true, terminalId: null, conversationId: null, taskId: null, label: null, cwd: '/project' }
@@ -14,6 +14,16 @@ describe('port presentation', () => {
   it('distinguishes a port reused by a new process and IPv4/IPv6 listeners', () => {
     expect(portKey(port)).not.toBe(portKey({ ...port, startedAt: 'later' }))
     expect(portKey(port)).not.toBe(portKey({ ...port, address: '::1' }))
+  })
+
+  it('reuses a tab on any loopback spelling of the same port and scheme, whatever its current path', () => {
+    const local = { ...port, address: '0.0.0.0', port: 5173 }
+    expect(samePortTab('http://localhost:5173/dashboard', local)).toBe(true)
+    expect(samePortTab('http://127.0.0.1:5173/', local)).toBe(true)
+    expect(samePortTab('https://localhost:5173/', local)).toBe(false)
+    expect(samePortTab('http://localhost:5174/', local)).toBe(false)
+    expect(samePortTab('not a url', local)).toBe(false)
+    expect(samePortTab('http://[::1]:5173/x', { ...port, address: '::', port: 5173 })).toBe(true)
   })
 
   it('groups services by task, while keeping unrelated terminals distinct', () => {

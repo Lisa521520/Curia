@@ -38,6 +38,8 @@ export function GitPushDialog({ target, status, busy, push, close }: {
 
   const trimmed = name.trim()
   const key = `${remote}\0${trimmed}`
+  // Arming force for one target must not carry over when the remote or target branch changes.
+  useEffect(() => { setForce(false) }, [key])
   // Counted again as the target changes, once typing pauses.
   useEffect(() => {
     if (!rpc || !remote || !trimmed) return

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absolutePaths, fileCandidates, fileReference, folderContains, isImagePath, linkTarget, namedFolders, previewUrl } from './file-links'
+import { absolutePaths, fileCandidates, fileReference, folderContains, isImagePath, linkTarget, namedFolders, parentFolder, previewUrl } from './file-links'
 
 describe('fileReference', () => {
   it('reads Windows paths and filenames containing spaces or Unicode', () => {
@@ -59,6 +59,14 @@ describe('folders a reply names', () => {
   it('also reads absolute folders named in plain prose, as a user pastes them', () => {
     const text = '"C:\\Users\\Administrator\\Desktop\\采购"  帮我找一下'
     expect(namedFolders(text)).toEqual(['C:\\Users\\Administrator\\Desktop\\采购', 'C:\\Users\\Administrator\\Desktop'])
+  })
+
+  it('names the folder a file sits in, in the path\'s own style', () => {
+    expect(parentFolder('C:\\Users\\Administrator\\.antumi-lite\\sessions\\x.previews\\a.html')).toBe('C:\\Users\\Administrator\\.antumi-lite\\sessions\\x.previews')
+    expect(parentFolder('C:\\file.xlsx')).toBe('C:\\')
+    expect(parentFolder('/Users/me/docs/a.md')).toBe('/Users/me/docs')
+    expect(parentFolder('/file')).toBe('/')
+    expect(parentFolder('bare.txt')).toBeNull()
   })
 
   it('tells a folder inside a project from a neighbouring one', () => {

@@ -4685,6 +4685,10 @@ export const MESSAGES = {
     "zh": "打开文件夹",
     "en": "Open folder"
   },
+  "FileMenu.openContainingFolder": {
+    "zh": "打开所在文件夹",
+    "en": "Open containing folder"
+  },
   "FileMenu.copyAbsolutePath": {
     "zh": "复制绝对路径",
     "en": "Copy absolute path"
@@ -4754,8 +4758,20 @@ export const MESSAGES = {
     "en": "Copy all content"
   },
   "FileTree.filterFiles": {
-    "zh": "筛选文件",
-    "en": "Filter files"
+    "zh": "筛选；? 搜索整个项目",
+    "en": "Filter; ? searches project"
+  },
+  "FileTree.loadingFolders": {
+    "zh": "正在加载文件夹…",
+    "en": "Loading folders…"
+  },
+  "FileTree.refresh": {
+    "zh": "刷新文件",
+    "en": "Refresh files"
+  },
+  "FileTree.folderEmpty": {
+    "zh": "这个文件夹是空的。",
+    "en": "This folder is empty."
   },
   "FileTree.projectFiles": {
     "zh": "项目文件",
@@ -5016,6 +5032,14 @@ export const MESSAGES = {
   "GitInspector.noMatchingBranches": {
     "zh": "没有匹配的分支。",
     "en": "No matching branches."
+  },
+  "GitInspector.noFavoriteBranches": {
+    "zh": "还没有收藏的分支。",
+    "en": "No favorite branches yet."
+  },
+  "GitInspector.noBranchesYet": {
+    "zh": "还没有分支。",
+    "en": "No branches yet."
   },
   "GitInspector.branchActions": {
     "zh": "分支操作",
@@ -5745,8 +5769,28 @@ export const MESSAGES = {
     "en": "Finding listening ports…"
   },
   "PortsPanel.noListeningPortsFoundStartADevelopmentService": {
-    "zh": "暂无监听端口。可在终端启动开发服务。",
-    "en": "No listening ports found. Start a development service in Curia's terminal."
+    "zh": "未发现 Curia 终端或智能体启动的监听端口。可在终端启动开发服务。",
+    "en": "No listening ports from Curia terminals or agents. Start a development service in a terminal."
+  },
+  "PortsPanel.notConnected": {
+    "zh": "尚未连接到 Curia core，正在重连…",
+    "en": "Not connected to Curia core; reconnecting…"
+  },
+  "PortsPanel.unsupported": {
+    "zh": "当前 Curia Core 不支持端口面板，请更新后重启。",
+    "en": "This Curia core does not support the ports panel; update and restart."
+  },
+  "PortsPanel.noPortsInScope": {
+    "zh": "当前任务或会话没有监听端口。",
+    "en": "No listening ports in this task or conversation."
+  },
+  "PortsPanel.showAllPorts": {
+    "zh": "查看全部端口",
+    "en": "Show all ports"
+  },
+  "PortsPanel.copyAddress": {
+    "zh": "复制地址",
+    "en": "Copy address"
   },
   "ProjectConfigDialog.copyFiles": {
     "zh": "复制 {value1} 个文件",
@@ -7254,6 +7298,10 @@ export const MESSAGES = {
   "TerminalCommandsMenu.selectedTerminalTextIsFilledInAutomatically": {
     "zh": "选中终端里的文字可直接带入",
     "en": "Selected terminal text is filled in automatically"
+  },
+  "TerminalPanel.noOpenTerminals": {
+    "zh": "没有打开的终端。点上方 + 新建一个。",
+    "en": "No open terminals. Use + above to start one."
   },
   "TerminalPanel.quotedIn": {
     "zh": "已引用到「{title}」",
@@ -9670,6 +9718,9 @@ export const MESSAGES = {
   "AccountPicker.afterTurn": { "zh": "本轮结束后再切换账号", "en": "Switch accounts after this turn" },
   "AccountPicker.restarts": { "zh": "切换后会用新账号重新接上这个会话", "en": "Switching resumes this conversation on the new account" },
   "GitPage.amend": {"zh": "修改上一次提交（Amend）", "en": "Amend last commit"},
+"GitPage.noRemote": {"zh": "没有配置远端", "en": "No remote configured"},
+"GitPage.noBranch": {"zh": "当前不在任何分支上", "en": "Not on a branch"},
+"GitPage.pullNeedsCleanTree": {"zh": "有未提交的改动，先提交后再拉取", "en": "Commit your changes before pulling"},
   "GitPage.amendExplained": {"zh": "把改动并进上一次提交，并用上面的说明替换它原来的说明。", "en": "Folds the changes into the last commit and replaces its message with the one above."},
   "GitPage.amendPushed": {"zh": "上一次提交已经推送到 {upstream}，修改后要强制推送才能更新远端。", "en": "The last commit is already on {upstream}; after amending, only a force push updates it."},
   "GitPush.force": {"zh": "强制推送（--force-with-lease）", "en": "Force push (--force-with-lease)"},

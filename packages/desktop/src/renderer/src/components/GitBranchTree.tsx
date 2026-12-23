@@ -110,7 +110,7 @@ export function GitBranchTree({ branches, tags, recent, selected, current, direc
           </>}
         </div>
       })}
-      {!rows.some((row) => row.kind === 'branch' || row.kind === 'tag' || row.kind === 'group') && <p className="git-message muted">{t('GitInspector.noMatchingBranches')}</p>}
+      {!rows.some((row) => row.kind === 'branch' || row.kind === 'tag' || row.kind === 'group') && <p className="git-message muted">{t(searching ? 'GitInspector.noMatchingBranches' : favoritesOnly && toggleFavorite ? 'GitInspector.noFavoriteBranches' : branches.length || tags.length ? 'GitInspector.noMatchingBranches' : 'GitInspector.noBranchesYet')}</p>}
     </div>
     {menu && <ContextMenu at={menu.at} label={t('GitInspector.branchActions')} onClose={closeMenu}>{menuBranch ? actions(menuBranch, closeMenu) : menuTag ? tagActions(menuTag, closeMenu) : null}</ContextMenu>}
     {settings && <ContextMenu at={settings} label={t('GitPage.viewOptions')} onClose={() => setSettings(null)}>

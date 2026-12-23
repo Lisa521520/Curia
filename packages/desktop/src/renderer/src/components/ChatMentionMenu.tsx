@@ -9,6 +9,7 @@ import { useCore, useFileMentionsSupported } from '../core-store'
 import { fileTarget, insertMention, matchConversations, matchProjects, mentionQuery, placeMention, type MentionedText, type MentionTarget } from '../chat-mentions'
 import type { SetText } from './ChatMentionField'
 import { projectName } from './ProjectPicker'
+import { internalWorkspace } from '../project-choices'
 import { baseName } from '../file-tree-rows'
 import { AgentAvatar, TeamAvatar } from './AgentAvatar'
 import { ModelBrandIcon } from './ModelBrandIcon'
@@ -183,7 +184,8 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   useEffect(() => {
     if (!asking || !rpc || projects !== null) return
     let current = true
-    rpc.call('projects.recent', {}).then((found) => current && setProjects(found), () => current && setProjects([]))
+    // Managed workspaces of project-less chats are not projects to mention.
+    rpc.call('projects.recent', {}).then((found) => current && setProjects(found.filter((path) => !internalWorkspace(path))), () => current && setProjects([]))
     return () => { current = false }
   }, [asking, rpc, projects])
 

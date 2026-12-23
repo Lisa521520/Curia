@@ -53,6 +53,13 @@ describe('Git panel', () => {
     expect(useCore.getState()).toMatchObject({ gitPanelOpen: true, gitLocation: { project: '/repo', workspace: '/repo/other' } })
   })
 
+  it('follows a project-less chat\'s managed workspace for files', () => {
+    const managed: Conversation = { ...chat, id: 'managed-chat', workspacePath: '/home/.antumi-lite/sessions/x/workspace', projectPaths: [], managedWorkspace: true, taskId: null }
+    useCore.setState({ conversations: { [managed.id]: managed } })
+    selectConversation(managed.id)
+    expect(filesContext(useCore.getState())).toMatchObject({ scope: { conversationId: managed.id, roots: [managed.workspacePath] } })
+  })
+
   it('shares the dock, stacking limit and maximize controls with other tools', () => {
     toggleFilesPanel()
     setFilesMaximized(true)

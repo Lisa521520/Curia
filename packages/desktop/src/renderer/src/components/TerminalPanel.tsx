@@ -1,5 +1,5 @@
 import { t, tr } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Terminal } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
 import { closeTerminal, openTerminal, selectTerminal, setTerminalMaximized, toggleTerminalPanel, useCore, useTerminalCommandsSupported, type CoreState } from '../core-store'
@@ -8,7 +8,7 @@ import { AgentIcon, CloseIcon, MaximizeIcon, PlusIcon, QuoteIcon, RestoreIcon } 
 import { PanelWindowButton } from './PanelWindowButton'
 import { SessionTerminal } from './SessionTerminal'
 import { TerminalCommandsButton } from './TerminalCommandsMenu'
-import { terminalSelection } from './terminal-surface'
+import { focusTerminal, terminalSelection } from './terminal-surface'
 import { usePanelShortcut } from '../panel-shortcuts'
 
 // Where a passage of the terminal goes: the conversation whose agent runs it, else the chat the
@@ -100,23 +100,40 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
     if (!active?.id) return
     tabStrip.current?.querySelector<HTMLElement>('[data-active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [active?.id, terminals.length])
+  // Closing a background tab must not take the keyboard out of the shell that is still on show.
+  const closeTab = (terminal: Terminal) => {
+    const wasActive = terminal.id === active?.id
+    closeTerminal(terminal.id)
+    if (!wasActive && active) requestAnimationFrame(() => focusTerminal(active.sessionId))
+  }
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    const index = terminals.findIndex((each) => each.id === active?.id)
+    if (index < 0) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? terminals[0] : event.key === 'End' ? terminals.at(-1) : terminals[(index + (event.key === 'ArrowRight' ? 1 : -1) + terminals.length) % terminals.length]
+    if (!next) return
+    selectTerminal(next.id)
+    requestAnimationFrame(() => { tabStrip.current?.querySelector<HTMLElement>(`[data-terminal-id="${CSS.escape(next.id)}"]`)?.focus() })
+  }
   return (
     <aside className="side-panel terminal-panel" aria-label={t('SettingsPage.terminal')} data-maximized={maximized || undefined}>
       <header className="terminal-panel-header">
         <div className="terminal-tab-strip">
-          <div className="terminal-tabs" role="tablist" aria-label={t('SettingsPage.terminal')} ref={tabStrip}>
+          <div className="terminal-tabs" role="tablist" aria-label={t('SettingsPage.terminal')} ref={tabStrip} onKeyDown={onTabKey}>
             {terminals.map((terminal) => (
               <div key={terminal.id} className="terminal-tab" data-active={terminal.id === active?.id || undefined} data-agent={terminal.conversationId ? true : undefined}>
                 <button
                   type="button"
                   role="tab"
+                  data-terminal-id={terminal.id}
                   aria-selected={terminal.id === active?.id}
                   title={tabTitle(terminal, terminal.conversationId ? conversations[terminal.conversationId]?.title ?? null : null)}
-                  onClick={() => selectTerminal(terminal.id)}
+                  onClick={() => { selectTerminal(terminal.id); if (terminal.id === active?.id) focusTerminal(terminal.sessionId) }}
                 >
                   <TabLabel terminal={terminal} />
                 </button>
-                <button type="button" className="terminal-tab-close" aria-label={t('TerminalPanel.closeTerminal', { value1: terminal.title })} title={t('TerminalPanel.closeEndThisTerminal')} onClick={() => closeTerminal(terminal.id)}>
+                <button type="button" className="terminal-tab-close" aria-label={t('TerminalPanel.closeTerminal', { value1: terminal.title })} title={t('TerminalPanel.closeEndThisTerminal')} onClick={() => closeTab(terminal)}>
                   ×
                 </button>
               </div>
@@ -147,7 +164,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
         {active ? (
           <SessionTerminal key={active.sessionId} sessionId={active.sessionId} selectionAction={(dismiss) => <QuoteSelection terminal={active} dismiss={dismiss} />} />
         ) : (
-          <p className="inspector-empty muted">{t('InstalledAgentsSettings.openingTerminal')}</p>
+          <p className="inspector-empty muted">{t('TerminalPanel.noOpenTerminals')}</p>
         )}
       </div>
     </aside>

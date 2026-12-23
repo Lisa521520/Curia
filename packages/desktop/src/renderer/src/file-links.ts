@@ -53,6 +53,16 @@ export function fileCandidates(path: string, roots: readonly string[]): string[]
   return [...new Set(roots.map((root) => joined(root, path)))]
 }
 
+// The folder a file sits in, in the path's own style; null for a bare name.
+export function parentFolder(path: string): string | null {
+  const clean = path.replace(/[\\/]+$/, '')
+  const end = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'))
+  if (end < 0) return null
+  if (end === 0) return clean.slice(0, 1)
+  const parent = clean.slice(0, end)
+  return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent
+}
+
 // Whether a folder is `folder` itself or below it, in the platform's own idea of a path.
 export function folderContains(root: string, folder: string): boolean {
   const strip = (value: string) => value.replace(/[\\/]+$/, '')

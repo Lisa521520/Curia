@@ -1,7 +1,9 @@
 // Web addresses in a terminal's text, for a link to click. A long address is wrapped by the terminal at its
 // width, and each part is a line of its own that the terminal marks as a continuation of the one above: put
 // back together first, so a sign-in address a CLI prints (hundreds of characters) is one link, not five.
-export type LinkLine = { text: string; wrapped: boolean }
+// `columns` maps each UTF-16 unit of `text` to its terminal cell column, when characters are wide
+// (Chinese, emoji) and a string index is not the column a click arrives at.
+export type LinkLine = { text: string; wrapped: boolean; columns?: readonly number[] }
 
 // One address found: its text, and where it starts and ends in the lines given, as 0-based line index and
 // 0-based column (the end column is the one after the last character).
@@ -51,7 +53,8 @@ export function findLinks(lines: readonly LinkLine[]): FoundLink[] {
   const where = (index: number): { line: number; col: number } => {
     let line = starts.length - 1
     while (line > 0 && starts[line]! > index) line--
-    return { line, col: index - starts[line]! }
+    const local = index - starts[line]!
+    return { line, col: lines[line]?.columns?.[local] ?? local }
   }
   const found: FoundLink[] = []
   for (const match of joined.matchAll(ADDRESS)) {

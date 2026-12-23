@@ -5,7 +5,7 @@ import type { ProjectFileMatch, ResolvedFile } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { fileScopeKey, fileScopeParams, type FileScope } from '../file-tabs'
 import { FileMenu } from './FileMenu'
-import { ChevronRightIcon, SearchIcon } from './icons'
+import { ChevronRightIcon, RefreshIcon, SearchIcon } from './icons'
 import { FileTypeIcon } from './FileTypeIcon'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { baseName, treeRows, type Listing, type Row } from '../file-tree-rows'
@@ -15,7 +15,7 @@ function relativeTo(root: string, path: string): string {
   return path === root ? '.' : path.slice(root.length + 1)
 }
 
-export function FileTree({ scope, roots, expanded, active, reveal, refresh, onToggle, onOpen }: {
+export function FileTree({ scope, roots, expanded, active, reveal, refresh, onToggle, onRevealFolder, onRefresh, onOpen }: {
   scope: FileScope
   roots: readonly string[]
   expanded: readonly string[]
@@ -25,6 +25,9 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   // Changes whenever the folders may have changed on disk.
   refresh: string
   onToggle(folder: string): void
+  // Opens a folder and every ancestor above it, as a search result or a folder link does.
+  onRevealFolder(folder: string): void
+  onRefresh(): void
   onOpen(file: ResolvedFile): void
 }) {
   const rpc = useCore((state) => state.rpc)
@@ -36,11 +39,13 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const generation = useRef(0)
   const [filter, setFilter] = useState('')
   const [matches, setMatches] = useState<ProjectFileMatch[] | null>(null)
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const query = filter.startsWith('?') ? filter.slice(1).trim() : null
 
   useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
-  useEffect(() => { generation.current += 1 }, [rpc])
+  // A reconnect is a fresh read of the same folders, not an excuse to keep the old connection's tree.
+  useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [rpc])
 
   const { rows, needed: shown } = useMemo(() => treeRows(roots, expanded, listings), [roots, expanded, listings, getLocale()])
 
@@ -56,7 +61,11 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       if (requested.current.folders.has(folder)) continue
       requested.current.folders.add(folder)
       void rpc.call('files.list', { ...fileScopeParams(scope), path: folder })
-        .then((listing): Listing => listing, (): Listing => 'error')
+        .then((listing): Listing => listing, (): Listing => {
+          // A folder that failed may be retried by collapsing and opening it again, or by Refresh.
+          if (token === generation.current) requested.current.folders.delete(folder)
+          return 'error'
+        })
         .then((listing) => { if (token === generation.current) setListings((listings) => ({ ...listings, [folder]: listing })) })
     }
   }, [rpc, key, refresh, shown.join('\0')])
@@ -68,7 +77,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       void rpc.call('projects.searchFiles', { roots: [...roots], query }).catch(() => []).then((found) => { if (current) setMatches(found) })
     }, SEARCH_DELAY_MS)
     return () => { current = false; clearTimeout(timer) }
-  }, [rpc, query, roots.join('\0')])
+  }, [rpc, query, roots.join('\0'), refresh])
 
   const shownRows: Row[] = query !== null
     ? (matches ?? []).map((match) => ({ path: match.path, name: baseName(match.path), kind: match.kind, depth: 0, root: match.root, detail: match.relative }))
@@ -95,11 +104,21 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     const path = row.folder ?? row.path
     return { path, root: row.root, relative: relativeTo(row.root, path), kind: row.kind === 'directory' ? 'directory' : 'file' }
   }
+  // A folder picked from search results: clear the filter, open it and its ancestors, and bring its
+  // row into view once the listings above it have arrived.
+  useEffect(() => {
+    if (!scrollTarget) return
+    const row = [...(list.current?.querySelectorAll<HTMLElement>('.file-tree-row') ?? [])].find((each) => each.dataset.path === scrollTarget || each.dataset.folder === scrollTarget)
+    if (!row) return
+    row.scrollIntoView({ block: 'nearest' })
+    setScrollTarget(null)
+  }, [scrollTarget, rows])
   const choose = (row: Row) => {
     if (row.kind === 'directory') {
       if (filter) {
         setFilter('')
-        if (!expanded.includes(row.path)) onToggle(row.path)
+        onRevealFolder(row.path)
+        if (query !== null) setScrollTarget(row.path)
       } else onToggle(row.path)
     } else if (row.kind === 'file') onOpen(resolved(row))
   }
@@ -110,27 +129,41 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      buttons[event.key === 'Home' ? 0 : buttons.length - 1]?.focus()
     } else if (row?.kind === 'directory' && !filter && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
       event.preventDefault()
       if (expanded.includes(row.path) === (event.key === 'ArrowLeft')) onToggle(row.path)
     }
   }
 
+  // Roots whose listing is still on its way, and an open project that really has nothing in it.
+  const plain = query === null && !filter.trim()
+  const openRoots = roots.filter((root) => expanded.includes(root))
+  const loadingRoot = plain && openRoots.some((root) => listings[root] === undefined)
+  const emptyProject = plain && openRoots.length === roots.length && roots.length > 0 && roots.every((root) => {
+    const listing = listings[root]
+    return listing !== undefined && listing !== 'error' && listing.entries.length === 0
+  })
   return <div className="file-tree">
-    <label className="file-tree-filter">
-      <SearchIcon />
-      <input
-        value={filter}
-        aria-label={t('FileTree.filterFiles')}
-        placeholder={t('FileTree.filterFiles')}
-        spellCheck={false}
-        onChange={(event) => setFilter(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && filter) { event.preventDefault(); event.stopPropagation(); setFilter('') }
-          if (event.key === 'ArrowDown') { event.preventDefault(); list.current?.querySelector<HTMLButtonElement>('.file-tree-row')?.focus() }
-        }}
-      />
-    </label>
+    <div className="file-tree-search">
+      <label className="file-tree-filter">
+        <SearchIcon />
+        <input
+          value={filter}
+          aria-label={t('FileTree.filterFiles')}
+          placeholder={t('FileTree.filterFiles')}
+          spellCheck={false}
+          onChange={(event) => setFilter(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && filter) { event.preventDefault(); event.stopPropagation(); setFilter('') }
+            if (event.key === 'ArrowDown') { event.preventDefault(); list.current?.querySelector<HTMLButtonElement>('.file-tree-row')?.focus() }
+          }}
+        />
+      </label>
+      <button type="button" className="tool-button file-tree-refresh" aria-label={t('FileTree.refresh')} data-tooltip={t('FileTree.refresh')} onClick={onRefresh}><RefreshIcon /></button>
+    </div>
     <div className="file-tree-list" ref={list} role="tree" aria-label={t('FileTree.projectFiles')} onKeyDown={onKeyDown}>
       {shownRows.map((row) => {
         const open = row.kind === 'directory' && !row.detail && expanded.includes(row.path)
@@ -143,6 +176,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
           aria-expanded={row.kind === 'directory' && !row.detail ? open : undefined}
           aria-selected={row.path === active}
           data-path={row.path}
+          data-folder={row.folder}
           data-kind={row.kind}
           disabled={row.kind === 'other'}
           title={row.detail ?? row.folder ?? row.path}
@@ -157,6 +191,8 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
         </button>
         return row.kind === 'other' ? <div key={row.path}>{button}</div> : <FileMenu key={row.path} scope={scope} file={resolved(row)} inPanel>{button}</FileMenu>
       })}
+      {loadingRoot && <p className="file-tree-empty muted" role="status">{t('FileTree.loadingFolders')}</p>}
+      {emptyProject && <p className="file-tree-empty muted">{t('FileTree.folderEmpty')}</p>}
       {query !== null && matches?.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchingFiles')}</p>}
       {query === null && filter.trim() && shownRows.length === 0 && <p className="file-tree-empty muted">{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</p>}
     </div>

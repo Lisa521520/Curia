@@ -14,6 +14,7 @@ import { PanelWindowButton } from './PanelWindowButton'
 import { dockThisPanel, hideThisPanel } from '../panel-window-page'
 import { ProjectIcon } from './ProjectIcon'
 import { pickProjectFolder, projectName, useProjectFolderOptions } from './ProjectPicker'
+import { internalWorkspace } from '../project-choices'
 import { Popover } from './Popover'
 
 // A non-Git folder is a normal selection mistake, not a product issue.
@@ -49,7 +50,8 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const project = data?.path === selected ? data.project : opened.get(selected) ?? null
   useEffect(() => {
     let live = true
-    void rpc?.call('projects.recent', {}).then((paths) => { if (live) setRecent(paths) }, () => {})
+    // A project-less chat's managed workspace is never a Git project to offer in the picker.
+    void rpc?.call('projects.recent', {}).then((paths) => { if (live) setRecent(paths.filter((path) => !internalWorkspace(path))) }, () => {})
     return () => { live = false }
   }, [rpc, selected])
   useEffect(() => {
@@ -109,7 +111,7 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
           </Popover>}
         </span>
           : <form className="git-path-form" onSubmit={submit}><input className="input mono" aria-label={t('ProjectPicker.projectPath')} placeholder={t('ProjectPicker.absoluteProjectPathEGIdeaprojectsApp')} value={path} onChange={(event) => setPath(event.target.value)} /><button className="button" disabled={!path.trim()}>{t('GitPage.openProject')}</button></form>}
-        <button className="tool-button" aria-label={t('GitPage.refresh')} disabled={!selected} onClick={() => setRetry((value) => value + 1)}><RefreshIcon /></button>
+        <button className="tool-button" aria-label={t('GitPage.refresh')} data-tooltip={t('GitPage.refresh')} disabled={!selected} aria-busy={!data && Boolean(selected) && !error || undefined} onClick={() => setRetry((value) => value + 1)}><RefreshIcon /></button>
       </span>
     </div>
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}

@@ -1,11 +1,11 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import './files-panel.css'
 import { localized, t, tr } from '../i18n'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { FileRead, ResolvedFile } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
-import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath } from '../file-links'
+import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath, parentFolder } from '../file-links'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
@@ -19,7 +19,8 @@ import { useFocusCount } from './Inspector'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { FileMenu, FileMenuItems } from './FileMenu'
 import { Segmented } from './SettingsControls'
-import { ChatIcon, CheckIcon, CloseIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
+import { ChatIcon, CheckIcon, CloseIcon, FolderIcon, MoreIcon, RefreshIcon, SearchIcon, SidebarIcon } from './icons'
+import { openChatFolder } from '../file-actions'
 import { askConfirm } from '../confirm-dialog'
 import { MarkdownThemePicker } from './MarkdownThemePicker'
 
@@ -128,6 +129,9 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const browsable = editor && roots.length > 0
   const tree = browsable && state.tree
   const expanded = expandedFolders(state, roots)
+  // A file opened from outside the project's folders (a deliverable in the session's previews,
+  // say) has no branch in the tree; its own folder can still be opened and browsed.
+  const containing = active && active.file.kind === 'file' && active.file.root === null ? parentFolder(active.file.path) : null
 
   useEffect(() => {
     if (editor && active) updateFileTabs(key, (state) => revealedFile(state, roots, active.file.path))
@@ -150,8 +154,22 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   }
   const selectTab = (tab: FileTab) => {
     promoteOpenedFile(scope, tab.file)
-    updateFileTabs(key, (state) => ({ ...state, active: tab.file.path }))
+    updateFileTabs(key, (state) => tab.file.path === state.active
+      // Clicking the active tab again brings its row and file back into view after scrolling away.
+      ? { ...state, tree: true, tabs: state.tabs.map((each) => each.file.path === tab.file.path ? { ...each, reveal: each.reveal + 1 } : each) }
+      : { ...state, active: tab.file.path })
   }
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || state.tabs.length === 0) return
+    const index = state.tabs.findIndex((each) => each.file.path === state.active)
+    if (index < 0) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? state.tabs[0] : event.key === 'End' ? state.tabs.at(-1) : state.tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + state.tabs.length) % state.tabs.length]
+    if (!next) return
+    selectTab(next)
+    requestAnimationFrame(() => { tabStrip.current?.querySelector<HTMLElement>(`[data-file-tab="${CSS.escape(next.file.path)}"]`)?.focus() })
+  }
+  const tabId = (index: number) => `${modeLabel}-tab-${index}`
   const showFolder = (folder: string) => updateFileTabs(key, (state) => revealedFolder({ ...state, tree: true }, roots, folder))
   // With a tree to browse, the bar stays even with the tree folded away, so it can be opened again.
   if (!active && !browsable) return <p className="inspector-empty muted">{t('FileEditor.clickAFileInTheChatToPreview')}</p>
@@ -167,10 +185,12 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   }}>
     <div className="file-editor-bar">
       {browsable && <button type="button" className="tool-button" aria-label={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} aria-pressed={state.tree} title={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} onClick={() => updateFileTabs(key, (state) => ({ ...state, tree: !state.tree }))}><SidebarIcon /></button>}
-      <div className="file-editor-tabs" role="tablist" aria-label={t('FileEditor.openFiles')} ref={tabStrip}>
-        {state.tabs.map((tab) => <div className="file-editor-tab" key={tab.file.path} data-active={tab.file.path === state.active || undefined} data-dirty={tab.dirty || undefined}>
+      <div className="file-editor-tabs" role="tablist" aria-label={t('FileEditor.openFiles')} ref={tabStrip} onKeyDown={onTabKey}>
+        {state.tabs.map((tab, index) => <div className="file-editor-tab" key={tab.file.path} data-active={tab.file.path === state.active || undefined} data-dirty={tab.dirty || undefined}
+          onMouseDown={(event) => { if (event.button === 1) event.preventDefault() }}
+          onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); void close(tab) } }}>
           <FileMenu scope={scope} file={tab.file} inPanel>
-            <button type="button" role="tab" aria-selected={tab.file.path === state.active} title={tab.dirty ? t('FileEditor.unsaved', { value1: tab.file.path }) : tab.file.path} onClick={() => selectTab(tab)}>
+            <button type="button" role="tab" id={tabId(index)} aria-controls={`${modeLabel}-pane`} tabIndex={tab.file.path === state.active ? 0 : -1} data-file-tab={tab.file.path} aria-selected={tab.file.path === state.active} title={tab.dirty ? t('FileEditor.unsaved', { value1: tab.file.path }) : tab.file.path} onClick={() => selectTab(tab)}>
               <span className="file-editor-tab-name">{name(tab)}</span>
               {state.tabs.some((other) => other.file.path !== tab.file.path && name(other) === name(tab)) && <span className="file-editor-tab-path muted"> · {tab.file.relative ?? tab.file.path}</span>}
             </button>
@@ -198,14 +218,17 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
       {tree && <>
         <div className="file-editor-tree" style={{ width: treeWidth }}>
           <FileTree scope={scope} roots={roots} expanded={expanded} active={active?.file.path ?? null} reveal={active?.reveal ?? 0} refresh={refresh}
-            onToggle={(folder) => updateFileTabs(key, (state) => toggledFolder(state, roots, folder))} onOpen={open} />
+            onToggle={(folder) => updateFileTabs(key, (state) => toggledFolder(state, roots, folder))}
+            onRevealFolder={(folder) => updateFileTabs(key, (state) => revealedFolder({ ...state, tree: true }, roots, folder))}
+            onRefresh={() => setRefreshCount((count) => count + 1)} onOpen={open} />
         </div>
         <TreeResizer width={treeWidth} onWidth={(width) => setPreference('fileTreeWidth', width)} />
       </>}
-      <div className="file-editor-pane">
+      <div className="file-editor-pane" role="tabpanel" id={`${modeLabel}-pane`} aria-labelledby={active ? tabId(state.tabs.findIndex((each) => each.file.path === active.file.path)) : undefined}>
         {active ? <>
           <div className="file-editor-location">
             <Breadcrumb file={active.file} onFolder={showFolder} />
+            {containing && <button type="button" className="tool-button" aria-label={t('FileMenu.openContainingFolder')} data-tooltip={t('FileMenu.openContainingFolder')} onClick={() => openChatFolder(scope, containing)}><FolderIcon /></button>}
             {markdown && preview && <MarkdownThemePicker compact />}
             {(markdown || svg || tableText) && <div className="file-editor-mode">
               <span id={modeLabel} className="visually-hidden">{tr('FileEditor.viewMode', { value1: svg ? 'SVG' : tableText ? active.file.path.split('.').at(-1)?.toUpperCase() : 'Markdown' })}</span>
