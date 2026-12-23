@@ -6,6 +6,7 @@ import { conversationReference, type ChatReference, type Conversation } from '@a
 import { useCore } from '../core-store'
 import { ChatUserText } from './ChatUserText'
 import { ChatMarkdown } from './ChatMarkdown'
+import { ChatFilesContext } from './ChatContextMenu'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -93,6 +94,22 @@ describe('conversation reference display', () => {
     expect(html).toContain('disabled=""')
     expect(html).toContain('&lt;旧方案&gt;')
     expect(html).not.toContain('data-reference-kind="link"')
+  })
+
+  it('draws an absolute local path in user prose as a file link, keeping the prose and quotes around it', () => {
+    const scope = { conversationId: 'aaaaaaaa-0000-4000-8000-000000000003', roots: ['/code/api'], inspector: 'conversation' as const }
+    const html = renderToStaticMarkup(createElement(ChatFilesContext.Provider, { value: scope }, createElement(ChatUserText, { text: '查一下 "C:\\Users\\Administrator\\Desktop\\采购" 里的文件' })))
+    expect(html).toContain('class="chat-file-link"')
+    expect(html).toContain('data-file-path="C:\\Users\\Administrator\\Desktop\\采购"')
+    expect(html).toContain('查一下')
+    expect(html).toContain('里的文件')
+  })
+
+  it('does not take a web address path for a local file path', () => {
+    const scope = { conversationId: 'aaaaaaaa-0000-4000-8000-000000000004', roots: ['/code/api'], inspector: 'conversation' as const }
+    const html = renderToStaticMarkup(createElement(ChatFilesContext.Provider, { value: scope }, createElement(ChatUserText, { text: '看 https://example.com/home/page' })))
+    expect(html).toContain('data-reference-kind="link"')
+    expect(html).not.toContain('chat-file-link')
   })
 
   it('draws a web address as a chip naming it short, the full address kept for its tooltip', () => {

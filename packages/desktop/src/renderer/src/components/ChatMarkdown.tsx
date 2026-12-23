@@ -26,6 +26,7 @@ import { usePreferences } from '../preferences'
 import { openWebPage } from '../browser-state'
 import { MarkdownSurface } from './MarkdownSurface'
 import { ChatVisualization, type VisualizationScope } from './ChatVisualization'
+import { knownNamedFolders, rememberNamedFolders } from '../chat-link-roots'
 
 // The folders a conversation works in, the primary first: where a file a reply names is looked for.
 export const ChatRoots = createContext<readonly string[]>([])
@@ -305,8 +306,13 @@ export function ChatMarkdown({ text, highlight = true, runnable = false, visuali
   const theme = usePreferences((state) => state.markdownTheme)
   const packs = usePreferences((state) => state.markdownThemePacks)
   const windowsPaths = useCore((state) => state.rpc?.home?.windows) ?? (globalThis.window?.antumi?.platform === 'win32')
+  const scope = useChatFiles()
+  const discovered = namedFolders(text)
+  // Remember only once a reply has settled, so prefixes of a path streaming in do not fill the list.
+  if (scope && highlight) rememberNamedFolders(scope.conversationId, discovered)
+  const named = [...new Set([...discovered, ...(scope ? knownNamedFolders(scope.conversationId) : [])])]
   return (
-    <ChatNamedRoots.Provider value={namedFolders(text)}>
+    <ChatNamedRoots.Provider value={named}>
       <MarkdownSurface theme={theme} packs={packs}>
         <ChatRunnable.Provider value={runnable}>
           <ChatSettled.Provider value={highlight}>

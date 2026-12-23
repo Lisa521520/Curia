@@ -76,6 +76,22 @@ export async function findChatFile(scope: FileScope, reference: FileReference): 
   return perform(async (rpc) => rpc.call('files.resolve', { ...fileScopeParams(scope), path: reference.path }))
 }
 
+export type LinkedChatFile = { file: ResolvedFile; scope: FileScope }
+
+// Where a file named in a chat message can be opened, and which folders the panel should show with
+// it: the conversation's own folders first, then folders the message named outside the project.
+// A file found there opens with that folder as its scope, so it previews and its siblings browse.
+export async function resolveLinkedFile(scope: FileScope, reference: FileReference, searchRoots: readonly string[] = []): Promise<LinkedChatFile | null> {
+  const found = await findChatFile(scope, reference)
+  if (found) return { file: found, scope }
+  if (isAbsolutePath(reference.path)) return null
+  for (const root of searchRoots) {
+    const external = await perform(async (rpc) => rpc.call('files.resolve', { roots: [root], path: reference.path }))
+    if (external) return { file: external, scope: { conversationId: null, roots: [external.root ?? root] } }
+  }
+  return null
+}
+
 export async function resolveChatFile(scope: FileScope, reference: FileReference): Promise<ResolvedFile | null> {
   const found = await findChatFile(scope, reference)
   if (!found) showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))
@@ -102,20 +118,13 @@ function openFoundFile(scope: FileScope, found: ResolvedFile, reference: FileRef
 
 export async function showChatFile(scope: FileScope, reference: FileReference, searchRoots: readonly string[] = []): Promise<void> {
   if (filePreviewSupported()) {
-    const found = await findChatFile(scope, reference)
-    if (found) { openFoundFile(scope, found, reference); return }
-    if (!isAbsolutePath(reference.path)) {
-      // A reply may have read the file from a folder it named outside the project: look there too,
-      // and open the file with that folder as its root so it previews and its siblings can be browsed.
-      for (const root of searchRoots) {
-        const external = await perform((rpc) => rpc.call('files.resolve', { roots: [root], path: reference.path }))
-        if (!external) continue
-        if (external.kind === 'directory') { openChatFolder({ conversationId: null, roots: [root] }, external.path); return }
-        if (useCore.getState().rpc?.features.includes('project-files')) {
-          showResolvedFile({ conversationId: null, roots: [external.root ?? root] }, external, reference.line, reference.heading)
-          return
-        }
-        if (await revealFile([external.path])) return
+    const linked = await resolveLinkedFile(scope, reference, searchRoots)
+    if (linked) {
+      if (linked.scope !== scope && !useCore.getState().rpc?.features.includes('project-files')) {
+        if (await revealFile([linked.file.path])) return
+      } else {
+        openFoundFile(linked.scope, linked.file, reference)
+        return
       }
     }
     showError(t('ChatMarkdown.fileNotFound', { value1: reference.path }))

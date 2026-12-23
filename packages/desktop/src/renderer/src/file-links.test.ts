@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileCandidates, fileReference, folderContains, isImagePath, linkTarget, namedFolders, previewUrl } from './file-links'
+import { absolutePaths, fileCandidates, fileReference, folderContains, isImagePath, linkTarget, namedFolders, previewUrl } from './file-links'
 
 describe('fileReference', () => {
   it('reads Windows paths and filenames containing spaces or Unicode', () => {
@@ -56,12 +56,32 @@ describe('folders a reply names', () => {
     expect(namedFolders('[打开](file:///C:/repo/采购/)')).toEqual(['C:/repo/采购', 'C:/repo'])
   })
 
+  it('also reads absolute folders named in plain prose, as a user pastes them', () => {
+    const text = '"C:\\Users\\Administrator\\Desktop\\采购"  帮我找一下'
+    expect(namedFolders(text)).toEqual(['C:\\Users\\Administrator\\Desktop\\采购', 'C:\\Users\\Administrator\\Desktop'])
+  })
+
   it('tells a folder inside a project from a neighbouring one', () => {
     expect(folderContains('C:\\Users\\Administrator\\Desktop\\Antumi', 'C:\\Users\\Administrator\\Desktop\\Antumi\\docs')).toBe(true)
     expect(folderContains('C:\\Users\\Administrator\\Desktop\\Antumi', 'C:\\Users\\Administrator\\Desktop\\采购')).toBe(false)
     expect(folderContains('c:\\users\\administrator\\desktop\\antumi', 'C:\\Users\\Administrator\\Desktop\\Antumi')).toBe(true)
     expect(folderContains('/wt/web', '/wt/website')).toBe(false)
     expect(folderContains('/wt/web/', '/wt/web/src')).toBe(true)
+  })
+})
+
+describe('local paths in user prose', () => {
+  it('picks a quoted Windows folder and leaves the quotes and the sentence around it', () => {
+    const text = '"C:\\Users\\Administrator\\Desktop\\采购"  帮我找一下'
+    expect(absolutePaths(text)).toEqual([{ start: 1, end: 34, path: 'C:\\Users\\Administrator\\Desktop\\采购' }])
+  })
+
+  it('takes Windows, UNC and Unix paths trimmed of sentence punctuation, and no URL paths or ratios', () => {
+    const text = '看看 C:\\repo\\采购\\单.xlsx，还有 /home/me/docs/说明.md。网址 https://example.com/home/page 和 1/2'
+    expect(absolutePaths(text).map((each) => each.path)).toEqual(['C:\\repo\\采购\\单.xlsx', '/home/me/docs/说明.md'])
+    expect(absolutePaths('从 \\\\server\\share\\folder\\a.pdf 打开')[0]?.path).toBe('\\\\server\\share\\folder\\a.pdf')
+    expect(absolutePaths('C:\\repo\\报告(2).pdf。')[0]?.path).toBe('C:\\repo\\报告(2).pdf')
+    expect(absolutePaths('相对路径 采购/单.xlsx、/api/v1 和 `C:\\code\\a.ts`')).toEqual([])
   })
 })
 

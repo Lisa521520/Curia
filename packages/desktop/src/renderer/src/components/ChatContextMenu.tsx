@@ -7,8 +7,10 @@ import { setNewTaskOpen, useCore, useTranslateSupported } from '../core-store'
 import { usePreferences } from '../preferences'
 import { translate, translationKey, useTranslations } from '../translation'
 import { canRevealFile } from '../desktop-bridge'
-import { copyFileText, filePreviewSupported, showChatFile, type ChatFileScope } from '../file-actions'
-import { linkTarget, type FileReference } from '../file-links'
+import { copyFileText, filePreviewSupported, resolveLinkedFile, showChatFile, type ChatFileScope } from '../file-actions'
+import { linkTarget, namedFolders, type FileReference } from '../file-links'
+import { knownNamedFolders } from '../chat-link-roots'
+import type { FileScope } from '../file-tabs'
 import { copyRegionText } from './ChatCopyRegion'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { FileMenuItems } from './FileMenu'
@@ -19,7 +21,7 @@ export const ChatFilesContext = createContext<ChatFileScope | null>(null)
 export function useChatFiles(): ChatFileScope | null { return useContext(ChatFilesContext) }
 
 // `translating`: the selection, once the user asked for it in their language; the menu then shows that.
-type Menu = { at: MenuPoint; selection: string; text: string; code: string | null; href: string | null; reference: FileReference | null; file: ResolvedFile | null; resolving: boolean; error: string | null; translating?: string }
+type Menu = { at: MenuPoint; selection: string; text: string; code: string | null; href: string | null; reference: FileReference | null; file: ResolvedFile | null; fileScope: FileScope; resolving: boolean; error: string | null; translating?: string }
 
 export function selectedChatText(root: HTMLElement): string {
   const selection = document.getSelection()
@@ -49,17 +51,22 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     const reference = path ? { path, line: Number(target.closest<HTMLElement>('[data-file-line]')?.dataset.fileLine) || null } : null
     const href = target.closest<HTMLAnchorElement>('a[href]')?.getAttribute('href') ?? null
     const pre = target.closest('.chat-code pre')
+    // Right-click resolves a file the same way a left-click opens it: under the conversation's
+    // folders, or under absolute folders this message or the conversation named in code or prose.
+    const named = reference
+      ? [...new Set([...knownNamedFolders(scope.conversationId), ...namedFolders(target.closest('.chat-markdown')?.textContent ?? '')])]
+      : []
     const state: Menu = {
       at, selection: selectedChatText(list.current), text: copyRegionText(target, list.current) ?? '',
       code: pre ? rawCodeText(pre).replace(/\n$/, '') : null,
       href: href && ['web', 'app'].includes(linkTarget(href)?.kind ?? '') ? href : null,
-      reference, file: null, resolving: reference !== null && filePreviewSupported(), error: null
+      reference, file: null, fileScope: scope, resolving: reference !== null && filePreviewSupported(), error: null
     }
     const current = ++sequence.current
     setMenu(state)
     const rpc = useCore.getState().rpc
-    if (reference && state.resolving && rpc) void rpc.call('files.resolve', { conversationId: scope.conversationId, path: reference.path }).then((file) => {
-      if (sequence.current === current) setMenu({ ...state, file, resolving: false, error: file ? null : t('ChatContextMenu.fileNotFound') })
+    if (reference && state.resolving && rpc) void resolveLinkedFile(scope, reference, named).then((linked) => {
+      if (sequence.current === current) setMenu({ ...state, file: linked?.file ?? null, fileScope: linked?.scope ?? scope, resolving: false, error: linked ? null : t('ChatContextMenu.fileNotFound') })
     }, () => { if (sequence.current === current) setMenu({ ...state, resolving: false, error: t('ChatContextMenu.cannotAccessFile') }) })
   }
   const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
@@ -97,7 +104,7 @@ export function useChatContextMenu(list: RefObject<HTMLDivElement | null>, scope
     )}
     {menu.code !== null && <MenuItem label={t('ChatContextMenu.copyCode')} icon={<CodeIcon />} onSelect={() => copy(menu.code ?? '')} />}
     {menu.href && <MenuItem label={t('ChatContextMenu.copyLink')} icon={<LinkIcon />} onSelect={() => copy(menu.href ?? '')} />}
-    {menu.file && <FileMenuItems scope={scope} file={menu.file} line={menu.reference?.line} onClose={close} />}
+    {menu.file && <FileMenuItems scope={menu.fileScope} file={menu.file} line={menu.reference?.line} onClose={close} />}
     {menu.reference && !filePreviewSupported() && canRevealFile() && <MenuItem label={t('ChatContextMenu.showInFileManager')} icon={<FolderIcon />} onSelect={() => { close(); if (menu.reference) void showChatFile(scope, menu.reference) }} />}
     {menu.resolving && <div className="menu-label" role="status">{t('ChatContextMenu.findingFile')}</div>}
     {menu.error && <div className="menu-label" role="status">{menu.error}</div>}

@@ -5,7 +5,7 @@ import { isDarkTheme, onThemeChange } from '../appearance'
 import { isHeldPaste, mentionLabel } from '../chat-mentions'
 import { shortLink } from '../text-links'
 import { openWebPage } from '../browser-state'
-import { selectConversation, selectSquad, useCore } from '../core-store'
+import { selectConversation, selectSquad, showFilesPanel, useCore } from '../core-store'
 import { revealFile } from '../desktop-bridge'
 import { showChatFile } from '../file-actions'
 import { t } from '../i18n'
@@ -59,7 +59,10 @@ export function useOpenReference(): (target: ChatReferenceTarget) => void {
     }
     else if (target.kind === 'squad') selectSquad(target.id)
     else if (target.kind === 'agent') openAgentProfile(target.id)
-    else if (target.kind === 'file' && scope) void showChatFile(scope, { path: target.path, line: null })
+    // Files and folders open in the files panel, as folder links in a reply do; a project mention
+    // opens the panel on that project rather than leaving Curia for the system file manager.
+    else if ((target.kind === 'file' || target.kind === 'directory') && scope) void showChatFile(scope, { path: target.path, line: null })
+    else if (target.kind === 'project') showFilesPanel({ conversationId: null, roots: [target.path] })
     else void revealFile([target.path])
   }
 }

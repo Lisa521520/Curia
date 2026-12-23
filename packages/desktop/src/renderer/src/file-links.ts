@@ -66,9 +66,43 @@ export function folderContains(root: string, folder: string): boolean {
   return child === parent || (child.startsWith(parent) && /^[\\/]/.test(child.slice(parent.length)))
 }
 
-// Folders a reply names in code, the folder itself and the one above it: a reply that read a file
-// from a folder outside the project (a purchase folder on the desktop, say) lets that file be
-// found beside the folder it just named, without searching the whole disk.
+export type TextPath = { start: number; end: number; path: string }
+
+// A local path in the user's own prose. Windows drive and UNC paths, and absolute Unix paths under
+// a folder people keep work in; not paths inside a URL, Markdown code or a ratio.
+const WINDOWS_TEXT_PATH = /(?<![`A-Za-z0-9_:/])(?:[A-Za-z]:[\\/]|\\\\[^\\/\s"'`<>|？。，；：、）】]+[\\/][^\\/\s"'`<>|？。，；：、）】]+)[^\s"'`<>|？。，；：、）】]*/g
+const UNIX_TEXT_PATH = /(?<![`A-Za-z0-9_:/])\/(?:Users|home|private|tmp|var|opt|mnt|media|Volumes|root|etc|usr|srv|data|workspace)\/[^\s"'`<>|？。，；：、）】]*/g
+
+function trimPath(raw: string): string {
+  let end = raw
+  for (;;) {
+    if (/[.,;:!?]$/.test(end)) { end = end.slice(0, -1); continue }
+    const closing = end.at(-1) ?? ''
+    const opening = closing === ')' ? '(' : closing === ']' ? '[' : closing === '}' ? '{' : ''
+    if (opening && end.split(closing).length > end.split(opening).length) { end = end.slice(0, -1); continue }
+    return end
+  }
+}
+
+// The absolute local paths the user typed in prose, in order, trimmed of sentence punctuation, with
+// their offsets so the surrounding text stays exactly as written.
+export function absolutePaths(text: string): TextPath[] {
+  const found: TextPath[] = []
+  for (const pattern of [WINDOWS_TEXT_PATH, UNIX_TEXT_PATH]) {
+    for (const match of text.matchAll(pattern)) {
+      const start = match.index ?? 0
+      const path = trimPath(match[0])
+      if (path.length < 4) continue
+      found.push({ start, end: start + path.length, path })
+    }
+  }
+  return found.sort((a, b) => a.start - b.start || b.end - a.end)
+    .filter((each, index, all) => index === 0 || each.start >= all[index - 1]!.end)
+}
+
+// Folders a reply names, in code or in plain prose, the folder itself and the one above it: a
+// reply that read a file from a folder outside the project (a purchase folder on the desktop, say)
+// lets that file be found beside the folder it just named, without searching the whole disk.
 export function namedFolders(text: string): string[] {
   const folders: string[] = []
   const add = (raw: string) => {
@@ -82,6 +116,7 @@ export function namedFolders(text: string): string[] {
   }
   for (const match of text.matchAll(/`([^`\n]+)`/g)) add(match[1] ?? '')
   for (const match of text.matchAll(/\(file:\/\/[^)\s]+\)/g)) add(match[0].slice(1, -1))
+  for (const { path } of absolutePaths(text)) add(path)
   return [...new Set(folders)]
 }
 

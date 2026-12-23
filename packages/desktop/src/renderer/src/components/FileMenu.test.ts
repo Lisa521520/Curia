@@ -26,6 +26,13 @@ describe('FileMenuItems', () => {
     expect(html).toContain('将文件加入会话')
   })
 
+  it('offers to open a folder as a folder rather than as a text file', () => {
+    const directory: ResolvedFile = { path: '/repo/docs', relative: 'docs', root: '/repo', kind: 'directory' }
+    const html = renderToStaticMarkup(createElement(FileMenuItems, { scope, file: directory, inPanel: false, onClose: () => {} }))
+    expect(html).toContain('打开文件夹')
+    expect(html).not.toContain('在侧栏打开')
+  })
+
   it('does not offer to send a file when no conversation is available', () => {
     const html = renderToStaticMarkup(createElement(FileMenuItems, { scope: { conversationId: null, roots: ['/repo'] }, file, inPanel: true, onClose: () => {} }))
     expect(html).not.toContain('将文件加入会话')

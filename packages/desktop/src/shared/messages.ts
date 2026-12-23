@@ -2159,8 +2159,8 @@ export const MESSAGES = {
     "en": "File not found: {value1}"
   },
   "ChatMarkdown.preview": {
-    "zh": "预览 {value1}{value2}",
-    "en": "Preview {value1}{value2}"
+    "zh": "打开 {value1}{value2}",
+    "en": "Open {value1}{value2}"
   },
   "ChatMarkdown.showIn": {
     "zh": "在{FILE_MANAGER}中显示 {value2}",
@@ -4680,6 +4680,10 @@ export const MESSAGES = {
   "FileMenu.openInSidebar": {
     "zh": "在侧栏打开",
     "en": "Open in sidebar"
+  },
+  "FileMenu.openFolder": {
+    "zh": "打开文件夹",
+    "en": "Open folder"
   },
   "FileMenu.copyAbsolutePath": {
     "zh": "复制绝对路径",

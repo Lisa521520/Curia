@@ -2,7 +2,7 @@ import { t } from '../i18n'
 import { useCallback, useState, type ReactNode } from 'react'
 import type { ResolvedFile } from '@antumi/protocol'
 import { canOpenFile, canRevealFile } from '../desktop-bridge'
-import { copyFileText, FILE_MANAGER, openResolvedFile, revealResolvedFile, showResolvedFile } from '../file-actions'
+import { copyFileText, FILE_MANAGER, openChatFolder, openResolvedFile, revealResolvedFile, showResolvedFile } from '../file-actions'
 import type { FileScope } from '../file-tabs'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
 import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
@@ -17,7 +17,7 @@ export function FileMenuItems({ scope, file, line = null, inPanel = false, onClo
   const act = (action: () => void | Promise<void>) => { onClose(); void action() }
   return <>
     {inPanel && conversationId && <MenuItem label={t('FileQuotes.addFileToConversation')} icon={<ChatIcon />} onSelect={() => { onClose(); void quoteFileInChat(conversationId, fileQuoteText(file.path)) }} />}
-    {!inPanel && <MenuItem label={t('FileMenu.openInSidebar')} icon={<InspectorIcon />} onSelect={() => act(() => showResolvedFile(scope, file, line))} />}
+    {!inPanel && <MenuItem label={file.kind === 'directory' ? t('FileMenu.openFolder') : t('FileMenu.openInSidebar')} icon={<InspectorIcon />} onSelect={() => act(() => file.kind === 'directory' ? openChatFolder(scope, file.path) : showResolvedFile(scope, file, line))} />}
     <MenuItem label={t('FileMenu.copyAbsolutePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.path))} />
     {file.relative !== null && <MenuItem label={t('FileMenu.copyProjectRelativePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.relative ?? file.path))} />}
     {canRevealFile() && <MenuItem label={t('FileMenu.showIn', { FILE_MANAGER: FILE_MANAGER() })} icon={<FolderIcon />} onSelect={() => act(() => revealResolvedFile(file))} />}
