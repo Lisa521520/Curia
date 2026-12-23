@@ -4778,8 +4778,8 @@ export const MESSAGES = {
     "en": "Refresh files"
   },
   "FileTree.folderEmpty": {
-    "zh": "这个文件夹是空的。",
-    "en": "This folder is empty."
+    "zh": "文件夹为空。",
+    "en": "Empty folder."
   },
   "FileTree.projectFiles": {
     "zh": "项目文件",

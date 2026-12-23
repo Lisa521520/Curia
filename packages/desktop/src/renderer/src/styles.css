@@ -3366,7 +3366,9 @@ body.side-panel-resizing * {
 .file-tree-icon img { display: block; width: 16px; height: 16px; }
 .file-tree-name { overflow: hidden; text-overflow: ellipsis; }
 .file-tree-detail { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: right; }
-.file-tree-empty { padding: 8px; font-size: var(--chat-font-small, 12px); }
+/* A narrow tree is barely wider than the hint; balance any wrapped line so a lone final character
+   or word does not sit on a line of its own. */
+.file-tree-empty { padding: 8px; font-size: var(--chat-font-small, 12px); text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-ui-motion='on']) .file-tree-chevron, :root:not([data-ui-motion='on']) .file-fold-marker { transition: none; }
 }
