@@ -42,6 +42,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
   const [searchFailed, setSearchFailed] = useState(false)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
+  const filterInput = useRef<HTMLInputElement>(null)
   const query = filter.startsWith('?') ? filter.slice(1).trim() : null
 
   useEffect(() => { generation.current += 1; setListings({}); requested.current = { refresh, folders: new Set() } }, [key])
@@ -153,6 +154,7 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       <label className="file-tree-filter">
         <SearchIcon />
         <input
+          ref={filterInput}
           value={filter}
           aria-label={t('FileTree.filterFiles')}
           placeholder={t('FileTree.filterShort')}
@@ -201,7 +203,16 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
       {query !== null && searchFailed && <p className="file-tree-empty muted" role="alert">{t('FileTree.searchFailed')}</p>}
       {query === null && filter.trim() && shownRows.length === 0 && <div className="file-tree-empty file-tree-filter-empty muted">
         <span>{t('FileTree.noMatchesInExpandedFoldersStartWithTo')}</span>
-        <button type="button" className="link-button" onClick={() => setFilter(`?${filter.trim()}`)}>{t('FileTree.searchWholeProject')}</button>
+        <button type="button" className="link-button" onClick={() => {
+          setFilter(`?${filter.trim()}`)
+          // The button disappears with the hint; keep the caret in the filter so it can be edited
+          // or cleared with Escape straight away.
+          requestAnimationFrame(() => {
+            const input = filterInput.current
+            input?.focus()
+            input?.setSelectionRange(input.value.length, input.value.length)
+          })
+        }}>{t('FileTree.searchWholeProject')}</button>
       </div>}
     </div>
   </div>
