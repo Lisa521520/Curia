@@ -28,4 +28,5 @@
 .port-actions .menu { min-width: 0; }
 .port-confirm { box-sizing: border-box; max-width: min(300px, calc(100vw - 40px)); min-width: 0; overflow-wrap: anywhere; padding: 8px; display: flex; flex-direction: column; gap: 4px; font-size: var(--ui-secondary-size); }
 .port-confirm > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.port-problem { color: var(--danger); overflow-wrap: anywhere; }
+.port-problem { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 12px; color: var(--danger); overflow-wrap: anywhere; }
+.port-problem .link-button { margin: 0; font-size: var(--ui-secondary-size); }

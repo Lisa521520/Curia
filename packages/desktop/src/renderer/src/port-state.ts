@@ -1,10 +1,19 @@
 import { t } from './i18n'
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import type { Conversation, ListeningPort, PortList, RpcConnection, Task, Terminal } from '@antumi/protocol'
+import type { Conversation, ListeningPort, PortList, Task, Terminal } from '@antumi/protocol'
 import { perform, showBrowserTab, useCore } from './core-store'
 
 export const usePorts = create<{ list: PortList; loading: boolean }>()(() => ({ list: { ports: [], problem: null }, loading: true }))
+
+/**
+ * A failed scan keeps the ports found by earlier scans on screen; one transient error should not
+ * make listening services look as if they had been stopped. The problem is still reported beside
+ * them and the next scan or Retry clears it.
+ */
+export function portScanFailure(previous: PortList, error: unknown): PortList {
+  return { ports: previous.ports, problem: error instanceof Error ? error.message : String(error) }
+}
 
 // Poll only while the panel is visible, without overlapping OS scans or applying a disconnected reply.
 export function usePortPolling(): void {
@@ -25,7 +34,7 @@ export function usePortPolling(): void {
         const list = await rpc.call('ports.list', {})
         if (live) usePorts.setState({ list, loading: false })
       } catch (error) {
-        if (live) usePorts.setState({ list: { ports: [], problem: error instanceof Error ? error.message : String(error) }, loading: false })
+        if (live) usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
       }
       if (live) timer = setTimeout(() => { void poll() }, 2000)
     }
@@ -91,12 +100,19 @@ export async function stopPort(port: ListeningPort): Promise<boolean> {
   const stopped = await perform((rpc) => rpc.call('ports.stop', { sessionId: port.sessionId, pid: port.pid, startedAt: port.startedAt, port: port.port, address: port.address }))
   if (!stopped) return false
   // A process may take a moment to close its sockets; the next scan will show it until it does.
-  await refreshPorts(useCore.getState().rpc)
+  await refreshPortsNow()
   return true
 }
 
-async function refreshPorts(rpc: RpcConnection | null): Promise<void> {
-  if (!rpc) return
-  const list = await rpc.call('ports.list', {}).catch(() => null)
-  if (list && useCore.getState().rpc === rpc) usePorts.setState({ list, loading: false })
+/** Scan now instead of waiting for the next poll; used after stopping a service and by Retry. */
+export async function refreshPortsNow(): Promise<void> {
+  const rpc = useCore.getState().rpc
+  if (!rpc || !rpc.features.includes('ports')) return
+  usePorts.setState({ loading: true })
+  try {
+    const list = await rpc.call('ports.list', {})
+    if (useCore.getState().rpc === rpc) usePorts.setState({ list, loading: false })
+  } catch (error) {
+    if (useCore.getState().rpc === rpc) usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
+  }
 }

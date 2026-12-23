@@ -4,7 +4,7 @@ import { agentLabel } from '../labels'
 import { useCallback, useEffect, useState } from 'react'
 import type { ListeningPort } from '@antumi/protocol'
 import { setPortsMaximized, showTerminal, togglePortsPanel, useCore } from '../core-store'
-import { openPort, portGroups, portKey, portUrl, stopPort, usePorts } from '../port-state'
+import { openPort, portGroups, portKey, portUrl, refreshPortsNow, stopPort, usePorts } from '../port-state'
 import { ChatPicker } from './ChatPicker'
 import { CopyButton } from './CopyButton'
 import { Popover } from './Popover'
@@ -68,9 +68,11 @@ export function PortsPanel() {
       <div className="ports-panel-body"><div className="ports-toolbar"><ChatPicker label={t('PortsPanel.portScope')} placement="below" value={scope} placeholder={t('PortsPanel.allTasksAndConversations')} onChange={setScope} options={[{ value: 'all', label: t('PortsPanel.allTasksAndConversations') }, { value: 'current', label: section === 'tasks' ? t('PortsPanel.currentTask') : t('PortsPanel.currentConversation'), disabled: !current }]} />{loading && supported && <span className="muted">{t('PortsPanel.discovering')}</span>}</div>
         {!rpc ? <p className="inspector-empty muted">{t('PortsPanel.notConnected')}</p>
           : !supported ? <p className="inspector-empty muted">{t('PortsPanel.unsupported')}</p>
-            : list.problem ? <p className="port-problem" role="alert">{list.problem}</p>
-              : groups.length === 0 ? <><p className="inspector-empty muted">{loading ? t('PortsPanel.findingListeningPorts') : scopedEmpty ? t('PortsPanel.noPortsInScope') : t('PortsPanel.noListeningPortsFoundStartADevelopmentService')}</p>{scopedEmpty && <button type="button" className="link-button ports-show-all" onClick={() => setScope('all')}>{t('PortsPanel.showAllPorts')}</button>}</>
-                : groups.map((group) => <section key={group.id} className="port-group"><div className="port-group-title"><span>{group.title}</span>{group.conversation && <span className="port-owner"><AgentIcon agent={group.conversation.agent} />{agentLabel(group.conversation.agent)}</span>}</div>{group.ports.map((port) => <PortRow key={portKey(port)} port={port} />)}</section>)}
+            : <>{list.problem && <p className="port-problem" role="alert">{list.problem}<button type="button" className="link-button" disabled={loading} onClick={() => void refreshPortsNow()}>{t('Common.retry')}</button></p>}
+              {groups.length === 0
+                ? !list.problem && <><p className="inspector-empty muted">{loading ? t('PortsPanel.findingListeningPorts') : scopedEmpty ? t('PortsPanel.noPortsInScope') : t('PortsPanel.noListeningPortsFoundStartADevelopmentService')}</p>{scopedEmpty && <button type="button" className="link-button ports-show-all" onClick={() => setScope('all')}>{t('PortsPanel.showAllPorts')}</button>}</>
+                : groups.map((group) => <section key={group.id} className="port-group"><div className="port-group-title"><span>{group.title}</span>{group.conversation && <span className="port-owner"><AgentIcon agent={group.conversation.agent} />{agentLabel(group.conversation.agent)}</span>}</div>{group.ports.map((port) => <PortRow key={portKey(port)} port={port} />)}</section>)}</>
+            }
       </div>
     </aside>
   )

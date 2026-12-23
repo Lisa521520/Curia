@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createRpcClient, Task, type ListeningPort, type RpcConnection } from '@antumi/protocol'
-import { portGroups, portKey, portUrl, openPort, samePortTab } from './port-state'
+import { portGroups, portKey, portUrl, openPort, portScanFailure, refreshPortsNow, samePortTab, usePorts } from './port-state'
 import { setPortsMaximized, showBrowserTab, showTerminal, toggleBrowserPanel, togglePortsPanel, toggleTerminalPanel, useCore } from './core-store'
 
 const port: ListeningPort = { sessionId: 'session', pid: 123, startedAt: 'start', port: 3000, address: '127.0.0.1', command: 'node', canStop: true, terminalId: null, conversationId: null, taskId: null, label: null, cwd: '/project' }
@@ -30,6 +30,12 @@ describe('port presentation', () => {
     const task = Task.parse({ id: 'task', title: 'Login page', details: '', status: 'running', agent: 'claude', repos: [], dependsOn: [], createdAt: 0, updatedAt: 0 })
     const groups = portGroups([{ ...port, taskId: task.id }, { ...port, taskId: task.id, port: 8080 }, { ...port, sessionId: 'another' }], { task }, {}, [])
     expect(groups.map((each) => [each.title, each.ports.length])).toEqual([['Login page', 2], ['终端', 1]])
+  })
+
+  it('keeps the ports from the last successful scan when a scan fails', () => {
+    const previous = { ports: [{ ...port, label: 'Frontend' }], problem: null }
+    expect(portScanFailure(previous, new Error('scan timed out'))).toEqual({ ports: previous.ports, problem: 'scan timed out' })
+    expect(portScanFailure(previous, 'not available')).toEqual({ ports: previous.ports, problem: 'not available' })
   })
 })
 
@@ -91,5 +97,30 @@ describe('port panel navigation', () => {
     // The page opens under the ports it came from.
     expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, portsPanelOpen: true, utilityPanelOrder: ['ports', 'browser'] })
     expect(useCore.getState().error).toBeNull()
+  })
+
+  it('keeps known ports through a failed retry and replaces them after a successful one', async () => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: ['ports'], close() {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, connection: 'connected' })
+    usePorts.setState({ list: { ports: [port], problem: null }, loading: false })
+    const retry = refreshPortsNow()
+    const first = sent[0]
+    if (!first) throw new Error('no ports.list request')
+    expect(first.method).toBe('ports.list')
+    expect(usePorts.getState()).toMatchObject({ loading: true, list: { ports: [port] } })
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: first.id, error: { code: -32000, message: 'scan failed' } }))
+    await retry
+    expect(usePorts.getState().loading).toBe(false)
+    expect(usePorts.getState().list.ports).toEqual([port])
+    expect(usePorts.getState().list.problem).toBeTruthy()
+    const again = refreshPortsNow()
+    const second = sent[1]
+    if (!second) throw new Error('no second ports.list request')
+    const next = { ...port, port: 5173, label: 'Frontend' }
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: second.id, result: { ports: [next], problem: null } }))
+    await again
+    expect(usePorts.getState()).toMatchObject({ loading: false, list: { ports: [next], problem: null } })
   })
 })
