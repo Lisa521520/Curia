@@ -126,6 +126,13 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     } else if (row.kind === 'file') onOpen(resolved(row))
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Escape on a row clears the filter and returns to the filter, like Escape in the field.
+    if (event.key === 'Escape' && filter) {
+      event.preventDefault(); event.stopPropagation()
+      setFilter('')
+      filterInput.current?.focus()
+      return
+    }
     const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('.file-tree-row') ?? [])]
     const index = buttons.findIndex((button) => button === document.activeElement)
     const row = shownRows[index]
