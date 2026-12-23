@@ -131,6 +131,8 @@ export function FileTree({ scope, roots, expanded, active, reveal, refresh, onTo
     const row = shownRows[index]
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      // Up from the first row returns to the filter, closing the loop with its ArrowDown.
+      if (event.key === 'ArrowUp' && index <= 0) { filterInput.current?.focus(); return }
       buttons[Math.max(0, Math.min(buttons.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()

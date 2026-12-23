@@ -4762,8 +4762,8 @@ export const MESSAGES = {
     "en": "Filter files"
   },
   "FileTree.filterHint": {
-    "zh": "筛选已展开的文件；以 ? 开头搜索整个项目",
-    "en": "Filter expanded files; start with ? to search the whole project"
+    "zh": "筛选已展开的文件；以 ? 开头搜索整个项目。按 ↓ 进入文件树，第一行按 ↑ 回到这里",
+    "en": "Filter expanded files; start with ? to search the whole project. Press Down to enter the tree, Up from its first row to return here"
   },
   "FileTree.filterShort": {
     "zh": "筛选",
