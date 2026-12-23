@@ -309,7 +309,9 @@ export function matchingSettingsSections(query: string): readonly Section[] {
     .some((text) => text?.toLowerCase().includes(needle)))
 }
 
-const keepDraftSections = new Set(['model-providers', 'agent-proxy'])
+// Any visited section may hold local edits (an account key, a phone port or extra hosts), not only
+// providers and proxy. Keep it mounted until the settings window itself closes.
+export const settingsDraftSections: ReadonlySet<string> = new Set(SECTIONS.map((section) => section.id))
 
 export function SettingsPage() {
   const open = useCore((s) => s.settingsOpen)
@@ -331,7 +333,7 @@ export function SettingsPage() {
   const active = sections.find((section) => section.id === activeId) ?? sections[0]!
   const matches = matchingSettingsSections(query).filter((section) => sections.includes(section))
   const noMatches = query.trim() !== '' && matches.length === 0
-  useEffect(() => { if (keepDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
+  useEffect(() => { if (settingsDraftSections.has(active.id)) setVisited((old) => old.includes(active.id) ? old : [...old, active.id]) }, [active.id])
   useEffect(() => {
     if (!open) {
       setQuery('')

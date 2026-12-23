@@ -9,7 +9,7 @@ import { setSettingsOpen, useCore } from '../core-store'
 import { useBackendLocation } from '../backend-location-state'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { generalTabForSearch, matchingSettingsSections, settingsSearchTarget, SettingsPage } from './SettingsPage'
+import { generalTabForSearch, matchingSettingsSections, settingsDraftSections, settingsSearchTarget, SettingsPage } from './SettingsPage'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -79,6 +79,10 @@ describe('Lite settings', () => {
     expect(page).toContain('历史会话')
     expect(page).toContain('键盘快捷键')
     expect(navigation).not.toContain('settings-group-title')
+  })
+
+  it('keeps every visited section mounted for unsaved account, phone and provider drafts', () => {
+    for (const [id] of categories) expect(settingsDraftSections.has(id)).toBe(true)
   })
 
   it('matches group names, full row labels and keywords without opening their sections', () => {

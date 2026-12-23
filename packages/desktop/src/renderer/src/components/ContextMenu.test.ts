@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { generate, parse, walk } from 'css-tree'
 import { describe, expect, it, vi } from 'vitest'
-import { liftMenuPopover, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu } from './ContextMenu'
+import { closeMenuForTab, liftMenuPopover, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu } from './ContextMenu'
 
 function menuElement({ isConnected = true, open = false } = {}) {
   return {
@@ -13,6 +13,26 @@ function menuElement({ isConnected = true, open = false } = {}) {
     hidePopover: vi.fn(() => { open = false })
   }
 }
+
+describe('menu Tab handling', () => {
+  it.each([false, true])('closes the menu and returns focus to its opener (shiftKey=%s)', (shiftKey) => {
+    const preventDefault = vi.fn()
+    const focus = vi.fn()
+    const close = vi.fn()
+    expect(closeMenuForTab({ key: 'Tab', shiftKey, preventDefault }, { focus }, close)).toBe(true)
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('leaves every other key to the menu’s arrow and Escape handling', () => {
+    const preventDefault = vi.fn()
+    const close = vi.fn()
+    expect(closeMenuForTab({ key: 'ArrowDown', preventDefault }, null, close)).toBe(false)
+    expect(preventDefault).not.toHaveBeenCalled()
+    expect(close).not.toHaveBeenCalled()
+  })
+})
 
 describe('liftMenuPopover', () => {
   it('shows a connected menu as a manual popover and hides it on cleanup', () => {

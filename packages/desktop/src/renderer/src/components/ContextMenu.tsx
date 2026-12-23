@@ -90,6 +90,16 @@ function focusedMenuItems(root: HTMLElement): HTMLElement[] {
   return [...(menu && root.contains(menu) ? menu : root).querySelectorAll<HTMLElement>(ITEMS)]
 }
 
+// Tab must not strand focus behind an open menu. Both directions return to the control that opened
+// it, just as Escape does; the next Tab then proceeds through the page's normal order.
+export function closeMenuForTab(event: { key: string; shiftKey?: boolean; preventDefault(): void }, opener: { focus(options?: { preventScroll?: boolean }): void } | null, close: () => void): boolean {
+  if (event.key !== 'Tab') return false
+  event.preventDefault()
+  opener?.focus({ preventScroll: true })
+  close()
+  return true
+}
+
 // A menu at a point: the pointer for a right-click, or under a button with `align: 'end'`; with
 // `above`, over the point, as for a control at the bottom whose menu should not cover what is below.
 // Keeps the host's DOM ancestry so the menu can be used inside a modal dialog. Lifting it to the
@@ -163,6 +173,7 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       if (outside(event) && (!scrollers || scrollers.has(event.target))) onClose()
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (closeMenuForTab(event, opener instanceof HTMLElement ? opener : null, () => closeMenu.current())) return
       const top = topKeyboardOverlay()
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && panel.current && top && panel.current.contains(top)) {
         event.preventDefault()

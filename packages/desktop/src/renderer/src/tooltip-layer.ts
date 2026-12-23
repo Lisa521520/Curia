@@ -3,6 +3,20 @@
 type Rect = { left: number; top: number; right: number; bottom: number; width: number; height: number }
 type Size = { width: number; height: number }
 
+type DescribedElement = Pick<HTMLElement, 'getAttribute' | 'setAttribute' | 'removeAttribute'>
+
+export function addTooltipDescription(tooltipId: string, target: DescribedElement): void {
+  const ids = new Set((target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean))
+  ids.add(tooltipId)
+  target.setAttribute('aria-describedby', [...ids].join(' '))
+}
+
+export function removeTooltipDescription(tooltipId: string, target: DescribedElement): void {
+  const ids = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id && id !== tooltipId)
+  if (ids.length) target.setAttribute('aria-describedby', ids.join(' '))
+  else target.removeAttribute('aria-describedby')
+}
+
 export function tooltipPosition(anchor: Rect, tip: Size, viewport: Size, side = '', align = ''): { left: number; top: number } {
   const gap = 6
   const margin = 4
@@ -31,6 +45,7 @@ export function startTooltipLayer(): () => void {
   tooltip.className = 'global-tooltip'
   tooltip.setAttribute('popover', 'manual')
   tooltip.setAttribute('role', 'tooltip')
+  tooltip.id = 'curia-global-tooltip'
   tooltip.setAttribute('aria-hidden', 'true')
   document.body.append(tooltip)
   root.setAttribute('data-tooltip-layer', '')
@@ -57,8 +72,10 @@ export function startTooltipLayer(): () => void {
     watch = null
     detachWatch?.disconnect()
     detachWatch = null
+    if (active) removeTooltipDescription(tooltip.id, active)
     active = null
     keyboard = false
+    tooltip.setAttribute('aria-hidden', 'true')
     if (tooltip.matches(':popover-open')) tooltip.hidePopover()
   }
   function update() {
@@ -86,6 +103,8 @@ export function startTooltipLayer(): () => void {
       tooltip.textContent = target.dataset.tooltip!
       tooltip.dataset.multiline = target.classList.contains('chat-pinned-command') ? 'true' : 'false'
       try { tooltip.showPopover() } catch { hide(); return }
+      addTooltipDescription(tooltip.id, target)
+      tooltip.setAttribute('aria-hidden', 'false')
       update()
       if (active !== target || !tooltip.matches(':popover-open')) return
       watch = new MutationObserver(update)
