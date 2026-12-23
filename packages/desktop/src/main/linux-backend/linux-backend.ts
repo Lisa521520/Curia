@@ -89,7 +89,8 @@ const TIDY_SCRIPT = [
   'tidy "$3/node" "$2"'
 ].join('\n')
 
-const Started = z.object({ start: z.array(z.enum(['daemon', 'core'])) })
+const Started = z.object({ start: z.array(z.enum(['daemon', 'core'])), leaseToken: z.string().optional(), coreStarting: z.boolean().optional() })
+const Finished = z.object({ finished: z.boolean() })
 const Endpoint = z.object({ endpoint: CoreEndpoint.nullable(), coreRunning: z.boolean().optional() })
 const Check = z.object({ node: z.string(), arch: z.string(), pty: z.union([z.literal(true), z.string()]) })
 
@@ -205,35 +206,42 @@ export async function ensureLinuxBackend(options: LinuxBackendOptions): Promise<
 
   const prepared = await control(target, place, Started, ['prepare', options.version, options.archive.sha256, ...(options.keepNewer ? ['--keep-newer'] : [])])
   if (!prepared.answer) return { ok: false, problem: { kind: 'start', detail: said(prepared.result) } }
+  const leaseToken = prepared.answer.leaseToken
   try {
-    for (const name of prepared.answer.start) await launchLinuxBackend(target, place, name, options.archive.sha256)
-  } catch (error) {
-    return { ok: false, problem: { kind: 'start', detail: String(error) } }
-  }
-
-  const launched = Date.now()
-  const until = launched + (options.startWaitMs ?? START_WAIT_MS)
-  const log = `${place.home}/.antumi-lite/logs/core.log${options.where ?? ''}`
-  let pollMs = FIRST_POLL_MS
-  for (;;) {
-    const { answer } = await control(target, place, Endpoint, ['endpoint'])
-    if (answer?.endpoint) {
-      if (answer.endpoint.buildId === options.archive.sha256) {
-        // After the start, so what was just asked to leave has left; nothing depends on it.
-        await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version, `${place.home}/.antumi-lite`])
-        return { ok: true, endpoint: answer.endpoint }
-      }
-      // prepare may have failed to retire an older core, or could not identify it. That core is
-      // not this archive's endpoint: reusing it would strand the app on the old backend forever.
-      if (!prepared.answer.start.includes('core')) {
-        return { ok: false, problem: { kind: 'start', detail: `running core is not backend ${options.archive.sha256.slice(0, 12)} and was not replaced; see ${log}` } }
-      }
+    try {
+      for (const name of prepared.answer.start) await launchLinuxBackend(target, place, name, options.archive.sha256)
+    } catch (error) {
+      return { ok: false, problem: { kind: 'start', detail: String(error) } }
     }
-    // Only the core started here: one left running from before may be another build's.
-    const gone = prepared.answer.start.includes('core') && answer?.coreRunning === false && Date.now() - launched >= (options.exitGraceMs ?? EXIT_GRACE_MS)
-    if (gone) return { ok: false, problem: { kind: 'start', detail: `core exited before it listened; see ${log}` } }
-    if (Date.now() >= until) return { ok: false, problem: { kind: 'start', detail: `core did not come up; see ${log}` } }
-    await sleep(pollMs)
-    pollMs = nextPollDelayMs(pollMs)
+
+    const launched = Date.now()
+    const until = launched + (options.startWaitMs ?? START_WAIT_MS)
+    const log = `${place.home}/.antumi-lite/logs/core.log${options.where ?? ''}`
+    let pollMs = FIRST_POLL_MS
+    for (;;) {
+      const { answer } = await control(target, place, Endpoint, ['endpoint'])
+      if (answer?.endpoint) {
+        if (answer.endpoint.buildId === options.archive.sha256) {
+          // After the start, so what was just asked to leave has left; nothing depends on it.
+          await target.run(['/bin/sh', '-c', TIDY_SCRIPT, 'sh', folder, MANAGED_NODE.version, `${place.home}/.antumi-lite`])
+          return { ok: true, endpoint: answer.endpoint }
+        }
+        // prepare may have failed to retire an older core, or could not identify it. That core is
+        // not this archive's endpoint: reusing it would strand the app on the old backend forever.
+        if (!prepared.answer.start.includes('core')) {
+          return { ok: false, problem: { kind: 'start', detail: `running core is not backend ${options.archive.sha256.slice(0, 12)} and was not replaced; see ${log}` } }
+        }
+      }
+      // Only the core started here: one left running from before may be another build's.
+      const gone = prepared.answer.start.includes('core') && answer?.coreRunning === false && Date.now() - launched >= (options.exitGraceMs ?? EXIT_GRACE_MS)
+      if (gone) return { ok: false, problem: { kind: 'start', detail: `core exited before it listened; see ${log}` } }
+      if (Date.now() >= until) return { ok: false, problem: { kind: 'start', detail: `core did not come up; see ${log}` } }
+      await sleep(pollMs)
+      pollMs = nextPollDelayMs(pollMs)
+    }
+  } finally {
+    // A waiter never receives the owner's token and therefore cannot release its lease. Failure
+    // to contact the control process is left to the lease TTL rather than masking this result.
+    if (leaseToken) await control(target, place, Finished, ['finish-core', options.archive.sha256, leaseToken]).catch(() => null)
   }
 }

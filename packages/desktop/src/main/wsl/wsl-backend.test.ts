@@ -92,7 +92,7 @@ function distro(over: (call: Call) => Reply | undefined = () => undefined) {
     if (program === NODE && args[0] === '--version') return { stdout: 'v24.21.0\n' }
     if (program === '/bin/sh' && args[1] === 'test -f "$1"') return { code: 1 }
     if (program === NODE && args[1] === 'check') return { stdout: '{"node":"v24.21.0","arch":"x64","pty":true}\n' }
-    if (program === NODE && args[1] === 'prepare') return { stdout: '{"start":["daemon","core"]}\n' }
+    if (program === NODE && args[1] === 'prepare') return { stdout: '{"start":["daemon","core"],"leaseToken":"lease-token"}\n' }
     if (program === NODE && args[1] === 'endpoint') return { stdout: `${JSON.stringify({ endpoint: { port: 4100, token: 't', pid: 9, protocolVersion: 1, version: '1.2.3', buildId: ARCHIVE_SHA } })}\n` }
     return undefined
   })
@@ -205,9 +205,37 @@ describe('ensureWslBackend', () => {
     expect(launches[0]?.env).toEqual({ PATH: LOGIN_PATH, ANTUMI_HOME: '/home/me/.antumi-lite', ANTUMI_MCP_JS: `/home/me/.antumi-lite/backend/${folder}/mcp.mjs`, ANTUMI_BACKEND_BUILD: packed.sha256 })
 
     // Other builds' folders are cleared once core answers, this one's named to be kept.
-    const tidy = calls.at(-1)
+    const tidy = calls.findLast((call) => call.argv[2]?.includes('/proc/[0-9]*/cmdline'))
     expect(tidy?.argv[2]).toContain('/proc/[0-9]*/cmdline')
     expect(tidy?.argv.slice(3)).toEqual(['sh', folder, MANAGED_NODE.version, '/home/me/.antumi-lite'])
+    const finished = calls.find((call) => call.argv[2] === 'finish-core')
+    expect(finished?.argv.slice(1)).toEqual([`/home/me/.antumi-lite/backend/${folder}/backend-control.mjs`, 'finish-core', packed.sha256, 'lease-token'])
+  })
+
+  it('launches one core when concurrent ensures share a backend lease', async () => {
+    let prepares = 0
+    const simultaneous = distro((call) => {
+      if (call.argv[2] !== 'prepare') return undefined
+      const owner = prepares++ === 0
+      return { stdout: `${JSON.stringify(owner ? { start: ['daemon', 'core'], leaseToken: 'owner-token' } : { start: [], coreStarting: true })}\n` }
+    })
+    const results = await Promise.all([
+      ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: archive(), host: simultaneous.host }),
+      ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: archive(), host: simultaneous.host })
+    ])
+    expect(results.every((result) => result.ok)).toBe(true)
+    expect(simultaneous.calls.filter((call) => call.launching && call.argv[4] === 'core')).toHaveLength(1)
+    expect(simultaneous.calls.filter((call) => call.argv[2] === 'finish-core' && call.argv.at(-1) === 'owner-token')).toHaveLength(1)
+  })
+
+  it('releases its lease when launching core fails', async () => {
+    const failing = distro((call) => (call.launching && call.argv[4] === 'core' ? { code: 1, stderr: 'cannot launch' } : undefined))
+    const packed = archive()
+    const started = await ensureWslBackend({ distro: 'Ubuntu', version: '1.2.3', archive: packed, host: failing.host })
+    expect(started.ok).toBe(false)
+    const finishes = failing.calls.filter((call) => call.argv[2] === 'finish-core')
+    expect(finishes).toHaveLength(1)
+    expect(finishes[0]?.argv.slice(-2)).toEqual([packed.sha256, 'lease-token'])
   })
 
   it('leaves a whole install as it is and starts nothing a current backend does not need', async () => {

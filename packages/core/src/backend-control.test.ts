@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { WebSocketServer } from 'ws'
 import { antumiPaths, writeCoreEndpoint } from '@antumi/protocol/node'
-import { BACKEND_CONTROL_USAGE, backendControl, coreRuns } from './backend-control'
+import { BACKEND_CONTROL_USAGE, backendControl, coreRuns, type BackendControlOptions } from './backend-control'
 
 let home = ''
 const cleanup: (() => unknown)[] = []
@@ -63,10 +63,64 @@ async function fakeDaemon(version: string, buildId?: string): Promise<void> {
   cleanup.push(() => new Promise((resolve) => server.close(() => resolve(undefined))))
 }
 
+async function prepareAnswer(buildId: string, options: Omit<BackendControlOptions, 'home'> = {}) {
+  const outcome = await backendControl(['prepare', '2.0.0', buildId], { ...options, home })
+  if (!('answer' in outcome) || !('start' in outcome.answer)) throw new Error('prepare did not answer')
+  return outcome.answer
+}
+
 describe('backendControl', () => {
   it('names what to start', async () => {
     expect(await backendControl(['prepare', '2.0.0'], { home })).toEqual({ answer: { start: ['daemon', 'core'] } })
-    expect(await backendControl(['prepare', '2.0.0', 'archive-b'], { home })).toEqual({ answer: { start: ['daemon', 'core'] } })
+    const targeted = await prepareAnswer('archive-b', { coreRunning: async () => false })
+    expect(targeted.start).toEqual(['daemon', 'core'])
+    expect(targeted.leaseToken).toEqual(expect.any(String))
+  })
+
+  it('gives only one concurrent prepare permission to launch core', async () => {
+    const answers = await Promise.all(Array.from({ length: 8 }, () => prepareAnswer('archive-concurrent', { coreRunning: async () => false })))
+    const owners = answers.filter((answer) => answer.start.includes('core'))
+    const waiters = answers.filter((answer) => !answer.start.includes('core'))
+    expect(owners).toHaveLength(1)
+    expect(owners[0]?.leaseToken).toEqual(expect.any(String))
+    expect(waiters).toHaveLength(7)
+    for (const waiter of waiters) {
+      expect(waiter.coreStarting).toBe(true)
+      expect(waiter.leaseToken).toBeUndefined()
+    }
+  })
+
+  it('does not mistake a concurrent lease with a later timestamp for an expired one', async () => {
+    let now = 2_000
+    const options = { coreRunning: async () => false, now: () => now }
+    expect((await prepareAnswer('archive-clock', options)).start).toContain('core')
+    now = 1_000
+    expect((await prepareAnswer('archive-clock', options)).coreStarting).toBe(true)
+  })
+
+  it('recovers an abandoned lease after its TTL without letting its old token delete the replacement', async () => {
+    let now = 10_000
+    const options = { coreRunning: async () => false, now: () => now, leaseTtlMs: 50 }
+    const first = await prepareAnswer('archive-ttl', options)
+    if (!first.leaseToken) throw new Error('first prepare did not acquire the lease')
+    now += 49
+    expect((await prepareAnswer('archive-ttl', options)).coreStarting).toBe(true)
+    now += 2
+    const replacement = await prepareAnswer('archive-ttl', options)
+    if (!replacement.leaseToken) throw new Error('expired lease was not recoverable')
+    expect(replacement.leaseToken).not.toBe(first.leaseToken)
+    expect(await backendControl(['finish-core', 'archive-ttl', first.leaseToken], { home })).toEqual({ answer: { finished: false } })
+    expect((await prepareAnswer('archive-ttl', options)).coreStarting).toBe(true)
+    expect(await backendControl(['finish-core', 'archive-ttl', replacement.leaseToken], { home })).toEqual({ answer: { finished: true } })
+  })
+
+  it('waits for a target core already loading without creating a competing lease', async () => {
+    await fakeDaemon('2.0.0', 'archive-loading')
+    const waiting = await prepareAnswer('archive-loading', { coreRunning: async () => true })
+    expect(waiting).toEqual({ start: [], coreStarting: true })
+    const later = await prepareAnswer('archive-loading', { coreRunning: async () => false })
+    expect(later.start).toContain('core')
+    expect(later.leaseToken).toEqual(expect.any(String))
   })
 
   it('names a daemon to start once an older one left, or when none runs', async () => {
@@ -128,7 +182,7 @@ describe('backendControl', () => {
   })
 
   it('refuses anything else', async () => {
-    for (const args of [[], ['prepare'], ['prepare', ''], ['prepare', '1', '2', '3'], ['prepare', '--keep-newer'], ['endpoint', '--keep-newer'], ['replace-daemon'], ['replace-daemon', '1', '2', '3'], ['endpoint', 'x'], ['check', 'x'], ['start']]) {
+    for (const args of [[], ['prepare'], ['prepare', ''], ['prepare', '1', '2', '3'], ['prepare', '--keep-newer'], ['endpoint', '--keep-newer'], ['replace-daemon'], ['replace-daemon', '1', '2', '3'], ['finish-core'], ['finish-core', 'build'], ['finish-core', 'build', 'token', 'extra'], ['endpoint', 'x'], ['check', 'x'], ['start']]) {
       expect(await backendControl(args, { home })).toEqual({ usage: BACKEND_CONTROL_USAGE })
     }
   })
