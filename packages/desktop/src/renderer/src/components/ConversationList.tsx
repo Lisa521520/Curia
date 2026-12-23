@@ -233,6 +233,16 @@ export function ConversationList() {
     setMenu({ id, at: { x: bounds.left + 12, y: bounds.bottom, origin: event.currentTarget } })
   }
 
+  // Renaming replaces the row button with an in-place input; when that input finishes, put the
+  // keyboard back on the row (now showing the saved title) rather than on the page body.
+  const finishRename = (id: string) => {
+    setRenamingId(null)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      window.document.querySelector<HTMLElement>(`#sidebar-conversations [data-conversation-id="${CSS.escape(id)}"], #sidebar-conversations [data-discussion-id="${CSS.escape(id)}"], #sidebar-conversations [data-task-id="${CSS.escape(id)}"]`)?.focus()
+    }))
+  }
+
   // heading: what the group the row is listed under is named after (its primary project, its agent).
   const conversationRow = (conversation: Conversation, heading: GroupHeading) => {
     const compactLabel = `${maskedCredentialTitle(conversation.title)} · ${rowStatusText(conversation, Boolean(unseen[conversation.id]))}`
@@ -242,7 +252,7 @@ export function ConversationList() {
           <ConversationMark conversation={conversation} />
           <span className="conversation-row-title">
             <ConversationIdentity profile={conversation.profile} />
-            <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={(title) => void renameConversation(conversation.id, title)} onDone={() => setRenamingId(null)} />
+            <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={(title) => void renameConversation(conversation.id, title)} onDone={() => finishRename(conversation.id)} />
           </span>
           <span className="task-row-meta" data-source={Boolean(conversation.source) || undefined}><ConversationMeta conversation={conversation} heading={heading} /></span>
         </div>
@@ -284,7 +294,7 @@ export function ConversationList() {
       {renamingId === discussion.id
         ? <div className="task-row conversation-row" data-renaming>
           <DiscussionMark discussion={discussion} />
-          <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(discussion.id, title)} onDone={() => setRenamingId(null)} />
+          <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(discussion.id, title)} onDone={() => finishRename(discussion.id)} />
           <span className="task-row-meta"><DiscussionMeta discussion={discussion} heading={heading} /></span>
         </div>
         : <button
@@ -317,7 +327,7 @@ export function ConversationList() {
         ? <div className="task-row conversation-row" data-renaming>
           <TaskMark task={task} conversation={conversation} />
           <span className="conversation-row-title">
-            <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={() => setRenamingId(null)} />
+            <TitleEditor title={task.title} label={t('NewTaskDialog.taskTitle')} onSave={(title) => saveTaskText(task.id, 'title', title)} onDone={() => finishRename(task.id)} />
           </span>
           <span className="task-row-meta"><TaskMeta task={task} conversation={conversation} heading={heading} /></span>
         </div>

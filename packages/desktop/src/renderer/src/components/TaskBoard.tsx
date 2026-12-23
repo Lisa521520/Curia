@@ -106,7 +106,15 @@ export function TaskBoard() {
       appearance={appearance}
       renaming={renamingId === task.id}
       menuOpen={menu?.id === task.id}
-      onRenamed={() => setRenamingId(null)}
+      onRenamed={() => {
+        setRenamingId(null)
+        // The inline title input replaces the title button; return focus to the title after it
+        // closes instead of leaving it on the page body.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (window.document.activeElement !== window.document.body) return
+          window.document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(task.id)}"] .task-card-title`)?.focus()
+        }))
+      }}
       onMenu={(at) => setMenu({ id: task.id, at })}
     />
   )
