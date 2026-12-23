@@ -128,6 +128,24 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   const [opener] = useState(() => document.activeElement)
   const closeMenu = useRef(onClose)
   closeMenu.current = onClose
+  const picked = useRef(false)
+  const returnTo = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    returnTo.current = trigger?.isConnected ? trigger
+      : opener instanceof HTMLElement && opener.isConnected && opener !== document.body ? opener
+        : at.origin instanceof HTMLElement && at.origin.isConnected ? at.origin : null
+  })
+  // A menu item that copies, pins or otherwise leaves the page in place removes the focused item
+  // with the menu; give the keyboard back to the row/button that opened it instead of the page body.
+  useEffect(() => () => {
+    if (!picked.current) return
+    picked.current = false
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      const target = returnTo.current
+      if (target?.isConnected) target.focus({ preventScroll: true })
+    }))
+  }, [])
   const safeWidth = width === undefined ? undefined : Math.min(width, Math.max(0, document.documentElement.clientWidth - 2 * EDGE))
   const host = menuPortalHost(anchor ?? trigger ?? at.origin, document.body)
   const origin = scrollBoundary ?? anchor ?? trigger ?? at.origin
@@ -220,6 +238,7 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       role="menu"
       aria-label={label}
       style={{ left: place.x, top: place.y, width: safeWidth, minWidth: safeWidth, maxWidth: safeWidth }}
+      onClickCapture={() => { picked.current = true }}
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation() }}
     >
       {children}
