@@ -6,6 +6,7 @@ import type { GitAction, GitBranch, GitCommit, GitComparison, GitDetail, GitHist
 import { checkGitOperation, gitTargetKey, RpcError, trackedBranch } from '@antumi/protocol'
 import { perform, openGit, openTerminal, useCore } from '../core-store'
 import { gitGraph } from '../git-graph'
+import { gitHistoryView, shownGitHistory, type GitHistoryPage } from '../git-history-page'
 import { commitRefs } from '../git-refs'
 import { GitBranchTree } from './GitBranchTree'
 import { GitLayout } from './GitLayout'
@@ -304,8 +305,9 @@ function ConflictRow({ target, directory, file, disabled, resolve }: { target: G
 function History({ target, gitRef, query, refreshKey, remotes, selected, hasHead, pick, actions }: { target: GitTarget; gitRef: string; query: string; refreshKey: string; remotes: readonly string[]; selected: string | null; hasHead: boolean; pick: (sha: string) => void; actions: (commit: GitCommit, close: () => void) => ReactNode }) {
   const rpc = useCore((s) => s.rpc)
   const [menu, setMenu] = useState<{ commit: GitCommit; at: MenuPoint } | null>(null)
-  const key = `${gitRef}:${query}:${refreshKey}`
-  const [page, setPage] = useState<{ key: string; history: GitHistory } | null>(null)
+  const view = gitHistoryView(gitRef, query)
+  const requestKey = `${view}:${refreshKey}`
+  const [page, setPage] = useState<GitHistoryPage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -313,22 +315,24 @@ function History({ target, gitRef, query, refreshKey, remotes, selected, hasHead
   useEffect(() => {
     const sequence = ++request.current
     setBusy(true); setError(null)
-    void rpc?.call('git.history', { ...target, ref: gitRef, query }).then((history) => { if (sequence === request.current) setPage({ key, history }) }, (error: unknown) => { if (sequence === request.current) setError(error instanceof Error ? error.message : String(error)) }).finally(() => { if (sequence === request.current) setBusy(false) })
+    void rpc?.call('git.history', { ...target, ref: gitRef, query }).then((history) => { if (sequence === request.current) setPage({ request: requestKey, view, history }) }, (error: unknown) => { if (sequence === request.current) setError(error instanceof Error ? error.message : String(error)) }).finally(() => { if (sequence === request.current) setBusy(false) })
     return () => { request.current++ }
-  }, [rpc, key, retry])
-  const history = page?.key === key ? page.history : null
+  }, [rpc, requestKey, retry])
+  // A refresh of the same ref and search keeps the old list until the new page arrives; changing
+  // the branch or search hides it at once, since that page answers a different question.
+  const history = shownGitHistory(page, view)
   const more = async () => {
     if (!rpc || !history || history.next === null || busy) return
     const sequence = request.current
     setBusy(true); setError(null)
     try {
       const next = await rpc.call('git.history', { ...target, ref: gitRef, query, offset: history.next, tips: history.tips })
-      if (sequence === request.current) setPage({ key, history: { ...next, commits: [...history.commits, ...next.commits] } })
+      if (sequence === request.current) setPage({ request: requestKey, view, history: { ...next, commits: [...history.commits, ...next.commits] } })
     } catch (error) { if (sequence === request.current) setError(error instanceof Error ? error.message : String(error)) }
     finally { if (sequence === request.current) setBusy(false) }
   }
   const graph = gitGraph(history?.commits ?? [])
-  return <div className="git-history-list"><div className="git-history-columns" aria-hidden="true"><span className="git-commit-subject">{t('GitPage.commitColumn')}</span><span className="git-commit-author">{t('GitPage.authorColumn')}</span><span className="git-commit-date">{t('GitPage.dateColumn')}</span></div><ReadState error={error} retry={() => setRetry((n) => n + 1)}>
+  return <div className="git-history-list" aria-busy={busy || undefined}><div className="git-history-columns" aria-hidden="true"><span className="git-commit-subject">{t('GitPage.commitColumn')}</span><span className="git-commit-author">{t('GitPage.authorColumn')}</span><span className="git-commit-date">{t('GitPage.dateColumn')}</span></div><ReadState error={error} retry={() => setRetry((n) => n + 1)}>
     {history?.commits.map((commit, index) => <button key={commit.sha} className="git-commit-row" data-selected={selected === commit.sha || undefined} onClick={() => pick(commit.sha)}
       onContextMenu={(event) => { event.preventDefault(); setMenu({ commit, at: menuPoint(event) }) }}
       onKeyDown={(event) => {
@@ -343,7 +347,7 @@ function History({ target, gitRef, query, refreshKey, remotes, selected, hasHead
       <span className="git-commit-author muted" title={commit.author}>{commit.author}</span><time className="git-commit-date muted" dateTime={commit.date} title={new Date(commit.date).toLocaleString(getLocale())}>{new Date(commit.date).toLocaleDateString(getLocale())}</time>
     </button>)}
     {!busy && history?.commits.length === 0 && <p className="git-message muted">{t(!query && gitRef === 'HEAD' && !hasHead ? 'GitInspector.noCommitsYet' : 'GitInspector.noMatchingCommits')}</p>}
-    {busy && <p className="git-message muted">{t('GitInspector.loadingHistory')}</p>}
+    {busy && !history && <p className="git-message muted">{t('GitInspector.loadingHistory')}</p>}
     {history?.next !== null && history && <button className="button git-load-more" disabled={busy} onClick={() => void more()}>{t('GitInspector.loadMore')}</button>}
     {menu && <ContextMenu at={menu.at} label={t('GitInspector.commitActions')} onClose={() => setMenu(null)}>{actions(menu.commit, () => setMenu(null))}</ContextMenu>}
   </ReadState></div>
