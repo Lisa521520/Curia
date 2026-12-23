@@ -124,6 +124,7 @@ describe('TerminalService', () => {
     const first = await service.open(root)
     const second = await service.open(root)
     const third = await service.open(root)
+    daemon.exited.set(first.sessionId, 0)
     await service.kill(first.id)
     expect(daemon.killed).toEqual([first.sessionId])
     service.handleExit(second.sessionId)
@@ -161,8 +162,9 @@ describe('TerminalService', () => {
     // A tab closed while its command runs ends the wait too.
     const closed = await service.run('conv-1', root, 'pnpm test', { purpose: 'check' })
     const waiting = service.waitForExit(closed.id)
+    daemon.exited.set(closed.sessionId, 0)
     await service.kill(closed.id)
-    expect(await waiting).toBeNull()
+    expect(await waiting).toBe(0)
   })
 
   it('lets a conversation reach only the terminals it opened', async () => {
@@ -206,6 +208,28 @@ describe('TerminalService', () => {
     expect(daemon.released).toEqual([])
   })
 
+  it('keeps a user shell when close fails, then closes it after a confirmed retry', async () => {
+    const terminal = await service.open(root)
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Error('daemon unavailable'))
+    await expect(service.kill(terminal.id)).rejects.toMatchObject({
+      reason: 'terminal-close-failed',
+      message: expect.stringContaining('daemon unavailable')
+    })
+    expect(service.list().map((each) => each.id)).toEqual([terminal.id])
+
+    daemon.exited.set(terminal.sessionId, 0)
+    await service.kill(terminal.id)
+    expect(daemon.killed).toEqual([terminal.sessionId])
+    expect(service.list()).toEqual([])
+  })
+
+  it('closes a user shell when the daemon says its session no longer exists', async () => {
+    const terminal = await service.open(root)
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Error('session-not-found'))
+    await service.kill(terminal.id)
+    expect(service.list()).toEqual([])
+  })
+
 
   it('shares a pending kill and waits for attach to confirm setup has exited', async () => {
     const run = await service.run('conv-1', root, 'pnpm install', { purpose: 'setup' })
@@ -235,12 +259,12 @@ describe('TerminalService', () => {
     expect(service.list()).toMatchObject([{ id: run.id, exited: true, exitCode: 130 }])
   })
 
-  it.each(['kill', 'stop'] as const)('waits for daemon exit after %s closes an active command tab', async (action) => {
+  it('waits for daemon exit after stop closes an active command tab', async () => {
     const run = await service.run('conv-1', root, 'pnpm install')
     let acknowledge = () => {}
     const kill = new Promise<{ ok: true }>((resolve) => { acknowledge = () => resolve({ ok: true }) })
     const requests = vi.spyOn(daemon, 'request').mockImplementationOnce(() => kill)
-    const closing = action === 'kill' ? service.kill(run.id) : service.stop('conv-1', run.id, true)
+    const closing = service.stop('conv-1', run.id, true)
     const stopped = vi.fn()
     const stopping = service.stopForConversation('conv-1').then(stopped)
     acknowledge()
@@ -255,6 +279,21 @@ describe('TerminalService', () => {
     daemon.exited.set(run.sessionId, 130)
     await Promise.all([stopping, stoppingAfterClose])
     expect(stopped).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps an active command until close confirms its exit', async () => {
+    const run = await service.run('conv-1', root, 'pnpm install')
+    let acknowledge = () => {}
+    const kill = new Promise<{ ok: true }>((resolve) => { acknowledge = () => resolve({ ok: true }) })
+    vi.spyOn(daemon, 'request').mockImplementationOnce(() => kill)
+    const closing = service.kill(run.id)
+    acknowledge()
+    await Promise.resolve()
+    expect(service.list()).toMatchObject([{ id: run.id, exited: false }])
+
+    daemon.exited.set(run.sessionId, 0)
+    await closing
+    expect(service.list()).toEqual([])
   })
 
   it('waits for an in-flight command spawn and confirms the resulting terminal has exited', async () => {
@@ -380,7 +419,7 @@ describe('TerminalService', () => {
     service.handleExit('session-2', 0)
     expect([...service.runningConversations()]).toEqual(['c1'])
     // Closing the tab while its command runs keeps it counted until the command ends.
-    await service.kill(server.id)
+    await service.stop('c1', server.id, true)
     expect([...service.runningConversations()]).toEqual(['c1'])
     expect(service.runningIn(worktree)).toBe(true)
     service.handleExit(server.sessionId, 0)

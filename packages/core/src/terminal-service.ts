@@ -363,15 +363,33 @@ export class TerminalService {
     }
   }
 
-  // Ends the shell; its row goes at once rather than waiting for the exit event. An agent's
-  // command that already ended leaves its output with the daemon until now.
+  // Keep the row until the daemon confirms the process is gone, so a failed close can be retried.
+  // An agent's command that already ended leaves its output with the daemon until now.
   async kill(id: string): Promise<void> {
     const terminal = this.rows().find((each) => each.id === id)
     if (!terminal) return
     if (terminal.exited === 1) await this.beforeCloseUpgrade?.()
-    this.closeTab(terminal)
-    if (terminal.exited === 1) await this.daemon.request('release', { sessionId: terminal.sessionId }).catch(() => {})
-    else await this.stopSession(terminal.sessionId).catch(() => {})
+    if (terminal.exited === 1) {
+      this.closeTab(terminal)
+      await this.daemon.request('release', { sessionId: terminal.sessionId }).catch(() => {})
+      return
+    }
+    try {
+      await this.stopSession(terminal.sessionId)
+      const current = this.rows().find((each) => each.id === id)
+      // A missing session or an exit event may have finished the close while kill was in flight.
+      if (current && current.exited !== 1) await this.waitForConfirmedExit(terminal.sessionId)
+    } catch (error) {
+      // An exit confirmed by the daemon, rather than this request, is also a successful close.
+      if (!this.rows().some((each) => each.id === id)) return
+      if (error instanceof Rejection && error.reason !== 'squad-terminal-stopping') throw error
+      const message = error instanceof Rejection
+        ? '终端尚未停止，请稍后重试'
+        : `无法关闭终端：${error instanceof Error ? error.message : String(error)}`
+      throw new Rejection('terminal-close-failed', message)
+    }
+    const current = this.rows().find((each) => each.id === id)
+    if (current) this.closeTab(current)
   }
 
   private closeTab(row: Row): void {
