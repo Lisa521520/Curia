@@ -5,6 +5,7 @@ import { setPreference, usePreferences } from '../preferences'
 import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIST_WIDTH, MIN_SIDEBAR_WIDTH, SIDEBAR_WIDTH_STEP, sidebarMaxWidth } from '../sidebar-width'
 import { SidebarNavigation } from './SidebarNavigation'
 import { SidebarCollapseContext, useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
+import { startsSidebarCollapse } from './sidebar-motion'
 
 // The drawer's width animation (--layout-motion-duration in styles.css).
 const COLLAPSE_MOTION_MS = 380
@@ -12,15 +13,18 @@ const COLLAPSE_MOTION_MS = 380
 // The drawer closes like a curtain: while the width shrinks, the list keeps its expanded layout and is
 // clipped by the shrinking viewport, so the text slides under the edge instead of vanishing or
 // reflowing into the icon rail. The icon layout takes over once the slide is over.
-function useCollapsing(active: boolean, drawer: RefObject<HTMLDivElement | null>): boolean {
+function useCollapsing(active: boolean, available: boolean, drawer: RefObject<HTMLDivElement | null>): boolean {
   const [collapsing, setCollapsing] = useState(false)
   const previous = useRef(active)
+  const previousAvailable = useRef(available)
   // Derived during render so the first commit already has the expanded layout; an effect would let
   // the icon layout paint for a frame, blinking the text out and back.
-  if (active !== previous.current) {
+  if (active !== previous.current || available !== previousAvailable.current) {
     const was = previous.current
+    const wasAvailable = previousAvailable.current
     previous.current = active
-    const next = active && !was && document.documentElement.dataset.uiMotion === 'on'
+    previousAvailable.current = available
+    const next = startsSidebarCollapse(active, was, available, wasAvailable, document.documentElement.dataset.uiMotion === 'on')
     if (next !== collapsing) setCollapsing(next)
   }
   useEffect(() => {
@@ -53,7 +57,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
   const available = useConversationListAvailable()
   const hidden = useConversationListHidden()
   const sidebar = useRef<HTMLDivElement>(null)
-  const collapsing = useCollapsing(hidden && available, sidebar)
+  const collapsing = useCollapsing(hidden && available, available, sidebar)
   const navigationWidth = COLLAPSED_NAVIGATION_WIDTH
   const [windowWidth, setWindowWidth] = useState(() => typeof window === 'undefined' ? 1280 : window.innerWidth)
   const [dragged, setDragged] = useState<number | null>(null)
