@@ -7295,6 +7295,10 @@ export const MESSAGES = {
     "zh": "终端还没连上，稍后再试",
     "en": "Terminal is not connected yet. Try again shortly"
   },
+  "TerminalCommandsMenu.terminalHasEnded": {
+    "zh": "命令已结束，不能再输入。切换到仍运行的终端，或在对话里重新运行。",
+    "en": "This command has ended and accepts no input. Switch to a running terminal or run it again from the chat."
+  },
   "TerminalCommandsMenu.savedCommands": {
     "zh": "常用命令",
     "en": "Saved commands"

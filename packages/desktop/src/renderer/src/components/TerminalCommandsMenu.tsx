@@ -159,7 +159,7 @@ function TerminalCommandsMenu({ terminal, onClose }: { terminal: Terminal; onClo
 
   const send = (command: TerminalCommand) => {
     onClose()
-    if (!typeIntoTerminal(terminal.sessionId, command.command, command.run)) showError(t('TerminalCommandsMenu.terminalIsNotConnectedYetTryAgainShortly'))
+    if (!typeIntoTerminal(terminal.sessionId, command.command, command.run)) showError(t(terminal.exited ? 'TerminalCommandsMenu.terminalHasEnded' : 'TerminalCommandsMenu.terminalIsNotConnectedYetTryAgainShortly'))
   }
 
   if (draft) {
@@ -225,6 +225,7 @@ function TerminalCommandsMenu({ terminal, onClose }: { terminal: Terminal; onClo
 export function TerminalCommandsButton({ terminal }: { terminal: Terminal | undefined }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const ended = Boolean(terminal?.exited)
   return (
     <span className="menu-anchor">
       <button
@@ -233,8 +234,8 @@ export function TerminalCommandsButton({ terminal }: { terminal: Terminal | unde
         aria-label={t('TerminalCommandsMenu.savedCommands')}
         aria-haspopup="dialog"
         aria-expanded={open}
-        data-tooltip={open ? undefined : t('TerminalCommandsMenu.savedCommands')}
-        disabled={!terminal}
+        data-tooltip={open ? undefined : ended ? t('TerminalCommandsMenu.terminalHasEnded') : t('TerminalCommandsMenu.savedCommands')}
+        disabled={!terminal || ended}
         onClick={() => setOpen(!open)}
       >
         <BookmarkIcon />
