@@ -149,6 +149,36 @@ describe('WorktreeService', () => {
     expect(changes()).toBe(1)
   })
 
+  it('rechecks a later worktree after an earlier removal, keeping a detached commit made meanwhile', async () => {
+    const before = worktree('b', { planning: true })
+    const after = worktree('a', { planning: true })
+    const { worktrees } = counted()
+    let entered = () => {}
+    let release = () => {}
+    const first = new Promise<void>((resolve) => { entered = () => resolve() })
+    const held = new Promise<void>((resolve) => { release = () => resolve() })
+    worktrees.setGitRemoval(async (dirs, run) => {
+      if (dirs[0] === before) {
+        entered()
+        await held
+      }
+      return run()
+    })
+
+    const cleaning = worktrees.clean([before, after])
+    await first
+    git(after, 'commit', '-q', '--allow-empty', '-m', 'only here now')
+    release()
+
+    expect(await cleaning).toEqual([
+      { path: before, removed: true, reason: null },
+      { path: after, removed: false, reason: 'worktree-alone' }
+    ])
+    expect(existsSync(before)).toBe(false)
+    expect(existsSync(after)).toBe(true)
+    expect(git(after, 'log', '-1', '--format=%s')).toBe('only here now')
+  })
+
   it('keeps a worktree whose task\'s agent is at work', async () => {
     const done = worktree('d')
     task('d', 'done', done)
@@ -220,6 +250,18 @@ describe('WorktreeService', () => {
     // Kept for the note even once that member is put away.
     memberArchivedAt = 1
     expect(await worktrees.idle(Date.now() + 60_000)).not.toContain(kept)
+  })
+
+  it('keeps an unreproducible ignored file left after the idle check', async () => {
+    const orphan = worktree('o')
+    writeFileSync(path.join(app, '.git', 'info', 'exclude'), 'notes.txt\n')
+    const worktrees = service()
+    expect(await worktrees.idle(Date.now() + 60_000)).toEqual([orphan])
+
+    writeFileSync(path.join(orphan, 'notes.txt'), 'only copy')
+
+    expect(await worktrees.clean([orphan])).toEqual([{ path: orphan, removed: false, reason: 'worktree-dirty' }])
+    expect(existsSync(path.join(orphan, 'notes.txt'))).toBe(true)
   })
 
   it('keeps a delegated member\'s worktree while its call is open, then lets it go and tells the call only once it is gone', async () => {

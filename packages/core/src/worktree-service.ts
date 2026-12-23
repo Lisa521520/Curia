@@ -192,7 +192,7 @@ export class WorktreeService {
       try {
         // The call is asked once more, in its own order, in case it was taken up since the list was read.
         if (worktree.agentCall && this.conversations.confirmCallClosed) await this.conversations.confirmCallClosed(worktree.agentCall.id)
-        results.push(this.gitRemoval ? await this.gitRemoval([worktree.path], () => this.remove(worktree, task)) : await this.remove(worktree, task))
+        results.push(this.gitRemoval ? await this.gitRemoval([worktree.path], () => this.remove(worktree)) : await this.remove(worktree))
       } catch (error) {
         results.push({ path: worktree.path, removed: false, reason: error instanceof Rejection ? error.reason : 'worktree-failed' })
       }
@@ -201,7 +201,18 @@ export class WorktreeService {
     return results
   }
 
-  private async remove(worktree: ManagedWorktree, task: Task | null): Promise<WorktreeCleanResult> {
+  private async remove(worktree: ManagedWorktree): Promise<WorktreeCleanResult> {
+    // The first check was before this repository's lock and earlier removals. Read this one again
+    // now: a new detached commit or an ignored file is not something git's non-force remove keeps.
+    const fresh = await this.inspectOne(worktree.path)
+    if (!fresh) return { path: worktree.path, removed: false, reason: 'worktree-not-found' }
+    worktree = fresh
+    const task = worktree.taskId ? (this.tasks.list().find((each) => each.id === worktree.taskId) ?? null) : null
+    const blocker = checkCleanWorktree(worktree, task)
+    if (blocker) return { path: worktree.path, removed: false, reason: blocker }
+    const leftovers = await keptLeftovers(worktree.path, worktree.repo)
+    if (leftovers === null) return { path: worktree.path, removed: false, reason: 'worktree-unreadable' }
+    if (leftovers.length) return { path: worktree.path, removed: false, reason: 'worktree-dirty' }
     // Where an archived conversation's worktree stood and what it had out, read before it goes.
     const kept = worktree.conversationArchived && worktree.conversationId && !worktree.agentCall && worktree.repo
       ? await this.cleanedRecord(worktree, worktree.repo) : null
@@ -254,13 +265,23 @@ export class WorktreeService {
   }
 
   private async inspectAll(): Promise<ManagedWorktree[]> {
+    const [found, busy] = await Promise.all([this.allFolders(), this.tasks.inUse()])
+    return this.inspectFolders(found, busy)
+  }
+
+  private async inspectOne(dir: string): Promise<ManagedWorktree | null> {
+    const [found, busy] = await Promise.all([this.allFolders(), this.tasks.inUse()])
+    const folder = found.find((each) => each.dir === dir)
+    return folder ? (await this.inspectFolders([folder], busy))[0] ?? null : null
+  }
+
+  private async inspectFolders(found: readonly Folder[], busy: ReadonlySet<string>): Promise<ManagedWorktree[]> {
     const tasks = this.tasks.list()
     const listing = new Map(tasks.flatMap((task) => task.repos.flatMap((repo) => (repo.worktreePath ? [[repo.worktreePath, task.id] as const] : []))))
     const byShortId = new Map(tasks.map((task) => [shortTaskId(task.id), task.id]))
     // Conversations keep their projects by real path, and so do delegations their worktrees.
     const conversations = this.conversations.list()
     const calls = this.conversations.callWorktrees?.() ?? []
-    const [found, busy] = await Promise.all([this.allFolders(), this.tasks.inUse()])
     const terminalConversations = this.terminals?.runningConversations() ?? null
     return Promise.all(found.map(async (folder) => {
       const taskId = listing.get(folder.dir) ?? byShortId.get(folder.shortId) ?? null
