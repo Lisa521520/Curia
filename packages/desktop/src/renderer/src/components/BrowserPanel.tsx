@@ -43,7 +43,20 @@ export function BrowserTabStrip() {
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
   const [menu, setMenu] = useState<{ at: MenuPoint; tab: BrowserTab } | null>(null)
-  const close = (tabId: string) => { void perform((rpc) => rpc.call('browser.closeTab', { tabId })) }
+  const close = (tabId: string) => {
+    void perform(async (rpc) => {
+      const closed = await rpc.call('browser.closeTab', { tabId })
+      // Closing from the × removes the focused button; keep the keyboard in the strip instead of
+      // dropping to the page body — the remaining active tab, or the new-tab button when none remain.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (window.document.activeElement !== window.document.body) return
+        const next = strip.current?.querySelector<HTMLElement>('.browser-tab[data-active] [role="tab"]')
+          ?? strip.current?.parentElement?.querySelector<HTMLElement>('.browser-tab-add')
+        next?.focus()
+      }))
+      return closed
+    })
+  }
   // The shown tab is scrolled into the strip when there are more than fit, and again when the
   // strip is resized (narrowing the panel can otherwise leave that tab off-screen).
   useEffect(() => {
