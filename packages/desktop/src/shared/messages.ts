@@ -4758,8 +4758,8 @@ export const MESSAGES = {
     "en": "Copy all content"
   },
   "FileTree.filterFiles": {
-    "zh": "筛选；? 搜索整个项目",
-    "en": "Filter; ? searches project"
+    "zh": "筛选或 ? 搜索",
+    "en": "Filter / ? search"
   },
   "FileTree.loadingFolders": {
     "zh": "正在加载文件夹…",
