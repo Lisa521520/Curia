@@ -72,6 +72,9 @@ export type TextPath = { start: number; end: number; path: string }
 // a folder people keep work in; not paths inside a URL, Markdown code or a ratio.
 const WINDOWS_TEXT_PATH = /(?<![`A-Za-z0-9_:/])(?:[A-Za-z]:[\\/]|\\\\[^\\/\s"'`<>|？。，；：、）】]+[\\/][^\\/\s"'`<>|？。，；：、）】]+)[^\s"'`<>|？。，；：、）】]*/g
 const UNIX_TEXT_PATH = /(?<![`A-Za-z0-9_:/])\/(?:Users|home|private|tmp|var|opt|mnt|media|Volumes|root|etc|usr|srv|data|workspace)\/[^\s"'`<>|？。，；：、）】]*/g
+// A quoted path may hold spaces; only the text inside its quotes is the path, and quotes stay prose.
+const QUOTED_TEXT_PATH = /(["'“”‘’])([^"'“”‘’\r\n]+)\1/g
+const ABSOLUTE_TEXT_START = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/]|\/(?:Users|home|private|tmp|var|opt|mnt|media|Volumes|root|etc|usr|srv|data|workspace)\/)/
 
 function trimPath(raw: string): string {
   let end = raw
@@ -88,9 +91,27 @@ function trimPath(raw: string): string {
 // their offsets so the surrounding text stays exactly as written.
 export function absolutePaths(text: string): TextPath[] {
   const found: TextPath[] = []
+  // Quoted candidates are handled first; any quoted span that starts like a path blocks the
+  // unquoted matcher from turning "C:\\My Folder\\a.xlsx" into a link to "C:\\My".
+  const quoted: Array<{ start: number; end: number }> = []
+  for (const match of text.matchAll(QUOTED_TEXT_PATH)) {
+    const inner = match[2] ?? ''
+    const trimmed = inner.trim()
+    if (!ABSOLUTE_TEXT_START.test(trimmed)) continue
+    const start = (match.index ?? 0) + 1 + inner.length - inner.trimStart().length
+    quoted.push({ start: match.index ?? 0, end: start + inner.length + 1 })
+    // Words after a path in the same quote ("C:\\a.xlsx 已更新") are prose, not a path: only a
+    // path that ends cleanly (an extension or a separator) may hold spaces here.
+    if (/\s/.test(trimmed) && !/(?:\.[A-Za-z0-9]{1,8}|\/|\\)$/.test(trimmed)) continue
+    if (/[。，；！？]/.test(trimmed)) continue
+    const path = trimPath(trimmed)
+    if (path.length < 4) continue
+    found.push({ start, end: start + path.length, path })
+  }
   for (const pattern of [WINDOWS_TEXT_PATH, UNIX_TEXT_PATH]) {
     for (const match of text.matchAll(pattern)) {
       const start = match.index ?? 0
+      if (quoted.some((span) => start >= span.start && start < span.end)) continue
       const path = trimPath(match[0])
       if (path.length < 4) continue
       found.push({ start, end: start + path.length, path })

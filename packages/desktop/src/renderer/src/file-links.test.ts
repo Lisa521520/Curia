@@ -76,6 +76,14 @@ describe('local paths in user prose', () => {
     expect(absolutePaths(text)).toEqual([{ start: 1, end: 34, path: 'C:\\Users\\Administrator\\Desktop\\采购' }])
   })
 
+  it('reads a quoted path with spaces as one path, never a partial path before a space', () => {
+    const file = '打开 "C:\\My Folder\\采购\\单.xlsx" 看看'
+    const path = 'C:\\My Folder\\采购\\单.xlsx'
+    expect(absolutePaths(file)).toEqual([{ start: 4, end: 4 + path.length, path }])
+    expect(absolutePaths('打开 "C:\\My Folder\\采购" 看看')).toEqual([])
+    expect(absolutePaths('他说 "C:\\repo\\a.xlsx 已更新" 了')).toEqual([])
+  })
+
   it('takes Windows, UNC and Unix paths trimmed of sentence punctuation, and no URL paths or ratios', () => {
     const text = '看看 C:\\repo\\采购\\单.xlsx，还有 /home/me/docs/说明.md。网址 https://example.com/home/page 和 1/2'
     expect(absolutePaths(text).map((each) => each.path)).toEqual(['C:\\repo\\采购\\单.xlsx', '/home/me/docs/说明.md'])
