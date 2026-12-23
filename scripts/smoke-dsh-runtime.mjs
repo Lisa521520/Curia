@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, writeFile, readFile, access, symlink, rm, realpath } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, readFile, readdir, access, symlink, rm, realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -20,14 +20,29 @@ await mkdir(path.join(source, 'work'), { recursive: true })
 const projects = await mkdtemp(path.join(source, 'work', 'dsh-smoke-'))
 const main = path.join(projects, 'main'), extra = path.join(projects, 'extra'), outside = path.join(projects, 'outside')
 for (const dir of [main, extra, outside]) await mkdir(dir)
-const profile = path.join(scratch, 'profiles', 'antumi')
+const profile = path.join(scratch, 'profiles', 'antumi-lite')
 await mkdir(path.join(profile, 'node_modules', '@antumi'), { recursive: true })
 await mkdir(path.join(profile, 'node_modules', '@deepseek-ai'), { recursive: true })
 const runtime = path.join(scratch, 'runtime')
 await mkdir(runtime)
 execFileSync(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-xzf', path.join(source, 'packages/dsh-runtime/dist/runtime.tgz'), '-C', runtime])
 const link = (from, to) => symlink(from, to, process.platform === 'win32' ? 'junction' : 'dir')
-await link(path.join(source, 'packages/dsh-runtime/node_modules'), path.join(runtime, 'package', 'node_modules'))
+// Link each package to its real location. Linking the whole node_modules directory breaks the
+// relative links pnpm keeps inside it when that directory is reached through a Windows junction.
+async function linkPackages(from, to) {
+  await mkdir(to, { recursive: true })
+  for (const entry of await readdir(from, { withFileTypes: true })) {
+    const source = path.join(from, entry.name)
+    if (entry.name.startsWith('@')) {
+      const scope = path.join(to, entry.name)
+      await mkdir(scope, { recursive: true })
+      for (const name of await readdir(source)) await link(await realpath(path.join(source, name)), path.join(scope, name))
+    } else {
+      await link(await realpath(source), path.join(to, entry.name))
+    }
+  }
+}
+await linkPackages(path.join(source, 'packages/dsh-runtime/node_modules'), path.join(runtime, 'package', 'node_modules'))
 await link(path.join(runtime, 'package'), path.join(profile, 'node_modules', '@antumi', 'dsh-runtime'))
 const requireCli = createRequire(await realpath(cli))
 await link(path.dirname(requireCli.resolve('@deepseek-ai/dsh-base/package.json')), path.join(profile, 'node_modules', '@deepseek-ai', 'dsh-base'))
@@ -51,6 +66,9 @@ createInterface({input:process.stdin}).on('line', line => {
 let actions = [], wire = 'openai-chat', call = 0, admitted
 const bodies = []
 const key = 'fake-dsh-smoke-key'
+const shellTool = process.platform === 'win32' ? 'pwsh' : 'bash'
+const shellKeyCommand = process.platform === 'win32' ? 'Write-Output $env:ANTUMI_MODEL_PROVIDER_KEY' : 'printf "%s" "$ANTUMI_MODEL_PROVIDER_KEY"'
+const shellWriteCommand = "node -e \"require('fs').writeFileSync('shell.txt','shell-ok')\""
 const server = createServer(async (req, res) => {
   let body = ''
   for await (const bytes of req) body += bytes
@@ -158,13 +176,13 @@ try {
   await prompt(client, session, [{ tool: 'exit_plan_mode', args: { plan: '# Test plan\nWrite one file.' } }, { tool: 'write', args: { file_path: path.join(extra, 'approved'), content: 'approved' } }])
   assert.equal(await readFile(path.join(extra, 'approved'), 'utf8'), 'approved')
   await prompt(client, session, [{ tool: 'ask_user_question', args: { questions: [{ id: 'q', question: 'Continue?', options: [{ label: 'Continue' }] }] } }])
-  await prompt(client, session, [{ tool: 'bash', args: { description: 'Write in the extra project', command: 'echo shell-ok > shell.txt', workdir: extra } }])
+  await prompt(client, session, [{ tool: shellTool, args: { description: 'Write in the extra project', command: shellWriteCommand, workdir: extra } }])
   assert.equal((await readFile(path.join(extra, 'shell.txt'), 'utf8')).trim(), 'shell-ok')
-  await prompt(client, session, [{ tool: 'bash', args: { description: 'Check provider key isolation', command: 'printf "%s" "$ANTUMI_MODEL_PROVIDER_KEY"' } }])
+  await prompt(client, session, [{ tool: shellTool, args: { description: 'Check provider key isolation', command: shellKeyCommand } }])
   assert(!JSON.stringify(client.updates).includes(key))
   assert.deepEqual(await client.request('_session/steering', { sessionId: session, prompt: [{ type: 'text', text: 'Too early.' }] }), { outcome: 'promptRequired', reason: 'noRunningTurn' })
   const stepped = new Promise((resolve) => { admitted = resolve })
-  actions = [{ tool: 'bash', args: { description: 'Give the steer time to land', command: 'sleep 1' } }, { text: 'done' }]
+  actions = [{ tool: shellTool, args: { description: 'Give the steer time to land', command: 'sleep 1' } }, { text: 'done' }]
   const steering = client.request('session/prompt', { sessionId: session, prompt: [{ type: 'text', text: 'Run a slow step.' }] })
   await stepped
   assert.deepEqual(await client.request('_session/steering', { sessionId: session, prompt: [{ type: 'text', text: 'STEER-SMOKE' }] }), { outcome: 'injected' })
