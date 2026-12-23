@@ -16,7 +16,7 @@ import { chatBlocks, finalReplies, foldsOfTools, itemKey, pathShortener, prepend
 import { DelegationRequests } from './AgentRequests'
 import { holdChat } from '../chat-watch'
 import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
-import { isCompaction, noticeSummary, readableNotice } from '../chat-notices'
+import { claudeLoginNotice, isCompaction, noticeSummary, readableNotice } from '../chat-notices'
 import { parseQuotes, withoutQuoteMarkers } from '../chat-quotes'
 import { formatTokens, isSubagent, thoughtFor, workedFor } from '../chat-tools'
 import { perform, useCore } from '../core-store'
@@ -493,8 +493,8 @@ function AssistantReply({ conversationId, item, completedAt, ending, blockKey }:
   // A stored reply can still end in Cursor's raw transport error. Say what happened instead.
   const failure = item.streaming ? null : cursorProviderError(item.text, getLocale())
   // A Claude Code logged out of the current backend answers with a synthetic English reply.
-  const loggedOut = !item.streaming && /^Not logged in\b|Please run \/login\b/i.test(item.text.trim())
-  const text = failure ? failure.rest : loggedOut ? t('chatNotices.claudeNotLoggedIn') : item.text
+  const loggedOut = item.streaming ? null : claudeLoginNotice(replyAgent, item.text)
+  const text = failure ? failure.rest : loggedOut ?? item.text
   const parentId = useCore((s) => s.conversations[conversationId]?.helperOf)
   const box = useRef<HTMLDivElement>(null)
   // Finished once it has its time, or once a change card below carries its actions.

@@ -435,6 +435,7 @@ interface CachedStats {
   consumedBytes: number
 }
 const fileCache = new Map<string, CachedStats>()
+const fileReads = new Map<string, Promise<SessionStats | null>>()
 
 function readPlainTail(file: string, fromOffset: number): string {
   const fd = openSync(file, 'r')
@@ -463,6 +464,17 @@ function foldCommittedText(state: FoldState, text: string): void {
 }
 
 export async function readDshSessionStats(file: string, maxBytes = MAX_SESSION_BYTES): Promise<SessionStats | null> {
+  // An appended zstd frame is folded into the cached state asynchronously. Concurrent callers must
+  // share that read rather than fold the same bytes into the same mutable state a second time.
+  const key = `${file}\0${maxBytes}`
+  const running = fileReads.get(key)
+  if (running) return running
+  const reading = readDshSessionStatsNow(file, maxBytes)
+  fileReads.set(key, reading)
+  try { return await reading } finally { fileReads.delete(key) }
+}
+
+async function readDshSessionStatsNow(file: string, maxBytes: number): Promise<SessionStats | null> {
   let info: { size: number; mtimeMs: number }
   try {
     const stat = statSync(file)

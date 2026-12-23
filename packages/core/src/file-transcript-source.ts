@@ -25,18 +25,19 @@ export async function transcriptLines(file: string, limit = Infinity): Promise<s
   return lines
 }
 
-export function fileTranscriptSource(root: () => string, wanted: (name: string) => boolean, parse: FileTranscriptParser, select: (files: Awaited<ReturnType<typeof findFiles>>) => Awaited<ReturnType<typeof findFiles>> = (files) => files, dependencies: (file: string) => readonly string[] = () => []): TranscriptSource {
+export function fileTranscriptSource(root: () => string | Promise<string>, wanted: (name: string) => boolean, parse: FileTranscriptParser, select: (files: Awaited<ReturnType<typeof findFiles>>) => Awaited<ReturnType<typeof findFiles>> = (files) => files, dependencies: (file: string) => readonly string[] = () => []): TranscriptSource {
   const cache = new SummaryCache()
   const warnings: string[] = []
   return {
     diagnostics: () => [...warnings],
     async scan() {
       warnings.length = 0
-      try { await stat(root()) } catch (error) {
+      const directory = await root()
+      try { await stat(directory) } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
         throw error
       }
-      const files = select(await findFiles(root(), 5, wanted, (name) => name === 'subagents'))
+      const files = select(await findFiles(directory, 5, wanted, (name) => name === 'subagents'))
       const result: TranscriptSummary[] = []
       // Bound decompression and JSON parsing concurrency even for a large history.
       for (const file of files) {

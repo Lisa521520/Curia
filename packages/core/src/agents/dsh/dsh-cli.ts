@@ -16,10 +16,10 @@ import { findOnPath } from '../../environment-check'
 import { Rejection } from '../../rejection'
 import { AcpDriver } from '../acp/acp-driver'
 import { probeChatCatalog } from '../../chat-catalog'
-import type { AgentDetection, AgentStage } from '../agent-adapter'
+import type { AgentDetection, AgentLaunch, AgentStage } from '../agent-adapter'
 import { dshDialect } from './dsh-dialect'
-import { DSH_PROVIDER_ENV, dshCommand } from './dsh-command'
-import { configuredDshHome, rememberDshHome } from './dsh-home'
+import { DSH_PROVIDER_ENV, dshCommand, personalDshProviders } from './dsh-command'
+import { configuredDshHome } from './dsh-home'
 
 const execute = promisify(execFile)
 const prepares = new Map<string, Promise<void>>()
@@ -85,10 +85,7 @@ export async function resolveDshHome(command: string): Promise<string> {
     } catch {
       found = null
     }
-    if (found) {
-      resolvedDshHomes.set(key, found)
-      rememberDshHome(found)
-    }
+    if (found) resolvedDshHomes.set(key, found)
     return found ?? fallback
   })()
   probingDshHomes.set(key, probing)
@@ -295,7 +292,7 @@ export function dshOverlay(useAntumiProvider: boolean, inheritedTerminal = false
 
 // The user's own DSH desktop profile config: default model, their providers (Kimi, Qwen …), web
 // tools and so on. Rows that only exist in their desktop profile are ignored by DSH for this profile.
-export function personalDshPatch(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): string | null {
+export function personalDshPatch(home = configuredDshHome()): string | null {
   const file = path.join(home, 'profiles', 'desktop', 'cordis.patch.yml')
   return existsSync(file) ? file : null
 }
@@ -316,7 +313,7 @@ const DSH_CHAT_BUNDLES = [
 
 type DshProfileManifest = { dsh?: { profile?: { bundles?: string[] } }; [key: string]: unknown }
 
-export async function inheritDshChatBundles(home = process.env.DSH_HOME || path.join(homedir(), '.dsh')): Promise<void> {
+export async function inheritDshChatBundles(home = configuredDshHome()): Promise<void> {
   const manifestPath = path.join(home, 'profiles', 'antumi-lite', 'package.json')
   let manifest: DshProfileManifest
   let text: string
@@ -337,7 +334,7 @@ export async function inheritDshChatBundles(home = process.env.DSH_HOME || path.
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
 
-export async function prepareDsh(stage: AgentStage, useAntumiProvider: boolean): Promise<{ command: string; args: string[] }> {
+export async function prepareDsh(stage: AgentStage, launch: AgentLaunch): Promise<{ command: string; args: string[]; env: ReturnType<typeof dshCommand>['env'] }> {
   const command = await requireDsh()
   const home = await resolveDshHome(command)
   await prepareDshProfile(command, undefined, home)
@@ -350,17 +347,20 @@ export async function prepareDsh(stage: AgentStage, useAntumiProvider: boolean):
   const directory = path.join(stage.sessionsRoot, stage.conversationId, 'dsh')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const overlay = path.join(directory, `overlay-${stage.stageId}.yml`)
-  await writeFile(overlay, dshOverlay(useAntumiProvider, inheritedTerminal), { mode: 0o600 })
+  await writeFile(overlay, dshOverlay(launch.provider !== undefined, inheritedTerminal), { mode: 0o600 })
   // The user's DSH config comes first; Curia's overlay is applied after it and keeps what Curia needs.
   const personal = personalDshPatch(home)
-  return { command, args: [...(personal ? ['--patch', personal] : []), '--patch', overlay] }
+  // command() ran before this asynchronous home probe. Rebuild its environment with the resolved
+  // home so the first launch, not only later ones, inherits the user's own providers.
+  const prepared = dshCommand(launch, personalDshProviders(home))
+  return { command, args: [...(personal ? ['--patch', personal] : []), '--patch', overlay], env: prepared.env }
 }
 
 export async function dshCatalog(cwd: string): Promise<ChatCatalog | null> {
   const command = await requireDsh()
   const home = await resolveDshHome(command)
   await prepareDshProfile(command, undefined, home)
-  const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] })
+  const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] }, personalDshProviders(home))
   // Read the catalog from session/new's configOptions (the native models the user's DSH offers,
   // with their groups), not from the runtime's _antumi/models listing: that listing stopped
   // answering within the probe timeout after the DSH runtime/plugin changed. Pass the user's own

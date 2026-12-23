@@ -5,8 +5,11 @@ import { mkdtemp, writeFile, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Launch, LaunchHost } from '@antumi/protocol/node'
-import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDshProfile } from './dsh-cli'
-import { dshSessionsRoot } from './dsh-transcripts'
+import type { AgentLaunch } from '../agent-adapter'
+import type { ProviderLaunch } from '../../provider-launch'
+import { detectDsh, dshHomeFromList, dshOverlay, inheritDshChatBundles, prepareDsh, prepareDshProfile } from './dsh-cli'
+import { DSH_PROVIDER_ENV } from './dsh-command'
+import { dshSessionsRoot, dshTranscripts } from './dsh-transcripts'
 
 const desktopBin = 'D:\\DeepSeek Harness\\resources\\runtime\\cli\\bin'
 const npmBin = 'C:\\Users\\user\\AppData\\Roaming\\npm'
@@ -234,6 +237,30 @@ describe.skipIf(process.platform === 'win32')('DSH managed profile', () => {
 })
 
 describe('DSH home chosen by the launcher', () => {
+  async function launcher(root: string, home: string): Promise<{ command: string; bundle: string }> {
+    const command = path.join(root, 'dsh')
+    const bundle = path.join(root, 'runtime.tgz')
+    await writeFile(bundle, 'wrapper-bundle')
+    // A launcher such as the WSL dsh wrapper exports its own DSH_HOME after inheriting ours.
+    await writeFile(command, `#!/usr/bin/env node
+const fs = require('node:fs')
+const path = require('node:path')
+const profile = path.join(${JSON.stringify(home)}, 'profiles', 'antumi-lite')
+const argv = process.argv.slice(2)
+if (argv.length === 1 && argv[0] === '--version') { console.log('0.2.2-rc.5'); process.exit(0) }
+if (argv.join('|') === 'plugin|--profile|antumi-lite|list') {
+  console.log('dsh-profile-antumi-lite ' + profile + ' (PRIVATE)')
+  process.exit(0)
+}
+if (argv.slice(0, 3).join('|') !== 'plugin|--profile|antumi-lite' || argv[3] !== 'add') process.exit(2)
+const install = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime')
+fs.mkdirSync(install, { recursive: true })
+fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({ name: '@antumi/dsh-runtime' }))
+fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(argv[4]))
+`, { mode: 0o700 })
+    return { command, bundle }
+  }
+
   it('reads the profile directory from list output and first-use initialization', () => {
     const root = path.resolve('/tmp/antumi-dsh-home')
     const profile = path.join(root, 'profiles', 'antumi-lite')
@@ -248,31 +275,52 @@ describe('DSH home chosen by the launcher', () => {
     roots.push(root)
     const fallback = path.join(root, 'fallback')
     const wrapperHome = path.join(root, 'launcher-home')
-    const command = path.join(root, 'dsh')
-    const bundle = path.join(root, 'runtime.tgz')
-    await writeFile(bundle, 'wrapper-bundle')
-    // A launcher such as the WSL dsh wrapper exports its own DSH_HOME after inheriting ours.
-    await writeFile(command, `#!/usr/bin/env node
-const fs = require('node:fs')
-const path = require('node:path')
-const own = ${JSON.stringify(wrapperHome)}
-const profile = path.join(own, 'profiles', 'antumi-lite')
-const argv = process.argv.slice(2)
-if (argv.join('|') === 'plugin|--profile|antumi-lite|list') {
-  console.log('dsh-profile-antumi-lite ' + profile + ' (PRIVATE)')
-  process.exit(0)
-}
-if (argv.slice(0, 3).join('|') !== 'plugin|--profile|antumi-lite' || argv[3] !== 'add') process.exit(2)
-const install = path.join(profile, 'node_modules', '@antumi', 'dsh-runtime')
-fs.mkdirSync(install, { recursive: true })
-fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({ name: '@antumi/dsh-runtime' }))
-fs.writeFileSync(path.join(install, 'bundle'), fs.readFileSync(${JSON.stringify(bundle)}))
-`, { mode: 0o700 })
+    const { command, bundle } = await launcher(root, wrapperHome)
     vi.stubEnv('DSH_HOME', fallback)
     await prepareDshProfile(command, bundle)
     expect(await readFile(path.join(wrapperHome, 'profiles', 'antumi-lite', 'node_modules', '@antumi', 'dsh-runtime', 'bundle'), 'utf8')).toBe('wrapper-bundle')
     expect(existsSync(path.join(fallback, 'profiles', 'antumi-lite'))).toBe(false)
-    expect(dshSessionsRoot()).toBe(path.join(wrapperHome, 'sessions'))
+    expect(dshSessionsRoot()).toBe(path.join(fallback, 'sessions'))
+  })
+
+  it.skipIf(process.platform === 'win32')('uses the resolved home on the first launch and first import scan', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-first-launch-'))
+    roots.push(root)
+    const fallback = path.join(root, 'fallback')
+    const wrapperHome = path.join(root, 'launcher-home')
+    await launcher(root, wrapperHome)
+    await mkdir(path.join(wrapperHome, 'profiles', 'desktop'), { recursive: true })
+    await writeFile(path.join(wrapperHome, 'profiles', 'desktop', 'cordis.patch.yml'), [
+      '- id: llm-pi-ai', '  config:', '    providers:', '      personal-only:', '        apiKeyEnv: PERSONAL_KEY'
+    ].join('\n'))
+    const sessionDir = path.join(wrapperHome, 'sessions', 'project')
+    await mkdir(sessionDir, { recursive: true })
+    await writeFile(path.join(sessionDir, 'session.jsonl'), [
+      JSON.stringify({ type: 'session', version: 4, id: 'session-1', cwd: '/project', createdAt: 1 }),
+      JSON.stringify({ type: 'user/message', time: 2, seq: 1, data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'hello' }] } }),
+      JSON.stringify({ type: 'assistant/message', time: 3, seq: 2, data: { message: { role: 'assistant', content: [{ type: 'text', text: 'world' }] } } }),
+      JSON.stringify({ type: 'turn/end', time: 4, data: { reason: 'completed' } })
+    ].join('\n') + '\n')
+    vi.stubEnv('DSH_HOME', fallback)
+    vi.stubEnv('PATH', `${root}${path.delimiter}${process.env.PATH ?? ''}`)
+    const provider: ProviderLaunch = {
+      headers: {}, providerId: 'test', apiKey: 'secret-test-key',
+      endpoint: { wire: 'openai-chat', baseUrl: 'https://provider.example/v1/', anthropic: null },
+      defaultModel: 'model', smallModel: 'model',
+      models: [{ id: 'model', label: 'Test model', contextWindow: 32000, maxOutput: 4096, efforts: ['high'] }]
+    }
+    const launch: AgentLaunch = { providerSessionId: null, resume: false, handoffPath: null, extraProjects: [], provider }
+    const stage = { sessionsRoot: path.join(root, 'stages'), conversationId: '00000000-0000-4000-8000-000000000001', stageId: '00000000-0000-4000-8000-000000000002', planOnly: false }
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const prepared = await prepareDsh(stage, launch)
+      const providers = JSON.parse(String(prepared.env?.[DSH_PROVIDER_ENV]))
+      expect(providers['personal-only']).toEqual({ apiKeyEnv: 'PERSONAL_KEY' })
+      expect(providers['antumi-test']).toBeDefined()
+    }
+    // No process-global last-writer home is needed by the scan: it resolves the active launcher.
+    expect(dshSessionsRoot()).toBe(path.join(fallback, 'sessions'))
+    const imported = await dshTranscripts().scan()
+    expect(imported.map((session) => session.sessionId)).toEqual(['session-1'])
   })
 
   it.skipIf(process.platform === 'win32')('reports a failed install as a rejection when the CLI exits without installing', async () => {

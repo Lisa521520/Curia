@@ -3,13 +3,10 @@ import path from 'node:path'
 import { fileTranscriptSource, type FileTranscriptParser } from '../../file-transcript-source'
 import { TranscriptBuilder, transcriptImages } from '../../transcript-builder'
 import { array, contentText, json, number, object, string, timestamp } from '../../transcript-values'
-import { configuredDshHome, locatedDshHome } from './dsh-home'
+import { configuredDshHome } from './dsh-home'
 
 export function dshSessionsRoot(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): string {
-  const root = env === process.env && home === os.homedir()
-    ? locatedDshHome() ?? configuredDshHome(env, home)
-    : configuredDshHome(env, home)
-  return path.join(root, 'sessions')
+  return path.join(configuredDshHome(env, home), 'sessions')
 }
 
 function attachmentParts(content: unknown, file: string): unknown[] {
@@ -52,7 +49,20 @@ export const parseDshTranscript: FileTranscriptParser = async (lines, _file, mod
   return { sessionId: string(header.id), cwd, startedAt: timestamp(header.createdAt, modifiedAt), transcript: builder.build() }
 }
 
-export function dshTranscripts(root: () => string = () => dshSessionsRoot()) {
+export async function dshResolvedSessionsRoot(): Promise<string> {
+  // Loaded only for a scan: the adapter constructs its transcript source while the agent registry
+  // is still initializing, so a static CLI import would cycle back through that registry.
+  try {
+    const { requireDsh, resolveDshHome } = await import('./dsh-cli')
+    const command = await requireDsh()
+    return path.join(await resolveDshHome(command), 'sessions')
+  } catch {
+    // Importing existing history does not require a working CLI; keep the conventional home then.
+    return dshSessionsRoot()
+  }
+}
+
+export function dshTranscripts(root: () => string | Promise<string> = dshResolvedSessionsRoot) {
   return fileTranscriptSource(root, (name) => /^session(?:\.v[1-9]\d*)?\.jsonl(?:\.zstd)?$/.test(name), parseDshTranscript, (files) => {
     const generations = new Map<string, typeof files[number]>()
     const generation = (file: string) => Number(/\.v(\d+)\./.exec(path.basename(file))?.[1] ?? 0)

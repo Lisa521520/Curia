@@ -147,6 +147,45 @@ describe('DSH session statistics', () => {
     expect(await dshSessionStats(['session-live'], root)).toMatchObject({ turns: 1, steps: 2, llmMs: 50, uncachedInputTokens: 1, cacheReadTokens: 3, outputTokens: 2 })
   })
 
+  it('coalesces concurrent reads of an appended frame into one fold', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-stats-'))
+    roots.push(root)
+    const dir = path.join(root, '--C-work--', 'session-concurrent')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, 'session.v4.jsonl.zstd')
+    const first = zstdCompressSync(Buffer.from([
+      header('session-concurrent'),
+      event('step/start', 1000, { turn: 1, step: 1 }),
+      event('assistant/message', 1050, { turn: 1, step: 1, usage: usage(10, 20, 30, 40) }),
+      event('step/end', 1100, { turn: 1, step: 1 }),
+      event('turn/end', 1150, { turn: 1 })
+    ].join('\n') + '\n'))
+    const second = zstdCompressSync(Buffer.from([
+      event('step/start', 2000, { turn: 2, step: 1 }),
+      event('tool/call', 2010, { turn: 2, step: 1, callId: 'c2', name: 'pwsh' }),
+      event('tool/result', 2020, { turn: 2, step: 1, message: { role: 'tool', source: { kind: 'tool', callId: 'c2' } } }),
+      event('assistant/attempt', 2050, {
+        turn: 2, step: 1,
+        stream: [{ type: 'chunk', chunk: { type: 'usage', usage: usage(1, 2, 3, 4) } }]
+      }),
+      event('llm/retry-started', 2075, { turn: 2, step: 1, retry: 1 }),
+      event('assistant/message', 2200, { turn: 2, step: 1, usage: usage(5, 6, 7, 8) }),
+      event('step/end', 2300, { turn: 2, step: 1 }),
+      event('turn/end', 2400, { turn: 2 })
+    ].join('\n') + '\n'))
+    await writeFile(file, first)
+    expect(await readDshSessionStats(file)).toMatchObject({ turns: 1, steps: 1, llmMs: 50 })
+    await writeFile(file, Buffer.concat([first, second]))
+    const expected = {
+      turns: 2, steps: 2, llmMs: 250, toolMs: 10,
+      uncachedInputTokens: 16, cacheReadTokens: 40, cacheWriteTokens: 52, outputTokens: 28
+    }
+    const concurrent = await Promise.all([readDshSessionStats(file), readDshSessionStats(file)])
+    expect(concurrent[0]).toMatchObject(expected)
+    expect(concurrent[1]).toMatchObject(expected)
+    expect(await readDshSessionStats(file)).toMatchObject(expected)
+  })
+
   it('counts usage reported on a failed attempt that never assembled a message', () => {
     const stats = foldDshSessionLines([
       header('failed'),
