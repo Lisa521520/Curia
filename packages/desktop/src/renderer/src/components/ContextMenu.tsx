@@ -173,7 +173,13 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       if (outside(event) && (!scrollers || scrollers.has(event.target))) onClose()
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if (closeMenuForTab(event, opener instanceof HTMLElement ? opener : null, () => closeMenu.current())) return
+      // Pointer opening may leave document.activeElement on body. The actual trigger, or the
+      // right-clicked row, is a meaningful return target even when the old focused node is gone.
+      const returnTo = trigger?.isConnected ? trigger
+        : opener instanceof HTMLElement && opener.isConnected && opener !== document.body ? opener
+        : at.origin instanceof HTMLElement && at.origin.isConnected ? at.origin
+        : null
+      if (closeMenuForTab(event, returnTo, () => closeMenu.current())) return
       const top = topKeyboardOverlay()
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && panel.current && top && panel.current.contains(top)) {
         event.preventDefault()
