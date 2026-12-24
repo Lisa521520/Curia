@@ -319,6 +319,8 @@
 :root .context-menu:has(.chat-picker-item) {
   min-width: min(250px, calc(100vw - 16px));
   max-width: min(440px, calc(100vw - 16px));
+  /* A short picker menu doesn't need a reserved scrollbar gutter; it left a blank strip right of the checkmark. */
+  scrollbar-gutter: auto;
 }
 :root .context-menu:has(.chat-picker-item[data-compact='true']) {
   min-width: min(132px, calc(100vw - 16px));
