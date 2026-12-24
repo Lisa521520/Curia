@@ -63,10 +63,10 @@ export const MESSAGES = {
   "History.source": { zh: "发起会话", en: "Requesting chat" },
   "History.titleRead": { zh: "允许读取这条记录的正文吗？", en: "Allow reading this record?" },
   "History.titleList": { zh: "允许这次查询历史记录列表吗？", en: "Allow this history lookup?" },
-  "History.confirmAll": { zh: "允许智能体直接读取全部 Curia 记录？\n会话、任务和讨论的标题、项目、成员、任务详情及正文可发给发起请求的模型服务商。此设置也适用于后续会话和无人值守任务，直到你在「运行与权限」中改回。已经发出的内容无法撤回。", en: "Allow agents to read all Curia records without asking?\nChat, task and group titles, projects, members, task details and messages may be sent to the requesting model service. This also applies to future chats and unattended tasks until changed in Run & permissions. Information already sent cannot be recalled." },
-  "History.unrestricted": { zh: "可用历史工具的智能体可以直接读取列表和正文，包括无人值守任务。关闭后无法撤回已发出的内容。", en: "Agents with history tools can read lists and content without asking, including unattended runs. Turning this off cannot recall previously shared data." },
-  "History.disabled": { zh: "历史工具已关闭。粘贴的内容和已插入的引用仍随消息发送。重新开启后，部分工具需要新建会话才可使用。", en: "History tools are off. Pasted text and existing references are still sent. Some tools may require a new chat after re-enabling access." },
-  "History.policy": { zh: "控制智能体通过历史工具查阅其他会话、任务和讨论。每次询问会将列表和正文分开审批。已发给模型的内容无法撤回。", en: "Controls agent history tools for other chats, tasks and groups. Ask each time separates listing from reading. Data already sent to a model cannot be recalled." },
+  "History.confirmAll": { zh: "允许智能体直接读取全部 Curia 记录？\n会话、任务和讨论的标题与内容可发给模型服务商；已发出的内容无法撤回。", en: "Allow agents to read all Curia records without asking?\nChat, task and group titles and content may be sent to the model provider. Sent content cannot be recalled." },
+  "History.unrestricted": { zh: "智能体可直接读取历史会话，包括无人值守任务；已发出的内容无法撤回。", en: "Agents can read history without asking, including unattended runs. Sent content cannot be recalled." },
+  "History.disabled": { zh: "历史工具已关闭；粘贴内容和已插入的引用仍会发送。", en: "History tools are off. Pasted text and existing references are still sent." },
+  "History.policy": { zh: "每次询问会分别审批列表和正文；已发给模型的内容无法撤回。", en: "Asks separately before listing and reading history. Sent content cannot be recalled." },
   "History.all": { zh: "允许全部", en: "Allow all" },
   "History.ask": { zh: "每次询问", en: "Ask each time" },
   "History.off": { zh: "关闭", en: "Off" },
@@ -2696,7 +2696,7 @@ export const MESSAGES = {
   "ChatRequestCards.allowSiteAlways": {"zh": "始终允许这个网站", "en": "Always allow this site"},
   "ChatRequestCards.allowedSiteAlways": {"zh": "已允许，所有会话都不再询问这个网站", "en": "Allowed in every conversation from now on"},
   "SettingsPage.alwaysAllowedSites": {"zh": "始终允许的网站", "en": "Always allowed sites"},
-  "SettingsPage.alwaysAllowedSitesDescription": {"zh": "这些主机名无需逐次确认。可在确认卡中添加。", "en": "These exact hosts need no approval. Add sites from the confirmation card."},
+  "SettingsPage.alwaysAllowedSitesDescription": {"zh": "无需逐次确认；可在确认卡中添加。", "en": "No approval needed; add sites from the confirmation card."},
   "SettingsPage.noAlwaysAllowedSites": {"zh": "还没有", "en": "None yet"},
   "SettingsPage.siteAllowedAgo": {"zh": "{ago}允许", "en": "Allowed {ago}"},
   "SettingsPage.removeSite": {"zh": "移除", "en": "Remove"},
@@ -5666,8 +5666,8 @@ export const MESSAGES = {
     "en": "Curia searches these directories for commands ({value1})"
   },
   "InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon": {
-    "zh": "后台和 Agent 使用以下 PATH，并搜索常见 App 目录。若 CLI 装在其他位置，请加入 PATH 后重启 Curia。",
-    "en": "PATH used by core and external agents, plus common app directories. If your CLI is elsewhere, add its directory to PATH and restart Curia."
+    "zh": "后台和 Agent 使用以下 PATH，并搜索常见应用目录；CLI 装在其他位置时请加入 PATH。",
+    "en": "PATH used by core and agents, plus common app folders. If a CLI is elsewhere, add it to PATH."
   },
   "NewTaskDialog.createdManually": {
     "zh": "新建任务",
@@ -6154,8 +6154,8 @@ export const MESSAGES = {
     "en": "Maximum concurrent Agents"
   },
   "SettingsPage.atTheLimitNewConversationsMustWaitAnd": {
-    "zh": "满额时新会话与预约任务排队，待审批计入。调低不停止当前任务，各智能体仍受总上限约束。",
-    "en": "New chats and schedules queue at the limit. Awaiting approval counts. Lowering does not stop running tasks; the total still bounds each agent."
+    "zh": "满额时新会话和预约任务排队；调低不停止当前任务。",
+    "en": "New chats and schedules queue at the limit. Lowering does not stop running tasks."
   },
   "SettingsPage.items": {
     "zh": "个",
@@ -6182,8 +6182,8 @@ export const MESSAGES = {
     "en": "Let Claude Code use your Chrome"
   },
   "SettingsPage.useTheClaudeInChromeExtensionToOpen": {
-    "zh": "通过 Claude in Chrome 扩展控制你已登录的 Chrome。需先安装扩展；新会话或重新启动的 Claude Code 会话生效，无需重启 Curia。",
-    "en": "Use the Claude in Chrome extension to open, click, and fill pages in your signed-in Chrome. The extension is required; applies to new or restarted Claude Code sessions; no Curia restart is needed."
+    "zh": "通过 Claude in Chrome 扩展控制已登录的 Chrome；需先安装扩展，新会话或重启 Claude Code 后生效。",
+    "en": "Controls your signed-in Chrome through the Claude in Chrome extension. Install it first; applies to new or restarted Claude Code sessions."
   },
   "SettingsPage.letAgentsReadYourAntumiRecords": {
     "zh": "读取 Curia 记录",
@@ -7476,8 +7476,8 @@ export const MESSAGES = {
     "en": "＋ Add"
   },
   "TodoPanel.noToDosYetWhenAgentListsThings": {
-    "zh": "还没有待办。Agent 在回复里列出要你之后处理的事（上线前要做的、要和人对齐的、要你去验证的）时会记在这里，你也可以自己添加。",
-    "en": "No to-dos yet. When Agent lists things for you to do later, such as pre-release work, coordination, or verification, it records them here. You can also add your own."
+    "zh": "还没有待办。Agent 列出要你之后处理的事时会显示在这里，也可自己添加。",
+    "en": "No to-dos yet. Items an agent lists for you to handle later appear here; you can add your own."
   },
   "TodoPanel.completedGroups": {
     "zh": "已完成 {value1} 组",
@@ -7758,8 +7758,8 @@ export const MESSAGES = {
     "en": "Loading raw data…"
   },
   "WireLogView.noRawDataForThisConversationYetWhen": {
-    "zh": "这个会话还没有原始数据。记录打开后，Agent 收发的每一行都会记下来：正在运行的 Agent 从下一行开始，新启动的从启动命令开始。",
-    "en": "No raw data for this conversation yet. When recording is on, every Agent line is saved: from the next line for running Agents, or from the launch command for new Agents."
+    "zh": "这个会话还没有原始数据。打开记录后，Agent 收发的每一行都会记下来。",
+    "en": "No raw data yet. Once recording is on, every line the agent sends or receives is logged."
   },
   "WireLogView.agentStage": {
     "zh": "Agent 的哪一段",
@@ -9667,7 +9667,7 @@ export const MESSAGES = {
   "ModelProviderSettings.plan": { "zh": "套餐", "en": "Plan" },
   "ModelProviderSettings.custom": { "zh": "自定义", "en": "Custom" },
   "ModelProviderSettings.cliProxyHint": { "zh": "本机的 CLIProxyAPI，默认端口 8317", "en": "CLIProxyAPI on this machine, port 8317 by default" },
-  "ModelProviderSettings.cliProxyNote": { "zh": "使用 CLIProxyAPI 配置中的 access.api-keys，默认端口 8317。代理订阅可能违反服务条款并导致封号，并发或无人值守会增加风险。", "en": "Use access.api-keys from CLIProxyAPI. Default port: 8317. Proxying subscriptions may violate terms and cause bans; concurrency or unattended use increases risk." },
+  "ModelProviderSettings.cliProxyNote": { "zh": "使用 CLIProxyAPI 的 access.api-keys，默认端口 8317。代理订阅可能违反服务条款并导致封号，并发或无人值守会增加风险。", "en": "Use access.api-keys from CLIProxyAPI (default port 8317). Proxying subscriptions may violate terms and cause bans; concurrency or unattended use increases risk." },
   "ModelProviderSettings.customHint": { "zh": "自己填地址、Key 和模型", "en": "Your own address, key and models" },
   "ModelProviderSettings.verified": { "zh": "已验证", "en": "Verified" },
   "ModelProviderSettings.verifiedPresetHint": { "zh": "预设已验证", "en": "Verified preset" },
@@ -9685,7 +9685,7 @@ export const MESSAGES = {
   "ModelProviderSettings.keyAgain": { "zh": "换了接口地址，要重新填 API Key。", "en": "The address changed: enter the API key again." },
   "ModelProviderSettings.getKey": { "zh": "去控制台获取 ↗", "en": "Get one in the console ↗" },
   "ModelProviderSettings.models": { "zh": "模型", "en": "Models" },
-  "ModelProviderSettings.modelsHint": { "zh": "上下文和最大输出可填整数或 200k、1M 等写法，留空会按保守值估算。思考档位用逗号分隔，例如 low, high。默认模型可在新会话里切换。", "en": "Context and output limits take a whole number or forms like 200k and 1M; leave them blank for a cautious estimate. Separate efforts with commas, such as low, high. New conversations can switch the default model." },
+  "ModelProviderSettings.modelsHint": { "zh": "上下文和最大输出可填整数或 200k、1M，留空按保守值估算；思考档位用逗号分隔（如 low, high）。默认模型可在新会话里切换。", "en": "Context and output limits take a whole number or 200k/1M; blank uses a cautious estimate. Separate efforts with commas (e.g. low, high). New conversations can switch the default model." },
   "ModelProviderSettings.modelId": { "zh": "模型 ID", "en": "Model ID" },
   "ModelProviderSettings.modelLabel": { "zh": "显示名称", "en": "Display name" },
   "ModelProviderSettings.efforts": { "zh": "思考档位", "en": "Efforts" },
@@ -9722,7 +9722,7 @@ export const MESSAGES = {
   "ModelProviderSettings.agentsUnservable": { "zh": "{value1} 不支持此接口，只能使用自己的账号。", "en": "{value1} cannot use this provider's endpoints and keep their own accounts." },
   "ModelProviderSettings.addresses": { "zh": "地址", "en": "Addresses" },
   "ModelProviderSettings.anthropicUrl": { "zh": "Anthropic 协议地址", "en": "Anthropic endpoint" },
-  "ModelProviderSettings.anthropicUrlHint": { "zh": "Claude Code 用这个地址；DSH、OpenCode、Pi、ZCode 也可使用。例如 https://api.example.com/anthropic，不用加 /v1。", "en": "Claude Code uses this endpoint; DSH, OpenCode, Pi and ZCode can too. For example https://api.example.com/anthropic, without /v1." },
+  "ModelProviderSettings.anthropicUrlHint": { "zh": "适用于 Claude Code、DSH、OpenCode、Pi、ZCode；例如 https://api.example.com/anthropic，不用加 /v1。", "en": "For Claude Code, DSH, OpenCode, Pi and ZCode; e.g. https://api.example.com/anthropic, without /v1." },
   "ModelProviderSettings.keyHeader": { "zh": "Key 放在", "en": "Key goes in" },
   "ModelProviderSettings.responsesUrl": { "zh": "OpenAI Responses 地址", "en": "OpenAI Responses endpoint" },
   "ModelProviderSettings.responsesUrlHint": { "zh": "Codex 必需；DSH、OpenCode、Pi、ZCode 也可使用。", "en": "Required for Codex; DSH, OpenCode, Pi and ZCode can use it too." },
@@ -9742,7 +9742,7 @@ export const MESSAGES = {
   "CcSwitchImport.invalidSelection": {"zh": "导入选项无效，请重新读取 CC Switch。", "en": "The import selection is invalid. Read CC Switch again."},
   "CcSwitchImport.title": {"zh": "从 CC Switch 导入", "en": "Import from CC Switch"},
   "CcSwitchImport.back": {"zh": "返回服务商", "en": "Back to providers"},
-  "CcSwitchImport.hint": {"zh": "一次性导入 Claude Code、Codex 的 API 服务商（含未启用项）。密钥存入 Curia，预览不显示；保留原配置和已有服务商。订阅与 OAuth 账号沿用本机配置。", "en": "One-time import of Claude Code and Codex API providers, including inactive entries. Curia stores keys without showing them in previews; original data and existing providers are preserved. Subscriptions and OAuth use local configuration."},
+  "CcSwitchImport.hint": {"zh": "一次性导入 Claude Code、Codex 的 API 服务商（含未启用项）；保留原配置，密钥存入 Curia。订阅和 OAuth 沿用本机。", "en": "One-time import of Claude Code and Codex API providers, including inactive entries. Original data is kept, keys are stored in Curia, and subscriptions/OAuth use local configuration."},
   "CcSwitchImport.directory": {"zh": "数据目录", "en": "Data directory"},
   "CcSwitchImport.locationHint": {"zh": "默认读取后端主机用户目录下的 .cc-switch。", "en": "Blank uses .cc-switch in the backend host’s user home."},
   "CcSwitchImport.read": {"zh": "读取服务商", "en": "Read providers"},
@@ -10310,7 +10310,7 @@ export const MESSAGES = {
   "BackendLocation.problemPtyLoadFix": {"zh": "更新 Curia 后重试。", "en": "Update Curia and retry."},
   "BackendLocation.problemStart": {"zh": "「{distro}」里的后端没能启动。", "en": "The backend in {distro} did not start."},
   "BackendLocation.problemStartFix": {"zh": "完整日志在发行版里的 {log}。", "en": "The full log is in {log} inside the distro."},
-  "BackendLocation.chooseDescriptionSsh": {"zh": "Linux 服务器需支持 SSH 免密码登录并安装所用智能体。", "en": "Linux needs noninteractive SSH login and the selected agent."},
+  "BackendLocation.chooseDescriptionSsh": {"zh": "SSH 需免密登录，服务器需安装所用智能体。", "en": "SSH needs passwordless login; the server needs the selected agent."},
   "BackendLocation.sshOption": {"zh": "远程服务器（SSH）…", "en": "Remote server (SSH)…"},
   "BackendLocation.sshOptionDescription": {"zh": "在一台 Linux 服务器上运行，用 ssh 连接", "en": "Run on a Linux server, reached with ssh"},
   "BackendLocation.sshHost": {"zh": "服务器", "en": "Server"},
@@ -10362,7 +10362,7 @@ export const MESSAGES = {
   "Updates.upgradeInstructions": {"zh": "查看升级方式", "en": "How to upgrade"},
   "Updates.badge": {"zh": "{count} 项可用更新", "en": "{count} {count, plural, one {update} other {updates}} available"},
   "CloseConfirm.title": {"zh": "关闭 Curia", "en": "Close Curia"},
-  "CloseConfirm.description": {"zh": "最小化到系统托盘会保持通知与内置浏览器运行，随时可从托盘图标重新打开；直接退出仅关闭桌面窗口，后台运行中的 Agent 不受影响。", "en": "Minimizing to the system tray keeps notifications and the built-in browser running so you can reopen Curia from the tray icon. Quitting closes only the desktop window; Agents running in the background are not affected."},
+  "CloseConfirm.description": {"zh": "最小化到托盘保留通知和浏览器；直接退出只关窗口，后台 Agent 继续运行。", "en": "Minimize to tray keeps notifications and the browser; Quit only closes the window — running agents keep going."},
   "CloseConfirm.remember": {"zh": "记住我的选择", "en": "Remember my choice"},
   "CloseConfirm.cancel": {"zh": "取消", "en": "Cancel"},
   "CloseConfirm.quit": {"zh": "直接退出", "en": "Quit"},
@@ -10377,7 +10377,7 @@ export const MESSAGES = {
   "AgentProxy.onServer": {"zh": "当前是远程或 WSL 后端，代理检测及地址均作用于后端主机。", "en": "Connected to a remote or WSL backend: system proxy detection and proxy addresses apply on that backend host, not this desktop."},
   "AgentProxy.globalTitle": {"zh": "全局代理", "en": "Global proxy"},
   "AgentProxy.mode": {"zh": "代理模式", "en": "Proxy mode"},
-  "AgentProxy.modeDescription": {"zh": "新建或重启会话后生效，无需重启 Curia。", "en": "Running sessions pick up changes when restarted; Curia itself does not need a restart."},
+  "AgentProxy.modeDescription": {"zh": "新会话或重启后生效。", "en": "Applies to new or restarted sessions."},
   "AgentProxy.modeNone": {"zh": "不使用代理", "en": "No proxy"},
   "AgentProxy.modeSystem": {"zh": "跟随系统代理", "en": "Follow system"},
   "AgentProxy.modeManual": {"zh": "手动配置代理", "en": "Manual"},
@@ -10390,9 +10390,9 @@ export const MESSAGES = {
   "AgentProxy.systemSourceLinux": {"zh": "来源：Linux GNOME 系统代理", "en": "Source: Linux GNOME system proxy"},
   "AgentProxy.systemRefresh": {"zh": "刷新检测", "en": "Refresh"},
   "AgentProxy.systemRefreshing": {"zh": "正在检测…", "en": "Checking…"},
-  "AgentProxy.envDetectedNote": {"zh": "已检测到代理变量（{summary}）。跟随全局时优先保留环境变量；使用代理时以 Curia 配置为准。", "en": "Inherited proxy environment variables detected ({summary}): Follow global preserves them, while Use proxy enforces Curia’s global setting."},
+  "AgentProxy.envDetectedNote": {"zh": "检测到代理变量（{summary}）。跟随全局时沿用。", "en": "Proxy variables detected ({summary}); Follow global keeps them."},
   "AgentProxy.address": {"zh": "代理地址", "en": "Proxy address"},
-  "AgentProxy.addressDescription": {"zh": "支持 HTTP、HTTPS、SOCKS5，例如 http://127.0.0.1:7897。实际支持情况取决于 CLI。", "en": "Supports HTTP, HTTPS, and SOCKS5 addresses (for example http://127.0.0.1:7897). Actual protocol support depends on each CLI."},
+  "AgentProxy.addressDescription": {"zh": "支持 HTTP、HTTPS、SOCKS5，例如 http://127.0.0.1:7897。实际支持取决于 CLI。", "en": "Supports HTTP, HTTPS and SOCKS5, e.g. http://127.0.0.1:7897. Actual support depends on the CLI."},
   "AgentProxy.advanced": {"zh": "高级设置", "en": "Advanced settings"},
   "AgentProxy.advancedDescription": {"zh": "分别配置 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY 与 NO_PROXY。", "en": "Configure HTTP_PROXY, HTTPS_PROXY, ALL_PROXY, and NO_PROXY separately."},
   "AgentProxy.noProxyHint": {"zh": "直连主机或后缀用逗号分隔。本地回环地址（localhost、127.0.0.1、::1）和 OAuth 回调始终直连。", "en": "Comma-separated hosts or suffixes to connect directly. Loopback addresses (localhost, 127.0.0.1, ::1) and OAuth callbacks are always bypassed."},
@@ -10408,7 +10408,7 @@ export const MESSAGES = {
   "AgentProxy.testDescription": {"zh": "通过 HTTPS 请求测试代理连通性和认证，不发送账号凭据。", "en": "Sends a lightweight HTTPS probe through the configured proxy to check reachability and authentication without sending Agent credentials."},
   "AgentProxy.testButton": {"zh": "测试代理", "en": "Test proxy"},
   "AgentProxy.testing": {"zh": "正在测试…", "en": "Testing…"},
-  "AgentProxy.testDisabledNone": {"zh": "全局模式为「不使用代理」时无需测试。", "en": "Testing is unavailable when global proxy mode is set to No proxy."},
+  "AgentProxy.testDisabledNone": {"zh": "不使用代理时无需测试。", "en": "No proxy; no test needed."},
   "AgentProxy.testOk": {"zh": "连接成功", "en": "Connected"},
   "AgentProxy.testOkDetail": {"zh": "经由 {proxy} · HTTP {status} · {latency} ms", "en": "Via {proxy} · HTTP {status} · {latency} ms"},
   "AgentProxy.testFailed": {"zh": "连接失败", "en": "Connection failed"},
@@ -10423,16 +10423,16 @@ export const MESSAGES = {
   "AgentProxy.testErrNetwork": {"zh": "代理网络请求失败。", "en": "Proxy network request failed."},
   "AgentProxy.testFailedVia": {"zh": "经由 {proxy} · {latency} ms", "en": "Via {proxy} · {latency} ms"},
   "AgentProxy.cliTitle": {"zh": "CLI 平台代理策略", "en": "Per-CLI proxy policies"},
-  "AgentProxy.cliDescription": {"zh": "同一 CLI 的账号和团队成员共享代理策略。", "en": "Accounts and team members under the same CLI share this policy."},
+  "AgentProxy.cliDescription": {"zh": "同一 CLI 的账号和成员共用策略。", "en": "Shared by accounts and members of the same CLI."},
   "AgentProxy.policyFollowGlobal": {"zh": "跟随全局", "en": "Follow global"},
   "AgentProxy.policyUseProxy": {"zh": "使用代理", "en": "Use proxy"},
   "AgentProxy.policyNoProxy": {"zh": "不使用代理", "en": "No proxy"},
   "AgentProxy.warningGlobalUnavailable": {"zh": "全局未配置有效代理", "en": "No valid global proxy"},
-  "AgentProxy.warningGlobalUnavailableHint": {"zh": "此 CLI 设为「使用代理」，但全局代理不可用，此 CLI 将直连。请先把上方全局代理设为有效的「跟随系统代理」或「手动配置代理」。", "en": "This CLI is set to Use proxy, but the global proxy is unavailable, so it connects directly. First set Global proxy above to a valid Follow system or Manual configuration."},
-  "AgentProxy.hintFollowEnv": {"zh": "将优先保留当前环境已设置的代理变量。", "en": "Prioritizes inherited proxy environment variables when present."},
-  "AgentProxy.hintFollowGlobal": {"zh": "无环境变量代理时沿用上方全局代理配置。", "en": "Uses the global proxy above unless proxy environment variables are explicitly set."},
-  "AgentProxy.hintUseProxy": {"zh": "强制使用全局代理，忽略既有代理环境变量。", "en": "Enforces the global proxy above without being overridden by inherited proxy variables."},
-  "AgentProxy.hintNoProxy": {"zh": "移除子进程继承的代理环境变量，系统级 TUN 和透明代理仍生效。", "en": "Strips inherited proxy environment variables; cannot bypass OS-level TUN or transparent proxies."},
+  "AgentProxy.warningGlobalUnavailableHint": {"zh": "此 CLI 设为「使用代理」，但全局代理不可用，将直连。请先配置有效的全局代理。", "en": "This CLI uses the proxy, but no valid global proxy is set, so it connects directly. Configure one above."},
+  "AgentProxy.hintFollowEnv": {"zh": "优先保留环境已设置的代理变量。", "en": "Keeps inherited proxy variables when present."},
+  "AgentProxy.hintFollowGlobal": {"zh": "无环境变量时沿用全局代理。", "en": "Uses the global proxy unless environment variables are set."},
+  "AgentProxy.hintUseProxy": {"zh": "强制使用全局代理，忽略环境变量。", "en": "Forces the global proxy, ignoring environment variables."},
+  "AgentProxy.hintNoProxy": {"zh": "移除继承的代理环境变量；系统级代理仍生效。", "en": "Strips inherited proxy variables; OS-level proxies still apply."},
   "AgentProxy.notInstalledGroup": {"zh": "未安装的 CLI（{count}）", "en": "Not installed CLIs ({count})"},
   "AgentProxy.notInstalledBadge": {"zh": "未安装", "en": "Not installed"},
   "ProfileEditor.memory": {"zh": "记忆", "en": "Memory"},
@@ -10672,9 +10672,9 @@ export const MESSAGES = {
   "MobileSettings.app": {"zh": "手机端", "en": "Phone app"},
   "MobileSettings.download": {"zh": "手机客户端", "en": "Mobile clients"},
   "MobileSettings.android": {"zh": "Android 版", "en": "Android"},
-  "MobileSettings.downloadDescription": {"zh": "在 GitHub Releases 下载 APK 安装，大多数手机选 arm64-v8a 那个。暂时没有 iOS 版。", "en": "Download the APK from GitHub Releases; most phones take the arm64-v8a one. There is no iOS app yet."},
+  "MobileSettings.downloadDescription": {"zh": "在 GitHub Releases 下载 APK（多数手机选 arm64-v8a）；暂无 iOS 版。", "en": "Download the APK from GitHub Releases (most phones: arm64-v8a); no iOS app yet."},
   "MobileSettings.harmony": {"zh": "鸿蒙版", "en": "HarmonyOS"},
-  "MobileSettings.harmonyDescription": {"zh": "在 GitHub Releases 下载未签名的 HAP，手机开着开发者模式，用自己的华为账号签名后安装，步骤见使用指南。", "en": "Download the unsigned HAP from GitHub Releases, then sign it with your own Huawei account and install it with developer mode on; the user guide has the steps."},
+  "MobileSettings.harmonyDescription": {"zh": "下载未签名 HAP，开启开发者模式后用华为账号签名安装；步骤见使用指南。", "en": "Download the unsigned HAP, sign it with your Huawei account and install with developer mode on; see the guide."},
   "MobileSettings.openReleases": {"zh": "打开下载页", "en": "Open downloads"},
   "MobileSettings.clientSource": {"zh": "客户端源码", "en": "Client source"},
   "MobileSettings.harmonyBuildDescription": {"zh": "需构建并签名。", "en": "Build and sign the client."},

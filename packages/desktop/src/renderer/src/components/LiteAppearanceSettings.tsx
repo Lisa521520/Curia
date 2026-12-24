@@ -31,9 +31,7 @@ const messages = {
   restoreColor: ['还原预设颜色', 'Restore preset color'],
   language: ['语言', 'Language'],
   translucentSidebar: ['半透明侧边栏', 'Translucent sidebar'],
-  translucentSidebarDescription: ['让背景透过侧边栏显示', 'Let the background show through the sidebar'],
   translucentOpacity: ['侧边栏不透明度', 'Sidebar opacity'],
-  translucentOpacityDescription: ['拖动实时调整玻璃透明程度', 'Drag to adjust the glass opacity live'],
   motion: ['界面动效', 'Interface motion'],
   motionOn: ['开启', 'On'],
   motionOff: ['关闭', 'Off'],
@@ -159,10 +157,10 @@ export function LiteAppearanceSettings() {
         </div>
       } />
       {notice && <p className="lite-theme-notice" data-error={!notice.ok} role="status">{text(notice.ok ? 'imported' : 'invalidImport')}</p>}
-      <SettingsRow label={text('translucentSidebar')} description={text('translucentSidebarDescription')} control={(labelId) =>
+      <SettingsRow label={text('translucentSidebar')} control={(labelId) =>
         <Toggle labelId={labelId} checked={translucentSidebar} onChange={(next) => setPreference('translucentSidebar', next)} />
       } />
-      <SettingsRow label={text('translucentOpacity')} description={text('translucentOpacityDescription')} control={(labelId) =>
+      <SettingsRow label={text('translucentOpacity')} control={(labelId) =>
         <div className="lite-opacity-control">
           <input type="range" min={20} max={95} step={1} value={translucentSidebarOpacity} disabled={!translucentSidebar}
             aria-labelledby={labelId} onChange={(event) => setPreference('translucentSidebarOpacity', Number(event.target.value))} />
