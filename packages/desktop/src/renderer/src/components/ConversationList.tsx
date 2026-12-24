@@ -243,6 +243,14 @@ export function ConversationList() {
     }))
   }
 
+  const finishProjectRename = (path: string) => {
+    setRenamingProject(null)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      window.document.querySelector<HTMLElement>(`#sidebar-conversations [data-project="${CSS.escape(path)}"] .conversation-group-fold`)?.focus()
+    }))
+  }
+
   // heading: what the group the row is listed under is named after (its primary project, its agent).
   const conversationRow = (conversation: Conversation, heading: GroupHeading) => {
     const compactLabel = `${maskedCredentialTitle(conversation.title)} · ${rowStatusText(conversation, Boolean(unseen[conversation.id]))}`
@@ -396,10 +404,10 @@ export function ConversationList() {
     const mark = groupMark(group, place !== null)
     const autoGroup = automaticGroups.length === 1 && automaticGroups[0] === group
     const iconOnly = (listHidden && !collapsing) || autoGroup
-          return <section key={group.key} className="conversation-group" data-tree="" aria-label={group.label}>
+          return <section key={group.key} className="conversation-group" data-tree="" data-project={group.project ?? undefined} aria-label={group.label}>
             <h3 className="conversation-group-title">
               {group.project && renamingProject === group.project
-                ? <TitleEditor title={projectName(group.project)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => group.project && renameProject(group.project, name)} onDone={() => setRenamingProject(null)} />
+                ? <TitleEditor title={projectName(group.project)} label={t('ConversationList.projectName')} maxLength={MAX_PROJECT_NAME} onSave={(name) => group.project && renameProject(group.project, name)} onDone={() => group.project && finishProjectRename(group.project)} />
                 : <button
                   type="button"
                   className="conversation-group-fold"
