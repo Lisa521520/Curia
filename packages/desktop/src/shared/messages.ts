@@ -3566,6 +3566,26 @@ export const MESSAGES = {
     "zh": "{value1}回到最新",
     "en": "{value1}Jump to latest"
   },
+  "ConversationRail.label": {
+    "zh": "会话时间线",
+    "en": "Chat timeline"
+  },
+  "ConversationRail.jump": {
+    "zh": "跳到：{value1}",
+    "en": "Jump to: {value1}"
+  },
+  "ConversationRail.imageMessage": {
+    "zh": "图片消息",
+    "en": "Image message"
+  },
+  "ConversationRail.untitled": {
+    "zh": "消息",
+    "en": "Message"
+  },
+  "ConversationRail.noReply": {
+    "zh": "尚未回复",
+    "en": "No reply yet"
+  },
   "ConversationChat.commentOnThisReply": {
     "zh": "评论这段回复",
     "en": "Comment on this reply"

@@ -64,6 +64,7 @@ import { Spinner } from './Spinner'
 import { InvestigationReference } from './InvestigationReference'
 import { TranslateButton, useTranslated } from './TranslateButton'
 import { ChatFind, useChatFindState, type ChatHistoryResult } from './ChatFind'
+import { ConversationRail, type ChatRailTurn } from './ConversationRail'
 import { useChatBlockWindow } from '../chat-block-window'
 import { ArrowDownIcon, ChevronDownIcon, ChevronRightIcon, EnterIcon, FileChangesIcon, ForkIcon, PencilIcon } from './icons'
 import { StopBackground } from '../background-work'
@@ -598,6 +599,18 @@ function userItem(block: ChatBlock): Extract<ChatItem, { kind: 'user' }> | null 
 
 function userAt(block: ChatBlock): number | null {
   return userItem(block)?.at ?? null
+}
+
+function assistantText(blocks: readonly ChatBlock[]): string {
+  const parts: string[] = []
+  for (const block of blocks) {
+    if (block.kind === 'entry' && block.entry.kind === 'item' && block.entry.item.kind === 'assistant') parts.push(block.entry.item.text)
+    else if (block.kind === 'fold') {
+      const inner = assistantText(block.blocks)
+      if (inner) parts.push(inner)
+    } else if (block.kind === 'changes' && block.reply?.text) parts.push(block.reply.text)
+  }
+  return parts.join('\n')
 }
 
 // The outermost fold that holds a block key, if any, so a jump can open it first.
@@ -1214,6 +1227,23 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const since = turnStartedAt === undefined ? items.findLast((item) => item.kind === 'user')?.at ?? null : turnStartedAt
   const followSentMessage = useCallback(() => { follow.current.resume() }, [])
   const lastUserKey = blocks.findLast((block) => userItem(block) !== null)?.key
+  const railTurns = useMemo<ChatRailTurn[]>(() => {
+    const found: ChatRailTurn[] = []
+    let current: ChatRailTurn | null = null
+    const push = () => { if (current) found.push(current) }
+    for (const block of blocks) {
+      const item = userItem(block)
+      if (item) {
+        push()
+        current = { key: block.key, text: item.text, reply: '', images: item.images.length }
+      } else if (current) {
+        const reply = assistantText([block])
+        if (reply) current.reply += (current.reply ? '\n' : '') + reply
+      }
+    }
+    push()
+    return found
+  }, [blocks])
   const fileScope = useMemo(() => ({ conversationId: id, inspector: shown.inspector, roots }), [id, shown.inspector, roots, getLocale()])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id])
@@ -1321,6 +1351,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
           >{tr('ConversationChat.jumpToLatest', { value1: <ArrowDownIcon /> })}</button>
         )}
       </div>
+      <ConversationRail list={list} turns={railTurns} onJump={jumpTo} hidden={variant === 'compact' || find.searching || find.open} />
       <ProjectRunNotice conversationId={conversation.id} />
       <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} historyItems={actualItems} historyBefore={page?.before ?? null} readHistoryPage={readHistoryPage} onJump={jumpHistorical} onSendNow={followSentMessage} waiting={<DelegationRequests conversation={conversation} />} />
       {variant !== 'compact' && conversation.archivedAt == null && !editingReply && <SelectionComment
