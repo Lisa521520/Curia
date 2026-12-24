@@ -7,7 +7,15 @@ const selectedSelector = ':scope > button[aria-checked="true"], :scope > button[
 function segmentGeometry(container: HTMLElement, button: HTMLElement): SegmentGeometry | null {
   const a = container.getBoundingClientRect(), b = button.getBoundingClientRect()
   if (!b.width || !b.height) return null
-  return { x: b.left - a.left - container.clientLeft, y: b.top - a.top - container.clientTop, w: b.width, h: b.height }
+  // The pill is an absolute child of the container, so it scrolls with the buttons. Add the
+  // container's own scroll offset so a self-scrolling strip (mention tabs, pending requests) keeps
+  // the pill on its button; an outer scroller (inspector) leaves this at 0.
+  return {
+    x: b.left - a.left - container.clientLeft + container.scrollLeft,
+    y: b.top - a.top - container.clientTop + container.scrollTop,
+    w: b.width,
+    h: b.height
+  }
 }
 
 function same(a: SegmentGeometry | null, b: SegmentGeometry): boolean {
@@ -83,6 +91,16 @@ export function SlidingSegments({ as = 'div', className = '', selection, initial
   }, [])
 
   useLayoutEffect(() => { if (!initialPending.current) read(true) }, [selection, children])
+
+  // Tabs can appear after mount (pending requests, inspector tabs); observe their own size changes
+  // as well, not only the initial set.
+  useLayoutEffect(() => {
+    const node = container.current
+    if (!node) return
+    const observer = new ResizeObserver(() => { if (!initialPending.current) read(false) })
+    for (const button of node.querySelectorAll(':scope > button')) observer.observe(button)
+    return () => observer.disconnect()
+  }, [children])
 
   const key = (event: KeyboardEvent<HTMLElement>) => {
     if (onKeyDown) { onKeyDown(event); return }

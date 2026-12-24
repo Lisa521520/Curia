@@ -662,7 +662,7 @@ body.stacked-panel-resizing * {
 
 .terminal-tab[data-active] [role='tab'] {
   color: var(--text);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .terminal-tab-close {
@@ -681,7 +681,7 @@ body.stacked-panel-resizing * {
 }
 
 .terminal-tab-close:hover {
-  background: var(--fill-2);
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);
 }
 
@@ -1032,6 +1032,7 @@ body.stacked-panel-resizing * {
 .conversation-view[data-split-pane] .header-meta > .conversation-heading { flex-shrink: 1; min-width: 4em; }
 .pane-chip { flex-shrink: 0; min-width: 20px; height: 20px; padding: 0 4px; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-3); font: 600 12px/1 var(--font); font-variant-numeric: tabular-nums; }
 button.pane-chip { cursor: pointer; }
+button.pane-chip:hover:not([data-active='true']) { background: var(--fill); color: var(--text); }
 button.pane-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .pane-chip[data-active='true'] { background: var(--accent-bg); color: var(--accent); }
 .conversation-row .pane-chip { grid-column: 3; justify-self: end; }
@@ -1904,6 +1905,12 @@ button.task-tag:hover {
 }
 
 .run-button:hover {
+  background: color-mix(in srgb, var(--status-done) 14%, transparent);
+}
+.run-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--status-done) 12%, transparent);
+}
+.run-button[aria-pressed='true']:hover:not(:disabled) {
   background: color-mix(in srgb, var(--status-done) 14%, transparent);
 }
 
@@ -3200,8 +3207,15 @@ button.task-tag:hover {
   cursor: pointer;
 }
 
-.link-button:hover {
+.link-button:hover:not(:disabled):not([aria-disabled='true']) {
   text-decoration: underline;
+}
+.link-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.link-button:is(:disabled, [aria-disabled='true']) {
+  color: var(--text-muted);
+  cursor: default;
+  text-decoration: none;
+  opacity: 0.6;
 }
 
 .terminal-view {
@@ -3342,7 +3356,7 @@ body.side-panel-resizing * {
 .file-editor-tab [role='tab'] { flex: 1 1 auto; min-width: 0; font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 4px 4px 8px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .file-editor-tab[data-active] [role='tab'] { color: var(--text); }
 .file-editor-tab-close { display: grid; flex-shrink: 0; place-items: center; width: 20px; height: 20px; padding: 0; margin-right: 4px; border-radius: var(--radius-xs); }
-.file-editor-tab-close:hover { background: var(--fill-2); }
+.file-editor-tab-close:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
 .file-editor-tab-close svg { width: 12px; height: 12px; grid-area: 1 / 1; }
 .file-editor-tab-close .file-editor-tab-dot { display: none; grid-area: 1 / 1; width: 8px; height: 8px; border-radius: 999px; background: var(--text-muted); }
 /* An unsaved tab shows a dot where its close button is, until the pointer or focus reaches it. */
@@ -4231,6 +4245,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   line-height: 14px;
   font-variant-numeric: tabular-nums;
 }
+.utility-panel-button > .count[data-empty] { visibility: hidden; }
 
 :is(.statusbar, .title-bar)[data-compact] .utility-panel-button { width: 30px; padding: 0; }
 :is(.statusbar, .title-bar)[data-compact] .utility-panel-button > .count { position: absolute; top: -1px; right: -2px; }
@@ -4274,7 +4289,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 .statusbar .statusbar-update { display: inline-flex; align-items: center; gap: 4px; width: auto; height: 24px; padding: 0 8px; color: var(--accent); }
 .statusbar .statusbar-update svg { width: 14px; height: 14px; }
-.statusbar .statusbar-update[aria-expanded='true'] { background: var(--surface-muted); }
+.statusbar .statusbar-update:hover:not(:disabled),
+.statusbar .statusbar-update[aria-expanded='true'] { background: var(--accent-bg); color: var(--accent); }
 /* A newer release: what changed, then what to do about it. */
 /* The status bar keeps its text on one line; the card's wraps. */
 .update-card { display: flex; flex-direction: column; gap: 8px; width: 360px; padding: 8px; white-space: normal; }
@@ -5175,9 +5191,12 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .new-task-property-chip:hover,
-.new-task-property-chip[aria-expanded='true'],
 .new-task-agent-chip:hover {
   background: var(--fill);
+  color: var(--text);
+}
+.new-task-property-chip[aria-expanded='true'] {
+  background: var(--fill-2);
   color: var(--text);
 }
 
@@ -5217,10 +5236,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 
-.new-task-attach:hover {
+.new-task-attach:hover:not(:disabled) {
   background: var(--fill);
   color: var(--text);
 }
+.new-task-attach:disabled { cursor: default; opacity: 0.5; }
 
 .new-task-footer-spacer {
   flex: 1;
@@ -5490,9 +5510,14 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 
-.segmented button:hover {
+.segmented button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--fill);
   color: var(--text);
+}
+
+.segmented button:is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+  opacity: 0.5;
 }
 
 .segmented button:is([aria-checked='true'], [aria-pressed='true'], [aria-selected='true']) {
@@ -8456,9 +8481,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   white-space: nowrap;
   cursor: pointer;
 }
-.chat-pinned-command:hover,
-.chat-pinned-command:focus-visible,
-.chat-pinned-command[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
+.chat-pinned-command:hover:not(:disabled),
+.chat-pinned-command:focus-visible { background: var(--fill); color: var(--text); }
+.chat-pinned-command[aria-expanded='true'] { background: var(--fill-2); color: var(--text); }
+.chat-pinned-command:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-pinned-command[data-tooltip]::after { white-space: pre-line; }
 .chat-pinned-more { padding: 0 4px; }
 .chat-pinned-more svg { width: 14px; height: 14px; }
@@ -8482,7 +8508,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 
-.chat-changes:hover { background: var(--fill); }
+.chat-changes:hover { background: var(--fill-2); }
+.chat-changes:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Where the conversation works: quiet like the composer's pickers, ahead of the activity chips. */
 .chat-projects {
@@ -8502,8 +8529,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 .chat-projects:hover:not(:disabled),
-.chat-projects:focus-visible,
-.chat-projects[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
+.chat-projects:focus-visible { background: var(--fill); color: var(--text); }
+.chat-projects[aria-expanded='true'] { background: var(--fill-2); color: var(--text); }
+.chat-projects:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-projects:disabled { cursor: default; opacity: 0.6; }
 .chat-projects svg { flex-shrink: 0; width: 14px; height: 14px; }
 .chat-projects > svg:last-child { opacity: 0.7; }
@@ -8610,7 +8638,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.chat-command-option[aria-selected='true'] { background: var(--surface-muted); }
+.chat-command-option[aria-selected='true'] { background: var(--fill-2); }
 .chat-command-option-name { flex-shrink: 0; color: var(--text); }
 .chat-command-option-hint { flex-shrink: 0; font-size: var(--ui-secondary-size); color: var(--text-3); }
 .chat-command-option-description {
@@ -8690,6 +8718,14 @@ div.inspector-empty > p { margin: 0 0 8px; }
   color: var(--send-fg);
   cursor: pointer;
 }
+.chat-input-button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--send-bg) 88%, var(--text));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.chat-input-button:active:not(:disabled):not([aria-disabled='true']) {
+  background: color-mix(in srgb, var(--send-bg) 78%, var(--text));
+}
+.chat-input-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* The row's 2px gap is right between the option pills, but a filled button needs air before it:
    the context ring and the steer button, which sit last before it, keep their distance. */
@@ -8773,8 +8809,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .chat-add-button:hover:not(:disabled),
-.chat-add-button:focus-visible,
-.chat-add-button[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
+.chat-add-button:focus-visible { background: var(--fill); color: var(--text); }
+.chat-add-button[aria-expanded='true'] { background: var(--fill-2); color: var(--text); }
+.chat-add-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-add-button:disabled { opacity: 0.5; cursor: default; }
 .chat-add-button svg { width: 16px; height: 16px; }
 .chat-options .menu { min-width: 200px; }
@@ -9274,8 +9311,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 button.composer-stat-pill { cursor: pointer; }
 button.composer-stat-pill:hover,
-button.composer-stat-pill:focus-visible,
-button.composer-stat-pill[aria-expanded='true'] { background: var(--surface-muted); color: var(--text); }
+button.composer-stat-pill:focus-visible { background: var(--fill); color: var(--text); }
+button.composer-stat-pill[aria-expanded='true'] { background: var(--fill-2); color: var(--text); }
 button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .composer-stat-pill > svg { flex: none; width: .9375em; height: .9375em; }
 .composer-stat-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -9472,6 +9509,9 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .chat-queue-label { color: var(--text-muted); }
 /* Several fold to one line: how many, which goes next, a chevron; the whole line opens it. */
 .chat-queue-toggle { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-queue-toggle:hover .chat-queue-next,
+.chat-queue-toggle:hover .chat-queue-label { color: var(--text); }
+.chat-queue-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .chat-queue-toggle .chat-queue-label { flex: none; color: var(--text); }
 .chat-queue-next { flex: 1; min-width: 0; overflow: hidden; color: var(--text-muted); text-overflow: ellipsis; white-space: nowrap; }
 .chat-queue-next span { color: var(--text); }
@@ -9637,13 +9677,15 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--fill);
+  background: transparent;
   color: var(--text);
   font: inherit;
   cursor: pointer;
 }
 .chat-draft-branch:hover:not(:disabled),
+.chat-draft-branch:focus-visible { background: var(--fill); }
 .chat-draft-branch[aria-expanded='true'] { background: var(--fill-2); }
+.chat-draft-branch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-draft-branch svg { flex-shrink: 0; width: 12px; height: 12px; color: var(--text-muted); }
 .chat-draft-branch-from { color: var(--text-muted); }
 .chat-draft-branch-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -10121,7 +10163,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 /* An agent's logo in its own colours, as in the conversation list; one drawn in the text's colour is not greyed like the globe. */
 .browser-tab-icon:has(.agent-mark) { color: var(--text); }
 .browser-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.browser-tab[data-active] .browser-tab-name { font-weight: 500; }
+.browser-tab[data-active] .browser-tab-name { font-weight: 400; }
 .browser-tab[data-loading] .browser-tab-name { font-style: italic; }
 .browser-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; }
 .browser-tab-close { width: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
@@ -10129,7 +10171,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tab:focus-within .browser-tab-close,
 .browser-tab[data-active] .browser-tab-close { width: 18px; opacity: 1; pointer-events: auto; }
 .browser-tab-close svg { width: 11px; height: 11px; }
-.browser-tab-close:hover { background: var(--fill-2); color: var(--text); }
+.browser-tab-close:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
 .browser-tab-add { flex-shrink: 0; margin-left: 2px; }
 @container (max-width: 459px) {
   .browser-tab:not([data-active]) .browser-tab-icon { display: none; }
@@ -10513,6 +10555,7 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .git-branch-row svg { width: 12px; height: 12px; flex-shrink: 0; }
 .git-branch-star { flex-shrink: 0; border-radius: var(--radius-xs); }
 .git-branch-row > .git-branch-star { width: 24px; height: 24px; }
+.git-branch-star:hover:not(:disabled) { background: var(--fill); color: var(--warning-text); }
 .git-branch-star[aria-pressed='true'] { color: var(--warning-text); }
 .git-branch-star[aria-pressed='true'] svg { fill: currentColor; }
 .git-branch-row > .git-branch-star[aria-pressed='false']:not(:focus-visible) svg { opacity: 0; }
@@ -12239,4 +12282,15 @@ button.squad-member-main { cursor: pointer; }
 .git-commit-row:focus-visible,
 .git-branch-pick:focus-visible,
 .chat-tool-header:focus-visible,
-.chat-tool-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.chat-tool-row:focus-visible,
+.changed-file:focus-visible,
+.changed-folder > summary:focus-visible,
+.task-board-chip:focus-visible,
+.task-board-more:focus-visible,
+.server-folder-list button:focus-visible,
+.chat-fold-header:focus-visible,
+.chat-job-toggle:focus-visible,
+.chat-subagent-card:focus-visible,
+.chat-background-stop:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.todo-link:focus-visible,
+.selection-reply-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

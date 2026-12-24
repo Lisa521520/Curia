@@ -40,6 +40,7 @@
 .lite-mode-options { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
 .lite-mode-button { width: 80px; height: 60px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; position: relative; cursor: pointer; background: var(--fill); }
 .lite-mode-button::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
+.lite-mode-button:hover:not([aria-checked='true'])::after { border-color: var(--text-muted); }
 .lite-mode-button[aria-checked='true']::after { border: 2px solid color-mix(in srgb, var(--accent) 65%, var(--text)); }
 .lite-mode-thumbnail, .lite-mode-layer { position: absolute; inset: 0; }
 .lite-mode-layer { background: color-mix(in srgb, var(--thumbnail-surface) 94%, var(--thumbnail-ink)); }

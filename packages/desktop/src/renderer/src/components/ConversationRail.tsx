@@ -180,7 +180,7 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
   }, [frame.show, hidden])
 
   // The preview follows the chat font size, so centre and clamp it using its real height.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const card = cardRef.current
     if (hovered === null || !card) return
     const update = () => setCardHeight(card.offsetHeight)

@@ -56,8 +56,8 @@
   color: var(--text);
   font-size: var(--ui-control-size);
 }
-.new-task-dialog .task-form-control .chat-projects:hover:not(:disabled),
-.new-task-dialog .task-form-control .chat-projects[aria-expanded='true'] { background: var(--fill); color: var(--text); }
+.new-task-dialog .task-form-control .chat-projects:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+.new-task-dialog .task-form-control .chat-projects[aria-expanded='true'] { background: var(--fill-2); color: var(--text); }
 .new-task-dialog .task-form-control .chip { border-radius: var(--radius-sm); min-height: 32px; max-width: 100%; }
 .new-task-dialog .task-form-control > .switch { flex-shrink: 0; }
 .new-task-dialog .new-task-images { max-height: 160px; padding: 8px 28px; }

@@ -90,7 +90,7 @@ export function MobileSettings() {
   return (
     <>
       <SettingsGroup title={t('MobileSettings.ways')}>
-        <SlidingSegments className="mobile-connection-tabs" selection={active.id} role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
+        <SlidingSegments className="segmented mobile-connection-tabs" selection={active.id} role="tablist" aria-label={t('MobileSettings.ways')} onKeyDown={onTabsKey}>
           {tabs.map((tab) => (
             <button key={tab.id} id={`${id}-tab-${tab.id}`} type="button" role="tab" data-segment-value={tab.id} aria-selected={tab === active}
               aria-controls={`${id}-panel-${tab.id}`} tabIndex={tab === active ? 0 : -1} onClick={() => setSelected(tab.id)}>

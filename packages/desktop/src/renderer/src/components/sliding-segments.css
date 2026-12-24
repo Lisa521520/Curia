@@ -21,6 +21,10 @@
   z-index: 1;
   font-weight: 400;
 }
+.sliding-segments > button:is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+  opacity: 0.5;
+}
 .sliding-segments[data-segment-ready='true'] > button:is([aria-checked='true'],[aria-pressed='true'],[aria-selected='true']) {
   background: transparent;
   box-shadow: none;

@@ -64,7 +64,7 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
-  sliding = false
+  sliding = true
 }: {
   labelId: string
   value: T

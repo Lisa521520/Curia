@@ -65,7 +65,7 @@ SOFTWARE. */
 .dwf-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap: 4px;height:max(36px,calc(var(--dwf-button-line) + 14px));min-width:72px;padding: 0 12px;border:none;border-radius:var(--radius);cursor:pointer;font-size:var(--ui-control-size,14px);line-height:var(--dwf-button-line);color:var(--text);background:transparent}
 .dwf-btn:disabled{cursor:not-allowed;opacity:.4}
 .dwf-btn-primary{background:var(--accent);color:var(--accent-text)}
-.dwf-btn-primary:hover:not(:disabled){background:var(--accent)}
+.dwf-btn-primary:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 88%,var(--text))}
 .dwf-btn-outline{border:.5px solid var(--border)}
 .dwf-btn-outline:hover:not(:disabled){background:var(--fill-2)}
 

@@ -55,7 +55,7 @@
   border-radius: var(--radius);
   cursor: pointer;
 }
-.chat-mention-option[aria-selected='true'] { background: var(--fill); }
+.chat-mention-option[aria-selected='true'] { background: var(--fill-2); }
 .chat-mention-option-icon { display: grid; place-items: center; flex: 0 0 20px; height: 20px; color: var(--text-muted); }
 .chat-mention-option-icon > svg,
 .chat-mention-option-icon .agent-mark { width: 16px; height: 16px; }

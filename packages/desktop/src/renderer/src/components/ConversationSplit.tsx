@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { getLocale, t } from '../i18n'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { closeSplitPane, selectConversation, useCore } from '../core-store'
 import type { SplitPanes } from '../conversation-split'
 import { setPreference, usePreferences } from '../preferences'
@@ -46,10 +46,14 @@ export function ConversationSplit({ panes, active }: { panes: SplitPanes; active
   useInspectorConversationListRoom(showInspector, root, INSPECTOR_MIN_CHAT_WIDTH)
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
-  useEffect(() => {
+  // Measure before the first paint: starting at 0 made a narrow workspace paint both panes
+  // compressed for one frame before the observer hid the inactive one.
+  useLayoutEffect(() => {
     const element = box.current
     if (!element) return
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0))
+    const update = () => setWidth(element.getBoundingClientRect().width)
+    update()
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? element.getBoundingClientRect().width))
     observer.observe(element)
     return () => observer.disconnect()
   }, [])

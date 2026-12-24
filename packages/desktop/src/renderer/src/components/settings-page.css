@@ -323,7 +323,7 @@
 .settings .settings-row-control > .chat-picker { min-width: min(var(--settings-picker-width), 50vw); justify-content: space-between; }
 .settings .chat-picker-value { flex: 1; text-align: start; }
 .settings .segmented { gap: 2px; padding: 2px; }
-.settings .segmented button { height: auto; min-height: calc(var(--settings-control-height) - 4px); padding: 3px 12px; font-size: var(--ui-control-size); }
+.settings .segmented button { height: auto; min-height: calc(var(--settings-control-height) - 6px); padding: 2px 12px; line-height: 1.2; font-size: var(--ui-control-size); }
 .settings .stepper { border-radius: 9px; }
 .settings .stepper button { width: 32px; height: var(--settings-control-height); font-size: var(--ui-control-size); }
 .settings .stepper output { min-width: 52px; font-size: var(--ui-control-size); }
@@ -380,7 +380,7 @@
   .settings .settings-row-text { flex-basis: 100%; }
   .settings .settings-row-control { margin-inline-start: 0; width: 100%; justify-content: flex-start; }
   .settings .segmented { flex-wrap: wrap; max-width: 100%; }
-  .settings .segmented button { height: auto; min-height: 24px; white-space: normal; padding-block: 4px; }
+  .settings .segmented button { height: auto; min-height: calc(var(--settings-control-height) - 6px); white-space: normal; padding-block: 2px; }
 }
 
 .settings .general-settings-tabs { display: flex; margin: 0 0 20px; }

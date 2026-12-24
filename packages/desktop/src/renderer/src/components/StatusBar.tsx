@@ -65,6 +65,12 @@ export function SettingsButton() {
 
 // The browser panel, on a core that hosts one; keep the latest known tab count visible while the
 // panel is closed, as terminals do.
+// Keep the count's slot reserved even at zero, so a first tab or a delayed file count does not
+// change the button width and shove every toolbar button to its left.
+function PanelCount({ count }: { count: number }) {
+  return <span className="count" data-empty={count === 0 || undefined} aria-hidden={count === 0 || undefined}>{count > 0 ? count : ''}</span>
+}
+
 function BrowserButton({ side }: { side?: TooltipSide }) {
   const shortcut = usePanelShortcut('toggle-browser')
   const supported = useBrowserSupported()
@@ -85,7 +91,7 @@ function BrowserButton({ side }: { side?: TooltipSide }) {
     >
       <GlobeIcon />
       <span className="statusbar-label">{t('BrowserSidePanel.browser')}</span>
-      {count > 0 && <span className="count">{count}</span>}
+      <PanelCount count={count} />
     </button>
   )
 }
@@ -125,7 +131,7 @@ function FilesButton({ side }: { side?: TooltipSide }) {
     >
       <FilesIcon />
       <span className="statusbar-label">{t('FilesPanel.files')}</span>
-      {count > 0 && <span className="count">{count}</span>}
+      <PanelCount count={count} />
     </button>
   )
 }
@@ -173,7 +179,7 @@ function TerminalButton({ side }: { side?: TooltipSide }) {
     >
       <TerminalIcon />
       <span className="statusbar-label">{t('SettingsPage.terminal')}</span>
-      {count > 0 && <span className="count">{count}</span>}
+      <PanelCount count={count} />
     </button>
   )
 }
@@ -197,7 +203,7 @@ function PortsButton({ side }: { side?: TooltipSide }) {
     >
       <PortsIcon />
       <span className="statusbar-label">{t('PortsPanel.ports')}</span>
-      {count > 0 && <span className="count">{count}</span>}
+      <PanelCount count={count} />
     </button>
   )
 }
