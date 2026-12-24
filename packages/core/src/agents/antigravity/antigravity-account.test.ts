@@ -15,7 +15,7 @@ import { antigravityTokenFile } from './antigravity-runtime'
 import { readAntigravityUsage } from './antigravity-usage'
 import * as runtime from './antigravity-runtime'
 import { ANTIGRAVITY_STRIPPED_ENV, agyCliCommand, agyCliTokenFile, antigravityMetaFile, antigravitySettingsFile, backendDataDir, ensureOAuthSettings, setAntigravityRuntimeMode } from './antigravity-backend'
-import { clearAgyAccessTokenCache, refreshAgyCliAccessTokenSilently, resolveCredentialIdentity, readAntigravityIdentity, clearAntigravityCredentials, readManagedCredential, readAgyCliCredential, readAntigravityMeta, refreshHash, syncAfterAntigravityLogin, syncForAntigravityBackendSwitch, writePrivateJson } from './antigravity-credentials'
+import { clearAgyAccessTokenCache, refreshAgyCliAccessTokenSilently, resolveCredentialIdentity, readAntigravityIdentity, clearAntigravityCredentials, readManagedCredential, readAgyCliCredential, readAntigravityMeta, refreshHash, syncAfterAntigravityLogin, syncForAntigravityBackendSwitch, writePrivateJson, findOAuthClientTemplate, importAntigravityDesktopCredential } from './antigravity-credentials'
 import { AgentAccountStore, type AccountDeps } from '../../agent-accounts'
 
 let root: string
@@ -94,6 +94,29 @@ it('runs the login and logout scripts in Electron node mode when packaged', asyn
     if (descriptor) Object.defineProperty(process.versions, 'electron', descriptor)
     else Reflect.deleteProperty(process.versions, 'electron')
   }
+})
+
+it('records the OAuth client of an ACP token for later desktop sign-in reuse', async () => {
+  const dir = backendDataDir('managed-acp')
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, 'acp_token.json'), JSON.stringify({ client_id: 'client', client_secret: 'secret', refresh_token: 'refresh', token_uri: 'https://oauth2.googleapis.com/token', scopes: ['scope'] }))
+  expect(await findOAuthClientTemplate()).toMatchObject({ client_id: 'client', client_secret: 'secret' })
+  expect(JSON.parse(await readFile(path.join(dir, 'oauth-client.json'), 'utf8'))).toMatchObject({ client_id: 'client', scopes: ['scope'] })
+  expect(await readManagedCredential()).toMatchObject({ refresh_token: 'refresh' })
+})
+
+it('adopts a signed-in Windows Antigravity desktop credential when Curia has no ACP token', async () => {
+  const dir = backendDataDir('managed-acp')
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, 'oauth-client.json'), JSON.stringify({ client_id: 'client', client_secret: 'secret', token_uri: 'https://oauth2.googleapis.com/token', scopes: ['scope'] }))
+  const desktop = { token: { access_token: 'desktop-access', token_type: 'Bearer', refresh_token: 'desktop-refresh', expiry: '2030-01-01T00:00:00Z' }, auth_method: 'consumer', id_token_email: 'desktop@example.com', writer_id: 'writer' }
+  expect(await importAntigravityDesktopCredential({ platform: 'linux', readDesktop: async () => desktop })).toBe(false)
+  expect(await importAntigravityDesktopCredential({ platform: 'win32', home: own, readDesktop: async () => desktop })).toBe(false)
+  expect(await importAntigravityDesktopCredential({ platform: 'win32', readDesktop: async () => desktop })).toBe(true)
+  expect(await readManagedCredential()).toMatchObject({ client_id: 'client', client_secret: 'secret', refresh_token: 'desktop-refresh' })
+  // A token Curia already has is never replaced by a later desktop sign-in.
+  expect(await importAntigravityDesktopCredential({ platform: 'win32', readDesktop: async () => ({ ...desktop, token: { ...desktop.token, refresh_token: 'another' } }) })).toBe(false)
+  expect((await readManagedCredential())?.refresh_token).toBe('desktop-refresh')
 })
 
 it('adds, reloads, activates and removes an account through the shared account store', async () => {

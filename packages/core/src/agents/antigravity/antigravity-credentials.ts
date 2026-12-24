@@ -10,11 +10,28 @@ import { z } from 'zod'
 import { Rejection } from '../../rejection'
 import { UsageFetchError } from '../../usage-source'
 import { AntigravityBackend, activeAntigravityBackend, agyCliTokenFile, antigravityMetaFile, backendDataDir, ensureOAuthSettingsUnlocked, withAntigravityAccountLock, writePrivateJsonAtomic, agyCliCommand, requireAgyCli } from './antigravity-backend'
+import { readAntigravityDesktopCredential } from './antigravity-desktop'
 
 export const ManagedCredential = z.object({ client_id: z.string().min(1), client_secret: z.string().min(1), refresh_token: z.string().min(1), token_uri: z.string().default('https://oauth2.googleapis.com/token'), scopes: z.array(z.string()).optional(), project_id: z.string().default('') })
 export type ManagedCredential = z.infer<typeof ManagedCredential>
 export const AgyCliCredential = z.object({ token: z.object({ access_token: z.string().default(''), token_type: z.string().default('Bearer'), refresh_token: z.string().min(1), expiry: z.string().default('') }), auth_method: z.string().default('consumer'), id_token: z.string().optional() })
 export type AgyCliCredential = z.infer<typeof AgyCliCredential>
+const OAuthClientTemplate = z.object({ client_id: z.string().min(1), client_secret: z.string().min(1), token_uri: z.string().default('https://oauth2.googleapis.com/token'), scopes: z.array(z.string()).optional() })
+type OAuthClientTemplate = z.infer<typeof OAuthClientTemplate>
+const oauthClientFile = () => path.join(backendDataDir('managed-acp'), 'oauth-client.json')
+
+// The ACP token holds the OAuth client Curia's ACP login used. Keep its non-user half so a later
+// login can adopt the desktop token without another browser round trip.
+async function rememberOAuthClient(credential: Pick<ManagedCredential, 'client_id' | 'client_secret' | 'token_uri' | 'scopes'>): Promise<void> {
+  try {
+    const next = OAuthClientTemplate.parse({ client_id: credential.client_id, client_secret: credential.client_secret, token_uri: credential.token_uri, scopes: credential.scopes })
+    const current = OAuthClientTemplate.safeParse(await readJson(oauthClientFile())).data
+    if (current && JSON.stringify(current) === JSON.stringify(next)) return
+    await writePrivateJsonAtomic(oauthClientFile(), next)
+  } catch {
+    // Remembering the template is an optimisation; a failure never blocks sign-in.
+  }
+}
 export const SlotMeta = z.object({
   version: z.literal(1),
   verified: z.object({ sub: z.string().min(1), email: z.string().nullable(), refreshHash: z.string().min(1) }).nullable().default(null),
@@ -179,12 +196,45 @@ export async function refreshManagedAccessToken(cred: ManagedCredential, fetchIm
   const data = z.object({ access_token: z.string().min(1), expires_in: z.number().default(3600), id_token: z.string().optional() }).parse(await response.json())
   return { accessToken: data.access_token, expiresIn: data.expires_in, ...(data.id_token ? { idToken: data.id_token } : {}) }
 }
-export async function findOAuthClientTemplate(home?: string): Promise<ManagedCredential | null> {
-  return await readManagedCredential(home) ?? (home === undefined ? null : await readManagedCredential())
+export async function findOAuthClientTemplate(home?: string): Promise<OAuthClientTemplate | null> {
+  const managed = await readManagedCredential(home) ?? (home === undefined ? null : await readManagedCredential())
+  if (managed) {
+    await rememberOAuthClient(managed)
+    return { client_id: managed.client_id, client_secret: managed.client_secret, token_uri: managed.token_uri, scopes: managed.scopes }
+  }
+  return null
+}
+
+async function savedOAuthClientTemplate(): Promise<OAuthClientTemplate | null> {
+  return OAuthClientTemplate.safeParse(await readJson(oauthClientFile())).data ?? null
 }
 export const toAgyCliToken = (managed: ManagedCredential): AgyCliCredential => ({ token: { access_token: '', token_type: 'Bearer', refresh_token: managed.refresh_token, expiry: '2000-01-01T00:00:00Z' }, auth_method: 'consumer' })
 export function toManagedToken(agy: AgyCliCredential, template: Pick<ManagedCredential, 'client_id' | 'client_secret' | 'token_uri' | 'scopes'>): ManagedCredential {
   return { client_id: template.client_id, client_secret: template.client_secret, refresh_token: agy.token.refresh_token, token_uri: template.token_uri, scopes: template.scopes ?? ['https://www.googleapis.com/auth/cloud-platform', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/aicode'], project_id: '' }
+}
+
+// Windows' Antigravity desktop keeps the same OAuth client's credential as agy's CLI. When Curia's
+// ACP token is absent, adopt that desktop sign-in instead of opening another Google login. Only the
+// default (user's own) account can adopt the desktop's credential; named accounts stay separate.
+export async function importAntigravityDesktopCredential(options: {
+  home?: string
+  platform?: NodeJS.Platform
+  readDesktop?: () => Promise<unknown>
+} = {}): Promise<boolean> {
+  const home = options.home
+  if (home !== undefined || (options.platform ?? process.platform) !== 'win32') return false
+  if (await readManagedCredential(home)) return false
+  const template = await findOAuthClientTemplate(home) ?? await savedOAuthClientTemplate()
+  if (!template) return false
+  const raw = await (options.readDesktop ?? readAntigravityDesktopCredential)()
+  const desktop = AgyCliCredential.safeParse(raw).data
+  if (!desktop) return false
+  return withAntigravityAccountLock(home, async () => {
+    if (await readManagedCredential(home)) return false
+    await writePrivateJsonAtomic(managedFile(home), toManagedToken(desktop, template))
+    await ensureOAuthSettingsUnlocked('managed-acp', home)
+    return true
+  })
 }
 
 type CredentialIdentity = { sub: string | null; email: string | null; emailHint: string | null; verified: boolean; refreshHash: string }
@@ -272,10 +322,12 @@ export async function syncAfterAntigravityLogin(home: string | undefined, logged
     if (!initialHash) throw new Error(loggedInBackend === 'agy-cli' ? 'agy CLI did not write its file-based token; check AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1' : 'Antigravity did not write its credential file')
     const identity = await resolveCredentialIdentity(loggedInBackend, home, { network: true, ...options }).catch(() => resolveCredentialIdentity(loggedInBackend, home))
     if (identity?.refreshHash !== initialHash) throw conflict()
-    const converted = await convert(home, loggedInBackend, initial)
-    if (!converted) await rm(managedFile(home), { force: true })
-    await saveMeta(home, loggedInBackend, identity)
-  })
+  const converted = await convert(home, loggedInBackend, initial)
+  if (!converted) await rm(managedFile(home), { force: true })
+  await saveMeta(home, loggedInBackend, identity)
+  const managed = await readManagedCredential(home)
+  if (managed) await rememberOAuthClient(managed)
+})
 }
 export async function syncForAntigravityBackendSwitch(home: string | undefined, targetBackend: AntigravityBackend, options: { fetchImpl?: typeof fetch } = {}): Promise<void> {
   return withAntigravityAccountLock(home, async () => {

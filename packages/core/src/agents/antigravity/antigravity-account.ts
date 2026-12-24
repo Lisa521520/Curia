@@ -6,7 +6,7 @@ import type { AccountSupport } from '../agent-adapter'
 import { antigravityBrowserEnv } from './antigravity-browser'
 import { requireAntigravity } from './antigravity-runtime'
 import { type AntigravityBackend, ANTIGRAVITY_STRIPPED_ENV, activeAntigravityBackend, defaultGeminiHome, agyCliCommand, ensureOAuthSettings, requireAgyCli } from './antigravity-backend'
-import { hasAnyAntigravityCredential, readAntigravityIdentity, syncAfterAntigravityLogin } from './antigravity-credentials'
+import { findOAuthClientTemplate, hasAnyAntigravityCredential, importAntigravityDesktopCredential, readAntigravityIdentity, syncAfterAntigravityLogin } from './antigravity-credentials'
 
 async function prepare(home: string): Promise<void> {
   const own = defaultGeminiHome()
@@ -43,7 +43,17 @@ async function beforeRemove(home: string): Promise<void> {
 }
 
 export async function antigravityAccountSignedIn(home?: string, backend?: AntigravityBackend): Promise<boolean> {
-  return hasAnyAntigravityCredential(home, backend)
+  if (await hasAnyAntigravityCredential(home, backend)) {
+    // Reading an existing ACP token also records its OAuth client for a later desktop-token import.
+    await findOAuthClientTemplate(home).catch(() => null)
+    return true
+  }
+  // The desktop keeps its own sign-in in Windows' Credential Manager; adopt it when Curia's ACP
+  // token is missing, so the user does not authorize the same Google account twice.
+  if (home === undefined && (backend === undefined || backend === 'managed-acp') && await importAntigravityDesktopCredential()) {
+    return hasAnyAntigravityCredential(home, backend)
+  }
+  return false
 }
 
 // Run in a daemon-owned terminal so closing settings cannot interrupt browser authorization.
