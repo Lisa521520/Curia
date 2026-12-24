@@ -173,6 +173,15 @@
   -webkit-line-clamp: 3;
 }
 
+/* Below the reading breakpoint the transcript only has 16px sides; keep the rail pinned to the
+   pane's left edge and reserve a small gutter for it instead of letting it vanish when zoomed.
+   Under 480px the rail gives way so the message keeps a usable column. */
+@container (min-width: 480px) {
+  .chat-view:not([data-variant='compact']) > .chat-list {
+    padding-left: max(64px, calc((100% - var(--chat-width)) / 2));
+  }
+}
+
 @keyframes chat-rail-in {
   from { opacity: 0; }
   to { opacity: 1; }

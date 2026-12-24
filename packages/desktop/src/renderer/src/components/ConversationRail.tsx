@@ -8,8 +8,9 @@ export type ChatRailTurn = { key: string; text: string; reply: string; images: n
 const PITCH = 10
 const MARKER_MAX = 26
 const MARKER_MIN = 0.2308
-const CARD_EST = 132
+const DEFAULT_CARD_HEIGHT = 132
 const MIN_GUTTER = 62
+const RAIL_LEFT = 16
 const BOOKMARKS_KEY = 'curia.chatRail.bookmarks.'
 
 type Scrub = { pointerId: number; startY: number; moved: boolean; lastIndex: number }
@@ -76,9 +77,11 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
   const [activeSet, setActiveSet] = useState<ReadonlySet<number>>(() => new Set([Math.max(0, turns.length - 1)]))
   const [hovered, setHovered] = useState<number | null>(null)
   const [railScrollTop, setRailScrollTop] = useState(0)
+  const [cardHeight, setCardHeight] = useState(DEFAULT_CARD_HEIGHT)
   const [bookmarks, setBookmarks] = useState<Set<string>>(() => loadBookmarks(conversationId))
   const root = useRef<HTMLElement>(null)
   const railList = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
   const scrub = useRef<Scrub | null>(null)
   const suppressClick = useRef(false)
 
@@ -128,7 +131,7 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
     const height = Math.min(total, maxHeight)
     const listTop = rect.top - viewRect.top
     const next: Frame = {
-      left: padding - 52,
+      left: RAIL_LEFT,
       listTop,
       listHeight: rect.height,
       top: listTop + Math.max(0, (rect.height - height) / 2),
@@ -173,8 +176,19 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
   }, [list, measure, readActive])
 
   useEffect(() => {
-    if (hidden) setHovered(null)
-  }, [hidden])
+    if (hidden || !frame.show) setHovered(null)
+  }, [frame.show, hidden])
+
+  // The preview follows the chat font size, so centre and clamp it using its real height.
+  useEffect(() => {
+    const card = cardRef.current
+    if (hovered === null || !card) return
+    const update = () => setCardHeight(card.offsetHeight)
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [hovered])
 
   if (hidden || !frame.show) return null
 
@@ -241,8 +255,8 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
   const hoveredTurn = focus === null ? null : turns[focus] ?? null
   const tickScreenY = (index: number) => frame.top + index * PITCH + PITCH / 2 - railScrollTop
   const cardTop = focus === null ? 0 : Math.min(
-    Math.max(4, tickScreenY(focus) - CARD_EST / 2),
-    Math.max(4, frame.listTop + frame.listHeight - CARD_EST)
+    Math.max(4, tickScreenY(focus) - cardHeight / 2),
+    Math.max(4, frame.listTop + frame.listHeight - cardHeight)
   ) - frame.top
 
   return (
@@ -255,6 +269,7 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
       onPointerLeave={onPointerLeave}
       onPointerUp={endScrub}
       onPointerCancel={endScrub}
+      onLostPointerCapture={() => { scrub.current = null }}
     >
       <div
         ref={railList}
@@ -300,7 +315,7 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
         </div>
       </div>
       {hovered !== null && hoveredTurn && (
-        <div className="chat-rail-card" role="tooltip" style={{ top: cardTop }}>
+        <div ref={cardRef} className="chat-rail-card" role="tooltip" style={{ top: cardTop }}>
           <div className="chat-rail-card-head">
             <span className="chat-rail-card-title">{titleOf(hoveredTurn)}</span>
             <button
