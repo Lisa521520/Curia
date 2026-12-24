@@ -508,6 +508,15 @@ export function DiscussionView({ id }: { id: string }) {
   const width = usePreferences((s) => s.chatWidth)
   const typeface = useChatTypeface()
   const [renaming, setRenaming] = useState(false)
+  // Finishing the header title editor removes the focused input; put focus back on the title
+  // button that replaces it instead of letting it fall to the page body.
+  const finishRename = () => {
+    setRenaming(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      window.document.querySelector<HTMLElement>(`.conversation-header [data-discussion-id="${CSS.escape(id)}"]`)?.focus()
+    }))
+  }
   const draftKey = discussionDraftKey(id)
   const { data: { text, asTopic, mentionPicks }, busy } = useDiscussionDraft(draftKey)
   const setText = (next: string, caret: number, pick?: DiscussionMentionPick) => discussionDrafts.update(draftKey, (data) => editDiscussionDraft(data, next, caret, pick))
@@ -618,8 +627,8 @@ export function DiscussionView({ id }: { id: string }) {
           <div className="conversation-heading">
             <span className="chat-header-status"><DiscussionDot discussion={discussion} /></span>
             {renaming
-              ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={() => setRenaming(false)} />
-              : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(discussion.title) })} onClick={() => setRenaming(true)}>{maskedCredentialTitle(discussion.title)}</button>}
+              ? <TitleEditor title={discussion.title} label={t('DiscussionView.groupChatTitle')} onSave={(title) => void renameDiscussion(id, title)} onDone={finishRename} />
+              : <button type="button" className="terminal-view-title conversation-title" data-discussion-id={id} title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(discussion.title) })} onClick={() => setRenaming(true)}>{maskedCredentialTitle(discussion.title)}</button>}
           </div>
         </div>
         <div className="toolbar">

@@ -107,6 +107,15 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     setBusy(false)
   }
   const rename = (title: string) => void action(() => renameConversation(id, title))
+  // Finishing the header title editor removes the focused input; put focus back on the title
+  // button that replaces it instead of letting it fall to the page body.
+  const finishRename = () => {
+    setRenaming(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      window.document.querySelector<HTMLElement>(`.conversation-header [data-conversation-id="${CSS.escape(conversation.id)}"]`)?.focus()
+    }))
+  }
   const inspecting = inspectorOpen && (!pane || pane.active)
   const dropProps = pane ? {} : {
     onDragOver: (event: DragEvent) => {
@@ -154,8 +163,8 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
         <div className="conversation-heading">
           <span className="chat-header-status"><ConversationStatus conversation={conversation} /></span>
           {groupMember ? <span className="terminal-view-title" title={maskedCredentialTitle(conversation.title)}>{maskedCredentialTitle(memberName)}</span> : renaming
-            ? <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={rename} onDone={() => setRenaming(false)} />
-            : <button type="button" className="terminal-view-title conversation-title" title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(conversation.title) })} disabled={busy} onClick={() => setRenaming(true)}>{maskedCredentialTitle(conversation.title)}</button>}
+            ? <TitleEditor title={conversation.title} label={t('ConversationList.conversationTitle')} onSave={rename} onDone={finishRename} />
+            : <button type="button" className="terminal-view-title conversation-title" data-conversation-id={conversation.id} title={t('ConversationView.clickToRename', { value1: maskedCredentialTitle(conversation.title) })} disabled={busy} onClick={() => setRenaming(true)}>{maskedCredentialTitle(conversation.title)}</button>}
         </div>
         {conversation.route && conversation.route.reason !== 'served' && <RouteBadge conversation={conversation} />}
         {(groupMember ? state.label !== t('SquadWorkPanel.idle') : state.failed || conversationGlyph(conversation, false) === 'awaiting' || Boolean(conversation.chat?.request?.async)) && <span className={state.failed ? 'conversation-exit-failed' : 'muted'} title={state.detail ?? undefined}>{state.label}</span>}
