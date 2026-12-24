@@ -419,7 +419,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
             <label className="chat-command-field">
               <span>{t('ModelProviderSettings.responsesUrl')}</span>
               <input className="input mono" value={draft.responsesUrl} aria-invalid={badUrls.responsesUrl ? true : undefined} onChange={(event) => set({ responsesUrl: event.target.value })} placeholder="https://api.example.com/v1" spellCheck={false} />
-              {badUrls.responsesUrl && <span className="chat-command-hint"><span className="warning">{t('ModelProviderSettings.badUrl')}</span></span>}
+              <span className="chat-command-hint">{badUrls.responsesUrl ? <span className="warning">{t('ModelProviderSettings.badUrl')}</span> : t('ModelProviderSettings.responsesUrlHint')}</span>
             </label>
             <label className="chat-command-field">
               <span>{t('ModelProviderSettings.chatUrl')}</span>

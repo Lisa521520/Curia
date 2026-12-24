@@ -31,12 +31,12 @@ describe('CC Switch import entry', () => {
     expect(renderToStaticMarkup(createElement(ModelProviderSettings))).toContain('从 CC Switch 导入')
   })
 
-  it('explains the source and one-time copy without reading files on page load', () => {
+  it('explains the source and one-time import without reading files on page load', () => {
     const send = vi.fn()
     const rpc: RpcConnection = { ...createRpcClient(send), features: ['cc-switch-import'], close() {}, closed: new Promise(() => {}) }
     useCore.setState({ rpc })
     const html = renderToStaticMarkup(createElement(CcSwitchImportSettings, { onDone() {} }))
-    expect(html).toContain('一次性复制')
+    expect(html).toContain('一次性导入')
     expect(html).toContain('默认读取后端主机用户目录下的 .cc-switch')
     expect(html).toContain('读取服务商')
     expect(send).not.toHaveBeenCalled()
