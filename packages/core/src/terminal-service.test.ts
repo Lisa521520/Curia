@@ -352,7 +352,7 @@ describe('TerminalService', () => {
     const run = await service.installCli({ agent: 'cursor', shell, command })
     expect(daemon.spawns[0]).toMatchObject(shell === 'bash'
       ? { command: '/bin/bash', args: ['-o', 'pipefail', '-c', command] }
-      : { command: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`] })
+      : { command: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`] })
     expect(run).toMatchObject({ command, title: '安装 Cursor CLI', conversationId: null, exited: false })
     await expect(service.read('conv-1', run.id)).rejects.toMatchObject({ reason: 'terminal-not-found' })
     const restarted = new TerminalService(database, daemon, () => {})
@@ -402,8 +402,8 @@ describe('TerminalService', () => {
     // Windows: PowerShell 7 where it is installed, else the Windows PowerShell every Windows has.
     const windows = (files: string[]) => ({ platform: 'win32' as const, isFile: (file: string) => files.includes(file), isExecutable: (file: string) => files.includes(file), read: () => null })
     expect(userShell({ Path: 'C:\\Program Files\\PowerShell\\7' }, windows(['C:\\Program Files\\PowerShell\\7\\pwsh.exe'])))
-      .toEqual({ command: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', args: ['-NoLogo'] })
-    expect(userShell({ Path: 'C:\\Windows' }, windows([]))).toEqual({ command: 'powershell.exe', args: ['-NoLogo'] })
+      .toEqual({ command: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', args: ['-NoLogo', '-ExecutionPolicy', 'Bypass'] })
+    expect(userShell({ Path: 'C:\\Windows' }, windows([]))).toEqual({ command: 'powershell.exe', args: ['-NoLogo', '-ExecutionPolicy', 'Bypass'] })
   })
 
   it('says which conversations still run a command and where, a closed tab included', async () => {

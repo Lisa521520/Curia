@@ -210,6 +210,8 @@ const PATHEXT_STRIP = String.raw`SET PATHEXT=%PATHEXT:;\.JS;=;%`
 
 // Current cmd-shim (codex.cmd): the interpreter goes into %_prog%, run from one trailing line.
 const NPM_PROG_NODE_SHIM = new RegExp(String.raw`^${ECHO_OFF}${FIND_DP0}IF EXIST ${DP0_NODE_EXE} \(\nSET "_prog=${DP0}node\.exe"\n\) ELSE \(\nSET "_prog=node"\n${PATHEXT_STRIP}\n\)\nendLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & "%_prog%" +${dp0Path('script')} +%\*$`, 'i')
+// npm 12 (kimi.cmd): PATHEXT is stripped on the trailing line instead of inside the ELSE block.
+const NPM_PROG_NODE_SHIM_12 = new RegExp(String.raw`^${ECHO_OFF}${FIND_DP0}IF EXIST ${DP0_NODE_EXE} \(\nSET "_prog=${DP0}node\.exe"\n\) ELSE \(\nSET "_prog=node"\n\)\nendLocal & goto #_undefined_# 2>NUL \|\| title %COMSPEC% & ${PATHEXT_STRIP} & "%_prog%" +${dp0Path('script')} +%\*$`, 'i')
 // Older cmd-shim and pnpm's: the script spelled once per interpreter branch.
 const BRANCHED_NODE_SHIM = new RegExp(String.raw`^(?:@SETLOCAL\n)?${NODE_PATH_BLOCK}@?IF EXIST ${DP0_NODE_EXE} \(\n${DP0_NODE_EXE} +${dp0Path('script')} +%\*\n\) ELSE \(\n(?:@?SETLOCAL\n)?@?${PATHEXT_STRIP}\nnode +${dp0Path('scriptElse')} +%\*\n\)$`, 'i')
 // A target that needs no interpreter (a bundled .exe), from npm and from pnpm.
@@ -234,7 +236,7 @@ const plainRelative = (spelled: string) => !UNSAFE_SHIM_PATH.test(spelled) && !p
 // for anything else.
 export function parseWindowsShim(contents: string): WindowsShim | null {
   const canonical = contents.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join('\n')
-  const prog = NPM_PROG_NODE_SHIM.exec(canonical)?.groups
+  const prog = NPM_PROG_NODE_SHIM.exec(canonical)?.groups ?? NPM_PROG_NODE_SHIM_12.exec(canonical)?.groups
   if (prog?.script) return plainRelative(prog.script) ? { kind: 'node', script: prog.script } : null
   const branched = BRANCHED_NODE_SHIM.exec(canonical)?.groups
   if (branched?.script) {

@@ -3,7 +3,7 @@ import { SupportActions } from './ContactAuthor'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { AGENT_KINDS, AUTO_BACKEND, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type DetectedAgent, type EnvironmentCheck } from '@antumi/protocol'
-import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, showTerminal, setChatSettings, useCore } from '../core-store'
+import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, showTerminal, setChatSettings, useCore, openTerminal, setSettingsOpen, signInAccount } from '../core-store'
 import { cliStatusText, cliErrorText, cliBackendOutdated, cliChannelText, cliCompatibilityText } from '../agent-cli-text'
 import { checkStatusText, isEnvironmentInstruction } from '../environment-text'
 import { agentLabel, reasonText } from '../labels'
@@ -34,6 +34,22 @@ function Fix({ label, command }: { label: string; command: string }) {
         <CopyButton text={command} label={t('InstalledAgentsSettings.copyCommand')} />
       </span>
     </p>
+  )
+}
+
+// Newcomers follow the shown command literally; make the copy-and-open step one click.
+function CommandAndTerminal({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  const run = () => {
+    void navigator.clipboard.writeText(command).catch(() => {}).then(() => {
+      setCopied(true)
+      void openTerminal()
+    })
+  }
+  return (
+    <button type="button" className="button" onClick={run}>
+      {copied ? t('InstalledAgentsSettings.commandCopiedOpenTerminal') : t('InstalledAgentsSettings.copyCommandOpenTerminal')}
+    </button>
   )
 }
 
@@ -196,6 +212,18 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
   const disabled = usePreferences((s) => s.disabledAgents)
   const probes = useProviderProbes((s) => s.probes)
   const readiness = agentReadiness(kind, environment, disabled, providers, probes)
+  const accounts = useCore((s) => s.accounts)
+  const setup = agentDescriptor(kind).setup
+  const accountsCapable = agentDescriptor(kind).capabilities.accounts
+  const modelProviderCapable = agentDescriptor(kind).capabilities.modelProviders.length > 0
+  const accountId = accounts?.active[kind] ?? accounts?.accounts.find((entry) => entry.agent === kind)?.id ?? null
+  const signInState = readiness.state === 'needs-account' || readiness.state === 'authorize-on-use' || readiness.state === 'unknown-auth'
+  const signInId = signInState ? accountId : null
+  const needsSetup = signInState || readiness.state === 'needs-provider' || readiness.state === 'provider-failed'
+  // Account-managed agents sign in from here; provider-only agents go to the provider page; the
+  // rest (Kimi, Gemini, Cursor, ...) have their own CLI login, so open a terminal for them.
+  const providerAction = !signInId && needsSetup && (readiness.state === 'needs-provider' || readiness.state === 'provider-failed' || (modelProviderCapable && !accountsCapable && (setup === 'provider' || signInState)))
+  const terminalAction = !signInId && !providerAction && signInState
   const [nativeModels, setNativeModels] = useState<NativeModelsCheck>({ state: 'idle' })
   const checkNative = enabled && check.status === 'ok' && !check.problem && agentDescriptor(kind).environment.verifyNativeModels
   const canVerifyNative = rpc?.features.includes('chat-catalog-refresh') ?? false
@@ -255,6 +283,24 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
             </span>
           </div>
         ) : (readiness.state === 'needs-account' || readiness.state === 'needs-provider' || readiness.state === 'unknown-auth' || readiness.state === 'authorize-on-use') && <Fix label={t('InstalledAgentsSettings.signIn')} command={agentDescriptor(kind, getLocale()).environment.signIn} />}
+        {signInId && (
+          <div className="agent-install-actions">
+            <button type="button" className="button" onClick={() => void signInAccount(kind, signInId)}>{t('InstalledAgentsSettings.signInNow')}</button>
+            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintAccount')}</span>
+          </div>
+        )}
+        {providerAction && (
+          <div className="agent-install-actions">
+            <button type="button" className="button" onClick={() => setSettingsOpen(true, 'model-providers')}>{t('InstalledAgentsSettings.openProviders')}</button>
+            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintProvider')}</span>
+          </div>
+        )}
+        {terminalAction && (
+          <div className="agent-install-actions">
+            <button type="button" className="button" onClick={() => void openTerminal()}>{t('InstalledAgentsSettings.openTerminal')}</button>
+            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintTerminal')}</span>
+          </div>
+        )}
         {backendChoices(kind).length > 0 && <BackendControl kind={kind} active={check.runtime?.active} />}
         <CliMaintenance kind={kind} check={check} />
       </div>
@@ -274,6 +320,7 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
 // One Curia can run but this machine does not have: dimmed, with what to type to install it.
 function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation?: AgentCliInstallation }) {
   const environment = agentDescriptor(kind, getLocale()).environment
+  const installIsCommand = !isEnvironmentInstruction(environment.install)
   // An installation is offered without the application too, for a runtime Curia downloads itself.
   const appFound = useCore((s) => s.environment?.detectedAgents?.some((each) => each.id === kind && each.locations.some((location) => location.source === 'application')) ?? false)
   const [opening, setOpening] = useState(false)
@@ -297,6 +344,12 @@ function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation
         {environment.missing?.hint && <p className="settings-row-description">{environment.missing.hint}</p>}
         {backendChoices(kind).length > 0 && <BackendControl kind={kind} active={null} />}
         {!installation && <Fix label={t('InstalledAgentsSettings.install')} command={environment.install} />}
+        {!installation && installIsCommand && (
+          <div className="agent-install-actions">
+            <CommandAndTerminal command={environment.install} />
+            <span className="settings-row-description">{t('InstalledAgentsSettings.copyCommandAndPasteHint')}</span>
+          </div>
+        )}
         {installation && (
           <div className="agent-install-actions">
             <button type="button" className="button" disabled={opening} onClick={() => void install()}>
@@ -344,8 +397,8 @@ function DetectedAgentRow({ agent }: { agent: DetectedAgent }) {
 }
 
 // Keep the installed list in view; optional installations can be expanded on demand.
-function Group({ title, count, collapsible = false, children }: { title: string; count: number; collapsible?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+function Group({ title, count, collapsible = false, defaultOpen = false, children }: { title: string; count: number; collapsible?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen)
   if (count === 0) return null
   if (collapsible) return (
     <details className="agent-group" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -377,12 +430,18 @@ export function InstalledAgentsSettings() {
   const cliStatuses = useCore((s) => s.agentCli)
   useEffect(() => { if (maintenanceSupported) void refreshAgentCli() }, [maintenanceSupported])
   const disabled = usePreferences((s) => s.disabledAgents)
+  const providers = useCore((s) => s.modelProviders)
+  const probes = useProviderProbes((s) => s.probes)
   const [checking, setChecking] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(true)
   const checkOf = (kind: AgentKind) => environment?.checks.find((each) => each.tool === kind)
   const found = AGENT_KINDS.flatMap((kind) => {
     const check = checkOf(kind)
     return check && check.status !== 'missing' ? [{ kind, check }] : []
   })
+  const ready = environment
+    ? found.filter(({ kind }) => agentReadiness(kind, environment, disabled, providers, probes).state === 'ready').map(({ kind }) => agentLabel(kind))
+    : []
   const missing = AGENT_KINDS.filter((kind) => checkOf(kind)?.status === 'missing')
   const other = environment?.detectedAgents?.filter((agent) => !AGENT_KINDS.some((kind) => kind === agent.id)) ?? []
   const enabledCount = found.filter(({ kind }) => !disabled.includes(kind)).length
@@ -402,6 +461,22 @@ export function InstalledAgentsSettings() {
           {checking ? t('InstalledAgentsSettings.scanning') : t('InstalledAgentsSettings.scanAgain')}
         </button>
       </div>
+      <details className="agent-start-guide" open={guideOpen} onToggle={(event) => setGuideOpen(event.currentTarget.open)}>
+        <summary>
+          <span className="agent-start-guide-title">{t('InstalledAgentsSettings.guideTitle')}</span>
+          {environment && (
+            <span className="agent-start-guide-ready">
+              {ready.length > 0 ? t('InstalledAgentsSettings.guideReady', { value1: ready.join(getLocale() === 'en' ? ', ' : '、') }) : t('InstalledAgentsSettings.guideNone')}
+            </span>
+          )}
+          <ChevronDownIcon />
+        </summary>
+        <ol className="agent-start-guide-steps">
+          <li><strong>{t('InstalledAgentsSettings.guideStep1Title')}</strong><span>{t('InstalledAgentsSettings.guideStep1')}</span></li>
+          <li><strong>{t('InstalledAgentsSettings.guideStep2Title')}</strong><span>{t('InstalledAgentsSettings.guideStep2')}</span></li>
+          <li><strong>{t('InstalledAgentsSettings.guideStep3Title')}</strong><span>{t('InstalledAgentsSettings.guideStep3')}</span></li>
+        </ol>
+      </details>
       {!environment && <p className="settings-row-description agent-list-note">{t('InstalledAgentsSettings.notScannedYet')}</p>}
       {maintenanceSupported && found.some(({ kind }) => cliBackendOutdated(cliStatuses[kind]?.error ?? null)) && (
         <div className="agent-cli-notice" role="status">
@@ -417,7 +492,7 @@ export function InstalledAgentsSettings() {
           <AgentRow key={JSON.stringify([kind, check.path, check.version])} kind={kind} check={check} enabled={!disabled.includes(kind)} last={enabledCount <= 1} />
         ))}
       </Group>
-      <Group title={t('InstalledAgentsSettings.availableToInstall')} count={missing.length} collapsible={found.length > 0}>
+      <Group title={t('InstalledAgentsSettings.availableToInstall')} count={missing.length} collapsible={found.length > 0} defaultOpen>
         {missing.map((kind) => <MissingAgentRow key={kind} kind={kind} installation={installationSupported ? environment?.cliInstallations?.find((each) => each.agent === kind) : undefined} />)}
       </Group>
       <Group title={t('InstalledAgentsSettings.notSupportedYet')} count={other.length}>

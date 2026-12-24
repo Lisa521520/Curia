@@ -23,7 +23,11 @@ export function userShell(env: NodeJS.ProcessEnv = process.env, host: LaunchHost
   if (host.platform === 'win32') {
     // A Store install's pwsh.exe is an app alias, which ConPTY refuses to start.
     const pwsh = resolveCommand('pwsh.exe', os.homedir(), env, host)
-    return { command: pwsh && !/[\\/]WindowsApps[\\/]/i.test(pwsh) ? pwsh : 'powershell.exe', args: ['-NoLogo'] }
+    // Windows defaults to a Restricted policy, which blocks npm.ps1 and the .ps1 shims of globally
+    // installed agent CLIs (npm, kimi, ...). Curia's integrated terminal is a dev shell, so let its
+    // local scripts run instead of failing every setup command a new user is told to type.
+    const args = ['-NoLogo', '-ExecutionPolicy', 'Bypass']
+    return { command: pwsh && !/[\\/]WindowsApps[\\/]/i.test(pwsh) ? pwsh : 'powershell.exe', args }
   }
   return { command: env.SHELL || '/bin/sh', args: ['-l'] }
 }
@@ -213,8 +217,9 @@ export class TerminalService {
 
   // A user-started installer is a finite command, retained just like an agent's command.
   async installCli(installation: AgentCliInstallation): Promise<Terminal> {
+    // Installers run npm and other .ps1 shims: a default Windows execution policy would reject them.
     const shell = installation.shell === 'powershell'
-      ? { command: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-Command', `$ErrorActionPreference = 'Stop'; ${installation.command}`] }
+      ? { command: 'powershell.exe', args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${installation.command}`] }
       : { command: '/bin/bash', args: ['-o', 'pipefail', '-c', installation.command] }
     await refreshActiveAgentProxy()
     const proxy = applyActiveAgentProxy(installation.agent)

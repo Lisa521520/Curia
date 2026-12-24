@@ -5603,6 +5603,78 @@ export const MESSAGES = {
     "zh": "可安装",
     "en": "Available to install"
   },
+  "InstalledAgentsSettings.guideTitle": {
+    "zh": "第一次配置？三步上手",
+    "en": "New to agents? Three steps"
+  },
+  "InstalledAgentsSettings.guideReady": {
+    "zh": "现在可直接用：{value1}",
+    "en": "Ready to use now: {value1}"
+  },
+  "InstalledAgentsSettings.guideNone": {
+    "zh": "还没有可直接用的智能体，按下面步骤配一个。",
+    "en": "No agent is ready yet; follow the steps below."
+  },
+  "InstalledAgentsSettings.guideStep1Title": {
+    "zh": "选智能体",
+    "en": "Pick an agent"
+  },
+  "InstalledAgentsSettings.guideStep1": {
+    "zh": "已装好的在「已安装」里；没装的在「可安装」里点「在终端安装」，等终端跑完再点「重新检测」。提示要自己安装的，点「复制命令并打开终端」再粘贴执行。",
+    "en": "Installed agents are under Installed. For others, open Available to install and choose Install in terminal; wait for it to finish, then Scan again. If Curia cannot install one, copy its command and run it in the terminal."
+  },
+  "InstalledAgentsSettings.guideStep2Title": {
+    "zh": "登录或配服务商",
+    "en": "Sign in or add a provider"
+  },
+  "InstalledAgentsSettings.guideStep2": {
+    "zh": "「需要登录」有「登录」按钮就直接点；没有的（例如 Kimi）点「打开终端」，照着提示输入命令（Kimi 输入 kimi login）。「需要服务商」就去「服务商」填 API Key；不想订阅可直接用 Codex 或 DeepSeek Harness。",
+    "en": "When an agent needs sign-in, click Sign in if shown; otherwise (for example Kimi) open the terminal and run the command shown above (kimi login for Kimi). When it needs a provider, add an API key under Providers; Codex and DeepSeek Harness work without a subscription."
+  },
+  "InstalledAgentsSettings.guideStep3Title": {
+    "zh": "开始聊天",
+    "en": "Start chatting"
+  },
+  "InstalledAgentsSettings.guideStep3": {
+    "zh": "新建会话，在输入框下方把智能体切换成它；首次使用时会按它的权限模式请求确认。",
+    "en": "Start a new conversation and switch the agent below the composer; the first run asks for permission according to its mode."
+  },
+  "InstalledAgentsSettings.signInNow": {
+    "zh": "登录",
+    "en": "Sign in"
+  },
+  "InstalledAgentsSettings.openProviders": {
+    "zh": "去服务商设置",
+    "en": "Open model providers"
+  },
+  "InstalledAgentsSettings.openTerminal": {
+    "zh": "打开终端",
+    "en": "Open terminal"
+  },
+  "InstalledAgentsSettings.setupHintAccount": {
+    "zh": "点登录会打开终端或浏览器，完成后状态会自动更新。",
+    "en": "Sign in opens a terminal or your browser; the status updates when done."
+  },
+  "InstalledAgentsSettings.setupHintProvider": {
+    "zh": "添加兼容的 API Key 或选择已有服务商，这里就会变成可用。",
+    "en": "Add a compatible API key or pick an existing provider, and this row becomes ready."
+  },
+  "InstalledAgentsSettings.setupHintTerminal": {
+    "zh": "在终端里照着上面的提示输入命令，完成后点「重新检测」。",
+    "en": "Run the command shown above in the terminal, then choose Scan again."
+  },
+  "InstalledAgentsSettings.copyCommandOpenTerminal": {
+    "zh": "复制命令并打开终端",
+    "en": "Copy command and open terminal"
+  },
+  "InstalledAgentsSettings.commandCopiedOpenTerminal": {
+    "zh": "已复制，到终端粘贴运行",
+    "en": "Copied — paste it in the terminal"
+  },
+  "InstalledAgentsSettings.copyCommandAndPasteHint": {
+    "zh": "点击后命令已复制、终端已打开，粘贴并按回车即可。",
+    "en": "Copies the command and opens a terminal; paste it and press Enter."
+  },
   "InstalledAgentsSettings.foundOnThisComputerButCannotRunIn": {
     "zh": "能检测版本，登录和聊天功能仍需验证。",
     "en": "A version response does not confirm sign-in or chat support."

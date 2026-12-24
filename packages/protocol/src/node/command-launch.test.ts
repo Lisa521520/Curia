@@ -12,6 +12,13 @@ const NPM_SHIM = [
   'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*'
 ].join('\r\n')
 
+// What npm 12 writes (kimi.cmd from @moonshot-ai/kimi-code): PATHEXT is stripped on the last line.
+const NPM_12_SHIM = [
+  '@ECHO off', 'GOTO start', ':find_dp0', 'SET dp0=%~dp0', 'EXIT /b', ':start', 'SETLOCAL', 'CALL :find_dp0', '',
+  'IF EXIST "%dp0%\\node.exe" (', '  SET "_prog=%dp0%\\node.exe"', ') ELSE (', '  SET "_prog=node"', ')', '',
+  'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\node_modules\\@moonshot-ai\\kimi-code\\dist\\main.mjs" %*'
+].join('\r\n')
+
 // What pnpm writes for a global install.
 const PNPM_SHIM = [
   '@SETLOCAL', '@IF NOT DEFINED NODE_PATH (', '  @SET "NODE_PATH=C:\\pnpm\\global\\5\\.pnpm\\node_modules"', ') ELSE (',
@@ -36,6 +43,7 @@ function windows(files: Record<string, string>): LaunchHost {
 describe('parseWindowsShim', () => {
   it('reads the script an npm or pnpm shim runs with node', () => {
     expect(parseWindowsShim(NPM_SHIM)).toEqual({ kind: 'node', script: 'node_modules\\@openai\\codex\\bin\\codex.js' })
+    expect(parseWindowsShim(NPM_12_SHIM)).toEqual({ kind: 'node', script: 'node_modules\\@moonshot-ai\\kimi-code\\dist\\main.mjs' })
     expect(parseWindowsShim(PNPM_SHIM)).toEqual({ kind: 'node', script: '..\\@anthropic-ai\\claude-code\\cli.js', nodePath: 'C:\\pnpm\\global\\5\\.pnpm\\node_modules' })
   })
 
