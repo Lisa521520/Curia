@@ -5,7 +5,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { AGENT_KINDS, AUTO_BACKEND, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type DetectedAgent, type EnvironmentCheck } from '@antumi/protocol'
 import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, showTerminal, setChatSettings, useCore } from '../core-store'
 import { cliStatusText, cliErrorText, cliBackendOutdated, cliChannelText, cliCompatibilityText } from '../agent-cli-text'
-import { checkStatusText } from '../environment-text'
+import { checkStatusText, isEnvironmentInstruction } from '../environment-text'
 import { agentLabel, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
@@ -22,21 +22,17 @@ function setEnabled(kind: AgentKind, enabled: boolean): void {
   setPreference('disabledAgents', enabled ? disabledAgents.filter((each) => each !== kind) : [...new Set([...disabledAgents, kind])])
 }
 
-// Some install instructions are a sentence (often with Chinese) rather than a command; keep those
-// in the interface font so they read like the surrounding text instead of code.
-export function isInstallInstruction(command: string): boolean {
-  return /[\u3400-\u9fff]/.test(command)
-}
-
 // What to type to put it right, copyable: an install for one that is not there, a sign-in for one
-// with no account.
+// with no account. Sentences are prose; only real commands stay in the code font.
 function Fix({ label, command }: { label: string; command: string }) {
-  const instruction = isInstallInstruction(command)
+  const instruction = isEnvironmentInstruction(command)
   return (
     <p className={instruction ? 'environment-fix environment-fix-instruction' : 'environment-fix'}>
       <span>{label}</span>
-      <code>{command}</code>
-      <CopyButton text={command} label={t('InstalledAgentsSettings.copyCommand')} />
+      <span className="environment-fix-command">
+        <code>{command}</code>
+        <CopyButton text={command} label={t('InstalledAgentsSettings.copyCommand')} />
+      </span>
     </p>
   )
 }

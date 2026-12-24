@@ -137,14 +137,18 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
   })
   // A menu item that copies, pins or otherwise leaves the page in place removes the focused item
   // with the menu; give the keyboard back to the row/button that opened it instead of the page body.
-  useEffect(() => () => {
+  // Focus it during layout cleanup, before a dialog opened by the item calls showModal(), so the
+  // dialog records the row/button as its opener and native cancel returns there too.
+  useLayoutEffect(() => () => {
     if (!picked.current) return
     picked.current = false
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    const restore = () => {
       if (window.document.activeElement !== window.document.body) return
       const target = returnTo.current
       if (target?.isConnected) target.focus({ preventScroll: true })
-    }))
+    }
+    restore()
+    requestAnimationFrame(() => requestAnimationFrame(restore))
   }, [])
   const safeWidth = width === undefined ? undefined : Math.min(width, Math.max(0, document.documentElement.clientWidth - 2 * EDGE))
   const host = menuPortalHost(anchor ?? trigger ?? at.origin, document.body)
@@ -238,7 +242,17 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       role="menu"
       aria-label={label}
       style={{ left: place.x, top: place.y, width: safeWidth, minWidth: safeWidth, maxWidth: safeWidth }}
-      onClickCapture={() => { picked.current = true }}
+      onClickCapture={(event) => {
+        picked.current = true
+        // A plain menu item usually closes the menu and may open a dialog. Focus the row/button
+        // that opened the menu before its action runs, so a modal records it as the opener (and
+        // native cancel restores it). Check/radio items and submenu rows keep their own focus.
+        const item = event.target instanceof Element ? event.target.closest('[role="menuitem"]') : null
+        if (item && !item.matches('[aria-haspopup]')) {
+          const target = returnTo.current
+          if (target?.isConnected) target.focus({ preventScroll: true })
+        }
+      }}
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation() }}
     >
       {children}

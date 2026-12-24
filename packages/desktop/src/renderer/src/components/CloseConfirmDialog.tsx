@@ -17,9 +17,14 @@ function CloseConfirmForm() {
   const [remember, setRemember] = useState(false)
 
   useEffect(() => {
-    dialog.current?.showModal()
+    const element = dialog.current
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    element?.showModal()
     primary.current?.focus()
-    return () => dialog.current?.close()
+    return () => {
+      element?.close()
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
 
   return (

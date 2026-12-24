@@ -227,6 +227,7 @@
 .backend-location-problem-title svg { width: 16px; height: 16px; flex-shrink: 0; }
 .backend-location-command { display: flex; align-items: center; gap: 4px; max-width: 100%; }
 .backend-location-command code { min-width: 0; padding: 2px 8px; border-radius: var(--radius-xs); background: var(--fill); user-select: text; }
+.backend-location-command > .copy-button { flex-shrink: 0; }
 .backend-location-detail { align-self: stretch; max-height: 160px; overflow: auto; scrollbar-gutter: stable; margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--fill-2); color: var(--text); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .backend-location-running { display: inline-flex; align-items: center; gap: 8px; }
 .backend-location-host { display: flex; align-items: center; gap: 8px; }
@@ -332,6 +333,10 @@
 .settings .settings-state-pill, .settings .environment-pill { padding: 2px 8px; border-radius: 6px; }
 .settings .settings-row-description.mono { font-size: var(--settings-muted-size); }
 .settings :is(.link-button, .chat-command-field > span:first-child, .settings-field, .input, .input.mono, .agent-group-title) { font-size: var(--settings-text); }
+/* An environment fix that is a sentence (Chinese or English), not a command, reads as prose: same
+   interface font and no code chip; real commands keep both. */
+.settings .environment-fix { flex-wrap: wrap; }
+.settings .environment-fix-instruction code { font-family: var(--ui-font-family, var(--font)); background: transparent; padding: 0; border-radius: 0; color: var(--text); }
 .settings .provider-entry { padding: 14px 0; }
 .settings .provider-entry .settings-row { padding: 0; min-height: auto; border: 0; }
 .settings .provider-entry .plugin-actions { justify-content: flex-end; }

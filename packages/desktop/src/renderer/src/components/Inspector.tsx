@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SlidingSegments } from './SlidingSegments'
 import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff } from '@antumi/protocol'
 import { revealChatEdit, useCore } from '../core-store'
 import type { ChatEdit } from '../inspector-file'
@@ -93,10 +93,34 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
   children: ReactNode
 }) {
   const tabsRef = useRef<HTMLDivElement>(null)
+  const baseId = useId()
+  const panelId = `${baseId}-panel`
   // Programmatic switches (plan, source, todos…) may pick a tab scrolled out of the strip.
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [tab, tabs.length, shown])
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || tabs.length === 0) return
+    const index = tabs.indexOf(tab)
+    if (index < 0) return
+    event.preventDefault()
+    const next = event.key === 'Home' ? tabs[0]
+      : event.key === 'End' ? tabs[tabs.length - 1]
+        : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
+    if (!next) return
+    onTab(next)
+    requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLElement>(`[data-inspector-tab="${CSS.escape(next)}"]`)?.focus())
+  }
+  const closeInspector = () => {
+    onClose()
+    // Closing removes the focused collapse button; keep the keyboard on the toolbar toggle that
+    // reopens this inspector (the active pane's, when split) instead of on the page body.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      const toggles = [...window.document.querySelectorAll<HTMLElement>('[data-pane-inspector]')].filter((element) => element.getClientRects().length > 0)
+      ;(toggles.find((element) => element.closest('[data-pane-active]')) ?? toggles[0])?.focus()
+    }))
+  }
   return (
     <InspectorMotionPane shown={shown} maximized={maximized} ratio={ratio} onRatioChange={onRatioChange} onReset={onReset} label={t('ConversationView.inspector')} minChatWidth={minChatWidth}>
       <aside
@@ -106,11 +130,11 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
       >
         {owner && <div className="inspector-owner">{owner}</div>}
         <header className="inspector-header">
-          <div className="inspector-tabs" role="tablist" aria-label={t('ConversationView.inspector')} ref={tabsRef}>
+          <div className="inspector-tabs" role="tablist" aria-label={t('ConversationView.inspector')} ref={tabsRef} onKeyDown={onTabKey}>
             {tabs.map((each) => {
               const Icon = TAB_ICON[each]
               return (
-                <button key={each} type="button" role="tab" aria-label={TAB_LABEL[each]} data-tooltip={TAB_LABEL[each]} aria-selected={tab === each} onClick={() => onTab(each)}>
+                <button key={each} type="button" role="tab" aria-label={TAB_LABEL[each]} id={`${baseId}-tab-${each}`} data-inspector-tab={each} data-tooltip={TAB_LABEL[each]} aria-selected={tab === each} aria-controls={panelId} tabIndex={tab === each ? 0 : -1} onClick={() => onTab(each)}>
                   <Icon />
                   <span className="inspector-tab-label">{TAB_LABEL[each]}</span>
                   {each === 'helper' && helperAwaiting && <span className="helper-attention-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}{each === 'changes' && fileCount > 0 && <span className="count">{fileCount}</span>}
@@ -127,11 +151,11 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
               <RefreshIcon />
             </button>
           )}
-          <button type="button" className="tool-button" aria-label={t('ConversationView.collapseInspector')} data-tooltip={t('ChatPlan.collapse')} onClick={onClose}>
+          <button type="button" className="tool-button" aria-label={t('ConversationView.collapseInspector')} data-tooltip={t('ChatPlan.collapse')} onClick={closeInspector}>
             <CloseIcon />
           </button>
         </header>
-        <div className="inspector-body" role="tabpanel">
+        <div className="inspector-body" role="tabpanel" id={panelId} aria-labelledby={`${baseId}-tab-${tab}`}>
           {children}
         </div>
       </aside>
@@ -271,7 +295,7 @@ function FileRow({ file, withFolder, onOpen }: { file: ChangedFile; withFolder: 
         {withFolder && slash > 0 && <span className="muted"> {file.path.slice(0, slash)}</span>}
       </span>
       {file.additions === null || file.deletions === null
-        ? <span className="changed-file-counts mono">{file.kind === 'untracked' ? t('Inspector.newFile') : t('Inspector.binary')}</span>
+        ? <span className="changed-file-counts">{file.kind === 'untracked' ? t('Inspector.newFile') : t('Inspector.binary')}</span>
         : <LineCounts className="changed-file-counts" added={file.additions} removed={file.deletions} />}
     </button>
   )

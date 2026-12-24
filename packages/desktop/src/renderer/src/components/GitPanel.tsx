@@ -9,6 +9,7 @@ import { setPreference, usePreferences } from '../preferences'
 import { ChatPicker } from './ChatPicker'
 import { GitRepository } from './GitRepository'
 import { useFocusCount } from './Inspector'
+import { focusPanelToggle } from '../panel-focus'
 import { GitIcon, CloseIcon, FolderIcon, MaximizeIcon, RefreshIcon, RestoreIcon } from './icons'
 import { PanelWindowButton } from './PanelWindowButton'
 import { dockThisPanel, hideThisPanel } from '../panel-window-page'
@@ -87,7 +88,7 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
       <span className="git-panel-title"><GitIcon /> Git</span>
       <PanelWindowButton kind="git" windowed={windowed} />
       {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setGitMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
-      <button type="button" className="tool-button" aria-label={t('GitPage.close')} data-tooltip={t('GitPage.close')} onClick={windowed ? hideThisPanel : toggleGitPanel}><CloseIcon /></button>
+      <button type="button" className="tool-button" aria-label={t('GitPage.close')} data-tooltip={t('GitPage.close')} onClick={windowed ? hideThisPanel : () => { toggleGitPanel(); focusPanelToggle('git') }}><CloseIcon /></button>
     </header>
     {/* Project and workspace on one line, read as a path: antumi / dev. */}
     <div className="git-project-bar git-page-projects">

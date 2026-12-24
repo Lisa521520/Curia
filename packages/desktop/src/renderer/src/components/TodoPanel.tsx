@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
 import { isShortcut } from '../keyboard-shortcuts'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { openTodoCount, todoGroupDone, type RpcMethod, type RpcParams, type TodoGroup, type TodoItem, type TodoOwner } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
 import { receiveTodos, useConversationTodos } from '../conversation-todos'
@@ -13,6 +13,24 @@ import { askConfirm } from '../confirm-dialog'
 const OWNER_LABEL: Record<TodoOwner, string> = localized(() => ({ user: t('TodoPanel.needsYou'), agent: t('TodoPanel.agentCanDo') }))
 
 type TodoMethod = Extract<RpcMethod, 'todos.add' | 'todos.check' | 'todos.edit' | 'todos.remove'>
+
+// The edit/add controls only appear while the row is hovered or focused. Focus the visible control
+// in that row first (the checkbox), then the action button once :focus-within has revealed it.
+function focusRevealed(root: HTMLElement | null, revealSelector: string, targetSelector: string): void {
+  if (!root) return
+  const reveal = root.querySelector<HTMLElement>(revealSelector)
+  if (reveal) {
+    reveal.focus({ preventScroll: true })
+    if (window.document.activeElement === reveal) {
+      requestAnimationFrame(() => {
+        if (window.document.activeElement !== reveal) return
+        root.querySelector<HTMLElement>(targetSelector)?.focus()
+      })
+      return
+    }
+  }
+  root.querySelector<HTMLElement>(targetSelector)?.focus()
+}
 
 // Every change answers with the list as it now stands, shown at once rather than on the notice.
 async function change<M extends TodoMethod>(method: M, params: RpcParams<M>): Promise<boolean> {
@@ -26,16 +44,26 @@ async function change<M extends TodoMethod>(method: M, params: RpcParams<M>): Pr
 export function TodoPanel({ conversationId }: { conversationId: string }) {
   const groups = useConversationTodos(conversationId)
   const [adding, setAdding] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
+  // The new-group form is removed on save/cancel; keep the keyboard on the add link instead of
+  // dropping it to the page body.
+  const finishAdding = () => {
+    setAdding(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      panel.current?.querySelector<HTMLElement>('.todo-panel-head .todo-link')?.focus()
+    }))
+  }
   const open = groups.filter((group) => !todoGroupDone(group))
   const finished = groups.filter(todoGroupDone)
   const left = openTodoCount(groups)
   return (
-    <div className="todo-panel">
+    <div className="todo-panel" ref={panel}>
       <div className="todo-panel-head">
         <span>{left > 0 ? t('TodoPanel.incompleteGroups', { left: left, value2: open.length }) : groups.length > 0 ? t('OverviewView.allDone') : t('chatTools.toDos')}</span>
         <button type="button" className="todo-link" onClick={() => setAdding(true)}>{t('TodoPanel.add')}</button>
       </div>
-      {adding && <NewGroup conversationId={conversationId} onDone={() => setAdding(false)} />}
+      {adding && <NewGroup conversationId={conversationId} onDone={finishAdding} />}
       {groups.length === 0 && !adding && (
         <p className="todo-empty">{t('TodoPanel.noToDosYetWhenAgentListsThings')}</p>
       )}
@@ -53,13 +81,31 @@ export function TodoPanel({ conversationId }: { conversationId: string }) {
 function Group({ conversationId, group }: { conversationId: string; group: TodoGroup }) {
   const [renaming, setRenaming] = useState(false)
   const [adding, setAdding] = useState(false)
+  const section = useRef<HTMLElement>(null)
   const done = group.items.filter((item) => item.done).length
   const all = done === group.items.length
+  const focusAfter = (selector: string) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      section.current?.querySelector<HTMLElement>(selector)?.focus()
+    }))
+  }
+  const finishRenaming = () => {
+    setRenaming(false)
+    focusAfter('.todo-group-title .todo-text-button')
+  }
+  const finishAdding = () => {
+    setAdding(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      focusRevealed(section.current, '.todo-group-head input[type="checkbox"]', '.todo-add-item')
+    }))
+  }
   const remove = async () => {
     if (await askConfirm({ message: t('TodoPanel.deleteToDoGroup', { value1: group.title }), confirm: t('Common.delete'), danger: true })) void change('todos.remove', { id: conversationId, groupId: group.id })
   }
   return (
-    <section className="todo-group" aria-label={group.title} data-done={all || undefined}>
+    <section className="todo-group" aria-label={group.title} data-done={all || undefined} ref={section}>
       <div className="todo-group-head">
         <input
           type="checkbox"
@@ -70,14 +116,14 @@ function Group({ conversationId, group }: { conversationId: string; group: TodoG
         />
         <span className="todo-group-title">
           {renaming
-            ? <TitleEditor title={group.title} label={t('TodoPanel.groupTitle')} maxLength={120} onSave={(title) => void change('todos.edit', { id: conversationId, groupId: group.id, text: title })} onDone={() => setRenaming(false)} />
+            ? <TitleEditor title={group.title} label={t('TodoPanel.groupTitle')} maxLength={120} onSave={(title) => void change('todos.edit', { id: conversationId, groupId: group.id, text: title })} onDone={finishRenaming} />
             : <button type="button" className="todo-text-button" title={t('TodoPanel.clickToEditTitle')} onClick={() => setRenaming(true)}>{group.title}</button>}
           {group.note && <span className="todo-group-note">{group.note}</span>}
         </span>
         <span className="todo-side">
           <span className="todo-group-count">{done}/{group.items.length}</span>
           <span className="todo-actions">
-            <button type="button" aria-label={t('TodoPanel.addItem')} data-tooltip={t('TodoPanel.addItem')} onClick={() => setAdding(true)}><PlusIcon /></button>
+            <button type="button" className="todo-add-item" aria-label={t('TodoPanel.addItem')} data-tooltip={t('TodoPanel.addItem')} onClick={() => setAdding(true)}><PlusIcon /></button>
             <button type="button" aria-label={t('TodoPanel.deleteGroup')} data-tooltip={t('TodoPanel.deleteGroup')} onClick={remove}><TrashIcon /></button>
           </span>
         </span>
@@ -86,7 +132,7 @@ function Group({ conversationId, group }: { conversationId: string; group: TodoG
         {group.items.map((item) => <Item key={item.id} conversationId={conversationId} groupId={group.id} item={item} />)}
         {adding && (
           <li className="todo-item">
-            <TitleEditor title="" label={t('TodoPanel.newItem')} maxLength={500} onSave={(text) => void change('todos.add', { id: conversationId, groupId: group.id, title: group.title, items: [{ text, owner: 'user' }] })} onDone={() => setAdding(false)} />
+            <TitleEditor title="" label={t('TodoPanel.newItem')} maxLength={500} onSave={(text) => void change('todos.add', { id: conversationId, groupId: group.id, title: group.title, items: [{ text, owner: 'user' }] })} onDone={finishAdding} />
           </li>
         )}
       </ul>
@@ -96,8 +142,17 @@ function Group({ conversationId, group }: { conversationId: string; group: TodoG
 
 function Item({ conversationId, groupId, item }: { conversationId: string; groupId: string; item: TodoItem }) {
   const [editing, setEditing] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
+  // The pencil is the control that opened the editor and returns when it closes; keep focus there.
+  const finishEditing = () => {
+    setEditing(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (window.document.activeElement !== window.document.body) return
+      focusRevealed(row.current, 'input[type="checkbox"]', '.todo-edit')
+    }))
+  }
   return (
-    <li className="todo-item" data-done={item.done || undefined}>
+    <li className="todo-item" data-done={item.done || undefined} ref={row}>
       <input
         type="checkbox"
         aria-label={item.done ? t('TodoPanel.markIncomplete') : t('TodoPanel.markComplete')}
@@ -105,7 +160,7 @@ function Item({ conversationId, groupId, item }: { conversationId: string; group
         onChange={() => void change('todos.check', { id: conversationId, groupId, itemId: item.id, done: !item.done })}
       />
       {editing
-        ? <TitleEditor title={item.text} label={t('TodoPanel.thisItem')} maxLength={500} onSave={(text) => void change('todos.edit', { id: conversationId, groupId, itemId: item.id, text })} onDone={() => setEditing(false)} />
+        ? <TitleEditor title={item.text} label={t('TodoPanel.thisItem')} maxLength={500} onSave={(text) => void change('todos.edit', { id: conversationId, groupId, itemId: item.id, text })} onDone={finishEditing} />
         : <span className="todo-item-text">{item.text}</span>}
       {/* The owner, or on hover the actions in its place: a slot as wide as both, so the text never rewraps. */}
       <span className="todo-side">
@@ -117,7 +172,7 @@ function Item({ conversationId, groupId, item }: { conversationId: string; group
                 <QuoteIcon />
               </button>
             )}
-            <button type="button" aria-label={t('chatTools.edit')} data-tooltip={t('chatTools.edit')} onClick={() => setEditing(true)}><PencilIcon /></button>
+            <button type="button" className="todo-edit" aria-label={t('chatTools.edit')} data-tooltip={t('chatTools.edit')} onClick={() => setEditing(true)}><PencilIcon /></button>
             <button type="button" aria-label={t('Common.delete')} data-tooltip={t('Common.delete')} onClick={() => void change('todos.remove', { id: conversationId, groupId, itemId: item.id })}><TrashIcon /></button>
           </span>
         )}

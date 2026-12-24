@@ -4102,7 +4102,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 
 /* Unified, split, or left to the inspector's width, at the end of the file's header. */
 .segmented.diff-layout-toggle { flex-shrink: 0; margin-left: auto; }
-.segmented.diff-layout-toggle button { height: 22px; padding: 0 8px; font-size: var(--ui-secondary-size); }
+.segmented.diff-layout-toggle button { height: auto; min-height: 22px; padding: 2px 8px; line-height: 1.25; font-size: var(--ui-secondary-size); }
 
 .terminal-frame {
   flex: 1;
@@ -10315,12 +10315,14 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .agent-list { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .agent-list-head { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .agent-list-count {
+  display: inline-flex;
+  align-items: center;
   padding: 0 8px;
   border-radius: 999px;
   background: var(--fill-2);
   color: var(--text-muted);
   font-size: var(--ui-secondary-size);
-  line-height: 18px;
+  line-height: 1.15;
 }
 .agent-list-refresh { margin-left: auto; }
 .agent-list-refresh svg { width: 14px; height: 14px; }
@@ -10375,17 +10377,23 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .agent-row[data-off] .agent-row-icon { opacity: 0.5; }
 .agent-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .agent-row-pill {
+  display: inline-flex;
+  align-items: center;
   padding: 0 8px;
   border: 1px solid var(--border-2);
   border-radius: 999px;
   color: var(--text-muted);
   font-size: var(--ui-secondary-size);
-  line-height: 16px;
+  line-height: 1.15;
 }
 .agent-row-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switch:has(input:disabled) { cursor: not-allowed; opacity: 0.5; }
 .environment-fix { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: var(--ui-secondary-size); color: var(--text-muted); }
 .environment-fix code { padding: 1px 8px; border-radius: 4px; background: var(--fill); font-family: var(--mono); color: var(--text); }
+/* Keep the command and its copy button together when a long command wraps below its label. */
+.environment-fix-command { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.environment-fix-command code { min-width: 0; }
+.environment-fix-command .copy-button { flex: 0 0 auto; }
 .agent-install-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .agent-row .environment-fix { flex-wrap: wrap; gap: 8px; }
 .agent-row .environment-fix code { overflow-wrap: anywhere; }
@@ -11169,7 +11177,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-draft-add { align-self: flex-start; margin-left: 0; }
 .discussion-draft-error { margin: 0; color: var(--danger); font-size: var(--ui-secondary-size); }
 /* The composer's choice of what a send is: the composer's small type, a new topic in the accent. */
-.segmented.discussion-send-mode button { height: 22px; padding: 0 8px; font-size: var(--ui-secondary-size); }
+.segmented.discussion-send-mode button { height: auto; min-height: 22px; padding: 2px 8px; line-height: 1.25; font-size: var(--ui-secondary-size); }
 .segmented.discussion-send-mode button:disabled,
 .segmented.discussion-send-mode button[aria-disabled='true'] { cursor: default; opacity: 0.5; }
 .segmented.discussion-send-mode button[aria-disabled='true']:hover { color: var(--text-muted); }

@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { setBrowserMaximized, toggleBrowserPanel, useCore } from '../core-store'
 import { hideThisPanel } from '../panel-window-page'
+import { focusPanelToggle } from '../panel-focus'
 import { BrowserPanel, BrowserTabStrip } from './BrowserPanel'
 import { CloseIcon, MaximizeIcon, RestoreIcon } from './icons'
 import { PanelWindowButton } from './PanelWindowButton'
@@ -27,7 +28,7 @@ export function BrowserSidePanel({ windowed = false }: { windowed?: boolean }) {
             {maximized ? <RestoreIcon /> : <MaximizeIcon />}
           </button>
         )}
-        <button type="button" className="tool-button" aria-label={t('BrowserSidePanel.hideBrowser')} data-tooltip={[t('BrowserSidePanel.hideBrowserKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : toggleBrowserPanel}>
+        <button type="button" className="tool-button" aria-label={t('BrowserSidePanel.hideBrowser')} data-tooltip={[t('BrowserSidePanel.hideBrowserKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => { toggleBrowserPanel(); focusPanelToggle('browser') }}>
           <CloseIcon />
         </button>
       </header>

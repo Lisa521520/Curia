@@ -578,6 +578,7 @@ function InspectorToggle({ view, conversationId }: { view: TaskView; conversatio
       className="tool-button"
       aria-label={todoLeft > 0 ? t('ConversationView.inspectorToDos_739', { todoLeft: todoLeft }) : t('ConversationView.inspector')}
       aria-pressed={pressed}
+      data-pane-inspector=""
       data-tooltip={pressed ? t('ConversationView.collapseInspector') : todoLeft > 0 ? t('ConversationView.inspectorToDos', { todoLeft: todoLeft }) : t('ConversationView.viewChanges')}
       onClick={() => {
         setInspectorOpen(!pressed)

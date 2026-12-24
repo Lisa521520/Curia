@@ -79,7 +79,7 @@ function Row({ row, now, checked, onToggle, cleaning, failure, locked }: { row: 
           {[task && STATUS_LABEL[task.status], worktree.agentCall ? t('WorktreeManager.delegation') : worktree.conversationId && t('BrowserPanel.conversation'), worktree.conversationArchived && t('ConversationList.archived'), timeAgo(worktree.touchedAt, now), project, worktree.planning && t('WorktreeManager.planningCheckout')].filter(Boolean).join(' · ')}
         </span>
       </span>
-      <span className="worktree-branch mono" title={worktree.path}>{worktree.branch ?? t('WorktreeManager.noBranch')}</span>
+      <span className={worktree.branch ? 'worktree-branch mono' : 'worktree-branch'} title={worktree.path}>{worktree.branch ?? t('WorktreeManager.noBranch')}</span>
       <RowState row={row} cleaning={cleaning} failure={failure} />
       <span className="worktree-size">{worktree.size === null ? '…' : formatBytes(worktree.size)}</span>
       <span className="worktree-actions">

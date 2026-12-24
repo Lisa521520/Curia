@@ -238,9 +238,9 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
   return <ReadState error={state?.error ?? null} retry={retry}>
     {!status ? <p className="git-message muted">{t('GitInspector.loadingGit')}</p> : !status.git ? <p className="git-message muted">{t('GitInspector.thisProjectIsNotInAGitRepository')}</p> : <>
       <div className="git-summary">
-        <BranchIcon /><span className="mono" title={status.branch ?? status.head ?? ''}>{status.branch ?? (status.head ? t('BranchStatus.detachedHead', { value1: status.head.slice(0, 8) }) : t('GitInspector.noCommitsYet'))}</span>
+        <BranchIcon /><span className={status.branch ? 'mono' : undefined} title={status.branch ?? status.head ?? ''}>{status.branch ?? (status.head ? t('BranchStatus.detachedHead', { value1: status.head.slice(0, 8) }) : t('GitInspector.noCommitsYet'))}</span>
         <span className="muted">{status.changes ? t('BranchStatus.changes', { value1: status.changes }) : t('BranchStatus.clean')} · ↑{status.ahead} ↓{status.behind}</span>
-        <span className="muted mono" title={status.upstream ?? ''}>{status.upstream ?? t('GitInspector.noUpstream')}</span>
+        <span className={status.upstream ? 'muted mono' : 'muted'} title={status.upstream ?? ''}>{status.upstream ?? t('GitInspector.noUpstream')}</span>
       </div>
       <div className="git-toolbar">
         <button className="button" disabled={!can({ kind: 'create', ref: 'HEAD', name: 'new', checkout: false }) || !status.head} data-tooltip={!status.head ? t('GitInspector.noCommitsYet') : hint({ kind: 'create', ref: 'HEAD', name: 'new', checkout: false }) ?? undefined} onClick={() => setDialog({ kind: 'create', branch })}><PlusIcon />{t('ConversationChat.new')}</button>
@@ -280,7 +280,7 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
       <GitLayout detail={detailView}>
         <div className="git-branches" data-collapsed={branchesCollapsed || undefined}><button className="git-tree-filter git-branch-toggle" aria-expanded={!branchesCollapsed} onClick={() => setBranchesCollapsed((value) => !value)}>{branchesCollapsed ? t('GitInspector.branches') : t('GitInspector.branches_1024')}</button><div className="git-branch-tree"><GitBranchTree directory={status.directory} tags={status.tags ?? []} recent={status.recentBranches ?? []} tagActions={tagActions} branches={status.branches} selected={ref} current={status.branch} pick={(entry) => { changeQuery(''); pick(entry) }} actions={branchActions} toggleFavorite={favoritesSupported ? (entry) => void toggleFavorite(entry) : undefined} favoriting={favoriting} onMenuClose={() => setTrackOpen(false)} /></div></div>
         <div className="git-history">
-          <div className="git-history-tools"><span className="mono" title={ref}>{ref === 'all' ? t('GitInspector.allBranches') : ref === 'HEAD' ? t('GitInspector.currentBranch') : ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>
+          <div className="git-history-tools"><span className={ref === 'all' || ref === 'HEAD' ? undefined : 'mono'} title={ref}>{ref === 'all' ? t('GitInspector.allBranches') : ref === 'HEAD' ? t('GitInspector.currentBranch') : ref.replace(/^refs\/(heads|remotes|tags)\//, '')}</span>
             <input className="input" maxLength={500} aria-label={t('GitInspector.searchCommits')} placeholder={t('GitInspector.subjectAuthorOrSha')} value={query} onChange={(event) => changeQuery(event.target.value)} onKeyDown={(event) => {
               if (event.key === 'ArrowDown') { event.preventDefault(); document.querySelector<HTMLButtonElement>('.git-history-list .git-commit-row')?.focus() }
               else if (event.key === 'Escape' && query) { event.preventDefault(); changeQuery('') }

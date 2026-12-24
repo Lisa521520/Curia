@@ -21,11 +21,18 @@ function ConfirmForm() {
   const [selected, setSelected] = useState(() => new Set(asking?.choices?.filter((choice) => choice.checked).map((choice) => choice.key)))
   // Enter takes the action only when it loses nothing; otherwise focus stays on Cancel, first.
   useEffect(() => {
-    dialog.current?.showModal()
+    const element = dialog.current
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    element?.showModal()
     const current = useConfirmDialog.getState().asking
     if (current?.focusCancel || current?.danger) cancelButton.current?.focus()
     else submit.current?.focus()
-    return () => dialog.current?.close()
+    return () => {
+      element?.close()
+      // Unmounting removes the dialog before the native close can return focus; put it back on
+      // the button/row that asked (unless the action removed it).
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
   if (!asking) return null
   const { message, confirm, cancel, danger, option, answer } = asking

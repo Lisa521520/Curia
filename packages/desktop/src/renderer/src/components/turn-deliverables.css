@@ -5,7 +5,7 @@
   container: deliverables / inline-size;
 }
 .chat-deliverables-title {
-  font-size: var(--ui-control-size, 14px);
+  font-size: var(--chat-font-size, 14px);
   color: var(--text-muted);
   font-weight: 500;
 }
@@ -72,10 +72,10 @@
 }
 .chat-deliverable-label > strong {
   font-weight: 500;
-  font-size: var(--ui-control-size, 14px);
+  font-size: var(--chat-font-size, 14px);
 }
 .chat-deliverable-label > span {
-  font-size: var(--ui-secondary-size, 12px);
+  font-size: var(--chat-font-small, 12px);
   color: var(--text-muted);
 }
 .chat-deliverable-action {

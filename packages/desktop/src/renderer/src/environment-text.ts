@@ -10,6 +10,19 @@ export function toolLabel(tool: EnvironmentTool): string {
 // The platform picks the package manager.
 export const GIT_INSTALL_HINT = () => window.antumi?.platform === 'darwin' ? 'xcode-select --install' : t('environmentText.installGitWithYourSystemPackageManager')
 
+const PROSE_START = /^(?:install|download|run|configure|create|follow|open|use|your|the|to|sign|log\s*in|add|set|make|choose|pick|update|enable|turn|visit|see|read|check|start|launch|click|copy|paste|requires?|needs?|or|and|if|when|after|first|macos|windows|linux|this|these|it|you|we|please|note|once|then)\b/i
+
+// Environment fixes mix one-line commands with sentences telling the user what to do. Commands
+// stay in the code font; prose (in any language) uses the interface font so Chinese does not fall
+// through to the code stack's sans-serif fallback and English instructions do not look like code.
+export function isEnvironmentInstruction(text: string): boolean {
+  const value = text.trim()
+  if (!value) return false
+  if (/[\u3400-\u9fff]/.test(value)) return true
+  if (/^(?:\$|>|#)/.test(value) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(value)) return false
+  return PROSE_START.test(value)
+}
+
 // Every agent Curia runs, as a sentence names them: "A、B 或 C".
 export function agentNames(): string {
   const labels = AGENT_KINDS.map(agentLabel)

@@ -15,11 +15,18 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
   close.current = onClose
+  const picked = useRef(false)
+  const returnTo = useRef<HTMLElement | null>(null)
 
   useLayoutEffect(() => {
     const element = panel.current
     const trigger = element?.parentElement
     if (!element || !trigger) return
+    const opener = window.document.activeElement
+    returnTo.current = opener instanceof HTMLElement && opener !== window.document.body && trigger.contains(opener) && opener.isConnected
+      ? opener
+      : trigger.querySelector<HTMLElement>('[aria-haspopup], button, [role="button"]')
+        ?? (opener instanceof HTMLElement && opener !== window.document.body && opener.isConnected ? opener : trigger)
     const { clientWidth, clientHeight } = document.documentElement
     // Flip when the trigger sits too close to the right edge, or to the edge it opens towards.
     let box = element.getBoundingClientRect()
@@ -70,7 +77,7 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
     element.popover = 'manual'
     element.showPopover()
     const releaseKeyboard = registerKeyboardOverlay(element, () => {
-      trigger.querySelector<HTMLElement>('[aria-haspopup]')?.focus()
+      ;(returnTo.current ?? trigger.querySelector<HTMLElement>('[aria-haspopup]'))?.focus()
       close.current()
     })
     place()
@@ -98,6 +105,21 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
     }
   }, [])
 
+  // An action inside the popover that closes it (copy, menu pick, form submit) removes the focused
+  // control with the popover. Give focus back to the trigger (or the opener), during layout cleanup
+  // so a dialog opened from the action records the trigger as its opener.
+  useLayoutEffect(() => () => {
+    if (!picked.current) return
+    picked.current = false
+    const restore = () => {
+      if (window.document.activeElement !== window.document.body) return
+      const target = returnTo.current
+      if (target?.isConnected) target.focus({ preventScroll: true })
+    }
+    restore()
+    requestAnimationFrame(() => requestAnimationFrame(restore))
+  }, [])
+
   useEffect(() => {
     const anchor = panel.current?.parentElement
     // A picker inside the panel opens its menu in the top layer, outside the panel: a pick there is
@@ -121,7 +143,7 @@ export function Popover({ label, onClose, align = 'start', side = 'below', child
   }, [onClose])
 
   return (
-    <div className={['menu', align === 'end' ? 'menu-end' : '', side === 'above' ? 'menu-up' : ''].filter(Boolean).join(' ')} ref={panel} role="dialog" aria-label={label}>
+    <div className={['menu', align === 'end' ? 'menu-end' : '', side === 'above' ? 'menu-up' : ''].filter(Boolean).join(' ')} ref={panel} role="dialog" aria-label={label} onClickCapture={() => { picked.current = true }}>
       {children}
     </div>
   )

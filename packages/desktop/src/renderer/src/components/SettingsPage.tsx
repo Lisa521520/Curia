@@ -16,7 +16,7 @@ import { ModelProviderSettings } from './ModelProviderSettings'
 import { AgentAccountSettings } from './AgentAccountSettings'
 import { AgentProxySettings } from './AgentProxySettings'
 import { CopyButton } from './CopyButton'
-import { checkStatusText, GIT_INSTALL_HINT } from '../environment-text'
+import { checkStatusText, GIT_INSTALL_HINT, isEnvironmentInstruction } from '../environment-text'
 import { SettingsEmptyState } from './SettingsEmptyState'
 import { Segmented, SettingsGroup, SettingsRow, Stepper, Toggle } from './SettingsControls'
 import { useOccludesBrowser } from '../browser-occlusion'
@@ -164,12 +164,17 @@ function GitRow() {
       control={() => (
         <span className="git-status">
           <span className="environment-pill" data-level={missing ? 'danger' : 'ok'}>{checkStatusText(git)}</span>
-          {missing && (
-            <span className="environment-fix">
-              <code>{GIT_INSTALL_HINT()}</code>
-              <CopyButton text={GIT_INSTALL_HINT()} label={t('InstalledAgentsSettings.copyCommand')} />
-            </span>
-          )}
+          {missing && (() => {
+            const hint = GIT_INSTALL_HINT()
+            return (
+              <span className={isEnvironmentInstruction(hint) ? 'environment-fix environment-fix-instruction' : 'environment-fix'}>
+                <span className="environment-fix-command">
+                  <code>{hint}</code>
+                  <CopyButton text={hint} label={t('InstalledAgentsSettings.copyCommand')} />
+                </span>
+              </span>
+            )
+          })()}
         </span>
       )}
     />

@@ -10,6 +10,7 @@ import { PanelWindowButton } from './PanelWindowButton'
 import { SessionTerminal } from './SessionTerminal'
 import { TerminalCommandsButton } from './TerminalCommandsMenu'
 import { focusTerminal, terminalSelection } from './terminal-surface'
+import { focusPanelToggle } from '../panel-focus'
 import { confirmsBeforeClosing } from '../terminal-close'
 import { usePanelShortcut } from '../panel-shortcuts'
 
@@ -123,6 +124,18 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
     const wasActive = terminal.id === active?.id
     closeTerminal(terminal.id)
     if (!wasActive && active) requestAnimationFrame(() => focusTerminal(active.sessionId))
+    if (wasActive) {
+      // The closed tab and its × go away; if no terminal took focus (the last tab, or an exited
+      // shell), put it on the new active tab or the new-tab button instead of the page body.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (window.document.activeElement !== window.document.body) return
+        const next = terminals.find((each) => each.id !== terminal.id)
+        const target = next
+          ? tabStrip.current?.querySelector<HTMLElement>(`[data-terminal-id="${CSS.escape(next.id)}"]`)
+          : tabStrip.current?.parentElement?.querySelector<HTMLElement>('.terminal-tab-add')
+        target?.focus()
+      }))
+    }
   }
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -177,7 +190,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
             {maximized ? <RestoreIcon /> : <MaximizeIcon />}
           </button>
         )}
-        <button type="button" className="tool-button" aria-label={t('TerminalPanel.hideTerminal')} data-tooltip={[t('TerminalPanel.hideTerminalKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => void toggleTerminalPanel()}>
+        <button type="button" className="tool-button" aria-label={t('TerminalPanel.hideTerminal')} data-tooltip={[t('TerminalPanel.hideTerminalKeepsRunning'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => { void toggleTerminalPanel(); focusPanelToggle('terminal') }}>
           <CloseIcon />
         </button>
       </header>

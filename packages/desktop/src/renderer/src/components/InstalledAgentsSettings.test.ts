@@ -7,7 +7,8 @@ import { createRpcClient, initialAgentCliStatus, ModelProvider, type AgentCliSta
 import { useCore } from '../core-store'
 import { setLocale } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { InstalledAgentsSettings, isInstallInstruction } from './InstalledAgentsSettings'
+import { isEnvironmentInstruction } from '../environment-text'
+import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -94,8 +95,14 @@ describe('InstalledAgentsSettings', () => {
   })
 
   it('keeps prose install instructions out of the code font', () => {
-    expect(isInstallInstruction('\u5b89\u88c5 ZCode \u684c\u9762\u7248\uff0c\u6216 npm install -g zcode-app-cli')).toBe(true)
-    expect(isInstallInstruction('\u6309\u7167 cursor.com/docs/cli/installation \u5b89\u88c5\u6700\u65b0 Cursor CLI')).toBe(true)
-    expect(isInstallInstruction('npm install -g @anthropic-ai/claude-code')).toBe(false)
+    expect(isEnvironmentInstruction('\u5b89\u88c5 ZCode \u684c\u9762\u7248\uff0c\u6216 npm install -g zcode-app-cli')).toBe(true)
+    expect(isEnvironmentInstruction('\u6309\u7167 cursor.com/docs/cli/installation \u5b89\u88c5\u6700\u65b0 Cursor CLI')).toBe(true)
+    expect(isEnvironmentInstruction('Install the ZCode desktop app, or npm install -g zcode-app-cli')).toBe(true)
+    expect(isEnvironmentInstruction('Download the Antigravity ACP server from Settings \u2192 Local agents')).toBe(true)
+    expect(isEnvironmentInstruction('Run claude in a terminal and follow the sign-in steps')).toBe(true)
+    expect(isEnvironmentInstruction('npm install -g @anthropic-ai/claude-code')).toBe(false)
+    expect(isEnvironmentInstruction('irm https://trae.cn/trae-cli/install_v2.ps1 | iex')).toBe(false)
+    expect(isEnvironmentInstruction('$d = \'C:\\\\temp\'; Invoke-WebRequest $d')).toBe(false)
+    expect(isEnvironmentInstruction('xcode-select --install')).toBe(false)
   })
 })

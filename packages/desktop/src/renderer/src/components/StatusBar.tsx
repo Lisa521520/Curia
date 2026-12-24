@@ -75,6 +75,7 @@ function BrowserButton({ side }: { side?: TooltipSide }) {
     <button
       type="button"
       className="tool-button utility-panel-button"
+      data-panel-toggle="browser"
       aria-label={t('BrowserSidePanel.browser')}
       aria-pressed={open}
       data-active={count > 0}
@@ -114,6 +115,7 @@ function FilesButton({ side }: { side?: TooltipSide }) {
     <button
       type="button"
       className="tool-button utility-panel-button statusbar-files"
+      data-panel-toggle="files"
       aria-label={count > 0 ? t('StatusBar.filesWithUncommitted', { count }) : t('FilesPanel.files')}
       aria-pressed={open}
       data-active={open || count > 0}
@@ -138,6 +140,7 @@ function GitButton({ side }: { side?: TooltipSide }) {
     <button
       type="button"
       className="tool-button utility-panel-button statusbar-git"
+      data-panel-toggle="git"
       aria-label="Git"
       aria-pressed={open}
       data-active={open}
@@ -160,6 +163,7 @@ function TerminalButton({ side }: { side?: TooltipSide }) {
     <button
       type="button"
       className="tool-button utility-panel-button"
+      data-panel-toggle="terminal"
       aria-label={t('SettingsPage.terminal')}
       aria-pressed={open}
       data-active={running}
@@ -183,6 +187,7 @@ function PortsButton({ side }: { side?: TooltipSide }) {
     <button
       type="button"
       className="tool-button utility-panel-button statusbar-ports"
+      data-panel-toggle="ports"
       aria-label={t('PortsPanel.ports')}
       aria-pressed={open}
       data-active={count > 0}

@@ -57,7 +57,17 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const [suggestError, setSuggestError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
 
-  useEffect(() => { dialog.current?.showModal(); return () => dialog.current?.close() }, [])
+  useEffect(() => {
+    const element = dialog.current
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    element?.showModal()
+    return () => {
+      element?.close()
+      // Unmounting a modal removes it before the native dialog can hand focus back; return it
+      // to the row/button that was focused when it opened.
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
   useEffect(() => {
     if (!rpc) return
     let current = true

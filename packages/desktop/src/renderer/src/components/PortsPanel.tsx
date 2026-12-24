@@ -8,6 +8,7 @@ import { openPort, portGroups, portKey, portUrl, refreshPortsNow, stopPort, useP
 import { ChatPicker } from './ChatPicker'
 import { CopyButton } from './CopyButton'
 import { Popover } from './Popover'
+import { focusPanelToggle } from '../panel-focus'
 import { AgentIcon, CloseIcon, GlobeIcon, MaximizeIcon, PortsIcon, RestoreIcon, TerminalIcon } from './icons'
 import './ports-panel.css'
 
@@ -76,7 +77,7 @@ export function PortsPanel() {
   const scopedEmpty = scope === 'current' && !loading && list.ports.length > 0 && ports.length === 0
   return (
     <aside className="side-panel ports-panel" aria-label={t('PortsPanel.ports')} data-maximized={maximized || undefined}>
-      <header className="terminal-panel-header ports-panel-header"><h2 className="port-panel-title">{tr('PortsPanel.port', { value1: <PortsIcon />, value2: <span className="count">{shown}</span> })}</h2><button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setPortsMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button><button type="button" className="tool-button" aria-label={t('PortsPanel.hidePorts')} data-tooltip={t('PortsPanel.hidePorts')} onClick={togglePortsPanel}><CloseIcon /></button></header>
+      <header className="terminal-panel-header ports-panel-header"><h2 className="port-panel-title">{tr('PortsPanel.port', { value1: <PortsIcon />, value2: <span className="count">{shown}</span> })}</h2><button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setPortsMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button><button type="button" className="tool-button" aria-label={t('PortsPanel.hidePorts')} data-tooltip={t('PortsPanel.hidePorts')} onClick={() => { togglePortsPanel(); focusPanelToggle('ports') }}><CloseIcon /></button></header>
       <div className="ports-panel-body"><div className="ports-toolbar"><ChatPicker label={t('PortsPanel.portScope')} placement="below" value={scope} placeholder={t('PortsPanel.allTasksAndConversations')} onChange={setScope} options={[{ value: 'all', label: t('PortsPanel.allTasksAndConversations') }, { value: 'current', label: section === 'tasks' ? t('PortsPanel.currentTask') : t('PortsPanel.currentConversation'), disabled: !current }]} />{loading && supported && <span className="muted">{t('PortsPanel.discovering')}</span>}</div>
         {!rpc ? <p className="inspector-empty muted">{t('PortsPanel.notConnected')}</p>
           : !supported ? <p className="inspector-empty muted">{t('PortsPanel.unsupported')}</p>
