@@ -80,7 +80,7 @@ html:root[data-windows-caption][data-translucent-sidebar][data-sidebar-material=
    wallpaper happens to be almost the same colour as the current theme. An
    outline does not change the pane dimensions, gutter or resize hit areas. */
 :root[data-translucent-sidebar][data-sidebar-material='native']:not([data-backdrop]) .app[data-framed] :is(.settings, .management-workspace) {
-  outline: 1px solid var(--border);
+  outline: 1px solid color-mix(in srgb, var(--text) 13%, transparent);
   outline-offset: -1px;
 }
 
