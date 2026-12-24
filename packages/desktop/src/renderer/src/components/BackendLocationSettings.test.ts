@@ -146,11 +146,12 @@ describe('backend location on a server', () => {
     expect(html).not.toContain('WSL 暂不支持')
   })
 
-  it('shows the server it runs on, with what it does not have yet', () => {
+  it('shows the server it runs on, and what is still unavailable there', () => {
     const html = settings({ ...MAC, chosen: { kind: 'ssh', host: 'dev@box' }, running: 'ssh' })
     expect(html).toContain('>服务器 dev@box</span>')
     expect(html).toContain('value="dev@box"')
-    expect(html).toContain('后端在服务器上时暂时没有')
+    expect(html).toContain('无法保持这台电脑唤醒')
+    expect(html).toContain('手机可通过局域网、Tailscale')
   })
 
   it('asks to update this app when the server keeps a newer backend', () => {

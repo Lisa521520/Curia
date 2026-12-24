@@ -162,7 +162,7 @@ export function HistorySessionsSettings() {
           aria-label={t('ResumableSessions.search')} onChange={(event) => setQuery(event.target.value)} />
       </div>
       {history.count === 0 && failed && !loading ? <HistoryLoadFailed />
-        : history.count === 0 && (loading || sessions === null) ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'SetupGuide.disconnected')}</p>
+        : history.count === 0 && (loading || sessions === null) ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'ResumableSessions.disconnected')}</p>
         : history.count === 0 ? <p role="status">{t('ResumableSessions.empty')}</p>
         : matches.length === 0 ? <p role="status">{t('ResumableSessions.noMatches')}</p>
         : <>

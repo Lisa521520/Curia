@@ -67,4 +67,12 @@ describe('history scan failure', () => {
     expect(page).toContain(t('Common.retry'))
     expect(page).not.toContain(t('SetupGuide.findingSessions'))
   })
+
+  it('uses history wording rather than setup-guide progress when disconnected', () => {
+    useCore.setState({ connection: 'connecting' })
+    useExternalSessions.setState({ sessions: null, loading: false, failed: false }, true)
+    const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(page).toContain(t('ResumableSessions.disconnected'))
+    expect(page).not.toContain(t('SetupGuide.disconnected'))
+  })
 })

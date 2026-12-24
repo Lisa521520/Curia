@@ -227,7 +227,7 @@ export const MESSAGES = {
   "ProfileEditor.discard": {"zh":"放弃更改","en":"Discard changes"},
   "ProfileEditor.discardQuestion": {"zh":"放弃更改并恢复上次保存的配置？","en":"Discard unsaved changes? The last saved configuration will be restored."},
   "ProfileEditor.saving": {"zh":"保存中…","en":"Saving…"},
-  "ProfileEditor.inherited": {"zh":"沿用外部配置","en":"Inherit agent settings"},
+  "ProfileEditor.inherited": {"zh":"沿用所选外部智能体的设置","en":"Inherit the selected external agent's settings"},
   "ProfileEditor.noAgents": {"zh":"暂无可调用的智能体。","en":"No other agents are available to delegate to."},
   "ProfileEditor.noTeams": {"zh":"暂无可调用的团队。","en":"No development teams are available."},
   "ProfileEditor.nameRequired": {"zh":"请填写名称。","en":"Enter an agent name."},
@@ -663,6 +663,7 @@ export const MESSAGES = {
   "ResumableSessions.search": {"zh": "搜索历史会话", "en": "Search session history"},
   "ResumableSessions.noMatches": {"zh": "没有匹配的历史会话。", "en": "No matching sessions."},
   "ResumableSessions.empty": {"zh": "暂无可继续的历史会话。", "en": "No sessions available to continue."},
+  "ResumableSessions.disconnected": {"zh": "连接后端后查看可继续的历史会话。", "en": "Connect to the backend to view sessions available to continue."},
   "ResumableSessions.loadFailed": {"zh": "未能读取历史会话。", "en": "Couldn’t load session history."},
   "ResumableSessions.title": {"zh": "继续最近的会话", "en": "Continue recent conversations"},
   "ResumableSessions.found": {"zh": "在这台电脑上找到 {count} 个 {agents} 会话，挑一个接着聊吧。", "en": "Found {count} {agents} {count, plural, one {session} other {sessions}} on this computer. Pick one to continue."},
@@ -801,8 +802,8 @@ export const MESSAGES = {
     "en": "Saved to this project's .claude/settings.local.json (ignored by Git), including future conversations"
   },
   "approvalChoiceText.savedToThisProjectSClaudeSettingsJson": {
-    "zh": "写进本项目的 .claude/settings.json，会随仓库提交",
-    "en": "Saved to this project's .claude/settings.json and committed with the repository"
+    "zh": "写进本项目的 .claude/settings.json，提交后才会随仓库共享",
+    "en": "Saved to this project's .claude/settings.json; commit it to share with your repository"
   },
   "approvalChoiceText.savedToClaudeSettingsJsonForAllProjects": {
     "zh": "写进 ~/.claude/settings.json，所有项目都生效",
@@ -1374,7 +1375,7 @@ export const MESSAGES = {
   "BrowserActions.tab": {"zh": "标签页", "en": "Tab"},
   "BrowserActions.selectedText": {"zh": "选中文字", "en": "Selected text"},
   "BrowserActions.element": {"zh": "页面元素", "en": "Page element"},
-  "BrowserActions.sendToChat": {"zh": "发送到会话", "en": "Add to conversation"},
+  "BrowserActions.sendToChat": {"zh": "添加到输入框", "en": "Add to composer"},
   "BrowserActions.added": {"zh": "已添加到输入框", "en": "Added to composer"},
   "BrowserActions.groupDraftUnsupported": {"zh": "群聊草稿暂不能接收浏览器内容；请切回单聊草稿，或把内容粘贴到群聊主题。", "en": "Group-chat drafts cannot take browser captures yet; switch to a single-chat draft or paste the content into the topic."},
   "BrowserActions.groupDraftImagesUnsupported": {"zh": "群聊草稿暂不能接收浏览器截图；请抓取页面或选区文字，或把图片作为附件加入群聊。", "en": "Group-chat drafts cannot take browser screenshots yet; capture page or selection text, or attach the image to the group draft."},
@@ -6127,8 +6128,8 @@ export const MESSAGES = {
     "en": "Let Claude Code use your Chrome"
   },
   "SettingsPage.useTheClaudeInChromeExtensionToOpen": {
-    "zh": "通过 Claude in Chrome 扩展控制你已登录的 Chrome。先安装扩展，下次启动生效。",
-    "en": "Use the Claude in Chrome extension to open, click, and fill pages in your signed-in Chrome. Requires the extension; applies at next start."
+    "zh": "通过 Claude in Chrome 扩展控制你已登录的 Chrome。需先安装扩展；新会话或重新启动的 Claude Code 会话生效，无需重启 Curia。",
+    "en": "Use the Claude in Chrome extension to open, click, and fill pages in your signed-in Chrome. The extension is required; applies to new or restarted Claude Code sessions; no Curia restart is needed."
   },
   "SettingsPage.letAgentsReadYourAntumiRecords": {
     "zh": "读取 Curia 记录",
@@ -6714,8 +6715,8 @@ export const MESSAGES = {
     "en": "Submit for review"
   },
   "TaskActions.deleteTaskExistingWorktreesAreKept": {
-    "zh": "删除任务「{value1}」？{value2}已有的 worktree 会保留。",
-    "en": "Delete task “{value1}”? {value2}Existing worktrees are kept."
+    "zh": "删除任务「{value1}」？{value2}聊天记录及委派出去的会话会一并删除；已有的 worktree 会保留。",
+    "en": "Delete task “{value1}”? {value2}Its chat history and delegated conversations will be deleted; existing worktrees are kept."
   },
   "TaskActions.theRunningAgentWillBeStopped": {
     "zh": "正在运行的 agent 会被停止，",
@@ -7113,8 +7114,8 @@ export const MESSAGES = {
     "en": "Task assignee"
   },
   "TaskInspector.thisTaskHasNoWorktreeYetAgentChanges": {
-    "zh": "任务尚无 worktree，执行后将在这里显示改动。",
-    "en": "This task has no worktree yet. Agent changes appear here after execution."
+    "zh": "没有可对比的 worktree（尚未执行或已清理）；有 worktree 时这里会显示改动。",
+    "en": "No worktree to compare (not run yet, or already cleaned); changes appear here while one exists."
   },
   "TaskInspector.since": {
     "zh": "从 {value1} 起",
@@ -7763,8 +7764,8 @@ export const MESSAGES = {
     "en": "Cleanable"
   },
   "WorktreeManager.taskCompletedOrCancelledWithNoUncommittedChanges": {
-    "zh": "任务已完成或已取消，没有未提交的改动",
-    "en": "Task completed or cancelled, with no uncommitted changes"
+    "zh": "任务或委派已结束，或会话已归档，且没有未提交的改动",
+    "en": "Task or delegation ended, or conversation archived, with no uncommitted changes"
   },
   "WorktreeManager.taskOrConversationNotFound": {
     "zh": "找不到任务或会话",
@@ -7779,8 +7780,8 @@ export const MESSAGES = {
     "en": "Needs your attention"
   },
   "WorktreeManager.cleanupWouldLoseWorkCommitMoveOrDiscard": {
-    "zh": "清理会丢东西，先在终端里提交、移走或丢弃",
-    "en": "Cleanup would lose work. Commit, move, or discard it in the terminal first"
+    "zh": "暂时不能清理：可能丢改动，或被占用、锁定、无法读取；请按行内状态处理。",
+    "en": "Not cleanable yet: cleanup may lose changes, or the worktree is busy, locked, or unreadable. Follow each row's state."
   },
   "WorktreeManager.taskUnfinishedOrConversationStillExistsShowingDisk": {
     "zh": "任务还没完成或会话还在，只看占用",
@@ -9914,8 +9915,8 @@ export const MESSAGES = {
     "en": "Working out what to push…"
   },
   "GitPush.nothing": {
-    "zh": "没有要推送的提交，远端已是最新。",
-    "en": "Nothing to push: the remote is up to date."
+    "zh": "没有要推送的提交。",
+    "en": "No commits to push."
   },
   "GitPush.more": {
     "zh": "还有 {count} 个…",
@@ -10083,7 +10084,7 @@ export const MESSAGES = {
   "WorktreeManager.cleanedRow": {"zh": "已清理", "en": "Cleaned"},
   "WorktreeManager.notCleaned": {"zh": "未清理：{reason}", "en": "Not cleaned: {reason}"},
   "WorktreeManager.freed": {"zh": "已释放 {size}", "en": "Freed {size}"},
-  "ConversationActions.archiveThisConversationWithItsWorktree": {"zh": "归档这条会话？归档后它的 worktree 就用不上了，之后取出归档会从分支重新建好。", "en": "Archive this conversation? Its worktree is no longer needed once it is archived; unarchiving lays it out again from its branch."},
+  "ConversationActions.archiveThisConversationWithItsWorktree": {"zh": "归档这条会话？归档后它的 worktree 不再使用；勾选下方选项可同时清理，已清理的 worktree 在取消归档时会从分支重新建好。", "en": "Archive this conversation? Its worktree is no longer needed; clean it below if you like, and a cleaned worktree is laid out again from its branch when you unarchive."},
   "ConversationActions.deleteThisConversationWithItsWorktree": {"zh": "删除这条会话及其聊天记录？项目目录会保留，不会改动其中的文件。", "en": "Delete this conversation and its chat history? Project directories and their files will be kept."},
   "ConversationActions.alsoCleanItsWorktree": {"zh": "同时清理它的 worktree（分支和提交都保留）", "en": "Also clean up its worktree (its branch and commits stay)"},
   "ConversationActions.alsoDeletesItsDelegates": {"zh": "它委派出去的 {count} 个会话也会一起删除。", "en": "The {count} conversations it delegated to are deleted with it."},
@@ -10264,7 +10265,7 @@ export const MESSAGES = {
   "BackendLocation.sshConnect": {"zh": "连接并重启", "en": "Connect and restart"},
   "BackendLocation.confirmSsh": {"zh": "把后端换到服务器「{host}」？", "en": "Move the backend to the server {host}?"},
   "BackendLocation.fellBackSsh": {"zh": "「{host}」启动失败，当前使用本机后端。", "en": "Could not start {host}. Using the local backend."},
-  "BackendLocation.notYetSsh": {"zh": "后端在服务器上时暂时没有：手机在局域网里直连、保持唤醒。", "en": "Not yet available with the backend on a server: phones connecting over the local network, and keeping the computer awake."},
+  "BackendLocation.notYetSsh": {"zh": "后端在服务器上时，无法保持这台电脑唤醒；手机可通过局域网、Tailscale、自有中转或 Curia 桥连接。", "en": "With the backend on a server, this computer cannot be kept awake; phones can connect over the local network, Tailscale, your own relay, or Curia bridge."},
   "BackendLocation.problemSshUnavailable": {"zh": "这台电脑上找不到 ssh。", "en": "No ssh client was found on this computer."},
   "BackendLocation.problemSshUnavailableFix": {"zh": "安装 Windows OpenSSH 客户端后重启。", "en": "Install Windows OpenSSH Client and restart."},
   "BackendLocation.problemSshHostKey": {"zh": "还没有确认过「{host}」的主机密钥，或者它变了。", "en": "The host key of {host} has not been accepted yet, or it changed."},
@@ -10373,7 +10374,7 @@ export const MESSAGES = {
   "AgentProxy.policyUseProxy": {"zh": "使用代理", "en": "Use proxy"},
   "AgentProxy.policyNoProxy": {"zh": "不使用代理", "en": "No proxy"},
   "AgentProxy.warningGlobalUnavailable": {"zh": "全局未配置有效代理", "en": "No valid global proxy"},
-  "AgentProxy.warningGlobalUnavailableHint": {"zh": "全局代理不可用，此 CLI 将直连。请启用系统代理或填写手动地址。", "en": "Set to Use proxy, but no valid global proxy is currently configured. Enable a system proxy or enter a manual proxy address above."},
+  "AgentProxy.warningGlobalUnavailableHint": {"zh": "此 CLI 设为「使用代理」，但全局代理不可用，此 CLI 将直连。请先把上方全局代理设为有效的「跟随系统代理」或「手动配置代理」。", "en": "This CLI is set to Use proxy, but the global proxy is unavailable, so it connects directly. First set Global proxy above to a valid Follow system or Manual configuration."},
   "AgentProxy.hintFollowEnv": {"zh": "将优先保留当前环境已设置的代理变量。", "en": "Prioritizes inherited proxy environment variables when present."},
   "AgentProxy.hintFollowGlobal": {"zh": "无环境变量代理时沿用上方全局代理配置。", "en": "Uses the global proxy above unless proxy environment variables are explicitly set."},
   "AgentProxy.hintUseProxy": {"zh": "强制使用全局代理，忽略既有代理环境变量。", "en": "Enforces the global proxy above without being overridden by inherited proxy variables."},
@@ -10465,7 +10466,7 @@ export const MESSAGES = {
   "memoryTools.runWaiting": {"zh": "{count} 条待你确认", "en": "{count} awaiting your review"},
   "WechatRemote.title": {"zh": "微信远程", "en": "WeChat remote"},
   "WechatRemote.connection": {"zh": "个人微信", "en": "Personal WeChat"},
-  "WechatRemote.usage": {"zh": "保持后端在线。微信命令：/status、/help；已停止的对话可直接发消息恢复。", "en": "Keep the backend online. Commands: /status, /help; message a stopped conversation to resume it."},
+  "WechatRemote.usage": {"zh": "保持后端在线。常用命令：/status、/sessions、/use <编号>、/resume、/stop、/help。已停止的普通对话可直接发消息恢复；完全访问模式的对话需先发送 /resume 确认。", "en": "Keep the backend online. Common commands: /status, /sessions, /use <number>, /resume, /stop, /help. Message a stopped conversation to resume it; full access conversations need /resume first."},
   "WechatRemote.account": {"zh": "配对账号", "en": "Account pairing"},
   "WechatRemote.scan": {"zh": "扫码配对", "en": "Pair with QR code"},
   "WechatRemote.qr": {"zh": "微信远程配对二维码", "en": "WeChat remote pairing QR code"},
@@ -10492,7 +10493,7 @@ export const MESSAGES = {
   "WechatRemote.notification.failed": {"zh": "桌面轮次失败", "en": "Desktop turn fails"},
   "WechatRemote.notification.requests": {"zh": "等待审批或回答", "en": "Waiting for approval or an answer"},
   "WechatRemote.remove": {"zh": "解除配对", "en": "Unpair"},
-  "WechatRemote.removeConfirm": {"zh": "解除配对后，微信将失去对此对话的访问权限。", "en": "Unpairing removes WeChat access to this conversation."},
+  "WechatRemote.removeConfirm": {"zh": "解除配对后，微信将失去对所有已授权对话的访问权限。", "en": "Unpairing removes WeChat access to all authorized conversations."},
   "WechatRemote.state.off": {"zh": "已关闭", "en": "Off"},
   "WechatRemote.state.pairing": {"zh": "请用微信扫码", "en": "Scan with WeChat"},
   "WechatRemote.state.pin": {"zh": "等待输入验证码", "en": "Verification code required"},
