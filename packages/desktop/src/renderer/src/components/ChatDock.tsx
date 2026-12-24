@@ -26,6 +26,7 @@ import { ChatTodosChip } from './ChatTodos'
 import { useConversationPane, type ConversationPane } from './conversation-pane'
 import { ConversationHeaderContext } from './conversation-header-context'
 import { ArrowUpIcon, CloseIcon } from './icons'
+import { SlidingSegments } from './SlidingSegments'
 import { changeLineTotals, useChangedFiles } from './Inspector'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
@@ -76,19 +77,21 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
   return (
     <div className="chat-intervention" data-pending-hotkey-scope>
       {pending.length > 1 && (
-        <div className="chat-intervention-tabs" role="tablist" aria-label={t('ChatDock.requestsAwaitingYourResponse')}>
-          {pending.map((item) => (
-            <button
-              key={itemKey(item)}
-              type="button"
-              role="tab"
-              aria-selected={item === shown}
-              className="chat-intervention-tab"
-              onClick={() => setActiveKey(itemKey(item))}
-            >
-              <RequestTabLabel item={item} />
-            </button>
-          ))}
+        <div className="chat-intervention-tabs">
+          <SlidingSegments className="segmented chat-intervention-tab-list" selection={itemKey(shown)} role="tablist" aria-label={t('ChatDock.requestsAwaitingYourResponse')}>
+            {pending.map((item) => (
+              <button
+                key={itemKey(item)}
+                type="button"
+                role="tab"
+                aria-selected={item === shown}
+                className="chat-intervention-tab"
+                onClick={() => setActiveKey(itemKey(item))}
+              >
+                <RequestTabLabel item={item} />
+              </button>
+            ))}
+          </SlidingSegments>
           <span className="chat-intervention-count">{at + 1} / {pending.length}</span>
         </div>
       )}

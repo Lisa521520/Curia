@@ -11,6 +11,7 @@ import { ChatRoots } from './ChatMarkdown'
 import type { RequestItem } from './ChatRequestCards'
 import { ChatPaths } from './ChatToolCard'
 import { AgentIcon } from './icons'
+import { SlidingSegments } from './SlidingSegments'
 
 type StateItem = Extract<ChatItem, { kind: 'state' }>
 
@@ -67,13 +68,13 @@ export function AgentRequests({ waiting, label }: { waiting: readonly Waiter[]; 
     <section className="agent-requests" aria-label={label}>
       <div className="agent-requests-head">
         {waiting.length > 1
-          ? <div className="agent-requests-tabs" role="tablist" aria-label={label}>
+          ? <SlidingSegments className="segmented agent-requests-tabs" selection={shown.id} role="tablist" aria-label={label}>
             {waiting.map((waiter) => (
               <button key={waiter.id} type="button" role="tab" aria-selected={waiter === shown} className="agent-requests-tab" onClick={() => setPicked(waiter.id)}>
                 <AgentIcon agent={waiter.agent} />{waiter.name}
               </button>
             ))}
-          </div>
+          </SlidingSegments>
           : <span className="agent-requests-who"><AgentIcon agent={shown.agent} />{t('AgentRequests.waits', { name: shown.name })}</span>}
         <span className="chat-dock-spacer" />
         <button type="button" className="link-button" onClick={shown.open}>{t('AgentRequests.openConversation')}</button>

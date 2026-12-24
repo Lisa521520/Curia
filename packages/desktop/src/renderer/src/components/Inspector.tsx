@@ -130,7 +130,8 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
       >
         {owner && <div className="inspector-owner">{owner}</div>}
         <header className="inspector-header">
-          <div className="inspector-tabs" role="tablist" aria-label={t('ConversationView.inspector')} ref={tabsRef} onKeyDown={onTabKey}>
+          <div className="inspector-tabs" ref={tabsRef} onKeyDown={onTabKey}>
+            <SlidingSegments className="inspector-tab-list" selection={tab} role="tablist" aria-label={t('ConversationView.inspector')}>
             {tabs.map((each) => {
               const Icon = TAB_ICON[each]
               return (
@@ -143,7 +144,8 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
                   {each === 'source' && sourceUnread > 0 && <span className="source-updates-unread" role="img" aria-label={t('SourceUpdates.newComments', { count: sourceUnread })} />}
                 </button>
               )
-            })}
+              })}
+            </SlidingSegments>
           </div>
           {headerTitle && <span className="inspector-inline-title" title={headerTitle}>{headerTitle}</span>}
           {tab !== 'helper' && tab !== 'delegation' && tab !== 'plan' && tab !== 'wire' && tab !== 'todos' && tab !== 'source' && (

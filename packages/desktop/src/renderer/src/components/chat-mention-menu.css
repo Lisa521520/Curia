@@ -14,31 +14,23 @@
   box-shadow: var(--shadow-float);
 }
 
-.chat-mention-tabs {
-  display: flex;
+.segmented.chat-mention-tabs {
+  align-self: flex-start;
   flex-shrink: 0;
-  gap: 4px;
-  padding-bottom: 4px;
+  max-width: calc(100% - 8px);
+  margin: 2px 4px 4px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border);
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-.chat-mention-tabs button {
+.chat-mention-tabs::-webkit-scrollbar { display: none; }
+.segmented.chat-mention-tabs > button {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   gap: 8px;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
   white-space: nowrap;
-  cursor: pointer;
 }
-.chat-mention-tabs button:hover { background: var(--fill); color: var(--text); }
-.chat-mention-tabs button[aria-selected='true'] { background: var(--accent-bg); color: var(--text); }
 .chat-mention-tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chat-mention-count {
   min-width: 16px;

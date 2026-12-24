@@ -12,6 +12,7 @@ import { canPickFolder, forwardPanelShortcut } from '../desktop-bridge'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { createElement as lucideElement, File, Folder, FolderOpen, MessageCircle, SquarePen, MessagesSquare, type IconNode } from 'lucide'
 import { Spinner } from './Spinner'
+import { SlidingSegments } from './SlidingSegments'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { timeAgo } from '../conversation-state'
 import { t } from '../i18n'
@@ -340,10 +341,10 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
       <p className="search-palette-notice" role="status">{t('SearchPalette.partial', { agents: external.partial })} <button className="link-button" type="button" onClick={() => void external.retry()}>{t('Common.retry')}</button></p>}
     {empty && !external.partial && !pending &&
       <p className="search-palette-empty muted" role="status">{t(historyOnly && !needle ? 'ConversationList.noConversationsYetClickAtTheTopRight' : 'SearchPalette.noMatches')}</p>}
-    {!historyOnly && <div className="search-palette-tabs" role="tablist" aria-label={label}>
+    {!historyOnly && <SlidingSegments className="segmented search-palette-tabs" selection={category} role="tablist" aria-label={label}>
       {categories.map(each => <button key={each} type="button" role="tab" disabled={external.importing}
         aria-selected={each === category} className="search-palette-tab" onMouseDown={event => event.preventDefault()}
         onClick={() => { chooseCategory(each); dialog.current?.querySelector('input')?.focus() }}>{t(CATEGORY_LABEL[each])}</button>)}
-    </div>}
+    </SlidingSegments>}
   </dialog>
 }

@@ -293,17 +293,17 @@
   font-size: var(--ui-secondary-size);
   font-weight: 400;
 }
-:root .inspector-panel .inspector-tabs [role='tab']:hover {
+:root .inspector-panel .inspector-tabs [role='tab']:hover:not([aria-selected='true']) {
   background: var(--primary-control-hover, var(--fill));
   color: var(--text);
 }
 :root .inspector-panel .inspector-tabs [role='tab'][aria-selected='true'] {
-  background: var(--primary-control-selected, var(--fill-2));
+  background: transparent;
   color: var(--text);
-  font-weight: 500;
+  font-weight: 400;
 }
 :root .inspector-panel .inspector-tabs [role='tab'][aria-selected='true']:hover {
-  background: var(--primary-control-selected-hover, var(--fill-2));
+  background: transparent;
 }
 :root .inspector-panel .inspector-tabs [role='tab']:focus-visible {
   outline: 2px solid var(--focus);

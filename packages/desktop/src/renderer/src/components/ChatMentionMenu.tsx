@@ -18,6 +18,7 @@ import { FileTypeIcon } from './FileTypeIcon'
 import { isDarkTheme, onThemeChange } from '../appearance'
 import { agentLabel } from '../labels'
 import { usePreferences } from '../preferences'
+import { SlidingSegments } from './SlidingSegments'
 import { useNow } from '../usage-format'
 import { delegationQuotaText } from './AgentQuota'
 import './chat-mention-menu.css'
@@ -337,12 +338,12 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
 
   const menu = open ? (
     <div className="menu menu-up chat-mention-menu">
-      <div className="chat-mention-tabs" role="tablist" aria-label={t('ChatMentionMenu.categories')}>
+      <SlidingSegments className="segmented chat-mention-tabs" selection={selectedGroup} role="tablist" aria-label={t('ChatMentionMenu.categories')}>
         {tabs.map((tab, index) => <button key={tab.id} type="button" role="tab" id={tabId(tab.id)} aria-selected={selectedGroup === tab.id} aria-controls={`${listId}-panel`} tabIndex={selectedGroup === tab.id ? 0 : -1}
           onMouseDown={(event) => event.preventDefault()} onClick={() => { chooseGroup(tab.id); input.current?.focus() }} onKeyDown={(event) => tabKeyDown(event, index)}>
           {tab.label}<span className="chat-mention-count" title={t('ChatMentionMenu.matchingResults')}>{tab.loading ? '…' : entries[tab.id].length}</span>
         </button>)}
-      </div>
+      </SlidingSegments>
       <div id={`${listId}-panel`} role="tabpanel" aria-labelledby={tabId(selectedGroup)} className="chat-mention-panel">
         <ul id={listId} role="listbox" aria-labelledby={tabId(selectedGroup)} aria-busy={loading} className="menu-list chat-mention-results">
           {shown.map((entry, index) => <MentionOption key={entry.key} entry={entry} id={optionId(index)} active={index === active} onHover={() => setHighlight(index)} onPick={() => pick(entry, false)} />)}

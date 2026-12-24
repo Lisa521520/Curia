@@ -67,24 +67,27 @@
 .search-palette-time { flex: none; margin-inline-start: auto; font-size: var(--ui-secondary-size); white-space: nowrap; }
 .search-palette-badge { flex: none; padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-muted); font-size: var(--ui-secondary-size); }
 .search-palette-archive { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 17px; color: var(--text-muted); font-size: var(--ui-secondary-size); cursor: pointer; }
-.search-palette-tabs {
-  flex: none; display: flex; gap: 2px; align-items: center; flex-wrap: wrap;
-  margin: auto 5px 0; padding: 4px 14px 5px 0;
-  border-top: 1px solid var(--search-line);
+.segmented.search-palette-tabs {
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100% - 20px);
+  margin: auto 8px 8px 12px;
 }
-.search-palette-tab {
-  padding: 4px 11px; min-height: 31px;
-  border: 0; border-radius: 16px; background: transparent;
-  color: var(--search-meta); font: inherit; font-size: calc(var(--ui-control-size) + 1px); line-height: 1.4; cursor: pointer;
+.segmented.search-palette-tabs > .search-palette-tab {
+  height: auto;
+  min-height: 28px;
+  padding: 4px 10px;
+  line-height: 1.4;
+  font-size: var(--ui-control-size);
+  cursor: pointer;
 }
-.search-palette-tab:hover { background: var(--fill); color: var(--text); }
-.search-palette-tab[aria-selected='true'] { background: var(--fill-2); color: var(--text); }
 .search-palette-empty { margin: 0; padding: 16px 18px; font-size: var(--ui-control-size); }
 .search-palette-notice { margin: 0; padding: 5px 17px; font-size: var(--ui-secondary-size); color: var(--warning-text); }
 .search-palette-tab:focus-visible, .search-palette-notice .link-button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 @container (max-width: 520px) {
-  .search-palette-tabs { gap: 0; }
-  .search-palette-tab { padding: 4px 7px; font-size: var(--ui-control-size); }
+  .segmented.search-palette-tabs > .search-palette-tab { padding: 4px 7px; }
   .search-palette-time { max-width: 40%; text-overflow: ellipsis; overflow: hidden; }
   .search-palette-title { font-size: var(--ui-control-size); }
 }

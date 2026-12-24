@@ -10,6 +10,7 @@ import { commandKeyword, isCommandTool, toolLabel } from '../chat-tools'
 import { ChatPaths } from './ChatToolCard'
 import { CheckIcon } from './icons'
 import { ChatToolInput } from './ChatToolInput'
+import { SlidingSegments } from './SlidingSegments'
 
 type ApprovalItem = Extract<ChatItem, { kind: 'approval' }>
 type QuestionItem = Extract<ChatItem, { kind: 'question' }>
@@ -400,7 +401,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
   return (
     <div className="chat-request chat-ask" data-waiting ref={card} onKeyDown={onKeyDown}>
       <div className="chat-ask-head">
-        <div className="chat-ask-tabs" role="tablist" aria-label={t('ChatRequestCards.question')}>
+        <SlidingSegments className="segmented chat-ask-tabs" selection={mode === 'question' ? `question:${index}` : mode} role="tablist" aria-label={t('ChatRequestCards.question')}>
           {questions.map((each, at) => {
             const label = questions.length > 1 ? (each.header || `Q${at + 1}`) : (each.header || t('ChatRequestCards.question'))
             return (
@@ -420,7 +421,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
           })}
           <button type="button" role="tab" aria-selected={mode === 'note'} className="chat-ask-tab chat-ask-tab-alt" onClick={() => setMode('note')}>{tr('ChatRequestCards.additionalNotes', { value1: note.trim() && <CheckIcon /> })}</button>
           <button type="button" role="tab" aria-selected={replying} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && reply.trim() && <CheckIcon /> })}</button>
-        </div>
+        </SlidingSegments>
         <span className="chat-dock-spacer" />
         {item.async && <span className="chat-ask-async muted">{t('ChatRequestCards.agentHasNotPausedYourAnswerWillBe')}</span>}
         {questions.length > 1 && !free && <span className="chat-ask-count muted">{index + 1}/{questions.length}</span>}
