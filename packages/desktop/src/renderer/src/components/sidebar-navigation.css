@@ -159,12 +159,16 @@
   font-weight: 400;
 }
 .sidebar-conversation-viewport .conversation-list ul { padding-block-end: 6px; }
+/* Group headings use the rail's 32px rhythm in the drawer too; at 35px each folder pushed the rows
+   beneath it 3px upward when the icon layout took over. */
 .sidebar-conversation-viewport .conversation-list .conversation-group-title {
-  min-height: var(--sidebar-row-height);
+  min-height: 32px;
+  height: 32px;
 }
 :root .sidebar-conversation-viewport .conversation-list .conversation-group-fold {
-  min-height: var(--sidebar-row-height);
-  padding-block: 5px;
+  min-height: 32px;
+  height: 32px;
+  padding-block: 3px;
   gap: 6px;
 }
 :root .sidebar-conversation-viewport .conversation-list .conversation-group-fold:not(:has(.conversation-group-mark)) { gap: 10px; }
@@ -288,7 +292,8 @@
 .sidebar-conversation-viewport .conversation-group-more,
 .sidebar-conversation-viewport .conversation-group-more[data-beside] {
   width: 100%;
-  min-height: var(--sidebar-row-height);
+  min-height: 32px;
+  height: 32px;
   padding: 5px 12px;
   gap: 10px;
 }
