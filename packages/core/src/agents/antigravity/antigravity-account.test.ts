@@ -81,6 +81,21 @@ createInterface({ input: process.stdin }).on('line', line => {
   await expect(run(process.execPath, ['-e', antigravityLoginScript, server], { env: { ...process.env, FAIL_AUTH: '1' }, timeout: 5000 })).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining('auth rejected') })
 })
 
+it('runs the login and logout scripts in Electron node mode when packaged', async () => {
+  vi.spyOn(runtime, 'requireAntigravity').mockResolvedValue(path.join(root, 'agy_acp_server.exe'))
+  const descriptor = Object.getOwnPropertyDescriptor(process.versions, 'electron')
+  Object.defineProperty(process.versions, 'electron', { value: '39.0.0', configurable: true })
+  try {
+    const login = await antigravityAccounts.authCommand?.('login', own)
+    expect(login?.env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', GEMINI_HOME: own })
+    const logout = await antigravityAccounts.authCommand?.('logout', own)
+    expect(logout?.env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', GEMINI_HOME: own })
+  } finally {
+    if (descriptor) Object.defineProperty(process.versions, 'electron', descriptor)
+    else Reflect.deleteProperty(process.versions, 'electron')
+  }
+})
+
 it('adds, reloads, activates and removes an account through the shared account store', async () => {
   vi.spyOn(runtime, 'requireAntigravity').mockResolvedValue('/managed/agy_acp_server')
   const signIn = vi.fn()

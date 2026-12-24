@@ -91,10 +91,14 @@ export const antigravityAccounts: AccountSupport = {
   login: [],
   logout: [],
   authCommand: async (action, home) => {
+    // Packaged core runs as Curia.exe, not node.exe: the inline login/logout scripts need Electron's
+    // Node mode or they would launch another Curia window and never run (the login terminal then
+    // showed only a connection error).
+    const nodeEnv: Record<string, string> = process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}
     if (action === 'logout') return {
       command: process.execPath,
       args: ['-e', "const fs = require('node:fs'); const path = require('node:path'); const configured = process.env.GEMINI_HOME || process.argv[1]; const home = configured.startsWith('~/') ? path.join(require('node:os').homedir(), configured.slice(2)) : configured; for (const file of ['antigravity-acp/acp_token.json', 'antigravity-cli-acp/antigravity-oauth-token', 'antigravity-acp-meta.json']) fs.rmSync(path.join(home, file), { force: true });", defaultGeminiHome()],
-      ...(home ? { env: { GEMINI_HOME: home } } : {})
+      env: { ...nodeEnv, ...(home ? { GEMINI_HOME: home } : {}) }
     }
     const backend = await activeAntigravityBackend()
     await ensureOAuthSettings(backend, home)
@@ -102,7 +106,7 @@ export const antigravityAccounts: AccountSupport = {
       const command = agyCliCommand(await requireAgyCli(), home, true)
       return { ...command, backend, unsetEnv: [...ANTIGRAVITY_STRIPPED_ENV], env: { ...command.env, ...antigravityBrowserEnv() } }
     }
-    return { backend, unsetEnv: [...ANTIGRAVITY_STRIPPED_ENV], command: process.execPath, args: ['-e', antigravityLoginScript, await requireAntigravity()], env: { ...(home ? { GEMINI_HOME: home } : {}), PYTHONUNBUFFERED: '1', AGY_ACP_FORCE_FILE_STORAGE: '1', ...antigravityBrowserEnv() } }
+    return { backend, unsetEnv: [...ANTIGRAVITY_STRIPPED_ENV], command: process.execPath, args: ['-e', antigravityLoginScript, await requireAntigravity()], env: { ...nodeEnv, ...(home ? { GEMINI_HOME: home } : {}), PYTHONUNBUFFERED: '1', AGY_ACP_FORCE_FILE_STORAGE: '1', ...antigravityBrowserEnv() } }
   },
   afterLogin: async (home, backend) => {
     const resolved: AntigravityBackend = backend === 'agy-cli' || backend === 'managed-acp' ? backend : await activeAntigravityBackend()
