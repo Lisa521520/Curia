@@ -22,11 +22,18 @@ function setEnabled(kind: AgentKind, enabled: boolean): void {
   setPreference('disabledAgents', enabled ? disabledAgents.filter((each) => each !== kind) : [...new Set([...disabledAgents, kind])])
 }
 
+// Some install instructions are a sentence (often with Chinese) rather than a command; keep those
+// in the interface font so they read like the surrounding text instead of code.
+export function isInstallInstruction(command: string): boolean {
+  return /[\u3400-\u9fff]/.test(command)
+}
+
 // What to type to put it right, copyable: an install for one that is not there, a sign-in for one
 // with no account.
 function Fix({ label, command }: { label: string; command: string }) {
+  const instruction = isInstallInstruction(command)
   return (
-    <p className="environment-fix">
+    <p className={instruction ? 'environment-fix environment-fix-instruction' : 'environment-fix'}>
       <span>{label}</span>
       <code>{command}</code>
       <CopyButton text={command} label={t('InstalledAgentsSettings.copyCommand')} />

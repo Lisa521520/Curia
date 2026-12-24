@@ -12,8 +12,15 @@
 .settings .agent-list .agent-row-where { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .settings .agent-list .agent-install-actions { margin-top: 6px; gap: 6px 10px; }
 .settings .agent-list .agent-install-actions > .settings-row-description { flex: 1 1 18ch; min-width: 0; }
-.settings .agent-list .environment-fix { margin-top: 6px; gap: 6px; }
-.settings .agent-list .environment-fix code { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.settings .agent-list .environment-fix { margin-top: 6px; gap: 6px; font-size: var(--settings-text); }
+.settings .agent-list .environment-fix code { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: var(--settings-text); }
+/* Instructions that happen to contain Chinese are prose, not a command: keep them in the interface
+   font instead of the code stack's sans-serif Chinese fallback. Real commands stay monospace. */
+.settings .agent-list .environment-fix-instruction code { font-family: var(--ui-font-family, var(--font)); }
+/* Versions and "详情" disclosures are meta text: match the other secondary text rather than switching
+   to the code font or jumping back up to the primary size. */
+.settings .agent-list .agent-row-version { font-family: var(--ui-font-family, var(--font)); }
+.settings .agent-list :is(.agent-cli-details, .environment-search-path) > summary { font-size: var(--settings-meta); }
 .settings .agent-list :is(.agent-cli-details, .environment-search-path) > summary,
 .settings .agent-list summary.agent-group-head {
   display: flex;

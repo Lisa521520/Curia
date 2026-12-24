@@ -7,7 +7,7 @@ import { createRpcClient, initialAgentCliStatus, ModelProvider, type AgentCliSta
 import { useCore } from '../core-store'
 import { setLocale } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { InstalledAgentsSettings } from './InstalledAgentsSettings'
+import { InstalledAgentsSettings, isInstallInstruction } from './InstalledAgentsSettings'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -91,5 +91,11 @@ describe('InstalledAgentsSettings', () => {
     useCore.setState({ environment: check('codex') })
     expect(render()).toContain('尚未确认登录状态')
     expect(render()).not.toContain('验证本机模型')
+  })
+
+  it('keeps prose install instructions out of the code font', () => {
+    expect(isInstallInstruction('\u5b89\u88c5 ZCode \u684c\u9762\u7248\uff0c\u6216 npm install -g zcode-app-cli')).toBe(true)
+    expect(isInstallInstruction('\u6309\u7167 cursor.com/docs/cli/installation \u5b89\u88c5\u6700\u65b0 Cursor CLI')).toBe(true)
+    expect(isInstallInstruction('npm install -g @anthropic-ai/claude-code')).toBe(false)
   })
 })
