@@ -322,8 +322,8 @@
 .settings .chat-picker { min-height: var(--settings-control-height); height: auto; padding: 4px 10px; gap: 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); font-size: var(--settings-text); color: var(--text); background: var(--surface); }
 .settings .settings-row-control > .chat-picker { min-width: min(var(--settings-picker-width), 50vw); justify-content: space-between; }
 .settings .chat-picker-value { flex: 1; text-align: start; }
-.settings .segmented { gap: 2px; padding: 2px; border-radius: 9px; }
-.settings .segmented button { height: auto; min-height: calc(var(--settings-control-height) - 4px); padding: 3px 12px; border-radius: 7px; font-size: var(--ui-control-size); }
+.settings .segmented { gap: 2px; padding: 2px; }
+.settings .segmented button { height: auto; min-height: calc(var(--settings-control-height) - 4px); padding: 3px 12px; font-size: var(--ui-control-size); }
 .settings .stepper { border-radius: 9px; }
 .settings .stepper button { width: 32px; height: var(--settings-control-height); font-size: var(--ui-control-size); }
 .settings .stepper output { min-width: 52px; font-size: var(--ui-control-size); }

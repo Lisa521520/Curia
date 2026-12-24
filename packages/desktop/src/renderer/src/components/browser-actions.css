@@ -19,8 +19,7 @@
 .browser-diagnostics-dialog .modal-header, .browser-diagnostics-toolbar, .browser-diagnostics-dialog .browser-dialog-actions { flex-shrink: 0; }
 .browser-diagnostics-page { flex-shrink: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-secondary-size); }
 .browser-diagnostics-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.browser-diagnostics-tabs { display: flex; gap: 4px; }
-.browser-diagnostics-tabs [aria-pressed="true"] { background: var(--fill-2); color: var(--text); }
+.browser-diagnostics-tabs { display: flex; gap: 2px; }
 .browser-network-content { display: flex; flex-direction: column; min-height: 0; gap: 12px; }
 .browser-network-list { flex-shrink: 0; max-height: 220px; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--border); border-radius: var(--radius); }
 .browser-network-list table { width: 100%; border-collapse: collapse; font-size: var(--ui-secondary-size); text-align: left; }

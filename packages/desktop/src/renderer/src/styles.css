@@ -5466,17 +5466,19 @@ div.inspector-empty > p { margin: 0 0 8px; }
 
 .segmented {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 8px;
-  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
 }
 
 .segmented button {
   height: 28px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
@@ -5485,14 +5487,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .segmented button:hover {
+  background: var(--fill);
   color: var(--text);
 }
 
-.segmented button[aria-checked='true'] {
-  background: var(--surface);
+.segmented button:is([aria-checked='true'], [aria-pressed='true'], [aria-selected='true']) {
+  background: var(--fill-2);
   color: var(--text);
-  font-weight: 500;
-  box-shadow: 0 0 0 1px var(--border), var(--shadow);
 }
 
 .segmented button:focus-visible,
@@ -11212,7 +11213,6 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .segmented.discussion-send-mode button:disabled,
 .segmented.discussion-send-mode button[aria-disabled='true'] { cursor: default; opacity: 0.5; }
 .segmented.discussion-send-mode button[aria-disabled='true']:hover { color: var(--text-muted); }
-.segmented.discussion-send-mode button[aria-checked='true']:last-child { color: var(--accent); font-weight: 600; }
 .discussion-draft-from { padding: 8px 12px; border-radius: var(--radius); background: var(--accent-bg); font-size: var(--ui-secondary-size); }
 .discussion-draft-options { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .discussion-draft-options label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); }
