@@ -307,11 +307,12 @@
 
 /* Controls */
 .settings .button { line-height: 1.35; height: auto; min-height: var(--settings-control-height); padding: 4px 12px; gap: 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: var(--fill); color: var(--text); font-size: var(--ui-control-size); font-weight: 400; }
-.settings .button:hover:not(:disabled) { background: var(--fill-2); }
+/* Every neutral settings button (plain, primary, ghost) darkens to the same hover tone; only the
+   danger variant keeps its red. Primary stays distinguishable at rest by its darker fill. */
+.settings .button:hover:not(:disabled) { background: color-mix(in srgb, var(--fill-2) 95%, var(--text) 5%); }
 .settings .button.primary { border-color: transparent; background: var(--fill-2); color: var(--text); font-weight: 500; }
-.settings .button.primary:hover:not(:disabled) { background: var(--fill); }
 .settings .button.ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
-.settings .button.ghost:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+.settings .button.ghost:hover:not(:disabled) { color: var(--text); }
 /* The settings card neutralizes buttons; destructive confirmations keep their danger colour. */
 .settings .button.danger { border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-weight: 500; }
 .settings .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 20%, transparent); }
