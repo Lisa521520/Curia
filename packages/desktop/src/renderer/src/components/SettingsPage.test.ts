@@ -314,7 +314,7 @@ describe('cross-chat access', () => {
     useCore.setState({ settingsSection: 'permissions', rpc: { ...rpc, features: [...rpc.features, 'history-consent'] },
       chatSettings: { promptSuggestions: true, readHistory: false, historyAccess: 'ask' } })
     expect(render()).toMatch(/aria-checked="true"[^>]*>每次询问/)
-    expect(render()).toContain('列表和正文分开审批')
+    expect(render()).toContain('分别审批列表和正文')
     expect(render()).toContain('允许全部')
     expect(renderToStaticMarkup(createElement(LegacyHistoryNotice))).toBe('')
     useCore.setState({ chatSettings: { promptSuggestions: true, readHistory: false, historyAccess: 'off' } })

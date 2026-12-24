@@ -141,7 +141,7 @@ describe('backend location on a server', () => {
     expect(backendLocationOptions(MAC).map((option) => [option.value, option.label])).toEqual([['local', '本机'], ['ssh', '远程服务器（SSH）…']])
     expect(backendLocationOptions({ ...MAC, chosen: { kind: 'ssh', host: 'dev@box' }, running: 'ssh' }).at(-1)?.label).toBe('服务器 dev@box')
     const html = settings(MAC)
-    expect(html).toContain('SSH 免密码登录')
+    expect(html).toContain('SSH 需免密登录')
     expect(html).not.toContain('WSL 发行版')
     expect(html).not.toContain('WSL 暂不支持')
   })

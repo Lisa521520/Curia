@@ -87,8 +87,8 @@ describe('AgentProxySettings', () => {
       })
     })
     const html = render()
-    expect(html).toContain('全局代理不可用，此 CLI 将直连')
-    expect(html).toContain('移除子进程继承的代理环境变量')
+    expect(html).toContain('全局代理不可用，将直连')
+    expect(html).toContain('移除继承的代理环境变量')
   })
 
   it('renders manual simple and advanced fields cleanly', () => {
