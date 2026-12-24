@@ -83,7 +83,7 @@ export function SiteIcon({ url }: { url: string }) {
 
 function Opener({ conversationId }: { conversationId: string | null }) {
   const opener = useConversationNames()(conversationId)
-  return opener ? <span className="browser-tab-owner">{opener}</span> : null
+  return opener ? <span className="browser-tab-owner" title={opener}>{opener}</span> : null
 }
 
 // The pages visited most, as cards, for the panel with no tab open: one opens in a new tab of the

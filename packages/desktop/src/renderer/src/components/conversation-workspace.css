@@ -305,6 +305,10 @@
 :root .inspector-panel .inspector-tabs [role='tab'][aria-selected='true']:hover {
   background: var(--primary-control-selected-hover, var(--fill-2));
 }
+:root .inspector-panel .inspector-tabs [role='tab']:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
 @container inspector (min-width: 260px) {
   /* Two or three choices still have room for words; don't turn both into mystery icons. */
   :root .inspector-panel .inspector-tabs:not(:has([role='tab']:nth-child(4))) .inspector-tab-label {

@@ -2,7 +2,9 @@
 .document-preview-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: var(--chat-font-small, 12px); flex-shrink: 0; }
 .document-preview-toolbar > span { white-space: nowrap; }
 .document-toolbar-spacer { flex: 1; }
-.document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; }
+.document-zoom { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 4px; border-radius: var(--radius-xs); }
+.document-zoom:hover { background: var(--fill); }
+.document-zoom:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .document-pdf-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 12px; background: var(--fill); position: relative; }
 .document-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; width: max-content; min-width: 100%; }
 .document-pdf-paper { position: relative; flex: none; margin: 0; background: #fff; box-shadow: 0 1px 5px #0002; }
@@ -25,7 +27,9 @@
 .document-cell-address { min-width: 32px; text-align: center; }
 .document-sheet-tabs { display: flex; overflow-x: auto; gap: 4px; border-top: 1px solid var(--border); padding: 4px 8px; }
 .document-sheet-tabs button { font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; color: var(--text-muted); background: transparent; border: 0; white-space: nowrap; cursor: pointer; border-radius: var(--radius-xs); }
+.document-sheet-tabs button:hover:not([aria-selected="true"]) { color: var(--text); background: var(--fill); }
 .document-sheet-tabs button[aria-selected="true"] { color: var(--text); background: var(--fill-2); }
+.document-sheet-tabs button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .document-search-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .document-search-bar .input { flex: 1; min-width: 0; }
 .document-search-count { color: var(--text-muted); white-space: nowrap; }
@@ -37,7 +41,7 @@
 .document-outline-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); padding: 4px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-outline-item:hover { background: var(--fill); }
 .document-sort { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-width: 28px; min-height: 24px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 2px 4px; }
-.document-sort:hover { background: var(--fill-2); color: var(--text); }
+.document-sort:hover { background: var(--fill); color: var(--text); }
 .document-sort:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .document-table-filter { max-width: 160px; min-width: 0; }
 

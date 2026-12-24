@@ -622,8 +622,13 @@ body.stacked-panel-resizing * {
   border-radius: var(--radius-sm);
 }
 
-.terminal-tab[data-active] {
-  background: var(--surface-muted);
+.terminal-tab:hover {
+  background: var(--fill);
+}
+
+.terminal-tab[data-active],
+.terminal-tab[data-active]:hover {
+  background: var(--fill-2);
 }
 
 /* A tab an agent runs a command in: its icon before the command, and once it ends, a mark. */
@@ -661,16 +666,28 @@ body.stacked-panel-resizing * {
 }
 
 .terminal-tab-close {
-  padding: 0 8px 0 4px;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text-muted);
-  font-size: var(--ui-control-size);
   cursor: pointer;
 }
 
 .terminal-tab-close:hover {
+  background: var(--fill-2);
   color: var(--text);
+}
+
+.terminal-tab-close svg {
+  width: 12px;
+  height: 12px;
 }
 
 .terminal-panel-body {
@@ -1219,7 +1236,8 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
   outline: 2px solid var(--focus);
 }
 
-.task-row[data-menu-open] {
+/* Opening the menu on the selected row keeps its raised card; only other rows take hover grey. */
+.task-row[data-menu-open]:not([aria-current='true']) {
   background: var(--surface-muted);
 }
 
@@ -2824,9 +2842,9 @@ button.task-tag:hover {
   --workspace-action-hover-edge: color-mix(in srgb, var(--accent) 58%, transparent);
   --workspace-action-hover-glow: 0 0 13px color-mix(in srgb, var(--accent) 29%, transparent);
   /* Color and shadow interpolate monotonically; a spring easing is only for spatial motion. */
-  --workspace-action-hover-transition: background-color 320ms cubic-bezier(.2,.8,.2,1),
-    border-color 320ms cubic-bezier(.2,.8,.2,1), color 320ms cubic-bezier(.2,.8,.2,1),
-    box-shadow 320ms cubic-bezier(.2,.8,.2,1), scale 100ms ease-out;
+  --workspace-action-hover-transition: background-color 140ms ease-out,
+    border-color 140ms ease-out, color 140ms ease-out,
+    box-shadow 140ms ease-out, scale 100ms ease-out;
 }
 
 /* Do not allow a workspace's inherited values to reach a settings surface. */
@@ -3302,6 +3320,13 @@ body.side-panel-resizing * {
 .terminal-body:has(> .inspector-panel[data-maximized]) > .chat-view { display: none; }
 .conversation-split:has(> .inspector-panel[data-maximized]) > :not(.inspector-panel) { display: none; }
 .inspector-body:has(> .file-editor) { display: flex; flex-direction: column; overflow: hidden; scrollbar-gutter: auto; padding: 0; }
+/* These panels sit outside .chat-view, where the chat tokens are defined. Map the legacy tokens to
+   the interface scale so tabs, tree rows and Git history follow 界面字号 instead of falling back to
+   12px; at the default 16px they still resolve to the same 12/14px as before. */
+.files-panel, .file-editor, .git-manager, .document-preview {
+  --chat-font-size: var(--ui-control-size);
+  --chat-font-small: var(--ui-secondary-size);
+}
 .file-editor { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .file-editor-bar { display: flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .file-editor-bar > .tool-button[aria-pressed='true'] { background: var(--accent-bg); color: var(--accent); }
@@ -3333,7 +3358,7 @@ body.side-panel-resizing * {
 .file-editor-location { display: flex; align-items: center; flex-shrink: 0; min-width: 0; border-bottom: 1px solid var(--border); }
 .file-editor-location .file-editor-crumbs { flex: 1; border-bottom: 0; }
 .file-editor-mode { flex-shrink: 0; padding: 4px 8px; }
-.file-editor-mode .segmented button { height: 20px; padding: 0 8px; font-size: var(--chat-font-small, 12px); }
+.file-editor-mode .segmented button { height: auto; min-height: 22px; padding: 0 8px; font-size: var(--chat-font-small, 12px); }
 .file-editor-crumbs { display: flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 4px 12px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text-muted); font-size: var(--chat-font-small, 12px); border-bottom: 1px solid var(--border); }
 .file-editor-crumb { display: flex; align-items: center; gap: 4px; min-width: 0; flex-shrink: 1; }
 .file-editor-crumb-button { padding: 0 2px; border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
@@ -3363,7 +3388,7 @@ body.side-panel-resizing * {
 .file-tree-search .file-tree-filter { flex: 1; min-width: 0; }
 .file-tree-refresh { flex: 0 0 auto; width: 26px; height: 26px; padding: 0; }
 .file-tree-filter { display: flex; align-items: center; gap: 8px; margin: 8px; padding: 0 8px; height: 28px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-3); }
-.file-tree-filter:focus-within { border-color: var(--text-3); }
+.file-tree-filter:focus-within { border-color: var(--accent); }
 .file-tree-filter svg { width: 14px; height: 14px; flex-shrink: 0; }
 .file-tree-filter input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--chat-font-small, 12px); outline: none; }
 /* In a tree this narrow the magnifier and roomy margins leave the filter input barely four
@@ -3393,7 +3418,7 @@ body.side-panel-resizing * {
 .file-tree-icon { display: grid; place-items: center; flex: 0 0 16px; height: 16px; margin-right: 4px; color: var(--text-3); }
 .file-tree-icon svg { width: 14px; height: 14px; }
 .file-tree-icon img { display: block; width: 16px; height: 16px; }
-.file-tree-name { overflow: hidden; text-overflow: ellipsis; }
+.file-tree-name { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 .file-tree-detail { margin-left: 8px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; text-align: right; }
 /* A narrow tree is barely wider than the hint; balance any wrapped line so a lone final character
    or word does not sit on a line of its own. */
@@ -5232,7 +5257,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 36px;
   height: 20px;
   border-radius: 999px;
-  background: var(--border);
+  /* An off switch must stay visible on a light surface; the hairline border was almost invisible. */
+  background: var(--text-3);
   transition: background 0.15s;
 }
 
@@ -5244,8 +5270,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  background: var(--surface);
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 45%));
   transition: transform 0.15s;
 }
 
@@ -8458,7 +8484,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   cursor: pointer;
 }
 
-.chat-changes:hover { background: var(--fill-2); }
+.chat-changes:hover { background: var(--fill); }
 
 /* Where the conversation works: quiet like the composer's pickers, ahead of the activity chips. */
 .chat-projects {
@@ -10074,7 +10100,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tabs::-webkit-scrollbar { display: none; }
 /* In a dock only 320–460px wide the active tab takes the larger share and other tabs trade their
    favicon for more title characters; every tab keeps at least its readable minimum. */
-.browser-tab { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius); color: var(--text-muted); }
+.browser-tab { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 64px; max-width: none; height: 26px; padding-right: 4px; border-radius: var(--radius-sm); color: var(--text-muted); }
 /* A tab being dragged dims in place; a bar at the edge of the tab it would land beside marks the spot. */
 .browser-tab[data-dragging] { opacity: 0.4; }
 .browser-tab[data-drop='before']::before,
@@ -10087,7 +10113,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tab[data-active] { flex-grow: 1.6; min-width: 104px; }
 .browser-tab:not([data-active]) { flex-grow: 1; }
 .browser-tab:hover { background: var(--fill); }
-.browser-tab[data-active] { background: var(--surface-muted); color: var(--text); }
+.browser-tab[data-active], .browser-tab[data-active]:hover { background: var(--fill-2); color: var(--text); }
 .browser-tab [role='tab'] { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 8px; height: 100%; padding: 0 2px 0 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--ui-control-size); cursor: pointer; }
 .browser-tab-close { flex-shrink: 0; }
 .browser-tab-icon { display: inline-flex; flex-shrink: 0; color: var(--text-3); }
@@ -10194,7 +10220,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-empty p { margin: 0; }
 .browser-error { color: var(--danger); }
 .settings-inline { display: inline-flex; align-items: center; gap: 8px; }
-.browser-tab-owner { display: inline-block; max-width: 72px; margin-right: 8px; padding: 0 4px; overflow: hidden; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-3); font-size: var(--ui-secondary-size); text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+.browser-tab-owner { display: inline-block; max-width: 120px; margin-right: 8px; padding: 0 4px; overflow: hidden; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text-muted); font-size: var(--ui-secondary-size); text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 
 /* A turn's browser work, retaining its tabs' last pages after they close. */
 .chat-browser-work { display: flex; flex-direction: column; gap: 8px; }
@@ -10477,7 +10503,8 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .git-branch-search > .input, .git-history-tools > .input { height: 28px; padding: 0 8px; border-radius: var(--radius-sm); font-size: var(--chat-font-small, 12px); }
 .git-branch-search > .input { flex: 1 1 0; min-width: 0; width: auto; }
 .git-branch-search > .tool-button { width: 28px; height: 28px; }
-.git-branch-list details > summary, .git-commit-files details > summary { cursor: pointer; padding: 4px 8px; color: var(--text-muted); font-size: var(--chat-font-small, 12px); overflow-wrap: anywhere; }
+.git-branch-list details > summary, .git-commit-files details > summary { cursor: pointer; padding: 4px 8px; color: var(--text-muted); font-size: var(--chat-font-small, 12px); overflow-wrap: anywhere; border-radius: var(--radius-xs); }
+.git-branch-list details > summary:hover, .git-commit-files details > summary:hover { background: var(--surface-muted); color: var(--text); }
 .git-branch-list details > details { padding-left: 12px; }
 .git-branch-folder { padding-left: 12px; }
 .git-branch-row { display: flex; align-items: center; border-radius: var(--radius-xs); min-height: 32px; }
@@ -11982,7 +12009,11 @@ button.squad-member-main { cursor: pointer; }
 }
 /* Shared header action slots and feedback. Only the action semantics differ. */
 :root .conversation-header .toolbar { gap: 2px; }
-:root .conversation-header .tool-button:not(:disabled):is(:hover, [aria-expanded='true'], [aria-pressed='true']) {
+:root .conversation-header .tool-button:not(:disabled):hover {
+  background: var(--fill);
+  color: var(--text);
+}
+:root .conversation-header .tool-button:not(:disabled):is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--fill-2);
   color: var(--text);
 }

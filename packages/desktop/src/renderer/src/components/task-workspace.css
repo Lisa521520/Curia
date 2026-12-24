@@ -57,6 +57,7 @@
 .task-workspace-view-switch button > span { font-size: var(--management-meta); white-space: nowrap; }
 .task-workspace-view-switch button:hover { background: var(--fill); color: var(--text); }
 .task-workspace-view-switch button[aria-pressed='true'] { background: var(--fill-2); color: var(--text); }
+.task-workspace-view-switch button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 .task-workspace-list { border-top: 1px solid var(--management-line); }
 .task-workspace-row.task-card {
@@ -90,7 +91,7 @@
   white-space: nowrap;
 }
 .task-workspace-row-actions .task-card-action .button { min-height: 30px; height: auto; white-space: nowrap; font-size: var(--management-meta); }
-.task-workspace-empty { padding: 26px 4px; margin: 0; color: var(--text-muted); font-size: var(--management-meta); }
+.task-workspace-empty { display: grid; place-items: center; min-height: min(320px, 45vh); margin: 0; padding: 24px; text-align: center; color: var(--text-muted); font-size: var(--management-meta); }
 .task-workspace-more { width: 100%; margin-top: 16px; min-height: 34px; border-style: solid; }
 
 /* Board mode still uses the existing columns and SVG dependency overlay. Let those columns

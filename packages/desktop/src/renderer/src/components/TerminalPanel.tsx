@@ -168,7 +168,7 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
                   <TabLabel terminal={terminal} />
                 </button>
                 <button type="button" className="terminal-tab-close" aria-label={t('TerminalPanel.closeTerminal', { value1: terminal.title })} title={t('TerminalPanel.closeEndThisTerminal')} onClick={() => void closeTab(terminal)}>
-                  ×
+                  <CloseIcon />
                 </button>
               </div>
             ))}

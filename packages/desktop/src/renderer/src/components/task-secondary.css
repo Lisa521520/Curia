@@ -45,8 +45,9 @@
 .task-detail .task-detail-side .props dt { color: var(--text-muted); padding: 14px 0 0; margin: 0; font-size: var(--ui-secondary-size); }
 .task-detail .task-detail-side .props dd + dt { border-top: 1px solid var(--task-secondary-line); padding-top: 14px; margin-top: 6px; }
 .task-detail .task-detail-side .props dd { min-width: 0; }
-.task-detail .task-detail-side .task-prop { margin: 0; width: 100%; min-height: 32px; padding: 4px 8px; background: var(--fill); border-radius: var(--radius-sm); }
-.task-detail .task-detail-side .task-prop:hover, .task-detail .task-detail-side .task-prop[aria-expanded='true'] { background: var(--fill-2); }
+.task-detail .task-detail-side .task-prop { margin: 0; width: 100%; min-height: 32px; padding: 4px 8px; background: transparent; border-radius: var(--radius-sm); }
+.task-detail .task-detail-side .task-prop:hover { background: var(--fill); }
+.task-detail .task-detail-side .task-prop[aria-expanded='true'], .task-detail .task-detail-side .task-prop[aria-expanded='true']:hover { background: var(--fill-2); }
 .task-detail .task-detail-side .chip { border-radius: var(--radius-sm); max-width: 100%; }
 .task-detail .task-detail-created { display: block; color: var(--text-muted); border-top-color: var(--task-secondary-line); margin-top: 16px; }
 .task-detail .snapshot { border-color: var(--task-secondary-line); border-radius: var(--radius-sm); background: transparent; }
@@ -54,7 +55,7 @@
 .task-detail .snapshot > .link-button { margin: 4px 12px 10px; }
 .task-detail .task-plan-body { border-top-color: var(--task-secondary-line); }
 .task-detail .md-editor.task-detail-details { margin: 0; border: 1px solid var(--border); padding-inline: 12px; background: var(--surface); border-radius: var(--radius-sm); }
-.task-detail .md-editor.task-detail-details:focus-within { border: 1px solid var(--focus); }
+.task-detail .md-editor.task-detail-details:focus-within { border-color: var(--accent); }
 .task-detail .md-editor.task-detail-details:hover:not(:focus-within) { background: var(--fill); }
 @container task-detail (max-width: 760px) {
   .task-detail .task-detail-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: 'heading' 'main' 'side'; gap: 24px; }

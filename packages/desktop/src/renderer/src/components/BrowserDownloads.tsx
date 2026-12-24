@@ -55,7 +55,7 @@ export function BrowserDownloadsButton({ downloads }: { downloads: BrowserDownlo
   const active = downloads.filter((download) => download.finishedAt === null).length
   if (!supported) return null
   return <span className="menu-anchor">
-    <button type="button" className="tool-button browser-downloads-button" aria-label={t('BrowserDownloads.title')} data-tooltip={t('BrowserDownloads.title')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><DownloadIcon />{active > 0 && <span className="browser-download-count">{active}</span>}</button>
+    <button type="button" className="tool-button browser-downloads-button" aria-label={t('BrowserDownloads.title')} data-tooltip={t('BrowserDownloads.title')} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><DownloadIcon />{active > 0 && <span className="tool-button-badge">{active}</span>}</button>
     {open && <Popover label={t('BrowserDownloads.title')} onClose={close} align="end"><div className="browser-downloads">
       <div className="browser-downloads-header"><strong>{t('BrowserDownloads.title')}</strong><span className="muted">{t('BrowserDownloads.session')}</span></div>
       {downloads.length ? <ul className="browser-download-list">{downloads.map((download) => <DownloadRow key={download.id} download={download} />)}</ul> : <p className="menu-note">{t('BrowserDownloads.empty')}</p>}

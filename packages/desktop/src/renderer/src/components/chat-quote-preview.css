@@ -22,7 +22,7 @@
   cursor: pointer;
   font-size: var(--chat-font-small);
 }
-.chat-quote-preview-trigger:hover { background: var(--fill-2); }
+.chat-quote-preview-trigger:hover { background: var(--fill); }
 .chat-quote-preview-trigger svg { width: 14px; height: 14px; flex-shrink: 0; }
 .chat-quote-preview > .menu {
   width: min(360px, calc(100vw - 16px));

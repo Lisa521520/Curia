@@ -63,6 +63,7 @@ export function BrowserStartPage({ tab }: { tab: BrowserTab | null }) {
         <div className="browser-start-engines">
           <span id={engineLabel}>{t('BrowserSearch.engine')}</span>
           <Segmented<BrowserSearchEngine>
+            sliding
             labelId={engineLabel}
             value={engine}
             options={BROWSER_SEARCH_ENGINES.map((each) => ({ value: each, label: BROWSER_SEARCH_NAMES[each] }))}

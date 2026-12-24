@@ -59,11 +59,11 @@
 
 
 /* Shared hover format for common controls. Keep semantic/danger variants independent. */
-:root :is(.tool-button, .icon-button, .chat-picker, .menu-item, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, .menu-item-danger, [data-tone]):hover {
+:root :is(.tool-button, .icon-button, .chat-picker, .menu-item, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, .menu-item-danger, [data-tone], [data-shared], [data-kept], [data-active]):hover {
   background: var(--fill);
   color: var(--text);
 }
-:root :is(.tool-button, .icon-button, .chat-picker, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, [data-tone]):is([aria-expanded='true'], [aria-pressed='true']) {
+:root :is(.tool-button, .icon-button, .chat-picker, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees):not(:disabled, [aria-disabled='true'], .danger, [data-tone], [data-shared], [data-kept], [data-active]):is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--fill-2);
   color: var(--text);
 }
