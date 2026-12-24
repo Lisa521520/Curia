@@ -54,7 +54,7 @@ function CommandAndTerminal({ command }: { command: string }) {
 }
 
 // For an agent with more than one backend: which new conversations run on (agent-backend.ts).
-function BackendControl({ kind, active }: { kind: AgentKind; active?: string | null }) {
+function BackendControl({ kind }: { kind: AgentKind }) {
   const settings = useCore((s) => s.chatSettings)
   // An older core keeps no choice.
   if (!settings?.agentBackends) return null
@@ -73,9 +73,6 @@ function BackendControl({ kind, active }: { kind: AgentKind; active?: string | n
           onChange={(next) => void setChatSettings({ agentBackends: { [kind]: next } })}
         />
       </div>
-      <p className="settings-row-description">
-        {active ? t('InstalledAgentsSettings.backendActive', { active: name(active) }) : t('InstalledAgentsSettings.backendHint')}
-      </p>
     </div>
   )
 }
@@ -286,22 +283,19 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
         {signInId && (
           <div className="agent-install-actions">
             <button type="button" className="button" onClick={() => void signInAccount(kind, signInId)}>{t('InstalledAgentsSettings.signInNow')}</button>
-            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintAccount')}</span>
           </div>
         )}
         {providerAction && (
           <div className="agent-install-actions">
             <button type="button" className="button" onClick={() => setSettingsOpen(true, 'model-providers')}>{t('InstalledAgentsSettings.openProviders')}</button>
-            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintProvider')}</span>
           </div>
         )}
         {terminalAction && (
           <div className="agent-install-actions">
             <button type="button" className="button" onClick={() => void openTerminal()}>{t('InstalledAgentsSettings.openTerminal')}</button>
-            <span className="settings-row-description">{t('InstalledAgentsSettings.setupHintTerminal')}</span>
           </div>
         )}
-        {backendChoices(kind).length > 0 && <BackendControl kind={kind} active={check.runtime?.active} />}
+        {backendChoices(kind).length > 0 && (check.runtime?.available.length ?? 0) > 1 && <BackendControl kind={kind} />}
         <CliMaintenance kind={kind} check={check} />
       </div>
       <div className="settings-row-control">
@@ -342,12 +336,10 @@ function MissingAgentRow({ kind, installation }: { kind: AgentKind; installation
           {(environment.missing?.status || appFound) && <span className="agent-row-pill">{environment.missing?.status ?? t('InstalledAgentsSettings.cliNotFound')}</span>}
         </div>
         {environment.missing?.hint && <p className="settings-row-description">{environment.missing.hint}</p>}
-        {backendChoices(kind).length > 0 && <BackendControl kind={kind} active={null} />}
         {!installation && <Fix label={t('InstalledAgentsSettings.install')} command={environment.install} />}
         {!installation && installIsCommand && (
           <div className="agent-install-actions">
             <CommandAndTerminal command={environment.install} />
-            <span className="settings-row-description">{t('InstalledAgentsSettings.copyCommandAndPasteHint')}</span>
           </div>
         )}
         {installation && (

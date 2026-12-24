@@ -694,7 +694,7 @@ export const MESSAGES = {
   "InstalledAgentsSettings.nativeModelsUnavailable": {"zh": "未读到本机模型", "en": "Could not read local models"},
   "InstalledAgentsSettings.verifyNativeModels": {"zh": "验证本机模型", "en": "Check local models"},
   "InstalledAgentsSettings.verifyNativeModelsAgain": {"zh": "重新验证", "en": "Check again"},
-  "InstalledAgentsSettings.nativeModelsHint": {"zh": "仅读取模型列表，不发送消息。首次可能初始化运行时。", "en": "Only lists models, without sending a message. The first check may prepare the runtime."},
+  "InstalledAgentsSettings.nativeModelsHint": {"zh": "只读取模型列表，不发送消息。", "en": "Lists models without sending a message."},
   "InstalledAgentsSettings.nativeModelsHelp": {"zh": "新会话沿用本机配置时可查看模型，也可检查 {agent} 的模型设置或选择其他服务商。", "en": "To view local models, start a new chat using the local configuration or check the {agent} model settings. You can also use an Curia provider."},
   "Readiness.accountReady": {"zh": "环境已就绪", "en": "Environment ready"},
   "Readiness.providerReady": {"zh": "服务商已配置", "en": "Provider configured"},
@@ -738,15 +738,13 @@ export const MESSAGES = {
   "agentCli.latestUncompared": {"zh": "已查到最新版本 {version}，尚未完成版本比较", "en": "Latest version {version} found; version comparison is incomplete"},
   "agentCli.updateTo": {"zh": "可更新至 {version}", "en": "Update available: {version}"},
   "agentCli.uncheckedLatest": {"zh": "Curia 验证到 {checked}，还没验证过 {latest}。", "en": "Curia was checked with {checked}, not yet with {latest}."},
-  "agentCli.uncheckedCurrent": {"zh": "这个版本比 Curia 验证过的 {checked} 新。", "en": "This release is newer than {checked}, the last one Curia was checked with."},
+  "agentCli.uncheckedCurrent": {"zh": "比已验证版本新。", "en": "Newer than the verified version."},
   "agentCli.rollback": {"zh": "用不了时可以退回：", "en": "If it stops working, go back:"},
-  "agentCli.rollbackTo": {"zh": "用不了时可以退回 {checked}。", "en": "If it stops working, go back to {checked}."},
+  "agentCli.rollbackTo": {"zh": "用不了可退回 {checked}。", "en": "If it fails, go back to {checked}."},
   "agentCli.backendNotice": {"zh": "当前暂时无法在这里升级 Agent，不影响已安装 Agent 的使用。", "en": "Agent upgrades are currently unavailable here. Installed agents can still be used."},
   "agentCli.backendNoticeDetails": {"zh": "正在运行的 Curia 后台尚不支持升级。重启后台会中断 Agent 进程，需要等运行中的工作结束后再处理；只关闭窗口不会重启后台。", "en": "The running Curia backend does not support upgrades yet. Restarting it interrupts agent processes, so ongoing work must finish first. Closing the window does not restart the backend."},
   "InstalledAgentsSettings.backend": {"zh":"运行后端","en":"Runtime backend"},
   "InstalledAgentsSettings.backendAuto": {"zh":"自动","en":"Auto"},
-  "InstalledAgentsSettings.backendActive": {"zh":"当前使用：{active} · 切换后对新对话生效","en":"Active: {active} · applies to new conversations"},
-  "InstalledAgentsSettings.backendHint": {"zh":"新会话生效，已有会话仍用原后端。","en":"Applies to new conversations; existing chats stay on their current backend."},
   "InstalledAgentsSettings.details": {"zh": "详情", "en": "Details"},
   "InstalledAgentsSettings.signInUnknown": {"zh": "尚未确认登录状态", "en": "Sign-in status has not been confirmed"},
   "agentCli.active": {"zh": "该 Agent 仍有进程在运行（包括空闲会话、登录或临时调用），退出后再升级。", "en": "This agent still has a running process, including idle chats, sign-in, or temporary calls. Exit it before upgrading."},
@@ -5604,40 +5602,40 @@ export const MESSAGES = {
     "en": "Available to install"
   },
   "InstalledAgentsSettings.guideTitle": {
-    "zh": "第一次配置？三步上手",
-    "en": "New to agents? Three steps"
+    "zh": "第一次配置？",
+    "en": "First time?"
   },
   "InstalledAgentsSettings.guideReady": {
-    "zh": "现在可直接用：{value1}",
-    "en": "Ready to use now: {value1}"
+    "zh": "现在可用：{value1}",
+    "en": "Ready now: {value1}"
   },
   "InstalledAgentsSettings.guideNone": {
-    "zh": "还没有可直接用的智能体，按下面步骤配一个。",
-    "en": "No agent is ready yet; follow the steps below."
+    "zh": "还没有可直接用的智能体。",
+    "en": "No agent is ready yet."
   },
   "InstalledAgentsSettings.guideStep1Title": {
     "zh": "选智能体",
     "en": "Pick an agent"
   },
   "InstalledAgentsSettings.guideStep1": {
-    "zh": "已装好的在「已安装」里；没装的在「可安装」里点「在终端安装」，等终端跑完再点「重新检测」。提示要自己安装的，点「复制命令并打开终端」再粘贴执行。",
-    "en": "Installed agents are under Installed. For others, open Available to install and choose Install in terminal; wait for it to finish, then Scan again. If Curia cannot install one, copy its command and run it in the terminal."
+    "zh": "没有的到「可安装」点「在终端安装」；自己装就点「复制命令并打开终端」，装完点「重新检测」。",
+    "en": "For missing agents, choose Install in terminal; otherwise copy the command and run it in the terminal. Then Scan again."
   },
   "InstalledAgentsSettings.guideStep2Title": {
     "zh": "登录或配服务商",
     "en": "Sign in or add a provider"
   },
   "InstalledAgentsSettings.guideStep2": {
-    "zh": "「需要登录」有「登录」按钮就直接点；没有的（例如 Kimi）点「打开终端」，照着提示输入命令（Kimi 输入 kimi login）。「需要服务商」就去「服务商」填 API Key；不想订阅可直接用 Codex 或 DeepSeek Harness。",
-    "en": "When an agent needs sign-in, click Sign in if shown; otherwise (for example Kimi) open the terminal and run the command shown above (kimi login for Kimi). When it needs a provider, add an API key under Providers; Codex and DeepSeek Harness work without a subscription."
+    "zh": "有「登录」直接点；Kimi 等点「打开终端」；要服务商的去「服务商」填 API Key。",
+    "en": "Choose Sign in when shown; for Kimi and others, open the terminal; for provider agents, add an API key under Providers."
   },
   "InstalledAgentsSettings.guideStep3Title": {
     "zh": "开始聊天",
     "en": "Start chatting"
   },
   "InstalledAgentsSettings.guideStep3": {
-    "zh": "新建会话，在输入框下方把智能体切换成它；首次使用时会按它的权限模式请求确认。",
-    "en": "Start a new conversation and switch the agent below the composer; the first run asks for permission according to its mode."
+    "zh": "新建会话，在输入框下方切换智能体。",
+    "en": "Start a new conversation and switch agents below the composer."
   },
   "InstalledAgentsSettings.signInNow": {
     "zh": "登录",
@@ -5651,18 +5649,6 @@ export const MESSAGES = {
     "zh": "打开终端",
     "en": "Open terminal"
   },
-  "InstalledAgentsSettings.setupHintAccount": {
-    "zh": "点登录会打开终端或浏览器，完成后状态会自动更新。",
-    "en": "Sign in opens a terminal or your browser; the status updates when done."
-  },
-  "InstalledAgentsSettings.setupHintProvider": {
-    "zh": "添加兼容的 API Key 或选择已有服务商，这里就会变成可用。",
-    "en": "Add a compatible API key or pick an existing provider, and this row becomes ready."
-  },
-  "InstalledAgentsSettings.setupHintTerminal": {
-    "zh": "在终端里照着上面的提示输入命令，完成后点「重新检测」。",
-    "en": "Run the command shown above in the terminal, then choose Scan again."
-  },
   "InstalledAgentsSettings.copyCommandOpenTerminal": {
     "zh": "复制命令并打开终端",
     "en": "Copy command and open terminal"
@@ -5670,10 +5656,6 @@ export const MESSAGES = {
   "InstalledAgentsSettings.commandCopiedOpenTerminal": {
     "zh": "已复制，到终端粘贴运行",
     "en": "Copied — paste it in the terminal"
-  },
-  "InstalledAgentsSettings.copyCommandAndPasteHint": {
-    "zh": "点击后命令已复制、终端已打开，粘贴并按回车即可。",
-    "en": "Copies the command and opens a terminal; paste it and press Enter."
   },
   "InstalledAgentsSettings.foundOnThisComputerButCannotRunIn": {
     "zh": "能检测版本，登录和聊天功能仍需验证。",
