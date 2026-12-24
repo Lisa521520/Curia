@@ -499,7 +499,17 @@ function ActionDialog({ choice, target, status, busy, run, commitWritten, close 
   const pushed = Boolean(status.upstream) && status.ahead === 0
   const [confirm, setConfirm] = useState('')
   const [method, setMethod] = useState<'merge' | 'rebase'>('merge')
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    const element = dialog.current
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    element?.showModal()
+    return () => {
+      element?.close()
+      // Unmounting removes the dialog before the native close can return focus; return it to the
+      // button/row that opened the Git action.
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
   const performAction = async (action: GitAction) => { if (await run(action)) close() }
   const submit = (event: { preventDefault(): void }, push = false) => {
     event.preventDefault()

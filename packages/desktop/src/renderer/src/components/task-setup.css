@@ -41,7 +41,7 @@
 .new-task-dialog .new-task-properties { display: block; padding: 6px 28px 0; }
 .new-task-dialog .task-form-section-title { margin: 0; padding: 0 0 10px; border-bottom: 1px solid var(--task-form-line); color: var(--text); font-size: var(--ui-font-size); font-weight: 500; }
 .new-task-dialog .task-form-row { display: grid; grid-template-columns: minmax(112px, 1fr) minmax(0, 1.65fr); align-items: center; width: 100%; gap: 12px; min-height: 52px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--task-form-line); }
-.new-task-dialog .task-form-label { color: var(--text); font-size: var(--ui-control-size); overflow-wrap: anywhere; }
+.new-task-dialog .task-form-label { color: var(--text); font-size: var(--ui-control-size); font-weight: 500; overflow-wrap: anywhere; }
 .new-task-dialog .task-form-control { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; min-width: 0; gap: 6px; }
 .new-task-dialog .task-form-control > .chat-picker[data-size='field'] { max-width: 240px; }
 /* The project chooser is a form field like the pickers beside it: same height, edge and type. */

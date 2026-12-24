@@ -51,6 +51,7 @@
 }
 .settings .account-settings .account-agent-heading .account-form { flex-basis: 100%; }
 .settings .account-settings .account-form-field { display: grid; grid-template-columns: minmax(10ch, 1fr) minmax(0, 2fr); align-items: center; gap: 12px; font-size: var(--settings-body); }
+.settings .account-settings .account-form-field > span { font-weight: 500; }
 .settings .account-settings .account-form-field > .input,
 .settings .account-settings .account-form-field > .chat-picker { width: 100%; min-width: 0; max-width: none; }
 .settings .account-settings .account-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }

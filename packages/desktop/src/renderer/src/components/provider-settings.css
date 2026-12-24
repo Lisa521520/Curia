@@ -7,7 +7,10 @@
   container-type: inline-size;
 }
 .settings .provider-settings-form > .provider-form-heading { margin: 0 0 12px; }
-.settings .provider-form-heading h3 { margin: 10px 0 0; overflow-wrap: anywhere; }
+.settings .provider-form-heading h3 { margin: 0; overflow-wrap: anywhere; }
+/* Back link and subpage title share one line instead of stacking with a gap. */
+.settings :is(.provider-settings-form, .provider-import) .provider-form-heading > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.settings :is(.provider-settings-form, .provider-import) .provider-form-heading { margin-top: 0; }
 .settings .provider-settings-form > .settings-row { padding: 12px 0; }
 .settings .provider-settings-form > .settings-row .settings-row-control { flex: 0 1 44%; min-width: 0; }
 .settings .provider-settings-form > .settings-row .chat-picker { width: 100%; min-width: 0; }
@@ -48,15 +51,22 @@
   background: var(--surface);
   border-top: 1px solid var(--settings-line);
 }
+/* The sticky action bar overlays the bottom of the scrollport; keep keyboard/Tab scrolling from
+   landing a field underneath it. */
+.settings-content:has(.provider-settings-form), .settings-content:has(.provider-import) { scroll-padding-bottom: 96px; }
+.settings .provider-settings-form :is(input, textarea, button, summary) { scroll-margin-bottom: 96px; }
 .settings .provider-checks { padding: 8px 0; }
 .settings .provider-check + .provider-check { padding-top: 6px; }
 .settings .provider-import .settings-section-toolbar { margin-top: 0; }
-.settings .provider-import .settings-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.settings .provider-import .settings-field { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
 .settings .provider-import .settings-field .input { min-width: 0; width: 100%; }
 .settings .provider-import .provider-import-form { display: grid; gap: 8px; padding: 12px 0 16px; border-bottom: 1px solid var(--settings-line); }
 .settings .provider-import .provider-import-form .button { justify-self: end; }
 .settings .provider-import .settings-note { overflow-wrap: anywhere; }
-@container (max-width: 760px) {
+/* The table only fits as columns while the type is small enough for long model ids and token
+   limits. em makes the breakpoint follow the interface font size: at 22px every settings width
+   (max ~820px) uses the labelled two-column cards, while 16px wide windows keep the table. */
+@container (max-width: 48em) {
   .settings .provider-model-table .provider-model-row, .settings .provider-model-table[data-images='true'] .provider-model-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--settings-line); }
   .settings .provider-model-table .provider-model-row-head { display: none; }
   .settings .provider-mobile-label { display: block; margin-bottom: 4px; }
@@ -79,9 +89,17 @@
 }
 .settings .provider-settings-form .provider-form-heading h3,
 .settings .provider-import .provider-form-heading h3 {
-  font-size: var(--settings-text, var(--ui-font-size));
-  font-weight: 500;
+  font-size: calc(var(--settings-text, var(--ui-font-size)) * 1.25);
+  font-weight: 600;
 }
+/* A subpage's back link is secondary to its heading. Field labels match the filled/key-weight of
+   the 套餐 row; section heads (地址, 模型, 高级配置) share one weight. */
+.settings .provider-settings-form .provider-form-heading > div > button.link-button,
+.settings .provider-import .provider-form-heading > div > button.link-button { font-size: var(--settings-muted-size, var(--ui-secondary-size)); }
+.settings .provider-settings-form .chat-command-field > span:first-child { font-weight: 500; }
+.settings .provider-settings-form .provider-models-head > span:first-child { font-weight: 600; }
+.settings .provider-settings-form .provider-models-head { padding-bottom: 10px; border-bottom: 1px solid var(--settings-line); }
+.settings .provider-settings-form .provider-model-row-head span { font-weight: 500; }
 .settings .provider-settings-form .provider-model-table .input { padding-inline: 8px; min-width: 0; }
 .settings .provider-settings-form .segmented { flex-wrap: wrap; }
 .settings .provider-settings-form .segmented button { min-height: 28px; height: auto; white-space: normal; font-size: var(--settings-text, var(--ui-font-size)); }

@@ -259,7 +259,22 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const keyHintId = useId()
   const modelsId = useId()
   const form = useRef<HTMLFormElement>(null)
-  useLayoutEffect(() => { form.current?.closest('.settings-content')?.scrollTo({ top: 0 }) }, [])
+  const pasteButton = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const fetchButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    form.current?.closest('.settings-content')?.scrollTo({ top: 0 })
+    if (draft.id !== null) return
+    // The click that opened this subpage unmounts its button after this effect; retry after the
+    // browser has dropped focus on the body so the name field gets it instead.
+    const focusName = () => {
+      if (window.document.activeElement !== window.document.body) return
+      nameInput.current?.focus({ preventScroll: true })
+    }
+    requestAnimationFrame(() => requestAnimationFrame(focusName))
+    const timer = window.setTimeout(focusName, 140)
+    return () => window.clearTimeout(timer)
+  }, [])
   const set = (patch: Partial<Draft>) => {
     if (['apiKey', 'headers', 'anthropicUrl', 'chatUrl', 'responsesUrl', 'anthropicAuth'].some((field) => field in patch)) invalidateListing()
     setDraft((current) => ({ ...current, ...patch }))
@@ -296,6 +311,26 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const setRows = (update: (rows: readonly ModelRow[]) => readonly ModelRow[]) => setDraft((current) => withRows(current, update(current.rows)))
   const setCell = (key: string, patch: Partial<ModelRow>) => setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   const addRow = () => { const row = blankRow(); setFocusKey(row.key); setRows((rows) => [...rows, row]) }
+  // Focus a control that replaces the one just removed. The browser may reset focus to the body
+  // only after the click finishes, so retry once after the next frame as well.
+  const refocusIfLost = (getTarget: () => HTMLElement | null | undefined) => {
+    const run = () => {
+      if (window.document.activeElement !== window.document.body) return
+      getTarget()?.focus({ preventScroll: true })
+    }
+    requestAnimationFrame(() => requestAnimationFrame(run))
+    window.setTimeout(run, 140)
+  }
+  // Removing the row whose remove button had focus unmounts that button; land on 「添加模型」.
+  const removeRow = (key: string) => {
+    setRows((rows) => rows.filter((row) => row.key !== key))
+    refocusIfLost(() => form.current?.querySelector<HTMLElement>('.provider-model-actions .button'))
+  }
+  // Closing the paste box removes its textarea/buttons; return focus to the link that opened it.
+  const closePasting = () => {
+    setPasting(null)
+    refocusIfLost(() => pasteButton.current)
+  }
   // The preset's models whole, their contexts and efforts too.
   const restorePreset = (entry: NonNullable<typeof preset>) => setRows(() => entry.models.map(rowOf))
   const fetchModels = async () => {
@@ -311,6 +346,11 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
       return withRows(current, withListedRows(current.rows, taken.result.models, taken.picked))
     })
     setListing(null)
+    refocusIfLost(() => fetchButton.current)
+  }
+  const closeListing = () => {
+    setListing(null)
+    refocusIfLost(() => fetchButton.current)
   }
   const leave = async () => {
     if (saving) return
@@ -337,7 +377,7 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
       <section className="provider-form-section">
         <label className="chat-command-field">
           <span>{t('Common.name')}</span>
-          <input className="input" value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={60} autoFocus={draft.id !== null} />
+          <input ref={nameInput} className="input" value={draft.name} onChange={(event) => set({ name: event.target.value })} maxLength={60} autoFocus={draft.id !== null} />
         </label>
         <label className="chat-command-field">
           <span>API Key</span>
@@ -393,22 +433,22 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
         <div className="chat-command-field">
           <div className="provider-models-head">
             <span id={modelsId}>{t('ModelProviderSettings.models')}</span>
-            {canList && <button type="button" className="link-button" disabled={!canFetch} onClick={() => void fetchModels()}>{listing === 'running' ? t('ModelProviderSettings.fetchingModels') : t('ModelProviderSettings.fetchModels')}</button>}
+            {canList && <button type="button" ref={fetchButton} className="link-button" disabled={!canFetch} onClick={() => void fetchModels()}>{listing === 'running' ? t('ModelProviderSettings.fetchingModels') : t('ModelProviderSettings.fetchModels')}</button>}
           </div>
           {canList && connected && !canFetch && listing !== 'running' && badUrlCount === 0 && <span className="chat-command-hint">{t('ModelProviderSettings.fetchModelsNeeds')}</span>}
-          {listing && listing !== 'running' && <ModelListing listing={listing} current={ids} onChange={setListing} onTake={takeListed} />}
+          {listing && listing !== 'running' && <ModelListing listing={listing} current={ids} onChange={(next) => (next === null ? closeListing() : setListing(next))} onTake={takeListed} />}
           <div className="provider-model-table" role="table" aria-labelledby={modelsId} data-images={canImages}>
             <div className="provider-model-row provider-model-row-head" role="row">
               {[t('ModelProviderSettings.modelId'), t('ModelProviderSettings.modelLabel'), t('ModelProviderSettings.limitContext'), t('ModelProviderSettings.limitOutput'), t('ModelProviderSettings.efforts'), ...(canImages ? [t('ModelProviderSettings.images')] : [])].map((title) => <span key={title} role="columnheader">{title}</span>)}
               <span role="columnheader" aria-label={t('ModelProviderSettings.removeModel')} />
             </div>
             {draft.rows.map((row) => <ModelRowCells key={row.key} row={row} problems={problems.get(row.key) ?? []} locked={locked} images={canImages} focus={row.key === focusKey}
-              onChange={(patch) => setCell(row.key, patch)} onRemove={() => setRows((rows) => rows.filter((each) => each.key !== row.key))} />)}
+              onChange={(patch) => setCell(row.key, patch)} onRemove={() => removeRow(row.key)} />)}
           </div>
           <div className="provider-model-actions">
             {!locked && <>
               <button type="button" className="button" onClick={addRow}><PlusIcon />{t('ModelProviderSettings.addModel')}</button>
-              <button type="button" className="link-button" onClick={() => setPasting(pasting === null ? '' : null)}>{t('ModelProviderSettings.pasteModels')}</button>
+              <button type="button" ref={pasteButton} className="link-button" onClick={() => setPasting(pasting === null ? '' : null)}>{t('ModelProviderSettings.pasteModels')}</button>
             </>}
             {preset && (followsPreset
               ? <span className="chat-command-hint">{t('ModelProviderSettings.modelsFollowPreset')}</span>
@@ -418,8 +458,8 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
             <div className="provider-model-paste">
               <textarea className="input mono mcp-args" rows={4} value={pasting} onChange={(event) => setPasting(event.target.value)} placeholder={t('ModelProviderSettings.pasteHint')} aria-label={t('ModelProviderSettings.pasteModels')} spellCheck={false} autoFocus />
               <div className="plugin-actions">
-                <button type="button" className="button ghost" onClick={() => setPasting(null)}>{t('Common.cancel')}</button>
-                <button type="button" className="button" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); setPasting(null) }}>{t('ModelProviderSettings.pasteAdd')}</button>
+                <button type="button" className="button ghost" onClick={closePasting}>{t('Common.cancel')}</button>
+                <button type="button" className="button" disabled={!pasting.trim()} onClick={() => { const text = pasting; setRows((rows) => withPastedRows(rows, text)); closePasting() }}>{t('ModelProviderSettings.pasteAdd')}</button>
               </div>
             </div>
           )}
@@ -525,7 +565,7 @@ function ProviderRow({ provider, probe, onProbe, onEdit }: { provider: ModelProv
       {probe && probe !== 'running' && <ProbeResult probe={probe} />}
       <div className="plugin-actions">
         {provider.hasKey && <button type="button" className="button" disabled={busy || probe === 'running'} onClick={onProbe}>{t('Common.testConnection')}</button>}
-        <button type="button" className="button" disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
+        <button type="button" className="button" data-provider-edit={provider.id} disabled={busy} onClick={onEdit}>{t('chatTools.edit')}</button>
         <button type="button" className="button ghost" disabled={busy} onClick={() => void remove()}>{t('Common.delete')}</button>
       </div>
     </article>
@@ -541,15 +581,34 @@ export function ModelProviderSettings() {
   const [importing, setImporting] = useState(false)
   const canImport = useCore((s) => s.rpc?.features.includes('cc-switch-import') ?? false)
   const probes = useProviderProbes((state) => state.probes)
-
-  if (importing) return <CcSwitchImportSettings onDone={() => setImporting(false)} />
-  if (draft) return <ProviderForm key={draft.id ?? 'new'} initial={draft} onDone={(saved, retest) => { setDraft(null); if (saved && retest) void probeProvider(saved.id); else if (saved) keepProbe(saved.id, saved.revision - 1, saved.revision) }} />
+  // Returning from add/edit/import unmounts the whole subpage; put focus back on the button that
+  // opened it (the edited provider's 编辑, or 添加服务商), since the trigger itself was removed.
+  const finishSubpage = (selector: string) => {
+    const focusTarget = () => {
+      if (window.document.activeElement !== window.document.body) return
+      const target = window.document.querySelector<HTMLElement>(selector)
+        ?? window.document.querySelector<HTMLElement>('[data-provider-add]')
+      target?.focus({ preventScroll: true })
+    }
+    requestAnimationFrame(() => requestAnimationFrame(focusTarget))
+    window.setTimeout(focusTarget, 140)
+  }
+  if (importing) return <CcSwitchImportSettings onDone={() => { setImporting(false); finishSubpage('[data-cc-switch-import]') }} />
+  if (draft) {
+    const id = draft.id
+    return <ProviderForm key={id ?? 'new'} initial={draft} onDone={(saved, retest) => {
+      setDraft(null)
+      finishSubpage(id ? `[data-provider-edit="${CSS.escape(id)}"]` : '[data-provider-add]')
+      if (saved && retest) void probeProvider(saved.id)
+      else if (saved) keepProbe(saved.id, saved.revision - 1, saved.revision)
+    }} />
+  }
   if (!connected) return <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providersDisconnected')}>{t('Common.connectToCoreToView')}</SettingsEmptyState>
   return (
     <div className="provider-settings">
       <div className="settings-section-toolbar">
-        <button type="button" className="button primary" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('ModelProviderSettings.add')}</button>
-        {canImport && <button type="button" className="button" onClick={() => setImporting(true)}>{t('CcSwitchImport.title')}</button>}
+        <button type="button" data-provider-add="" className="button primary" onClick={() => setDraft(draftOfPreset('custom'))}><PlusIcon />{t('ModelProviderSettings.add')}</button>
+        {canImport && <button type="button" data-cc-switch-import="" className="button" onClick={() => setImporting(true)}>{t('CcSwitchImport.title')}</button>}
       </div>
       {providers.length === 0 && <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')}>{t('SettingsPage.providerEmptyHint')}</SettingsEmptyState>}
       {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}

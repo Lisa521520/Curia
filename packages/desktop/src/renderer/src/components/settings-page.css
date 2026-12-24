@@ -332,6 +332,10 @@
 .settings :is(.settings-state-pill, .settings-note, .chat-command-hint, .environment-pill, .agent-row-pill, .agent-row-version) { font-size: var(--settings-meta); }
 .settings .settings-state-pill, .settings .environment-pill { padding: 2px 8px; border-radius: 6px; }
 .settings .settings-row-description.mono { font-size: var(--settings-muted-size); }
+/* Placeholders are prose hints even in a mono field (API keys, URLs, model limits): keep them in
+   the interface font so Chinese hints do not fall through to a sans-serif fallback. Typed values
+   stay monospace. */
+.settings .input.mono::placeholder, .settings textarea.mono::placeholder { font-family: var(--ui-font-family, var(--font)); }
 .settings :is(.link-button, .chat-command-field > span:first-child, .settings-field, .input, .input.mono, .agent-group-title) { font-size: var(--settings-text); }
 /* An environment fix that is a sentence (Chinese or English), not a command, reads as prose: same
    interface font and no code chip; real commands keep both. */
@@ -355,7 +359,7 @@
 .settings .lite-mode-options { gap: 12px; }
 .settings .lite-mode-button { width: 80px; height: 56px; border-radius: 8px; }
 /* The last stragglers outside the scale, folded into it. */
-.settings .provider-form-heading h3, .settings .account-agent-heading h3 { font-size: var(--settings-section); }
+.settings .provider-form-heading h3, .settings .account-agent-heading h3 { font-size: calc(var(--settings-text) * 1.25); }
 .settings .lite-appearance-font-input { width: calc(var(--settings-text) * 16); max-width: 100%; font-size: var(--settings-text); }
 
 

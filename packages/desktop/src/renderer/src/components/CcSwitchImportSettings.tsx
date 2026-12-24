@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AgentKind, type ProviderImportPreview, type ProviderImportResult } from '@antumi/protocol'
 import { perform, useCore } from '../core-store'
 import { t } from '../i18n'
@@ -21,6 +21,8 @@ export function CcSwitchImportSettings({ onDone }: { onDone: () => void }) {
   const rpc = useCore((state) => state.rpc)
   const connected = useCore((state) => state.connection === 'connected')
   const ready = connected && Boolean(rpc?.features.includes('cc-switch-import'))
+  const directoryInput = useRef<HTMLInputElement>(null)
+  const resultRef = useRef<HTMLParagraphElement>(null)
 
   // A preview belongs to the directory and Core instance that issued its token.
   const clearPreview = () => {
@@ -30,6 +32,26 @@ export function CcSwitchImportSettings({ onDone }: { onDone: () => void }) {
     setFailed(null)
   }
   useEffect(() => { clearPreview() }, [rpc])
+  useEffect(() => {
+    // The click that opened this subpage can leave focus on the body; land it on the directory field.
+    const focusDirectory = () => {
+      if (window.document.activeElement !== window.document.body) return
+      directoryInput.current?.focus()
+    }
+    requestAnimationFrame(() => requestAnimationFrame(focusDirectory))
+    const timer = window.setTimeout(focusDirectory, 140)
+    return () => window.clearTimeout(timer)
+  }, [])
+  // 重新读取 brings the form back; return focus to the directory field that the result replaced.
+  const readAgain = () => {
+    clearPreview()
+    const focusDirectory = () => {
+      if (window.document.activeElement !== window.document.body) return
+      directoryInput.current?.focus()
+    }
+    requestAnimationFrame(() => requestAnimationFrame(focusDirectory))
+    window.setTimeout(focusDirectory, 140)
+  }
 
   async function scan() {
     if (!ready || busy) return
@@ -49,8 +71,16 @@ export function CcSwitchImportSettings({ onDone }: { onDone: () => void }) {
     try {
       const imported = await perform((rpc) => rpc.call('modelProviders.importCcSwitch', { token: preview.token, ids: [...selected] }))
       if (useCore.getState().rpc !== rpc) return
-      if (imported) setResult(imported)
-      else setFailed(useCore.getState().error ?? t('CcSwitchImport.failed'))
+      if (imported) {
+        setResult(imported)
+        // The import button and its sticky bar leave with the result; land on the summary.
+        const focusResult = () => {
+          if (window.document.activeElement !== window.document.body) return
+          resultRef.current?.focus()
+        }
+        requestAnimationFrame(() => requestAnimationFrame(focusResult))
+        window.setTimeout(focusResult, 140)
+      } else setFailed(useCore.getState().error ?? t('CcSwitchImport.failed'))
     } finally { setBusy(null) }
   }
 
@@ -62,7 +92,7 @@ export function CcSwitchImportSettings({ onDone }: { onDone: () => void }) {
     {!result && <p className="settings-note">{t('CcSwitchImport.hint')}</p>}
     {!ready && <p className="settings-note" role="status">{t(connected ? 'CcSwitchImport.unsupportedCore' : 'AgentProxy.disconnected')}</p>}
     {!result && <form className="provider-import-form" onSubmit={(event) => { event.preventDefault(); void scan() }}>
-      <label className="settings-field">{t('CcSwitchImport.directory')}<input className="input" value={directory} placeholder="~/.cc-switch" disabled={busy !== null} onChange={(event) => { setDirectory(event.target.value); clearPreview() }} /></label>
+      <label className="settings-field">{t('CcSwitchImport.directory')}<input ref={directoryInput} className="input" value={directory} placeholder="~/.cc-switch" autoFocus disabled={busy !== null} onChange={(event) => { setDirectory(event.target.value); clearPreview() }} /></label>
       <p className="settings-note">{t('CcSwitchImport.locationHint')}</p>
       <button type="submit" className="button" disabled={!ready || busy !== null}>{t(busy === 'reading' ? 'CcSwitchImport.reading' : 'CcSwitchImport.read')}</button>
     </form>}
@@ -89,9 +119,9 @@ export function CcSwitchImportSettings({ onDone }: { onDone: () => void }) {
       </div>}
     </>}
     {result && <>
-      <p role="status">{t('CcSwitchImport.summary', { imported: result.items.filter((entry) => entry.status === 'imported').length, skipped: result.items.filter((entry) => entry.status === 'skipped').length, failed: result.items.filter((entry) => entry.status === 'failed').length })}</p>
+      <p role="status" tabIndex={-1} ref={resultRef}>{t('CcSwitchImport.summary', { imported: result.items.filter((entry) => entry.status === 'imported').length, skipped: result.items.filter((entry) => entry.status === 'skipped').length, failed: result.items.filter((entry) => entry.status === 'failed').length })}</p>
       {result.items.map((entry) => <div key={entry.id} className="settings-row"><div className="settings-row-text"><span className="settings-row-label">{entry.name}</span><p className="settings-row-description">{entry.issue ? t(`CcSwitchImport.issue.${entry.issue}`) : t('CcSwitchImport.imported')}</p></div></div>)}
-      <div className="settings-section-toolbar provider-import-actions"><button type="button" className="button" onClick={clearPreview}>{t('CcSwitchImport.readAgain')}</button><button type="button" className="button primary" onClick={onDone}>{t('CcSwitchImport.done')}</button></div>
+      <div className="settings-section-toolbar provider-import-actions"><button type="button" className="button" onClick={readAgain}>{t('CcSwitchImport.readAgain')}</button><button type="button" className="button primary" onClick={onDone}>{t('CcSwitchImport.done')}</button></div>
     </>}
   </div>
 }

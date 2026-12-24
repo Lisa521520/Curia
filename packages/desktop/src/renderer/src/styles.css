@@ -1950,6 +1950,9 @@ button.task-tag:hover {
 }
 
 .input::placeholder { color: var(--text-3); }
+/* Hints stay in the interface font even in mono fields (API keys, paths, commit messages, command
+   textareas), so Chinese placeholders do not fall through to a sans-serif fallback. */
+.input.mono::placeholder, textarea.mono::placeholder, .branch-commit-message::placeholder { font-family: var(--ui-font-family, var(--font)); }
 
 .input:focus {
   outline: none;
@@ -10032,9 +10035,10 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .branch-dialog { width: min(440px, calc(100vw - 32px)); }
 .branch-dialog .modal-body { gap: 12px; padding: 20px 24px; }
 .branch-dialog .modal-header { align-items: flex-start; }
-.branch-dialog .modal-header h2 { font-size: var(--ui-font-size); }
+.branch-dialog .modal-header h2 { font-size: calc(var(--ui-font-size) * 1.25); }
 /* Some branch actions keep their title in the body: the same heading role as a dialog header. */
-.branch-dialog > .modal-body > h2:first-child { margin: 0; font-size: var(--ui-font-size); font-weight: 700; line-height: 1.4; }
+.branch-dialog > .modal-body > h2:first-child { margin: 0; font-size: calc(var(--ui-font-size) * 1.25); font-weight: 700; line-height: 1.4; }
+.branch-dialog label { font-weight: 500; }
 .branch-dialog-where { margin: 2px 0 0; font-size: var(--ui-secondary-size); }
 .branch-dialog .branch-action { margin-top: 0; }
 .branch-dialog .branch-action-list { max-height: min(320px, 50vh); }
