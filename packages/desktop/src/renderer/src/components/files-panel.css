@@ -24,6 +24,8 @@
 .file-editor-location .file-editor-crumb-current { flex-shrink: 1; min-width: 0; }
 .file-editor-location .file-editor-crumb-button { min-width: 24px; }
 @container file-editor-pane (max-width: 360px) {
-  .file-editor-location { flex-wrap: wrap; justify-content: flex-end; }
-  .file-editor-location .file-editor-crumbs { flex: 1 1 100%; min-height: 28px; }
+  /* Keep the mode switch on the location row even in a narrow dock: wrapping it to a second
+     row made the editor surface drop ~30px whenever a Markdown/SVG/table file was active. */
+  .file-editor-location { flex-wrap: nowrap; }
+  .file-editor-location .file-editor-crumbs { flex: 1 1 0; min-height: 28px; }
 }

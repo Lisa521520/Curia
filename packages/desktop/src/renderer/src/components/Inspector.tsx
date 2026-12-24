@@ -138,9 +138,9 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
                 <button key={each} type="button" role="tab" aria-label={TAB_LABEL[each]} id={`${baseId}-tab-${each}`} data-inspector-tab={each} data-tooltip={TAB_LABEL[each]} aria-selected={tab === each} aria-controls={panelId} tabIndex={tab === each ? 0 : -1} onClick={() => onTab(each)}>
                   <Icon />
                   <span className="inspector-tab-label">{TAB_LABEL[each]}</span>
-                  {each === 'helper' && helperAwaiting && <span className="helper-attention-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}{each === 'changes' && fileCount > 0 && <span className="count">{fileCount}</span>}
-                  {each === 'todos' && todoCount > 0 && <span className="count">{todoCount}</span>}
-                  {each === 'source' && sourceCount > 0 && <span className="count">{sourceCount}</span>}
+                  {each === 'helper' && helperAwaiting && <span className="helper-attention-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}{each === 'changes' && <span className="count" data-empty={fileCount === 0 || undefined} aria-hidden={fileCount === 0 || undefined}>{fileCount > 0 ? fileCount : ''}</span>}
+                  {each === 'todos' && <span className="count" data-empty={todoCount === 0 || undefined} aria-hidden={todoCount === 0 || undefined}>{todoCount > 0 ? todoCount : ''}</span>}
+                  {each === 'source' && <span className="count" data-empty={sourceCount === 0 || undefined} aria-hidden={sourceCount === 0 || undefined}>{sourceCount > 0 ? sourceCount : ''}</span>}
                   {each === 'source' && sourceUnread > 0 && <span className="source-updates-unread" role="img" aria-label={t('SourceUpdates.newComments', { count: sourceUnread })} />}
                 </button>
               )

@@ -66,7 +66,8 @@
 .search-palette-shortcut { margin-inline-start: auto; flex: none; font: inherit; font-size: var(--ui-control-size); line-height: 1.35; padding: 0 6px; border: 0; color: var(--text-muted); border-radius: 8px; background: var(--fill-2); }
 .search-palette-time { flex: none; margin-inline-start: auto; font-size: var(--ui-secondary-size); white-space: nowrap; }
 .search-palette-badge { flex: none; padding: 1px 5px; border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-muted); font-size: var(--ui-secondary-size); }
-.search-palette-archive { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 17px; color: var(--text-muted); font-size: var(--ui-secondary-size); cursor: pointer; }
+.search-palette-archive { display: flex; flex: none; align-items: center; gap: 6px; padding: 7px 17px; overflow: hidden; color: var(--text-muted); font-size: var(--ui-secondary-size); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.search-palette-archive[data-disabled] { cursor: default; opacity: 0.6; }
 .segmented.search-palette-tabs {
   flex: none;
   align-self: flex-start;

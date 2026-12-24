@@ -248,6 +248,8 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
   }
   const now = Date.now()
   const empty = !rows.length && !failures.length && !disconnected && (!textOnly || !!needle)
+  const archiveApplicable = historyOnly || category === 'conversations' || category === 'tasks' || (needle && (textOnly || category === 'all'))
+  const archiveLabel = category === 'tasks' ? 'SearchPalette.includeClosedTasks' : category === 'conversations' ? 'SearchPalette.includeArchived' : 'SearchPalette.includeArchivedItems'
   let index = -1
   return <dialog ref={dialog} className="modal search-palette" aria-label={label} onCancel={(event) => { event.preventDefault(); closeSearch() }}
     onClick={(event) => {
@@ -296,13 +298,13 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
       />
       {pending && <Spinner label={t('SearchPalette.searching')} />}
     </label>
-    {(historyOnly || category === 'conversations' || category === 'tasks' || (needle && (textOnly || category === 'all'))) && <label className="search-palette-archive">
-      <input type="checkbox" disabled={external.importing} checked={includeArchived} onChange={(event) => {
+    <label className="search-palette-archive" data-disabled={!archiveApplicable || undefined}>
+      <input type="checkbox" disabled={external.importing || !archiveApplicable} checked={includeArchived} onChange={(event) => {
         setSelectedKey(null)
         setIncludeArchived(event.target.checked)
         dialog.current?.querySelector('input')?.focus()
-      }} />{t(category === 'all' || textOnly ? 'SearchPalette.includeArchivedItems' : category === 'tasks' ? 'SearchPalette.includeClosedTasks' : 'SearchPalette.includeArchived')}
-    </label>}
+      }} />{t(archiveLabel)}
+    </label>
     {external.importing && <p role="status" className="search-palette-notice">{t('ResumableSessions.resuming')}</p>}
     {external.importFailed && <p role="alert" className="search-palette-notice">{t('SearchPalette.importFailed')}</p>}
     {disconnected && <p className="search-palette-notice" role="status">{t('coreStore.notConnectedToAntumiCore')}</p>}
