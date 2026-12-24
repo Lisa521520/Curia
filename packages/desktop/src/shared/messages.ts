@@ -3586,6 +3586,14 @@ export const MESSAGES = {
     "zh": "尚未回复",
     "en": "No reply yet"
   },
+  "ConversationRail.bookmark": {
+    "zh": "收藏这条提问",
+    "en": "Bookmark this prompt"
+  },
+  "ConversationRail.unbookmark": {
+    "zh": "取消收藏",
+    "en": "Remove bookmark"
+  },
   "ConversationChat.commentOnThisReply": {
     "zh": "评论这段回复",
     "en": "Comment on this reply"

@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { t } from '../i18n'
+import { BookmarkIcon } from './icons'
 import './conversation-rail.css'
 
 export type ChatRailTurn = { key: string; text: string; reply: string; images: number }
 
-const RAIL_PAD = 14
-const TICK_HIT = 14
-const PITCH = 15
+const PITCH = 10
+const MARKER_MAX = 26
+const MARKER_MIN = 0.2308
 const CARD_EST = 132
 const MIN_GUTTER = 62
+const BOOKMARKS_KEY = 'curia.chatRail.bookmarks.'
+
+type Scrub = { pointerId: number; startY: number; moved: boolean; lastIndex: number }
+type Frame = { top: number; left: number; listTop: number; listHeight: number; height: number; show: boolean }
+const EMPTY_FRAME: Frame = { top: 0, left: 0, listTop: 0, listHeight: 0, height: 0, show: false }
 
 function clean(text: string): string {
   return text
@@ -32,45 +38,82 @@ function bodyOf(turn: ChatRailTurn): string {
   return clean(turn.reply) || t('ConversationRail.noReply')
 }
 
-// Longer prompts leave a longer mark in the rail, as in a scroll map; short ones stay fine.
-function tickWidth(text: string): number {
-  const length = clean(text).length
-  return Math.min(15, Math.max(8, Math.round(7 + Math.sqrt(length) * 0.65)))
+// A hover wave like Codex's: the pointed mark is full length, its neighbours shorten in steps.
+function progressOf(index: number, focus: number | null): number {
+  if (focus === null) return 0
+  const distance = Math.abs(index - focus)
+  return distance === 0 ? 1 : distance === 1 ? 0.7 : distance === 2 ? 0.4 : distance === 3 ? 0.2 : 0
 }
 
-// Codex-style turn rail beside the transcript: one mark per user prompt, the current one dark,
-// hover for the prompt and reply preview, click to jump. It lives in the empty left gutter of the
-// reading column, so narrow panes (no gutter) simply do not draw it.
-export function ConversationRail({ list, turns, onJump, hidden = false }: {
+function loadBookmarks(conversationId: string): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(BOOKMARKS_KEY + conversationId) ?? '[]')
+    return new Set(Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveBookmarks(conversationId: string, marks: Set<string>): void {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY + conversationId, JSON.stringify([...marks]))
+  } catch {
+    // Bookmarks stay for this session when storage is unavailable.
+  }
+}
+
+// Codex-style user-message rail floating in the left gutter, vertically centred on the transcript:
+// a compact 10px-pitch index of prompts, a hover/scrub wave that lengthens nearby marks, a preview
+// card to the right of the pointed mark, click/drag to jump, and per-conversation bookmarks.
+export function ConversationRail({ conversationId, list, turns, onJump, hidden = false }: {
+  conversationId: string
   list: RefObject<HTMLDivElement | null>
   turns: readonly ChatRailTurn[]
-  onJump: (key: string) => void
+  onJump: (key: string, behavior?: ScrollBehavior) => void
   hidden?: boolean
 }) {
-  const [frame, setFrame] = useState({ top: 0, left: 0, height: 0, show: false })
-  const [active, setActive] = useState(0)
+  const [frame, setFrame] = useState<Frame>(EMPTY_FRAME)
+  const [activeSet, setActiveSet] = useState<ReadonlySet<number>>(() => new Set([Math.max(0, turns.length - 1)]))
   const [hovered, setHovered] = useState<number | null>(null)
+  const [railScrollTop, setRailScrollTop] = useState(0)
+  const [bookmarks, setBookmarks] = useState<Set<string>>(() => loadBookmarks(conversationId))
+  const root = useRef<HTMLElement>(null)
+  const railList = useRef<HTMLDivElement>(null)
+  const scrub = useRef<Scrub | null>(null)
+  const suppressClick = useRef(false)
+
+  useEffect(() => {
+    setBookmarks(loadBookmarks(conversationId))
+    setRailScrollTop(0)
+  }, [conversationId])
 
   const readActive = useCallback(() => {
     const element = list.current
     if (!element || turns.length < 1) return
     const entries = [...element.querySelectorAll<HTMLElement>('[data-user]')]
-    let next = 0
-    if (entries.length === turns.length) {
-      if (element.scrollTop + element.clientHeight >= element.scrollHeight - 16) {
-        next = turns.length - 1
-      } else {
-        const threshold = element.getBoundingClientRect().top + Math.min(150, element.clientHeight * 0.32)
-        for (const [index, entry] of entries.entries()) {
-          if (entry.getBoundingClientRect().top <= threshold) next = index
-          else break
-        }
+    let next: Set<number>
+    if (entries.length === turns.length && entries.length > 0) {
+      const listRect = element.getBoundingClientRect()
+      const viewTop = listRect.top + 16
+      const viewBottom = listRect.bottom
+      const contentBottom = listRect.top + element.scrollHeight - element.scrollTop
+      next = new Set<number>()
+      entries.forEach((entry, index) => {
+        const top = entry.getBoundingClientRect().top
+        const bottom = index + 1 < entries.length ? entries[index + 1]!.getBoundingClientRect().top : contentBottom
+        if (top < viewBottom && bottom > viewTop) next.add(index)
+      })
+      if (next.size === 0) {
+        let fallback = 0
+        entries.forEach((entry, index) => { if (entry.getBoundingClientRect().top <= viewTop) fallback = index })
+        next.add(fallback)
       }
     } else {
       const max = element.scrollHeight - element.clientHeight
-      next = max > 0 ? Math.round(Math.min(1, Math.max(0, element.scrollTop / max)) * (turns.length - 1)) : 0
+      const ratio = max > 0 ? Math.min(1, Math.max(0, element.scrollTop / max)) : 0
+      next = new Set([Math.round(ratio * (turns.length - 1))])
     }
-    setActive((previous) => previous === next ? previous : next)
+    setActiveSet((previous) => previous.size === next.size && [...next].every((index) => previous.has(index)) ? previous : next)
   }, [list, turns.length])
 
   const measure = useCallback(() => {
@@ -80,10 +123,21 @@ export function ConversationRail({ list, turns, onJump, hidden = false }: {
     const rect = element.getBoundingClientRect()
     const viewRect = view.getBoundingClientRect()
     const padding = Number.parseFloat(getComputedStyle(element).paddingLeft) || 0
-    const show = !hidden && turns.length >= 2 && padding >= MIN_GUTTER && rect.height >= 160
-    const next = { top: rect.top - viewRect.top, left: padding - 48, height: rect.height, show }
+    const total = turns.length * PITCH
+    const maxHeight = Math.max(0, Math.min(window.innerHeight * 0.7, 640, rect.height - 16))
+    const height = Math.min(total, maxHeight)
+    const listTop = rect.top - viewRect.top
+    const next: Frame = {
+      left: padding - 52,
+      listTop,
+      listHeight: rect.height,
+      top: listTop + Math.max(0, (rect.height - height) / 2),
+      height,
+      show: !hidden && turns.length >= 1 && padding >= MIN_GUTTER && rect.height >= 160 && height > 0
+    }
     setFrame((previous) => (
-      previous.top === next.top && previous.left === next.left && previous.height === next.height && previous.show === next.show ? previous : next
+      previous.top === next.top && previous.left === next.left && previous.listTop === next.listTop && previous.listHeight === next.listHeight
+      && previous.height === next.height && previous.show === next.show ? previous : next
     ))
   }, [hidden, list, turns.length])
 
@@ -122,44 +176,143 @@ export function ConversationRail({ list, turns, onJump, hidden = false }: {
     if (hidden) setHovered(null)
   }, [hidden])
 
-  if (hidden || !frame.show || turns.length < 2) return null
+  if (hidden || !frame.show) return null
 
-  // Fixed pitch like a compact index; only a long list compresses to fit the rail height.
-  const pitch = Math.min(PITCH, Math.max(1, frame.height - RAIL_PAD * 2) / turns.length)
-  const hit = Math.max(2, Math.min(TICK_HIT, pitch))
-  const center = (index: number) => RAIL_PAD + pitch * (index + 0.5)
-  const hoveredTurn = hovered === null ? null : turns[hovered] ?? null
-  const highlight = hovered === null ? active : hovered
-  const cardTop = hovered === null ? 0 : Math.min(Math.max(4, center(hovered) - CARD_EST / 2), Math.max(4, frame.height - CARD_EST))
+  const indexAt = (clientY: number): number => {
+    const rail = railList.current
+    if (!rail) return 0
+    const rect = rail.getBoundingClientRect()
+    const y = clientY - rect.top + rail.scrollTop
+    return Math.min(turns.length - 1, Math.max(0, Math.floor(y / PITCH)))
+  }
+  const toggleBookmark = (key: string) => {
+    setBookmarks((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      saveBookmarks(conversationId, next)
+      return next
+    })
+  }
+  const beginScrub = (event: ReactPointerEvent<HTMLButtonElement>, index: number) => {
+    if (event.button !== 0) return
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // A synthetic or already-released pointer has no capture target; scrubbing still works without it.
+    }
+    scrub.current = { pointerId: event.pointerId, startY: event.clientY, moved: false, lastIndex: index }
+    suppressClick.current = false
+    setHovered(index)
+  }
+  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    const rail = railList.current
+    if (!rail) return
+    const activeScrub = scrub.current?.pointerId === event.pointerId ? scrub.current : null
+    if (!activeScrub) {
+      const rect = rail.getBoundingClientRect()
+      if (event.clientX > rect.right + 6 || event.clientX < rect.left - 6) return
+    }
+    const index = indexAt(event.clientY)
+    setHovered(index)
+    if (!activeScrub) return
+    if (Math.abs(event.clientY - activeScrub.startY) > 3) activeScrub.moved = true
+    if (activeScrub.moved && index !== activeScrub.lastIndex) {
+      activeScrub.lastIndex = index
+      onJump(turns[index]!.key, 'instant')
+    }
+  }
+  const endScrub = (event: ReactPointerEvent<HTMLElement>) => {
+    const current = scrub.current
+    if (!current || current.pointerId !== event.pointerId) return
+    scrub.current = null
+    if (current.moved) {
+      suppressClick.current = true
+      window.setTimeout(() => { suppressClick.current = false }, 0)
+    }
+  }
+  const onPointerLeave = () => {
+    if (scrub.current) return
+    if (root.current?.contains(document.activeElement)) return
+    setHovered(null)
+  }
+
+  const focus = hovered
+  const hoveredTurn = focus === null ? null : turns[focus] ?? null
+  const tickScreenY = (index: number) => frame.top + index * PITCH + PITCH / 2 - railScrollTop
+  const cardTop = focus === null ? 0 : Math.min(
+    Math.max(4, tickScreenY(focus) - CARD_EST / 2),
+    Math.max(4, frame.listTop + frame.listHeight - CARD_EST)
+  ) - frame.top
 
   return (
-    <nav className="chat-rail" aria-label={t('ConversationRail.label')} style={{ top: frame.top, left: frame.left, height: frame.height }}>
-      {turns.map((turn, index) => {
-        const title = titleOf(turn)
-        const narrow = tickWidth(turn.text)
-        const emphasized = index === highlight
-        return (
-          <button
-            key={turn.key}
-            type="button"
-            className="chat-rail-tick"
-            aria-label={t('ConversationRail.jump', { value1: title })}
-            aria-current={index === active ? 'true' : undefined}
-            data-emphasized={emphasized ? 'true' : undefined}
-            style={{ top: center(index), height: hit, width: emphasized ? 23 : narrow }}
-            onMouseEnter={() => setHovered(index)}
-            onMouseLeave={() => setHovered((current) => current === index ? null : current)}
-            onFocus={() => setHovered(index)}
-            onBlur={() => setHovered((current) => current === index ? null : current)}
-            onClick={() => { setActive(index); onJump(turn.key) }}
-          >
-            <span className="chat-rail-line" />
-          </button>
-        )
-      })}
+    <nav
+      ref={root}
+      className="chat-rail"
+      aria-label={t('ConversationRail.label')}
+      style={{ top: frame.top, left: frame.left, height: frame.height }}
+      onPointerMove={onPointerMove}
+      onPointerLeave={onPointerLeave}
+      onPointerUp={endScrub}
+      onPointerCancel={endScrub}
+    >
+      <div
+        ref={railList}
+        className="chat-rail-list"
+        onScroll={(event) => setRailScrollTop(event.currentTarget.scrollTop)}
+      >
+        <div className="chat-rail-track" style={{ height: turns.length * PITCH }}>
+          {turns.map((turn, index) => {
+          const title = titleOf(turn)
+          const focused = focus === index
+          const current = activeSet.has(index)
+          const progress = progressOf(index, focus)
+          const factor = MARKER_MIN + (1 - MARKER_MIN) * progress
+          const bookmarked = bookmarks.has(turn.key)
+          return (
+            <button
+              key={turn.key}
+              type="button"
+              className="chat-rail-tick"
+              aria-label={t('ConversationRail.jump', { value1: title })}
+              aria-current={current ? 'true' : undefined}
+              data-focus={focused ? 'true' : undefined}
+              data-bookmarked={bookmarked ? 'true' : undefined}
+              style={{ top: index * PITCH }}
+              onPointerDown={(event) => beginScrub(event, index)}
+              onFocus={() => setHovered(index)}
+              onBlur={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) setHovered(null)
+              }}
+              onClick={() => {
+                if (suppressClick.current) {
+                  suppressClick.current = false
+                  return
+                }
+                onJump(turn.key, 'smooth')
+              }}
+            >
+              <span className="chat-rail-line" style={{ transform: `scaleX(${factor})` }} />
+              {bookmarked && <span className="chat-rail-flag" style={{ transform: `translateX(${MARKER_MAX * factor}px)` }} />}
+            </button>
+          )
+          })}
+        </div>
+      </div>
       {hovered !== null && hoveredTurn && (
         <div className="chat-rail-card" role="tooltip" style={{ top: cardTop }}>
-          <div className="chat-rail-card-title">{titleOf(hoveredTurn)}</div>
+          <div className="chat-rail-card-head">
+            <span className="chat-rail-card-title">{titleOf(hoveredTurn)}</span>
+            <button
+              type="button"
+              className="chat-rail-bookmark"
+              aria-label={bookmarks.has(hoveredTurn.key) ? t('ConversationRail.unbookmark') : t('ConversationRail.bookmark')}
+              aria-pressed={bookmarks.has(hoveredTurn.key)}
+              onClick={(event) => { event.stopPropagation(); toggleBookmark(hoveredTurn.key) }}
+            >
+              <BookmarkIcon />
+            </button>
+          </div>
           <div className="chat-rail-card-body">{bodyOf(hoveredTurn)}</div>
         </div>
       )}

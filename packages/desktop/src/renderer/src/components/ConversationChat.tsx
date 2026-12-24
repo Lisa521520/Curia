@@ -1092,14 +1092,14 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   }, [id, foldOf, skipRevealMotion])
 
   // Brings one of the user's messages into view, and marks it for a moment so the eye finds it.
-  const jump = (key: string) => {
+  const jump = (key: string, behavior: ScrollBehavior = 'smooth') => {
     const element = list.current
     if (!element) return
     follow.current.pause()
     // Measure against the list itself: offsetTop is relative to a different ancestor.
     const scrollTo = (target: HTMLElement) => {
       const top = element.scrollTop + target.getBoundingClientRect().top - element.getBoundingClientRect().top
-      element.scrollTo({ top: Math.max(0, top - IN_VIEW_SLACK), behavior: 'smooth' })
+      element.scrollTo({ top: Math.max(0, top - IN_VIEW_SLACK), behavior })
       target.dataset.flash = ''
       setTimeout(() => delete target.dataset.flash, 1500)
     }
@@ -1121,7 +1121,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     }, 220)
   }
   // Not memoised: the window it uses changes with every scroll, and a stale copy made jumps no-ops.
-  const jumpTo = (key: string) => jump(key)
+  const jumpTo = (key: string, behavior?: ScrollBehavior) => jump(key, behavior)
 
   const historyCache = useMemo(() => new HistoryPageCache((before) => perform((connection) => connection.call('conversations.chatItems', { id, before }))), [id, rpc])
   const readHistoryPage = useCallback((before: string) => historyCache.get(before), [historyCache])
@@ -1351,7 +1351,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
           >{tr('ConversationChat.jumpToLatest', { value1: <ArrowDownIcon /> })}</button>
         )}
       </div>
-      <ConversationRail list={list} turns={railTurns} onJump={jumpTo} hidden={variant === 'compact' || find.searching || find.open} />
+      <ConversationRail conversationId={id} list={list} turns={railTurns} onJump={jumpTo} hidden={variant === 'compact' || find.searching || find.open} />
       <ProjectRunNotice conversationId={conversation.id} />
       <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} historyItems={actualItems} historyBefore={page?.before ?? null} readHistoryPage={readHistoryPage} onJump={jumpHistorical} onSendNow={followSentMessage} waiting={<DelegationRequests conversation={conversation} />} />
       {variant !== 'compact' && conversation.archivedAt == null && !editingReply && <SelectionComment
