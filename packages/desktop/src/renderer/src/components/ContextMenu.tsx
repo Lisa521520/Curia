@@ -31,7 +31,9 @@ export function originScrollers(origin: Nested | null | undefined): ReadonlySet<
 }
 
 const EDGE = 8
-const ITEMS = ':scope > [role^="menuitem"]:not(:disabled)'
+// Items may sit inside a group wrapper (the chat history list), so look through the menu rather
+// than only at its direct children.
+export const MENU_ITEM_SELECTOR = '[role^="menuitem"]:not(:disabled)'
 
 export function menuPortalHost(
   origin: { closest(selector: string): Element | null } | null | undefined,
@@ -85,9 +87,13 @@ export function liftMenuPopover(element: {
 }
 
 // The items of whichever menu (or open submenu) holds the focus.
+export function menuItems(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)]
+}
+
 function focusedMenuItems(root: HTMLElement): HTMLElement[] {
   const menu = document.activeElement?.closest<HTMLElement>('[role="menu"]')
-  return [...(menu && root.contains(menu) ? menu : root).querySelectorAll<HTMLElement>(ITEMS)]
+  return menuItems(menu && root.contains(menu) ? menu : root)
 }
 
 // Tab must not strand focus behind an open menu. Both directions return to the control that opened
@@ -178,7 +184,7 @@ export function ContextMenu({ at, align = 'start', above = false, anchor, trigge
       setPlace(placeContextMenu(at, align, above, size, { width: clientWidth, height: clientHeight }))
     }
     position()
-    const first = element.querySelector<HTMLElement>('[data-menu-search]') ?? element.querySelector<HTMLElement>(ITEMS)
+    const first = element.querySelector<HTMLElement>('[data-menu-search]') ?? element.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)
     first?.focus({ preventScroll: true })
     const observer = new ResizeObserver(position)
     observer.observe(element)
@@ -306,7 +312,7 @@ export function MenuSubmenu({ label, icon, value, disabled, open, onOpen, onClos
   close.current = onClose
 
   const focusInside = () =>
-    (panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel.current?.querySelector<HTMLElement>(ITEMS))?.focus()
+    (panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? panel.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR))?.focus()
 
   useLayoutEffect(() => {
     const element = panel.current

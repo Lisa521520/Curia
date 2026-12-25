@@ -65,15 +65,11 @@ function forget({ url, conversationId }: BrowserHistoryEntry): void {
 
 const keyOf = (entry: BrowserHistoryEntry) => `${entry.conversationId ?? ''} ${entry.url}`
 
-// The site's own icon, as browsers find it when a page names none; a letter in one of the
-// graph colours, the same for a site each time, where it has none or it does not load, and a
-// globe for an address with no name to take a letter from.
+// A letter in one of the graph colours, the same for a site each time, and a globe for an
+// address with no name to take a letter from. The page's CSP only allows local preview images,
+// so a remote favicon request would only be blocked and logged; draw the fallback directly.
 export function SiteIcon({ url }: { url: string }) {
   const site = siteOf(url)
-  // Which origin failed, not whether: a reset run after mount could land after the error and
-  // leave the broken image showing.
-  const [failed, setFailed] = useState<string | null>(null)
-  if (site && failed !== site.origin) return <img className="browser-site-icon" src={`${site.origin}/favicon.ico`} alt="" onError={() => setFailed(site.origin)} />
   const host = site?.host ?? url
   if (!/^\p{L}/u.test(host)) return <span className="browser-site-icon" data-globe><GlobeIcon /></span>
   let hash = 0

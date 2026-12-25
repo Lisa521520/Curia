@@ -153,7 +153,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
             </div>
             {hasProviderChoice && agent && (
               <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>
-                <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed || !routeReady}
+                <ProviderPicker agent={agent} value={providerId} size="field" placement="below" disabled={providerFixed || !routeReady} onManage={closeTaskLaunch}
                   onChange={(next) => { setProviderId(next); setChoices({}) }} />
               </div>
             )}

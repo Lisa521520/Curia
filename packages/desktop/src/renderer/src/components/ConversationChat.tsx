@@ -1224,18 +1224,22 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     liveTurn: (turn === 'running' || turn === 'awaiting' ? turn : null) as 'running' | 'awaiting' | null
   }), [conversation.agent, conversation.route, modelId, state?.models, effort, stages, items, getLocale(), byTurn, stageModel, turn])
   const turnStartedAt = conversation.chat?.turnStartedAt
-  const since = turnStartedAt === undefined ? items.findLast((item) => item.kind === 'user')?.at ?? null : turnStartedAt
+  const since = turnStartedAt === undefined ? items.findLast((item) => item.kind === 'user' && !isAgentCallResult(item))?.at ?? null : turnStartedAt
   const followSentMessage = useCallback(() => { follow.current.resume() }, [])
-  const lastUserKey = blocks.findLast((block) => userItem(block) !== null)?.key
+  const lastUserKey = blocks.findLast((block) => block.kind === 'entry' && isUserEntry(block.entry))?.key
   const railTurns = useMemo<ChatRailTurn[]>(() => {
     const found: ChatRailTurn[] = []
     let current: ChatRailTurn | null = null
     const push = () => { if (current) found.push(current) }
     for (const block of blocks) {
       const item = userItem(block)
-      if (item) {
+      if (item && !isAgentCallResult(item)) {
         push()
-        current = { key: block.key, text: item.text, reply: '', images: item.images.length }
+        // The preview names what the user said, not quote or handoff markers.
+        const { quotes, body } = parseQuotes(saidText(item.text))
+        const quoteText = quotes.length ? t('ChatComposer.quotes', { value1: quotes.length }) : ''
+        const text = body || quoteText || (parseHandoffMessage(item.text) && item.images.length === 0 ? t('ConversationChat.handoff') : '')
+        current = { key: block.key, text, reply: '', images: item.images.length }
       } else if (current) {
         const reply = assistantText([block])
         if (reply) current.reply += (current.reply ? '\n' : '') + reply

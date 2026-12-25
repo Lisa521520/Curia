@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { generate, parse, walk } from 'css-tree'
 import { describe, expect, it, vi } from 'vitest'
-import { closeMenuForTab, liftMenuPopover, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu } from './ContextMenu'
+import { closeMenuForTab, liftMenuPopover, MENU_ITEM_SELECTOR, menuPortalHost, originScrollers, placeContextMenu, placeSubmenu } from './ContextMenu'
 
 function menuElement({ isConnected = true, open = false } = {}) {
   return {
@@ -31,6 +31,14 @@ describe('menu Tab handling', () => {
     expect(closeMenuForTab({ key: 'ArrowDown', preventDefault }, null, close)).toBe(false)
     expect(preventDefault).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
+  })
+})
+
+describe('menu item discovery', () => {
+  it('searches through group wrappers and skips disabled rows', () => {
+    expect(MENU_ITEM_SELECTOR).not.toContain(':scope')
+    expect(MENU_ITEM_SELECTOR).toContain('[role^="menuitem"]')
+    expect(MENU_ITEM_SELECTOR).toContain(':not(:disabled)')
   })
 })
 

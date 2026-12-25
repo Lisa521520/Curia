@@ -295,7 +295,9 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     } else if (event.key === 'Escape') {
       setClosedAt(text)
     } else if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
-      if (entry) pick(entry, event.key === 'Tab')
+      // An empty result list has nothing to pick: let Enter send or Tab move focus on.
+      if (!entry) return false
+      pick(entry, event.key === 'Tab')
     } else {
       return false
     }

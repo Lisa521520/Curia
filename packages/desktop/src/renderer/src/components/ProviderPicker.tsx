@@ -8,7 +8,7 @@ import { servingProviders } from '../model-provider-choice'
 import { ChatPicker, type PickerSize } from './ChatPicker'
 
 // An empty selection preserves the agent's native account or provider configuration.
-export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true, hoverHint }: {
+export function ProviderPicker({ agent, value, onChange, disabled = false, hideWhenLocalOnly, placement, size, remember = true, hoverHint, onManage }: {
   agent: AgentKind
   value: string | null
   onChange: (providerId: string | null) => void
@@ -18,6 +18,8 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
   hideWhenLocalOnly?: boolean
   placement?: 'above' | 'below'
   size?: PickerSize
+  // A dialog that owns this picker closes itself first, so settings do not open behind its modal.
+  onManage?: () => void
 }) {
   const providers = servingProviders(useCore((s) => s.modelProviders), agent)
   if (agentDescriptor(agent).capabilities.modelProviders.length === 0) return null
@@ -54,7 +56,7 @@ export function ProviderPicker({ agent, value, onChange, disabled = false, hideW
         onChange(provider)
       }}
       footer={(close) => (
-        <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setSettingsOpen(true, 'model-providers') }}>{t('ProviderPicker.manage')}</button>
+        <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); onManage?.(); setSettingsOpen(true, 'model-providers') }}>{t('ProviderPicker.manage')}</button>
       )}
     />
   )

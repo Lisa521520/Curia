@@ -474,6 +474,9 @@ export function BrowserPanel() {
                 onBlur={() => setEditing(false)}
                 onKeyDown={suggestionKeys}
                 onChange={(event) => {
+                  // Typing after Enter (the bar can still hold focus while the page loads) starts a
+                  // new edit, so suggestions come back and the loaded URL does not overwrite it.
+                  setEditing(true)
                   setDismissed(false)
                   setPicked(-1)
                   setAddress(event.target.value)

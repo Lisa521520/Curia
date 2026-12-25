@@ -317,7 +317,7 @@ export function NewTaskDialog() {
                 <div className="task-form-control">
                   <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
                     if (sourceDraft) setProviderOverrides((known) => ({ ...known, [agent]: provider }))
-                  }} size="field" placement="below" />
+                  }} onManage={() => setNewTaskOpen(false)} size="field" placement="below" />
                 </div>
               </div>
             )}

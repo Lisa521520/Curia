@@ -318,7 +318,12 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
   const squads = useCore((state) => state.squads)
   const key = squad?.id ?? 'new'
   const running = useCore((state) => Boolean(squad && Object.values(state.tasks).some((task) => task.squadId === squad.id && task.status === 'running')))
-  const [restored] = useState(() => squad ? currentSquadDraft(squad) : undefined)
+  const [restored] = useState(() => {
+    if (squad) return currentSquadDraft(squad)
+    // A new team's draft lives under 'new' while this editor is unmounted by the roles tab.
+    const draft = squadDrafts.get('new')
+    return draft?.baseUpdatedAt === 0 ? draft : undefined
+  })
   const [name, setName] = useState(restored?.name ?? squad?.name ?? '')
   const [avatarId, setAvatarId] = useState(restored ? restored.avatarId : squad?.avatarId)
   const automaticAvatar = automaticTeamAvatarPreview(squads, squad?.id ?? 'draft:team')
