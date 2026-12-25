@@ -11832,6 +11832,8 @@ button.squad-member-main { cursor: pointer; }
   .markdown-content :is(pre, code) { font-family: var(--mono) !important; }
   /* A file link is the sentence's own text, not a code chip: same reading face, size and rhythm. */
   .markdown-content .chat-file-link code { font: inherit !important; }
+  /* A chat inline code chip carrying Chinese is prose in a chip: its Latin follows the same reading face. */
+  .chat-markdown code.chat-inline-prose { font-family: var(--reading-font, var(--font)) !important; }
   /* A `text` fence is prose — formulas, notes, reports — not code: set it in the reading face,
      not mono Latin + a YaHei fallback. Must live in this layer to beat the !important rule above. */
   .markdown-content .chat-code:is([data-language='text'], [data-language='plaintext'], [data-language='txt']) pre,

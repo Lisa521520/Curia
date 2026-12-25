@@ -200,3 +200,11 @@ describe('plain-text formulas', () => {
     expect(html).not.toContain('x = 10<sup>')
   })
 })
+
+describe('chat inline code faces', () => {
+  it('sets a code chip carrying Chinese in the reading face while pure code stays mono', () => {
+    const html = render('见 `URS条款` 与 `npm test`')
+    expect(html).toContain('<code class="chat-inline-prose">URS条款</code>')
+    expect(html).toContain('<code>npm test</code>')
+  })
+})

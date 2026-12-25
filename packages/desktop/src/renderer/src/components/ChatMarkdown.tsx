@@ -271,7 +271,10 @@ const components: Components = {
   // Inline code is a string with no newline and no language; a block's always ends in one.
   code: ({ node: _node, className, children, ...props }) => {
     const reference = !className && typeof children === 'string' && !children.includes('\n') ? fileReference(children) : null
-    return reference ? <FileLink reference={reference}>{children}</FileLink> : <code className={className} {...props}>{children}</code>
+    if (reference) return <FileLink reference={reference}>{children}</FileLink>
+    // A chat code chip carrying Chinese is read as prose: keep its Latin and Chinese on the same face.
+    const prose = !className && typeof children === 'string' && !children.includes('\n') && /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/.test(children)
+    return <code className={[className, prose ? 'chat-inline-prose' : ''].filter(Boolean).join(' ') || undefined} {...props}>{children}</code>
   },
   pre: ({ node, ...props }) => {
     const code = node?.children.find((child): child is HastElement => child.type === 'element' && child.tagName === 'code')
