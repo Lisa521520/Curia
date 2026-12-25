@@ -271,7 +271,7 @@ export function ConversationList() {
           data-menu-open={menu?.id === conversation.id || undefined}
           aria-current={section === 'conversations' && selected === conversation.id}
           aria-label={listHidden ? compactLabel : undefined}
-          title={listHidden ? maskedCredentialTitle(conversation.title) : undefined}
+          title={maskedCredentialTitle(conversation.title)}
           draggable={canSplit(conversation)}
           {...rowProps(conversation.id)}
           onDragStart={(event) => startConversationDrag(event.dataTransfer, conversation.id)}
@@ -346,7 +346,7 @@ export function ConversationList() {
           data-menu-open={menu?.id === task.id || undefined}
           aria-current={section === 'tasks' && selectedTask === task.id}
           aria-label={listHidden ? compactLabel : undefined}
-          title={listHidden ? task.title : undefined}
+          title={task.title}
           {...rowProps(task.id)}
           onClick={() => selectTask(task.id, 'chat')}
           onContextMenu={openMenu(task.id)}
