@@ -4251,6 +4251,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
   white-space: nowrap;
 }
 
+/* In serif mode the Latin tool name (Git) joins the Chinese labels in one serif family. */
+:root[data-ui-font='serif'] .utility-panel-button {
+  font-family: 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', 'SimSun', Georgia, Cambria, 'Times New Roman', Times, serif;
+}
+
 .utility-panel-button > .count {
   min-width: 14px;
   padding: 0 3px;

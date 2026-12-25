@@ -156,6 +156,8 @@ function GitButton({ side }: { side?: TooltipSide }) {
     >
       <GitIcon />
       <span className="statusbar-label">Git</span>
+      {/* Git has no count, but keeps the slot so the gap before the next tool matches the others. */}
+      <PanelCount count={0} />
     </button>
   )
 }

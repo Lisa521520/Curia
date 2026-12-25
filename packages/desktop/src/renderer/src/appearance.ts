@@ -38,6 +38,7 @@ function applyVisualPreferences(preferences: Preferences) {
   for (const [name, value] of Object.entries(colors)) style.setProperty(name, value)
   appliedColors = new Set(Object.keys(colors))
   const font = uiFontStack(preferences.uiFont, preferences.uiFontFamily)
+  document.documentElement.dataset.uiFont = preferences.uiFontFamily.trim() ? 'custom' : preferences.uiFont
   style.setProperty('--font', font)
   style.setProperty('--ui-font-family', font)
   style.setProperty('--ui-font-size', `${preferences.uiFontSize}px`)
