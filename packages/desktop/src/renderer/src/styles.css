@@ -3556,7 +3556,7 @@ body.side-panel-resizing * {
 }
 .inspector-tabs [role='tab'] > svg { flex-shrink: 0; width: 16px; height: 16px; }
 .inspector-tabs .count { display: inline-block; min-width: 1ch; text-align: center; }
-.inspector-tabs .count[data-empty] { visibility: hidden; }
+.inspector-tabs .count[data-empty] { display: none; }
 
 @container inspector (max-width: 560px) {
 .inspector-tab-label { display: none; }
@@ -4266,7 +4266,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   line-height: 14px;
   font-variant-numeric: tabular-nums;
 }
-.utility-panel-button > .count[data-empty] { visibility: hidden; }
+.utility-panel-button > .count[data-empty] { display: none; }
 
 :is(.statusbar, .title-bar)[data-compact] .utility-panel-button { width: 30px; padding: 0; }
 :is(.statusbar, .title-bar)[data-compact] .utility-panel-button > .count { position: absolute; top: -1px; right: -2px; }

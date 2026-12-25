@@ -65,8 +65,8 @@ export function SettingsButton() {
 
 // The browser panel, on a core that hosts one; keep the latest known tab count visible while the
 // panel is closed, as terminals do.
-// Keep the count's slot reserved even at zero, so a first tab or a delayed file count does not
-// change the button width and shove every toolbar button to its left.
+// A zero count takes no room: the badge only widens its button when there is something to show, so
+// no button carries a blank trailing slot.
 function PanelCount({ count }: { count: number }) {
   return <span className="count" data-empty={count === 0 || undefined} aria-hidden={count === 0 || undefined}>{count > 0 ? count : ''}</span>
 }
@@ -156,8 +156,6 @@ function GitButton({ side }: { side?: TooltipSide }) {
     >
       <GitIcon />
       <span className="statusbar-label">Git</span>
-      {/* Git has no count, but keeps the slot so the gap before the next tool matches the others. */}
-      <PanelCount count={0} />
     </button>
   )
 }
