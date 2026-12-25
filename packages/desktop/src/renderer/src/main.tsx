@@ -10,7 +10,6 @@ import './workbench-motion.css'
 import { App } from './App'
 import { WindowsCaption } from './components/WindowsCaption'
 import { startAppearance } from './appearance'
-import { startBackgroundRest } from './background-rest'
 import { startCodeFont } from './code-font'
 import { startCloseBehavior } from './close-behavior'
 import { followRequestPopup, RequestPopup } from './components/RequestPopup'
@@ -55,25 +54,21 @@ startTooltipLayer()
 if (settingsPreview) {
   if (new URLSearchParams(location.search).has('port')) startCoreConnection('requests')
   startAppearance()
-  startBackgroundRest()
   startCodeFont()
 } else if (popup) {
   document.documentElement.dataset.window = 'request-popup'
   followRequestPopup()
   startCoreConnection('requests')
   startAppearance()
-  startBackgroundRest()
   startCodeFont()
 } else if (panelKind) {
   startPanelWindowPage()
   startCoreConnection()
   startAppearance()
-  startBackgroundRest()
   startCodeFont()
 } else {
   startCoreConnection()
   startAppearance()
-  startBackgroundRest()
   startCodeFont()
   applyTitleBar()
   startUnsavedEditRetries()

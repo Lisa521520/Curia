@@ -11569,49 +11569,6 @@ button.squad-member-main { cursor: pointer; }
 /* Lined up with the composer under it (.chat-dock). */
 .project-run-notice { margin: 8px max(16px, calc((100% - var(--chat-width)) / 2)) 0; }
 
-/* While the window rests (background-rest.ts), the loops that say work is under way hold their
-   pose. Each is a cycle that reads the same stopped or running, so freezing one mid-turn and
-   letting it go again costs nothing to look at — unlike the entry and exit animations, which are
-   left out of this on purpose: one caught half-way would leave its row invisible until the window
-   came back. The halos and the sheen are the dear ones, repainting on the main thread every frame;
-   the rest are here so a resting window is still. */
-:root[data-resting] :is(
-  .conversation-status[data-glyph='awaiting'],
-  .working-summary[data-state='running'] .working-label,
-  .status-icon .spin,
-  .connection[data-state='connecting'] .connection-dot,
-  .tool-button[aria-busy='true'] svg,
-  .chat-tool-icon[data-status='running'] *,
-  .chat-spinner,
-  .chat-subagents-wires path[data-status='running'],
-  .chat-skeleton-row,
-  .chat-working-icon svg,
-  .chat-working-signal,
-  .chat-working-spark,
-  .chat-working-line,
-  .chat-working-ask,
-  .chat-sheen,
-  .chat-browser-activity[data-status='running'] *,
-  .dashboard-refresh[data-loading] svg,
-  .discussion-dot[data-tone='awaiting'],
-  .discussion-dot[data-tone='working'],
-  .discussion-mark[data-tone='awaiting'],
-  .agent-status-mark[data-glyph='running'] .agent-status-ring,
-  .discussion-typing i,
-  .chat-delegation-orb,
-  .chat-delegation-rings circle,
-  .ant-head-eyes-open,
-  .ant-head-eyes-shut
-) { animation-play-state: paused; }
-/* A pseudo-element cannot stand inside :is(): the list is forgiving and drops what it cannot
-   parse without a word, which left both halos turning through a rest. They get their own rule. */
-:root[data-resting] .chat-assistant[data-streaming] .chat-markdown > :last-child::after,
-:root[data-resting] .chat-reasoning-body[data-streaming]::before,
-:root[data-resting] .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after,
-:root[data-resting] .discussion-mark[data-tone='working']::before,
-:root[data-resting] .chat-delegation-orb::before,
-:root[data-resting] .chat-turn-head-icon[data-live]::before { animation-play-state: paused; }
-
 /* Supplementary advice reads as part of the window, without another card or heading. */
 .usage-card-advice-line {
   grid-column: 1 / -1;

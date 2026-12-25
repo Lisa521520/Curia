@@ -15,6 +15,7 @@ import { isAutostartLaunch } from '../shared/autostart'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
+import { appWindowWebPreferences } from './app-window-options'
 import { applyNativeWindowGlass, controlNativeWindow } from './native-window-glass'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
 import { quitAfterBrowserShutdown } from './app-quit'
@@ -288,12 +289,7 @@ function createWindow(): void {
     // Real transparency is a resident window property; the renderer exposes or masks it.
     ...materialOptions,
     show: false,
-    webPreferences: {
-      preload: PRELOAD,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
+    webPreferences: appWindowWebPreferences(PRELOAD)
   }), process.platform, release())
   mainWindow = win
   mainRendererReady = false
@@ -473,12 +469,7 @@ function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
     title: uiText(PANEL_TITLE[kind].en, PANEL_TITLE[kind].zh),
     show: false,
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: PRELOAD,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
+    webPreferences: appWindowWebPreferences(PRELOAD)
   })
   // The page's title is the app name; this window is one panel, and says so.
   win.on('page-title-updated', (event) => event.preventDefault())

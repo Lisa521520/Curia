@@ -1,6 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { app, screen, type BrowserWindowConstructorOptions } from 'electron'
 import { islandDisplay, POPUP_WIDTH, popupArea, popupBounds, type PopupPlacement } from './popup-placement'
+import { appWindowWebPreferences } from './app-window-options'
 
 // Up only when a request comes while the user is away, or kept up always, as an island at the
 // notch (macOS) that the page draws small until pointed at or asked to expand.
@@ -316,11 +317,6 @@ export function popupWindowOptions(preload: string): BrowserWindowConstructorOpt
     // Electron rounds a frameless window's corners by itself, which would clip the island's top
     // corners where it is flush with the screen's edge.
     ...(process.platform === 'darwin' ? { type: 'panel', enableLargerThanScreen: true, roundedCorners: false } : {}),
-    webPreferences: {
-      preload,
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false
-    }
+    webPreferences: appWindowWebPreferences(preload)
   }
 }
