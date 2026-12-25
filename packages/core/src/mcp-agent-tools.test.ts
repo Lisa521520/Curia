@@ -68,7 +68,7 @@ describe('agent delegation MCP', () => {
         : { id: '00000003-0000-4000-8000-000000000000', parentId: id, conversationId: '00000004-0000-4000-8000-000000000000', profile, teamMember: identity, instruction: 'Review', ref: 'review', permissionMode: 'ask', readOnly: true, state: 'queued', result: null, error: null, delivered: false, createdAt: 0, updatedAt: 0 }
       queueMicrotask(() => client.receive(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result })))
     })
-    const features = ['agent-profiles', 'direct-agent-calls', 'squad-member-delegation']
+    const features = ['agent-profiles', 'direct-agent-calls', 'squad-member-delegation', 'team-member-read-only']
     const rpc: RpcConnection = { ...client, features, close: () => {}, closed: new Promise(() => {}) }
     const tools = agentToolsOverCore(async (action) => action(rpc), id, features)
     const run = (name: string, input: Record<string, unknown>) => tools.find((tool) => tool.spec.name === name)!.run(input)
@@ -77,12 +77,15 @@ describe('agent delegation MCP', () => {
     expect(sent).toEqual([expect.objectContaining({ method: 'agentCalls.targets', params: { id, includeTeamMembers: true } })])
     expect((await run('antumi_agent_dispatch', { teamMember, instruction: 'Review', ref: 'review' })).isError).toBe(false)
     expect(sent.at(-1)).toMatchObject({ method: 'agentCalls.dispatch', params: { id, teamMember, instruction: 'Review', ref: 'review' } })
+    expect((await run('antumi_agent_dispatch', { teamMember, capability: 'readOnly', instruction: 'Review read-only', ref: 'review-ro' })).isError).toBe(false)
+    expect(sent.at(-1)).toMatchObject({ method: 'agentCalls.dispatch', params: { id, teamMember, capability: 'readOnly', instruction: 'Review read-only', ref: 'review-ro' } })
+    expect((await run('antumi_agent_dispatch', { teamMember, capability: 'develop', instruction: 'Widen', ref: 'widen' })).isError).toBe(true)
     expect((await run('antumi_agent_dispatch', { teamMember, model: 'override', instruction: 'Review', ref: 'bad' })).isError).toBe(true)
     expect((await run('antumi_agent_dispatch', { teamMember, agent: 'codex', instruction: 'Review', ref: 'mixed' })).isError).toBe(true)
     const legacy = agentToolsOverCore(async (action) => action(rpc), id, features.filter((feature) => feature !== 'squad-member-delegation')).find((tool) => tool.spec.name === 'antumi_agent_dispatch')!
     expect(JSON.stringify(legacy.spec.inputSchema)).not.toContain('"teamMember"')
     expect((await legacy.run({ teamMember, instruction: 'Review', ref: 'old' })).isError).toBe(true)
-    expect(sent.filter((frame) => frame.method === 'agentCalls.dispatch')).toHaveLength(1)
+    expect(sent.filter((frame) => frame.method === 'agentCalls.dispatch')).toHaveLength(2)
   })
   it('offers a member a worktree of its own only on a core that lays them out, never silently sharing instead', async () => {
     const sent: { method: string; params: unknown }[] = []

@@ -45,7 +45,7 @@ describe('durable delegation result delivery', () => {
       projectPaths: [root], managedWorkspace: false, sessionId: 'session', createdAt: 1, updatedAt: 1, chat: { turn: 'idle' } })
     entries = []; accepted = new Map(); acknowledgeFails = false; now = Date.now()
     chats = { get: () => parent, turnOver: () => true, capacityAvailable: () => true, resumeDelegation: async () => parent,
-      send: vi.fn(async (_id, text, _images, _bypass, _interrupt, ref) => { if (ref && !accepted.has(ref)) accepted.set(ref, text); }),
+      send: vi.fn(async (_id: string, text: string, _images: readonly string[], _queue: boolean, _steer: boolean, ref?: string, _refs?: unknown, _byUser?: boolean, _before?: unknown, _attempt?: unknown, _asResult?: boolean) => { if (ref && !accepted.has(ref)) accepted.set(ref, text); }),
       delegationReceipt: (_id, ref) => accepted.has(ref) ? 'submitted' : null, agentIdle: () => true, awaitingMessage: () => false, stop: vi.fn(async () => parent) }
     delivery = openDelivery()
   })
@@ -59,6 +59,16 @@ describe('durable delegation result delivery', () => {
     expect(entries).toEqual([])
     delivery.tick(); await delivery.close()
     expect(accepted.size).toBe(1)
+  })
+  it('marks a read-only batch as a result so it can wake the parent while unrelated developers edit', async () => {
+    entries = [{ ...result('agent'), readOnly: true }]
+    delivery.tick()
+    await expect.poll(() => accepted.size).toBe(1)
+    expect(vi.mocked(chats.send).mock.calls.at(-1)?.[10]).toBe(true)
+    entries = [{ ...result('agent'), readOnly: false }]
+    delivery.tick()
+    await expect.poll(() => accepted.size).toBe(2)
+    expect(vi.mocked(chats.send).mock.calls.at(-1)?.[10]).toBe(false)
   })
   it('keeps results from a caller something else stopped until it is lifted', async () => {
     let held = true

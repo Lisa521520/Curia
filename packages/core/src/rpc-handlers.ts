@@ -603,11 +603,13 @@ export function createRpcHandlers(
     'agentCalls.dispatch': ({ id, profileId, teamMember, agent, modelProvider, model, effort, capability, instruction, ref, workspace, scope }) => {
       if ([profileId, teamMember, agent].filter((each) => each !== undefined).length !== 1)
         throw new Rejection('invalid-params', '请选择一种委派对象')
-      if (teamMember && [modelProvider, model, effort, capability].some((each) => each !== undefined))
+      if (teamMember && [modelProvider, model, effort].some((each) => each !== undefined))
         throw new Rejection('invalid-params', '团队成员使用已保存的模型、服务商和权限')
+      if (teamMember && capability === 'develop')
+        throw new Rejection('invalid-params', '团队成员沿用已保存的权限，只读分析可传 capability: readOnly')
       const target = teamMember ?? profileId ?? (agent ? { agent, modelProvider, model, effort, capability } : null)
       if (!target) throw new Rejection('invalid-params', '请选择委派对象')
-      return profileService().dispatch(id, target, instruction, ref, workspace, scope)
+      return profileService().dispatch(id, target, instruction, ref, workspace, scope, teamMember !== undefined && capability === 'readOnly')
     },
     'agentCalls.cancel': ({ id, callId }) => profileService().cancel(id, callId),
     'agentCalls.resumeCheck': ({ id, callId }) => profileService().resumeCheck(id, callId),

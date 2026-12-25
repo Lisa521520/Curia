@@ -92,6 +92,7 @@
   /* Latin fonts before Chinese ones: Microsoft YaHei has Latin letters of its own, and ahead of
      Segoe UI it would set Windows' English in them. */
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --ui-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-reading-serif: Georgia, 'Times New Roman', 'Songti SC', SimSun, serif;
   /* Kept in step with code-font.ts, which overrides it when the user picks a font. */
   --mono: 'Geist Mono Variable', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace;
@@ -1870,7 +1871,8 @@ button.task-tag:hover {
 }
 
 /* Claude's brand orange, the same in both themes. */
-.agent-mark-claude {
+.agent-mark-claude,
+.model-brand-mark[data-model-brand='anthropic'] {
   color: #d97757;
 }
 
@@ -1885,6 +1887,16 @@ button.task-tag:hover {
 
 .agent-mark-none {
   color: var(--text-muted);
+}
+
+/* Monochrome model marks keep their own ink instead of inheriting muted row text. */
+.model-brand-mark[data-model-brand='openai'],
+.model-brand-mark[data-model-brand='moonshot'],
+.model-brand-mark[data-model-brand='xai'],
+.agent-mark-kimi,
+.agent-mark-trae,
+.agent-mark-omp {
+  color: var(--mark-mono);
 }
 
 .menu-item svg {
@@ -7098,7 +7110,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
    follow without a rule each. A Chinese family the user picked (--chat-font-cjk) stands after the
    Latin ones, in place of the Chinese font that goes with them. */
 .chat-view[data-font='system'] {
-  --font: var(--ui-font-family, ui-serif, Georgia, Cambria, 'Times New Roman', Times, var(--chat-font-cjk, 'Noto Serif SC', 'SimSun'), serif);
+  --font: var(--ui-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);
 }
 .chat-view[data-font='serif'] {
   --font: 'Iowan Old Style', 'Palatino Linotype', Georgia, var(--chat-font-cjk, 'Songti SC', 'Noto Serif CJK SC', 'SimSun'), serif;
@@ -11824,9 +11836,9 @@ button.squad-member-main { cursor: pointer; }
      not mono Latin + a YaHei fallback. Must live in this layer to beat the !important rule above. */
   .markdown-content .chat-code:is([data-language='text'], [data-language='plaintext'], [data-language='txt']) pre,
   .markdown-content .chat-code:is([data-language='text'], [data-language='plaintext'], [data-language='txt']) pre code {
-    /* Noto Serif SC before Georgia: Georgia's old-style figures drop 0/1 and hang 4/6/9, which reads
-       badly in a formula. Noto Serif SC carries lining digits and the same Chinese face. */
-    font-family: 'Noto Serif SC', 'Times New Roman', var(--reading-font, var(--font)) !important;
+    /* A text fence is prose: keep the reading face the user chose instead of forcing serif Latin or
+       a different Chinese fallback into it. Lining, tabular figures keep formulas aligned. */
+    font-family: var(--reading-font, var(--font)) !important;
     font-size: var(--reading-size, 1em) !important;
     font-variant-numeric: lining-nums tabular-nums;
   }
@@ -12255,3 +12267,17 @@ button.squad-member-main { cursor: pointer; }
 .chat-background-stop:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .todo-link:focus-visible,
 .selection-reply-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Chat chrome (running state, tool rows, delegation cards, send hints) belongs to the interface
+   typeface; only the prose containers on the reading face follow the chat font setting. Code and
+   keycaps keep their mono stack, whose Chinese fallback follows the interface font too. */
+:is(.chat-working, .chat-tool-row, .chat-tool-header, .chat-tool-field-label, .chat-subagent-card,
+  .chat-subagent-text, .chat-subagents-summary, .chat-delegation, .chat-delegation-goal,
+  .chat-delegation-preview, .chat-delegation-error, .chat-delegation-recipient, .chat-send-card,
+  .chat-send-card-row, .chat-notice, .chat-request-line, .chat-user-delivery, .chat-fold-header,
+  .chat-code-run-button, .chat-code-run-more, .chat-diagram-toggle) {
+  font-family: var(--ui-font-family, var(--font));
+}
+.chat-command-keys kbd,
+.chat-mention-keys kbd { font-family: var(--mono); }
+.chat-send-card-keys kbd { font-family: var(--ui-font-family, var(--font)); }

@@ -76,8 +76,12 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
   const steers = features.includes('managed-steer')
   const redirects = features.includes('agent-call-redirect')
   const teamMembers = features.includes('squad-member-delegation')
+  const teamReadOnly = teamMembers && features.includes('team-member-read-only')
   const describe = (kind: keyof typeof AGENT_CALL_TOOLS) => {
-    const base = teamMembers && kind === 'dispatch' ? descriptions.dispatch.replace('二者只传其一。', '团队成员传 teamMember（从列表获取 squadId 和 memberId），沿用已保存的配置，不传 agent、profileId、model、modelProvider、effort 或 capability。计划或只读会话中成员一律只读，不传 scope 或 worktree。三种对象只传其一。') : descriptions[kind]
+    const teamDispatch = teamReadOnly
+      ? '团队成员传 teamMember（从列表获取 squadId 和 memberId），沿用已保存的模型、服务商和权限；这次只做只读分析或评审时传 capability: "readOnly"（仅本次只读，不能传 develop 放宽）。不传 agent、profileId、modelProvider、model、effort。计划或只读会话中成员一律只读，不传 scope 或 worktree。三种对象只传其一。'
+      : '团队成员传 teamMember（从列表获取 squadId 和 memberId），沿用已保存的配置，不传 agent、profileId、model、modelProvider、effort 或 capability。计划或只读会话中成员一律只读，不传 scope 或 worktree。三种对象只传其一。'
+    const base = teamMembers && kind === 'dispatch' ? descriptions.dispatch.replace('二者只传其一。', teamDispatch) : descriptions[kind]
     const teamHint = teamMembers && kind === 'list' ? ' 带 teamMember 的是已配置团队成员，name 为团队名/成员名；用户指定团队成员时优先使用这个准确对象，不另选模型。' : ''
     return base + teamHint + (kind === 'dispatch' && worktrees ? descriptions.workspace + (scopes ? descriptions.scope : '')
       : kind === 'steer' && redirects ? descriptions.interrupt : '')
@@ -122,12 +126,15 @@ export function agentToolsOverCore(withCore: <T>(action: (rpc: RpcConnection) =>
         else if (kind === 'dispatch') {
           const parsed = argumentsFor.dispatchInScope.parse(raw)
           if (parsed.teamMember && !teamMembers) throw new Error('这个 core 不支持团队成员委派')
-          if (parsed.teamMember && [parsed.profileId, parsed.agent, parsed.modelProvider, parsed.model, parsed.effort, parsed.capability].some((each) => each !== undefined))
+          if (parsed.teamMember && [parsed.profileId, parsed.agent, parsed.modelProvider, parsed.model, parsed.effort].some((each) => each !== undefined))
             throw new Error('团队成员使用已保存的模型、服务商和权限')
+          if (parsed.teamMember && parsed.capability === 'develop') throw new Error('团队成员不能按次提升为开发权限；只读分析可传 capability: readOnly')
+          if (parsed.teamMember && parsed.capability === 'readOnly' && !teamReadOnly) throw new Error('这个 core 不支持团队成员按次只读，请升级 core 或改用只读智能体')
           if (parsed.workspace === 'worktree' && !worktrees) throw new Error('这个 core 不支持 worktree 委派，请不传 workspace')
           if (parsed.scope && !scopes) throw new Error('这个 core 不支持 scope，请不传 scope')
           result = await withCore((rpc) => {
             if (parsed.teamMember && !rpc.features.includes('squad-member-delegation')) throw new Error('这个 core 不支持团队成员委派')
+            if (parsed.teamMember && parsed.capability === 'readOnly' && !rpc.features.includes('team-member-read-only')) throw new Error('这个 core 不支持团队成员按次只读，请升级 core 或改用只读智能体')
             return rpc.call('agentCalls.dispatch', { id, ...(scopes ? parsed : worktrees ? argumentsFor.dispatchInWorktree.parse(raw) : argumentsFor.dispatch.parse(raw)) })
           }).catch((error: unknown) => { throw new Error(untrusted(error) ?? (error instanceof Error ? error.message : String(error))) })
         }

@@ -80,7 +80,7 @@ describe('reusable agent roles and delegated work', () => {
     profiles = new AgentProfileService(store, chats, { profile: () => {}, call: () => delivery?.tick() }, undefined, undefined,
       { ready: () => ready, disabled: () => disabled, usage: () => usage, reportedModel: (id, stageId, itemId) => turns.reportedModel(id, stageId, itemId) })
     bindDelivery()
-    chats.setSquadGuard((conversation, byUser) => profiles.guard(conversation, byUser))
+    chats.setSquadGuard((conversation, byUser, asResult) => profiles.guard(conversation, byUser, asResult))
     chats.setCallCleanup((id) => profiles.cancelForParent(id))
     chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 6 } }, () => { profiles.tick(); delivery?.tick() })
     daemon.deliver = (event) => {
@@ -630,6 +630,39 @@ describe('reusable agent roles and delegated work', () => {
     expect(deliveries).toHaveLength(1)
     for (const result of results) expect(deliveries[0]!.text).toContain(result)
   })
+  it('runs a developing team seat read-only for one analysis call', async () => {
+    const team = teamSeat()
+    profiles.setSquads(() => [team])
+    await expect(profiles.dispatch(parentId, reviewer.id, 'Review', 'ro-bad', 'shared', undefined, true)).rejects.toMatchObject({ reason: 'invalid-params' })
+    const call = await profiles.dispatch(parentId, teamRef, 'Assess the plan', 'ro-team-1', 'shared', undefined, true)
+    await waitFor(() => store.call(call.id).state === 'running')
+    expect(store.call(call.id)).toMatchObject({ readOnly: true, waiting: null, profile: { capability: 'develop' }, teamMember: { memberId: teamRef.memberId } })
+    expect(chats.get(call.conversationId)).toMatchObject({ workspaceReadOnly: true })
+    complete(chats.get(call.conversationId).sessionId!, 'Read-only assessment')
+    await waitFor(() => store.call(call.id).delivered)
+  })
+
+  it('returns a read-only team result while another conversation is writing in the same project', async () => {
+    const team = teamSeat()
+    profiles.setSquads(() => [team])
+    await chats.send(parentId, 'Start the roundtable')
+    await waitFor(() => Boolean(chats.get(parentId).sessionId))
+    complete(chats.get(parentId).sessionId!, 'Ready')
+    await waitFor(() => chats.get(parentId).chat?.turn === 'idle')
+    const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop' })
+    const other = (await chats.create('claude', chats.get(parentId).projectPaths, false, { permissionMode: 'ask' })).id
+    const writer = await profiles.dispatch(other, developer.id, 'Edit the module')
+    await waitFor(() => store.call(writer.id).state === 'running')
+    const call = await profiles.dispatch(parentId, teamRef, 'Assess the plan', 'ro-team-2', 'shared', undefined, true)
+    await waitFor(() => store.call(call.id).state === 'running')
+    complete(chats.get(call.conversationId).sessionId!, 'Assessment while writing')
+    await waitFor(() => store.call(call.id).delivered)
+    expect(store.call(writer.id).state).toBe('running')
+    expect(chats.messages(parentId).some((message) => message.text.includes('Assessment while writing'))).toBe(true)
+    complete(chats.get(writer.conversationId).sessionId!, 'Done editing')
+    await waitFor(() => store.call(writer.id).state === 'completed')
+  })
+
   it('dispatches and starts four other members while the first cold start is blocked', async () => {
     const team = teamSeat()
     const members = Array.from({ length: 5 }, (_, i) => ({

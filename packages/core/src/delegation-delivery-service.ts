@@ -5,7 +5,7 @@ import type { Conversation } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import { Rejection } from './rejection'
 
-const Entry = z.object({ source: z.string(), key: z.string(), version: z.number(), body: z.record(z.string(), z.unknown()) })
+const Entry = z.object({ source: z.string(), key: z.string(), version: z.number(), body: z.record(z.string(), z.unknown()), readOnly: z.boolean().optional() })
 export type DelegationEntry = z.infer<typeof Entry>
 export type DelegationResultSource = {
   name: string
@@ -172,13 +172,16 @@ export class DelegationDeliveryService {
       if (saved.blocked) this.changed(parentId)
     } else this.db.prepare('INSERT INTO delegation_deliveries(id, parent_id, data, sent) VALUES (?, ?, ?, 0)').run(batch.id, parentId, JSON.stringify(batch))
     const ref = refOf(batch.entries)
+    // A batch made only of read-only results may wake the parent while other conversations' members
+    // edit: the note names them, and the parent is told not to touch those files.
+    const readers = pending.every((entry) => entry.readOnly === true)
     await this.attempt(batch, async () => {
       const receipt = this.chats.delegationReceipt(parentId, ref)
       if (receipt === 'uncertain') throw new Rejection('delivery-uncertain')
       if (receipt !== 'submitted') {
-        if (!parent.sessionId) await this.chats.resumeDelegation(parentId)
+        if (!parent.sessionId) await this.chats.resumeDelegation(parentId, readers)
         // Keep call ids in the ref so old and new result rows share one presentation path.
-        await this.chats.send(parentId, batch.text, [], false, false, ref)
+        await this.chats.send(parentId, batch.text, [], false, false, ref, undefined, false, undefined, undefined, readers)
       }
       this.acknowledge(batch, sources)
     })

@@ -177,6 +177,7 @@ export class AgentProfileService {
         const call = this.withReportedModel(saved)
         return {
           source: 'agent', key: call.id, version: call.attempt,
+          readOnly: call.readOnly,
           body: { kind: 'agent', callId: call.id, name: callName(call), ...(call.teamMember ? { teamMember: call.teamMember } : {}), state: call.state, result: call.result?.slice(0, 20000) ?? null, error: call.error,
             ...(call.reportedModel ? { reportedModel: call.reportedModel } : {}), ...resumedNote(call), ...worktreeNote(call) }
         }
@@ -317,22 +318,25 @@ export class AgentProfileService {
   // target: a saved profile's id, or an agent called as it is. workspace: where a developing
   // member works; a worktree of its own needs the caller's one writable project committed.
   // scope: the directories a shared developing member may edit, see AgentCall.scope.
-  async dispatch(id: string, target: string | DirectAgentCall | TeamMemberRef, instruction: string, ref?: string, workspace: AgentCallWorkspace = 'shared', scope?: readonly string[]): Promise<AgentCall> {
+  async dispatch(id: string, target: string | DirectAgentCall | TeamMemberRef, instruction: string, ref?: string, workspace: AgentCallWorkspace = 'shared', scope?: readonly string[], readOnlyOverride = false): Promise<AgentCall> {
     return this.serially(async () => {
       const parent = this.chats.get(id)
       if (!this.canDelegate(parent)) throw new Rejection('agent-call-unavailable', '当前会话不能委派子任务')
       if (scope && workspace === 'worktree') throw new Rejection('invalid-params', 'worktree 委派在自己的目录里工作，不需要 scope')
+      const teamTarget = typeof target !== 'string' && 'squadId' in target
+      if (readOnlyOverride && !teamTarget) throw new Rejection('invalid-params', '只有团队成员可以按次指定只读')
       const scoped = scope ? await resolveDelegationScope(scope, this.callerWritable(parent), parent.referencePaths ?? []) : null
       const existing = ref ? this.store.calls(id).find((call) => call.ref === ref) : null
       if (existing) {
-        const same = typeof target !== 'string' && 'squadId' in target
+        const same = teamTarget
           ? !parent.profile && existing.teamMember?.squadId === target.squadId && existing.teamMember.memberId === target.memberId
           : !existing.teamMember && (typeof target === 'string' ? existing.profile.id === target
             : existing.profile.agent === target.agent && !this.list().some((profile) => profile.id === existing.profile.id))
-        if (!same || existing.instruction !== instruction.trim() || existing.workspace !== workspace || !sameScope(existing.scope, scoped)) throw new Rejection('invalid-params', '委派引用已经用于其他工作')
+        if (!same || existing.instruction !== instruction.trim() || existing.workspace !== workspace || !sameScope(existing.scope, scoped) ||
+          (readOnlyOverride && !existing.readOnly)) throw new Rejection('invalid-params', '委派引用已经用于其他工作')
         return existing
       }
-      const team = typeof target !== 'string' && 'squadId' in target ? this.resolveTeamMember(parent, target) : null
+      const team = teamTarget ? this.resolveTeamMember(parent, target) : null
       const profile = typeof target === 'string' ? this.available(id).find((each) => each.id === target)
         : 'squadId' in target ? team?.profile : this.direct(id, target)
       if (!profile) throw new Rejection('agent-call-forbidden', '此会话不能调用这个智能体')
@@ -343,7 +347,7 @@ export class AgentProfileService {
       }
       if (this.store.calls(id).filter(agentCallOpen).length >= 10) throw new Rejection('agent-call-limit', '请先等待已有委派完成')
       const readOnlyCaller = callerReadOnly(parent)
-      const readOnly = profile.capability === 'readOnly' || readOnlyCaller
+      const readOnly = profile.capability === 'readOnly' || readOnlyCaller || readOnlyOverride
       if (scope && readOnly) throw new Rejection('invalid-params', '只读委派不修改文件，不需要 scope')
       if (readOnly && !agentSupportsReadOnly(profile.agent)) {
         const label = agentDescriptor(profile.agent).label
@@ -415,8 +419,10 @@ export class AgentProfileService {
   // another conversation in the same project, and what comes back is who edits where, for a note
   // that tells its agent to keep its hands off (delegationWritingMessage); null with no one editing.
   // So does anything of a caller's whose own members alone edit there, each in the scope the caller
-  // set it: it decided where they edit, and is told again.
-  guard(conversation: Conversation, byUser = false): string[] | null {
+  // set it: it decided where they edit, and is told again. A read-only result batch also goes while
+  // only other conversations' members write (told where, not to touch it), so completed analysis is
+  // not held behind unrelated development.
+  guard(conversation: Conversation, byUser = false, asResult = false): string[] | null {
     if (this.closed) throw new Rejection('core-stopping')
     if (conversation.agentCallId) {
       const call = this.store.call(conversation.agentCallId)
@@ -427,7 +433,8 @@ export class AgentProfileService {
     if (!writers.length) return null
     const where = writers.map(({ call, roots }) => `${callName(call)} 在 ${roots.join('、')}`)
     const scopedByIt = writers.every(({ call }) => call.parentId === conversation.id && call.scope)
-    if (!byUser && !scopedByIt) throw new Rejection('agent-call-writing', `委派的成员正在修改文件（${where.join('；')}），完成后才能继续当前会话`)
+    const ownUnscoped = writers.some(({ call }) => call.parentId === conversation.id && !call.scope && call.workspace !== 'worktree')
+    if (!byUser && !scopedByIt && !(asResult && !ownUnscoped)) throw new Rejection('agent-call-writing', `委派的成员正在修改文件（${where.join('；')}），完成后才能继续当前会话`)
     return where
   }
   // The members editing directories that lie in, or hold, one of the conversation's, with where each edits.
@@ -901,4 +908,3 @@ function resumedNote(call: AgentCall) {
     stoppedBecause: from.redirected ? '用户打断并补充了说明' : from.state === 'cancelled' ? '已取消' : from.error, turnsSince: from.turnsSince, note: from.note
   } }
 }
-

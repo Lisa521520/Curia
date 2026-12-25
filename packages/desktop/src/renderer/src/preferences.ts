@@ -43,7 +43,7 @@ const Preferences = z.object({
   // The set of colours the interface is drawn in; each has a light and a dark side.
   palette: z.enum(PALETTES).catch('work'),
   appearanceColors: AppearanceColors,
-  uiFont: z.enum(UI_FONTS).catch('serif'),
+  uiFont: z.enum(UI_FONTS).catch('sans'),
   uiFontFamily: z.string().max(200).catch(''),
   uiFontSize: z.number().int().min(10).max(22).catch(16),
   projectColors: z.record(z.string(), z.enum(PROJECT_COLORS)).catch({}),

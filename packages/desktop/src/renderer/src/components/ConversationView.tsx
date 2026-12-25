@@ -154,7 +154,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
     onFocusCapture={pane && !pane.active ? activatePane : undefined}
     {...dropProps}
   >
-    <header className="detail-header conversation-header" data-group-member={groupMember || undefined}>
+    <header className="detail-header conversation-header" data-group-member={groupMember || Boolean(conversation.parentConversationId) || undefined}>
       {pane && <button type="button" className="pane-chip" data-active={pane.active} aria-label={[t('ConversationView.paneLabel', { number: pane.index + 1, active: pane.active ? t('ConversationView.active') : '' }), paneKey].filter(Boolean).join(' · ')} data-tooltip={paneKey || undefined} onClick={pane.focus}>{pane.index + 1}</button>}
       {groupMember && (
         <button type="button" className="link-button group-member-back" title={discussion?.title} onClick={() => conversation.discussionId && selectDiscussion(conversation.discussionId)}>{t('ConversationView.backToGroupChat')}</button>

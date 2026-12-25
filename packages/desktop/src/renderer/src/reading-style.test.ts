@@ -19,6 +19,12 @@ describe('shared Markdown reading preferences', () => {
     expect(readingStyle({ ...DEFAULT_PREFERENCES, chatFont: 'serif', chatCjkFontFamily: 'My CJK' })['--reading-font']).toContain('"My CJK"')
   })
 
+  it('follows the interface font for system chat, including a locally chosen family and Chinese face', () => {
+    expect(readingStyle({ ...DEFAULT_PREFERENCES, uiFont: 'sans' })['--reading-font']).toContain('Segoe UI')
+    expect(readingStyle({ ...DEFAULT_PREFERENCES, uiFont: 'serif', uiFontFamily: 'Example Sans' })['--reading-font']).toMatch(/^"Example Sans"/)
+    expect(readingStyle({ ...DEFAULT_PREFERENCES, uiFont: 'sans', chatCjkFontFamily: 'Example CJK' })['--reading-font']).toMatch(/^"Example CJK", .*Segoe UI/)
+  })
+
   it('uses the same responsive width limit for all reading surfaces', () => {
     expect(readingStyle(DEFAULT_PREFERENCES)['--reading-width']).toBe('var(--page-reading)')
     expect(readingStyle({ ...DEFAULT_PREFERENCES, chatWidth: 'full' })['--reading-width']).toBe('100%')

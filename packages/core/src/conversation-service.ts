@@ -123,7 +123,7 @@ export type TaskChatLaunch = TaskLaunchOptions & {
 // What a stage's start takes beyond the agent: see TaskChatLaunch; moved says the agent works
 // somewhere else than its last stage did.
 // brief: a file written for the first stage to read before anything else, sent as a handoff is.
-type StageLaunch = { byUser?: boolean; beforeStart?: () => void; providerSwitch?: boolean; skipProjectSetup?: boolean; ref?: string; fresh?: boolean; moved?: boolean; rerouted?: boolean; planOnly?: boolean; backend?: string | null; account?: string | null; readable?: readonly string[]; fork?: ForkPoint; opening?: TaskChatLaunch['opening']; deferOpening?: boolean; brief?: string; references?: ChatReference[]; images?: readonly ChatImage[]; profile?: AgentProfile }
+type StageLaunch = { byUser?: boolean; asResult?: boolean; beforeStart?: () => void; providerSwitch?: boolean; skipProjectSetup?: boolean; ref?: string; fresh?: boolean; moved?: boolean; rerouted?: boolean; planOnly?: boolean; backend?: string | null; account?: string | null; readable?: readonly string[]; fork?: ForkPoint; opening?: TaskChatLaunch['opening']; deferOpening?: boolean; brief?: string; references?: ChatReference[]; images?: readonly ChatImage[]; profile?: AgentProfile }
 type GitPreparation = <T>(dirs: readonly string[], run: () => Promise<T>, options: { requireIdle: boolean; exceptConversationId?: string; switchTo?: string }) => Promise<T>
 // The provider session another conversation's stage ran, taken over through the turn `at` names;
 // neither null means a session the agent can fork, else the fork starts afresh.
@@ -211,10 +211,11 @@ export class ConversationService {
   private callCleanup: ((id: string) => Promise<void>) | null = null
   setCallCleanup(cleanup: (id: string) => Promise<void>): void { this.callCleanup = cleanup }
   // Refuses a start or a message the conversation may not take now. byUser: the user's own doing,
-  // which a delegated member editing the same directories does not hold off; it then answers with
-  // who edits where, for the note the message carries (AgentProfileService.guard).
-  private squadGuard: ((conversation: Conversation, byUser: boolean) => string[] | null | void) | null = null
-  setSquadGuard(guard: (conversation: Conversation, byUser: boolean) => string[] | null | void): void { this.squadGuard = guard }
+  // which a delegated member editing the same directories does not hold off; asResult: a batch of
+  // read-only results, which may go while only other conversations' members edit. Either answers
+  // with who edits where, for the note the message carries (AgentProfileService.guard).
+  private squadGuard: ((conversation: Conversation, byUser: boolean, asResult?: boolean) => string[] | null | void) | null = null
+  setSquadGuard(guard: (conversation: Conversation, byUser: boolean, asResult?: boolean) => string[] | null | void): void { this.squadGuard = guard }
 
   // Core's chat settings say; main hands them over before any stage starts.
   private promptSuggestions = false
@@ -1323,7 +1324,7 @@ export class ConversationService {
   }
 
   // Readies the agent for a message: one already up stays as it is. byUser: see setSquadGuard.
-  async continue(id: string, allowBypass?: boolean, readable?: readonly string[], skipProjectSetup = false, byUser = false, beforeStart?: () => void): Promise<Conversation> {
+  async continue(id: string, allowBypass?: boolean, readable?: readonly string[], skipProjectSetup = false, byUser = false, beforeStart?: () => void, asResult = false): Promise<Conversation> {
     this.writable(id)
     const current = this.free(id)
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
@@ -1336,7 +1337,7 @@ export class ConversationService {
     if (allowBypass !== undefined && !current.discussionId) this.store.setChatOptions(id, { allowBypass })
     if (current.sessionId) await this.stop(id)
     // Marked before anything reads the launch's end: those that react to it run on a later tick.
-    return this.ready(await this.start(id, current.agent, '', false, { readable, skipProjectSetup, byUser, beforeStart }))
+    return this.ready(await this.start(id, current.agent, '', false, { readable, skipProjectSetup, byUser, beforeStart, asResult }))
   }
 
   private ready(conversation: Conversation): Conversation {
@@ -1344,15 +1345,15 @@ export class ConversationService {
     return conversation
   }
 
-  async resumeDelegation(id: string): Promise<Conversation> {
+  async resumeDelegation(id: string, asResult = false): Promise<Conversation> {
     const current = this.writable(id)
-    if (!current.taskId) return this.continue(id)
+    if (!current.taskId) return this.continue(id, undefined, undefined, false, false, undefined, asResult)
     if (current.sessionId && this.chats.activity(id) !== null) {
       const stage = this.store.activeStage(id)
       if (stage) this.restoreQueue(id, stage)
       return current
     }
-    return this.start(id, current.agent, '', false, { planOnly: current.planOnly })
+    return this.start(id, current.agent, '', false, { planOnly: current.planOnly, asResult })
   }
 
   // Stops an agent left idle on another account than its agent's active one, so the next start
@@ -1841,7 +1842,7 @@ export class ConversationService {
   }
 
   private async start(id: string, agent: AgentKind, note: string, handoff: boolean, launch: StageLaunch = {}): Promise<Conversation> {
-    this.squadGuard?.(this.get(id), launch.byUser ?? false)
+    this.squadGuard?.(this.get(id), launch.byUser ?? false, launch.asResult ?? false)
     if (this.configurationChanges.has(id) && !launch.providerSwitch) throw new Rejection('chat-busy')
     if (this.launching.has(id) || this.retiring.has(id)) throw new Rejection('conversation-running')
     // Its agent waits for the issue, which only beginInvestigation hands over.
@@ -2763,12 +2764,12 @@ export class ConversationService {
   }
 
   // A retry may resume in a new stage; its ref still names the original message. byUser: the user
-  // sent it themselves, see setSquadGuard.
-  async send(id: string, text: string, imageIds: readonly string[] = [], queue = false, steer = false, ref?: string, references?: ChatReference[], byUser = false, beforeSend?: () => void, deliveryAttempt?: string): Promise<void> {
+  // sent it themselves; asResult: a batch of read-only member results, see setSquadGuard.
+  async send(id: string, text: string, imageIds: readonly string[] = [], queue = false, steer = false, ref?: string, references?: ChatReference[], byUser = false, beforeSend?: () => void, deliveryAttempt?: string, asResult = false): Promise<void> {
     const conversation = this.writable(id)
     if (this.configurationChanges.has(id)) throw new Rejection('chat-busy')
     if (this.preparingOf(conversation)) throw new Rejection('conversation-preparing', 'the issue is still being fetched')
-    const writing = this.squadGuard?.(conversation, byUser) ?? null
+    const writing = this.squadGuard?.(conversation, byUser, asResult) ?? null
     if (adapterOf(conversation.agent).turns?.serialized) {
       return this.serially(id, () => this.sendNow(id, text, imageIds, { queue, steer, writing, beforeSend, deliveryAttempt }, ref, references))
     }

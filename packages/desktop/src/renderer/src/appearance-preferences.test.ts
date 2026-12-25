@@ -133,7 +133,7 @@ describe('editable visual styles', () => {
     setAppearanceColor('light', 'surface', '#f0f0f0')
     const data = exportVisualAppearance('dark')
     resetVisualAppearance()
-    expect(usePreferences.getState().uiFont).toBe('serif')
+    expect(usePreferences.getState().uiFont).toBe('sans')
     expect(usePreferences.getState().codeFontFamily).toBe(DEFAULT_PREFERENCES.codeFontFamily)
     expect(importVisualAppearance(data, 'light')).toBe(true)
     expect(usePreferences.getState()).toMatchObject({ theme: 'dark', uiFont: 'sans', uiFontSize: 18, uiMotion: 'off', codeFontFamily: 'Consolas', notifications: false, appearanceColors: { light: { surface: '#f0f0f0' }, dark: { ink: '#e1e1e1' } } })

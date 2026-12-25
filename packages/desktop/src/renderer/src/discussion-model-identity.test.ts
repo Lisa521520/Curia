@@ -7,6 +7,11 @@ describe('discussion model identity', () => {
     ['deepseek-flash', 'deepseek'],
     ['qwen4-max', 'qwen'],
     ['gpt-6.2-sol', 'openai'],
+    ['gpt-6-luna', 'openai'],
+    ['gpt-5.3-codex-spark', 'openai'],
+    ['gemini-helium', 'google'],
+    ['gemini-4-helium', 'google'],
+    ['moonshot/kimi-k3.1-pro', 'moonshot'],
     ['anthropic/claude-sonnet-4-6', 'anthropic']
   ])('recognizes the selected model %s across a DSH route', (id, brand) => {
     const route = JSON.stringify(['antumi-custom-123', id])
@@ -19,5 +24,10 @@ describe('discussion model identity', () => {
     expect(discussionModelBrand('dsh', 'private/gpt-6.2-sol')).toBeUndefined()
     expect(discussionModelBrand('dsh', 'openai/qwen4-max')).toBeUndefined()
     expect(discussionModelBrand('dsh', null)).toBeUndefined()
+  })
+
+  it('keeps agent-only models on their own agent mark when no brand matches', () => {
+    expect(discussionModelBrand('antigravity', 'gemini-helium')).toBe('google')
+    expect(discussionModelBrand('codex', 'gpt-6-luna')).toBe('openai')
   })
 })
