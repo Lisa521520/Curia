@@ -17,4 +17,7 @@ await build({
 const manager = process.env.npm_execpath ?? (process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm')
 const args = ['--dir', dsh, 'pack', '--out', `${dsh}/dist/runtime.tgz`]
 const script = /\.[cm]?js$/.test(manager)
-execFileSync(script ? process.execPath : manager, script ? [manager, ...args] : args, { stdio: 'pipe' })
+// A .cmd/.bat shim (for example when this script is started through `pnpm exec`) must go through
+// the shell; a JS entrypoint is run by Node directly.
+const shell = !script && process.platform === 'win32'
+execFileSync(script ? process.execPath : manager, script ? [manager, ...args] : args, { stdio: 'pipe', shell })
