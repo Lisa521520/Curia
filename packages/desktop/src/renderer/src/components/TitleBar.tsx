@@ -18,7 +18,6 @@ export function TitleBar() {
     <header ref={bar} className="title-bar">
       <div className="title-bar-end">
         <NewMenu />
-        <span className="title-bar-divider" aria-hidden="true" />
         <UtilityPanelButtons />
       </div>
     </header>
