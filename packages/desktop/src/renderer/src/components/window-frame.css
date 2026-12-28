@@ -88,7 +88,8 @@
    utility dock is its own rounded card, not only the window-facing corners. The dock and the
    inspector panel are rounded on all four corners too, so no pane keeps a square edge at a seam. */
 :root .app[data-framed] .conversation-view,
-:root .app[data-framed] .conversation-split .conversation-view { border-radius: var(--radius-lg); }
+:root .app[data-framed] .conversation-split .conversation-view,
+:root .app[data-framed] .conversation-split .discussion-view { border-radius: var(--radius-lg); }
 :root .app[data-framed] .workspace > .utility-panel-dock {
   border-top-left-radius: var(--radius-lg);
   border-bottom-left-radius: var(--radius-lg);
@@ -102,6 +103,7 @@
   box-shadow: none;
 }
 :root .app[data-framed] .conversation-split .conversation-view,
+:root .app[data-framed] .conversation-split .discussion-view,
 :root .app[data-framed] .conversation-split .side-panel { overflow: hidden; }
 
 /* lite.187 — one hairline, one rhythm. Every pane header is the same 49px bar with a
