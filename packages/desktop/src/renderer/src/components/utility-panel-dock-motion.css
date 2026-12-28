@@ -77,11 +77,11 @@
   border-bottom-right-radius: 0;
   box-shadow: none;
 }
-:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot:first-child > .side-panel {
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot[data-first] > .side-panel {
   border-top: 0;
   border-top-left-radius: 0;
 }
-:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot:last-child > .side-panel {
+:root:not([data-backdrop][data-backdrop-scope='frame']) .utility-dock-motion .utility-panel-slot[data-last] > .side-panel {
   border-bottom: 0;
   border-bottom-left-radius: 0;
 }
@@ -102,11 +102,21 @@
 :root[data-ui-motion='on'] .utility-workspace > .utility-dock-motion {
   transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
     top var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    right var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+    right var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
+    transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
 }
 :root[data-ui-motion='on'] .utility-dock-spacer,
 :root[data-ui-motion='on'] .utility-dock-motion > :is(.utility-panel-slot, .stacked-panel-separator) {
   transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), visibility var(--layout-motion-duration, 380ms);
+}
+/* The handle slides into its 12px only after the page has the dock to itself. */
+:root[data-ui-motion='on'] .utility-dock-motion > .utility-dock-grip {
+  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+}
+/* A appearing divider takes its 12px at once: animating it in would leave a gap under the page
+   while the two slots trade shares. It still animates away when a stack becomes a single page. */
+:root[data-ui-motion='on'] .utility-dock-motion > .stacked-panel-separator[data-visible='true'] {
+  transition: none;
 }
 @starting-style {
   :root[data-ui-motion='on'] .utility-dock-motion[data-stacked] .utility-panel-slot,
@@ -117,6 +127,7 @@
 :root[data-ui-motion='on'] body.side-panel-resizing .utility-workspace > .utility-dock-motion,
 :root[data-ui-motion='on'] body.side-panel-resizing .utility-dock-spacer,
 :root[data-ui-motion='on'] body.stacked-panel-resizing .utility-dock-motion > :is(.utility-panel-slot, .stacked-panel-separator),
+:root[data-ui-motion='on'] body.utility-dock-pulling .utility-workspace > .utility-dock-motion,
 :root[data-ui-motion='on'] .utility-workspace:has(> .side-panel-separator[data-dragging='true']) > :is(.utility-dock-motion, .utility-dock-spacer),
 :root[data-ui-motion='on'] .utility-dock-motion:has(> .stacked-panel-separator[data-dragging='true']) > :is(.utility-panel-slot, .stacked-panel-separator) {
   transition: none;

@@ -7,6 +7,16 @@ export const MAX_SIDE_PANEL_RATIO = 0.75
 export const DEFAULT_STACKED_PANEL_RATIO = 0.5
 export const MIN_STACKED_PANEL_RATIO = 0.2
 export const MAX_STACKED_PANEL_RATIO = 0.8
+// The stacked divider follows the pointer past the remembered minimums; a release only squeezes a
+// panel out after this many extra pixels, so stopping at the minimum stays easy.
+export const STACKED_PANEL_COLLAPSE_PAST = 32
+export const STACKED_PANEL_KEY_STEP = 0.02
+// Pulling a docked tool's top grip up takes the workspace (its maximize state); pulling it down
+// dismisses the tool. A maximized tool restores on a short pull and closes only on a much longer one.
+export const DOCK_MAXIMIZE_PULL = 56
+export const DOCK_CLOSE_PULL = 72
+export const DOCK_RESTORE_PULL = 64
+export const DOCK_MAXIMIZED_CLOSE_PULL = 200
 
 // The utility dock (browser, terminal, files, git, ports) is measured in fixed pixels instead of
 // a share of the window: the chat beside it must keep enough room for its header, messages and
@@ -131,17 +141,70 @@ export function clampStackedPanelRatio(ratio: number): number {
   return Math.min(MAX_STACKED_PANEL_RATIO, Math.max(MIN_STACKED_PANEL_RATIO, ratio))
 }
 
-export function stackedPanelRatioAtPointer(
+export type StackedPanelDrag = {
+  // The upper panel's share while dragging: it may pass the remembered minimums so the page visibly
+  // gives way under the pointer. Releasing outside them animates back to the nearest one.
+  ratio: number
+  // Set once the pointer is past a panel's minimum by STACKED_PANEL_COLLAPSE_PAST pixels:
+  // 'upper' squeezes the upper panel out, 'lower' dismisses the lower one.
+  close?: 'upper' | 'lower'
+}
+
+export function stackedPanelDragAtPointer(
   clientY: number,
   containerTop: number,
   containerHeight: number,
-  separatorHeight: number
-): number {
+  separatorHeight: number,
+  overshoot = STACKED_PANEL_COLLAPSE_PAST
+): StackedPanelDrag {
   const availableHeight = containerHeight - separatorHeight
   if (availableHeight <= 0) {
-    return DEFAULT_STACKED_PANEL_RATIO
+    return { ratio: DEFAULT_STACKED_PANEL_RATIO }
   }
 
-  const upperPanelHeight = clientY - containerTop - separatorHeight / 2
-  return clampStackedPanelRatio(upperPanelHeight / availableHeight)
+  const upperHeight = clientY - containerTop - separatorHeight / 2
+  const ratio = Math.min(1, Math.max(0, upperHeight / availableHeight))
+  // Also treat the edge as the end of the stack, so a short dock still closes when a panel is
+  // squeezed all the way to nothing.
+  if (upperHeight < MIN_STACKED_PANEL_RATIO * availableHeight - overshoot || upperHeight <= 0) {
+    return { ratio, close: 'upper' }
+  }
+  if (upperHeight > MAX_STACKED_PANEL_RATIO * availableHeight + overshoot || upperHeight >= availableHeight) {
+    return { ratio, close: 'lower' }
+  }
+  return { ratio }
+}
+
+export type DockPullIntent = 'maximize' | 'restore' | 'close'
+
+export type DockPull = {
+  // Pixels the dock follows the pointer by. Pulling up is kept small and damped so the dock does not
+  // peel away from the window top; travel past the distance that arms an action is damped the same way.
+  offset: number
+  // Set once releasing should do something. A maximized tool restores first and closes only after a
+  // much longer pull, so restoring cannot dismiss it by accident.
+  intent?: DockPullIntent
+}
+
+function followPast(distance: number, limit: number, damping: number): number {
+  return distance <= limit ? distance : limit + (distance - limit) * damping
+}
+
+export function dockPullAtPointer(deltaY: number, maximized: boolean): DockPull {
+  if (maximized) {
+    // A full-window tool has nowhere to rise; it only gives way downward.
+    if (deltaY <= 0) return { offset: 0 }
+    const offset = followPast(deltaY, DOCK_RESTORE_PULL, 0.5)
+    if (deltaY >= DOCK_MAXIMIZED_CLOSE_PULL) return { offset, intent: 'close' }
+    if (deltaY >= DOCK_RESTORE_PULL) return { offset, intent: 'restore' }
+    return { offset }
+  }
+  if (deltaY < 0) {
+    // A docked tool already fills the dock's height, so an upward pull only lifts it a little
+    // before releasing takes the whole workspace.
+    const offset = -Math.min(16, -deltaY * 0.3)
+    return deltaY <= -DOCK_MAXIMIZE_PULL ? { offset, intent: 'maximize' } : { offset }
+  }
+  const offset = followPast(deltaY, DOCK_CLOSE_PULL, 0.35)
+  return deltaY >= DOCK_CLOSE_PULL ? { offset, intent: 'close' } : { offset }
 }

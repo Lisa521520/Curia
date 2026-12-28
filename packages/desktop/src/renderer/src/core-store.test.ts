@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, Discussion, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems } from './attention'
 import {
-  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, filesContext,
+  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, hideUtilityPanel, restoreUtilityPanels, filesContext,
   openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore,
   clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab
 } from './core-store'
@@ -86,6 +86,36 @@ describe('Git panel', () => {
     expect(useCore.getState().gitPanelOpen).toBe(false)
     toggleGitPanel()
     expect(close).toHaveBeenCalledWith('git')
+  })
+})
+
+describe('dismissing a utility tool by gesture', () => {
+  it('closes only the dismissed tool and lets the other take the dock', () => {
+    toggleFilesPanel()
+    toggleBrowserPanel()
+    setFilesMaximized(true)
+    hideUtilityPanel('files')
+    expect(useCore.getState()).toMatchObject({
+      filesPanelOpen: false, filesMaximized: false,
+      browserPanelOpen: true, utilityPanelOrder: ['browser']
+    })
+  })
+
+  it('reveals the stacked tool under a maximized one when the front tool is dismissed', () => {
+    toggleFilesPanel()
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    hideUtilityPanel('browser')
+    expect(useCore.getState()).toMatchObject({
+      filesPanelOpen: true, browserPanelOpen: false, browserMaximized: false, utilityPanelOrder: ['files']
+    })
+  })
+
+  it('restores a maximized tool beside the chat without closing it', () => {
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    restoreUtilityPanels()
+    expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, browserMaximized: false, utilityPanelOrder: ['browser'] })
   })
 })
 

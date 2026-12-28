@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SIDE_PANEL_RATIO,
   DEFAULT_STACKED_PANEL_RATIO,
+  DOCK_CLOSE_PULL,
+  DOCK_MAXIMIZE_PULL,
+  DOCK_MAXIMIZED_CLOSE_PULL,
+  DOCK_RESTORE_PULL,
+  MAX_STACKED_PANEL_RATIO,
+  MIN_STACKED_PANEL_RATIO,
   clampSidePanelRatio,
   clampStackedPanelRatio,
   clampUtilityPanelWidth,
+  dockPullAtPointer,
   inspectorPanelLimits,
   sidePanelRatioAtPointer,
-  stackedPanelRatioAtPointer,
+  stackedPanelDragAtPointer,
   utilityDockLimits,
   utilityPanelDragAtPointer
 } from './side-panel-size'
@@ -41,16 +48,79 @@ describe('stacked panel sizing', () => {
   })
 
   it('measures the upper panel without the horizontal separator', () => {
-    expect(stackedPanelRatioAtPointer(402, 100, 608, 8)).toBeCloseTo(0.4967)
+    expect(stackedPanelDragAtPointer(402, 100, 608, 8)).toEqual({ ratio: expect.closeTo(0.4967, 4) })
   })
 
-  it('clamps pointer positions outside the dock', () => {
-    expect(stackedPanelRatioAtPointer(0, 100, 608, 8)).toBe(0.2)
-    expect(stackedPanelRatioAtPointer(1_000, 100, 608, 8)).toBe(0.8)
+  // 588px of shared height: the remembered floors are 117.6px (20%) and 470.4px (80%), and a
+  // panel is only squeezed out 32px beyond its floor.
+  it('lets the pages follow the pointer past the remembered 20% and 80% floors', () => {
+    expect(stackedPanelDragAtPointer(196, 100, 600, 12)).toEqual({ ratio: expect.closeTo(90 / 588, 4) })
+    expect(stackedPanelDragAtPointer(192, 100, 600, 12)).toEqual({ ratio: expect.closeTo(86 / 588, 4) })
+    expect(stackedPanelDragAtPointer(606, 100, 600, 12)).toEqual({ ratio: expect.closeTo(500 / 588, 4) })
+  })
+
+  it('squeezes the upper page out only after 32px past its floor', () => {
+    expect(stackedPanelDragAtPointer(191, 100, 600, 12).close).toBe('upper')
+    expect(stackedPanelDragAtPointer(191, 100, 600, 12).ratio).toBeCloseTo(85 / 588, 4)
+    expect(stackedPanelDragAtPointer(191, 100, 600, 12).ratio).toBeLessThan(MIN_STACKED_PANEL_RATIO)
+    expect(stackedPanelDragAtPointer(192, 100, 600, 12).close).toBeUndefined()
+  })
+
+  it('dismisses the lower page only after 32px past its floor', () => {
+    expect(stackedPanelDragAtPointer(609, 100, 600, 12).close).toBe('lower')
+    expect(stackedPanelDragAtPointer(609, 100, 600, 12).ratio).toBeCloseTo(503 / 588, 4)
+    expect(stackedPanelDragAtPointer(609, 100, 600, 12).ratio).toBeGreaterThan(MAX_STACKED_PANEL_RATIO)
+    expect(stackedPanelDragAtPointer(608, 100, 600, 12).close).toBeUndefined()
+  })
+
+  it('clamps pointer positions outside the dock and still reaches the closing intent', () => {
+    expect(stackedPanelDragAtPointer(50, 100, 600, 12)).toEqual({ ratio: 0, close: 'upper' })
+    expect(stackedPanelDragAtPointer(1_000, 100, 600, 12)).toEqual({ ratio: 1, close: 'lower' })
+  })
+
+  it('closes a short dock once its panel is squeezed all the way to nothing', () => {
+    // 88px of shared height leaves less than 32px between the 20% floor and the top edge.
+    expect(stackedPanelDragAtPointer(106, 100, 100, 12)).toEqual({ ratio: 0, close: 'upper' })
+    expect(stackedPanelDragAtPointer(115, 100, 100, 12)).toEqual({ ratio: expect.closeTo(9 / 88, 4) })
+    expect(stackedPanelDragAtPointer(194, 100, 100, 12)).toEqual({ ratio: 1, close: 'lower' })
   })
 
   it('falls back to the default when no shared height is available', () => {
-    expect(stackedPanelRatioAtPointer(100, 100, 8, 8)).toBe(DEFAULT_STACKED_PANEL_RATIO)
+    expect(stackedPanelDragAtPointer(100, 100, 8, 8)).toEqual({ ratio: DEFAULT_STACKED_PANEL_RATIO })
+  })
+})
+
+describe('pulling a single tool by its top grip', () => {
+  it('follows a short pull and settles back when released', () => {
+    expect(dockPullAtPointer(0, false)).toEqual({ offset: 0 })
+    expect(dockPullAtPointer(-20, false)).toEqual({ offset: -6 })
+    expect(dockPullAtPointer(30, false)).toEqual({ offset: 30 })
+    expect(dockPullAtPointer(DOCK_CLOSE_PULL - 1, false)).toEqual({ offset: DOCK_CLOSE_PULL - 1 })
+  })
+
+  it('maximizes only once pulled up past its threshold', () => {
+    expect(dockPullAtPointer(-(DOCK_MAXIMIZE_PULL - 1), false)).toEqual({ offset: -16 })
+    expect(dockPullAtPointer(-DOCK_MAXIMIZE_PULL, false)).toEqual({ offset: -16, intent: 'maximize' })
+    expect(dockPullAtPointer(-200, false)).toEqual({ offset: -16, intent: 'maximize' })
+  })
+
+  it('dismisses only once pulled down past its threshold', () => {
+    expect(dockPullAtPointer(DOCK_CLOSE_PULL - 1, false).intent).toBeUndefined()
+    expect(dockPullAtPointer(DOCK_CLOSE_PULL, false)).toEqual({ offset: 72, intent: 'close' })
+    expect(dockPullAtPointer(200, false)).toEqual({ offset: 116.8, intent: 'close' })
+  })
+
+  it('restores a maximized tool before a much longer pull closes it', () => {
+    expect(dockPullAtPointer(30, true)).toEqual({ offset: 30 })
+    expect(dockPullAtPointer(DOCK_RESTORE_PULL - 1, true).intent).toBeUndefined()
+    expect(dockPullAtPointer(DOCK_RESTORE_PULL, true)).toEqual({ offset: 64, intent: 'restore' })
+    expect(dockPullAtPointer(DOCK_MAXIMIZED_CLOSE_PULL - 1, true)).toEqual({ offset: 131.5, intent: 'restore' })
+    expect(dockPullAtPointer(DOCK_MAXIMIZED_CLOSE_PULL, true)).toEqual({ offset: 132, intent: 'close' })
+    expect(dockPullAtPointer(300, true)).toEqual({ offset: 182, intent: 'close' })
+  })
+
+  it('gives a maximized tool no upward travel', () => {
+    expect(dockPullAtPointer(-80, true)).toEqual({ offset: 0 })
   })
 })
 

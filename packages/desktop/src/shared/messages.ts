@@ -7753,6 +7753,34 @@ export const MESSAGES = {
     "zh": "工具栏",
     "en": "Toolbar"
   },
+  "UtilityPanelDock.dragHandle": {
+    "zh": "向上拖动最大化 {value1}，向下拖动关闭",
+    "en": "Drag up to maximize {value1}, or drag down to close it"
+  },
+  "UtilityPanelDock.dragHandleMaximized": {
+    "zh": "向下拖动退出全屏，继续下拉关闭 {value1}",
+    "en": "Drag down to exit full screen, or keep pulling to close {value1}"
+  },
+  "UtilityPanelDock.releaseToClose": {
+    "zh": "松手关闭 {value1}",
+    "en": "Release to close {value1}"
+  },
+  "UtilityPanelDock.releaseToCloseAll": {
+    "zh": "松手关闭全部面板",
+    "en": "Release to close all panels"
+  },
+  "UtilityPanelDock.releaseToMaximize": {
+    "zh": "松手最大化 {value1}",
+    "en": "Release to maximize {value1}"
+  },
+  "UtilityPanelDock.releaseToRestore": {
+    "zh": "松手退出全屏",
+    "en": "Release to exit full screen"
+  },
+  "UtilityPanelDock.keepPullingToClose": {
+    "zh": "继续下拉关闭 {value1}",
+    "en": "Keep pulling to close {value1}"
+  },
   "WireLogView.failedToStart": {
     "zh": "没能启动",
     "en": "Failed to start"

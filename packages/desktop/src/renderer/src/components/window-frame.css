@@ -217,6 +217,11 @@
   bottom: 0;
   background: var(--border);
 }
+/* A framed divider dragged past a side's minimum is armed to collapse; keep the accent over the
+   frame's hairline. */
+:root .app[data-framed] .workspace > .side-panel-separator[data-collapse]::after {
+  background: var(--accent);
+}
 /* Outrank the non-hover hide rule in styles.css (it carries two :not() pseudo-classes). */
 :root:not([data-backdrop][data-backdrop-scope='frame']) .app[data-framed] .workspace > .side-panel-separator:not(:hover, :focus-visible, [data-dragging='true'])::after {
   background: var(--border);
@@ -245,10 +250,10 @@
 }
 /* The facing edges of stacked modules must not draw their own border: the gap already
    carries the single separator hairline, exactly like the vertical gaps. */
-:root .app[data-framed] .utility-dock-motion .utility-panel-slot:first-child > .side-panel {
+:root .app[data-framed] .utility-dock-motion .utility-panel-slot[data-first] > .side-panel {
   border-bottom: 0;
 }
-:root .app[data-framed] .utility-dock-motion .utility-panel-slot:last-child > .side-panel {
+:root .app[data-framed] .utility-dock-motion .utility-panel-slot[data-last] > .side-panel {
   border-top: 0;
 }
 

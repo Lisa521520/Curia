@@ -631,6 +631,22 @@ export function hideUtilityPanels(): void {
   useCore.setState((s) => utilityPanels(s, [], false))
 }
 
+// Dismissing one tool leaves the other open and lets it take the whole dock.
+export function hideUtilityPanel(panel: UtilityPanelKind): void {
+  useCore.setState((s) => hiddenUtilityPanel(s, panel))
+}
+
+// A pull-down on a maximized tool returns it beside the chat; it no longer covers the workspace.
+export function restoreUtilityPanels(): void {
+  useCore.setState({
+    browserMaximized: false,
+    terminalMaximized: false,
+    portsMaximized: false,
+    filesMaximized: false,
+    gitMaximized: false
+  })
+}
+
 function panelIsOut(kind: PanelKind): boolean {
   return useCore.getState().panelWindows.includes(kind)
 }
