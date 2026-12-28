@@ -132,6 +132,14 @@ describe('TerminalService', () => {
     service.reconcile([{ sessionId: third.sessionId, exited: true, exitCode: 0 }])
     expect(service.list()).toEqual([])
     expect(emitted.at(-1)).toEqual([])
+    // The daemon keeps an exited session until it is told to forget it.
+    expect(daemon.released).toEqual([first.sessionId, second.sessionId, third.sessionId])
+  })
+
+  it('never releases a session this service did not start', () => {
+    service.handleExit('someone-elses-session', 0)
+    expect(daemon.released).toEqual([])
+    expect(service.list()).toEqual([])
   })
 
   it('runs an agent\'s command in a tab of its own, which outlives the command, saying how it ended', async () => {
@@ -221,6 +229,7 @@ describe('TerminalService', () => {
     await service.kill(terminal.id)
     expect(daemon.killed).toEqual([terminal.sessionId])
     expect(service.list()).toEqual([])
+    expect(daemon.released).toEqual([terminal.sessionId])
   })
 
   it('closes a user shell when the daemon says its session no longer exists', async () => {
@@ -294,6 +303,16 @@ describe('TerminalService', () => {
     daemon.exited.set(run.sessionId, 0)
     await closing
     expect(service.list()).toEqual([])
+    expect(daemon.released).toEqual([run.sessionId])
+  })
+
+  it('keeps a closed tab\'s running command unreleased until its exit confirms it', async () => {
+    const run = await service.run('conv-1', root, 'pnpm dev')
+    await service.stop('conv-1', run.id, true)
+    expect(service.list()).toEqual([])
+    expect(daemon.released).toEqual([])
+    service.handleExit(run.sessionId, 0)
+    expect(daemon.released).toEqual([run.sessionId])
   })
 
   it('waits for an in-flight command spawn and confirms the resulting terminal has exited', async () => {

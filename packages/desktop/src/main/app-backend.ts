@@ -68,7 +68,11 @@ export class AppBackend {
   // Starts the backend where the user chose, once. One in WSL that will not start leaves the app
   // on this machine's, and `state` saying why.
   start(): Promise<void> {
-    this.started ??= this.decide().then(() => (this.session ? undefined : ensureBackend()))
+    this.started ??= this.decide().then(() => (this.session ? undefined : ensureBackend())).catch((error: unknown) => {
+      // A failed launch is not the final word: a later mount or retry may start it after all.
+      this.started = null
+      throw error
+    })
     return this.started
   }
 

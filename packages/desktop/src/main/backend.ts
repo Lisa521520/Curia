@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -25,6 +25,41 @@ export function stopBackendForInstall(): Promise<BackendStop> {
   return stopBackendForInstallAt(app.getVersion())
 }
 
+function launchOne(name: 'daemon' | 'core', script: string, logFile: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const log = openSync(logFile, 'a')
+  let child: ChildProcess
+  try {
+    child = spawn(process.execPath, [script], {
+      env,
+      detached: true,
+      // Detached on Windows means a console of its own, which would stay open on screen.
+      windowsHide: true,
+      stdio: ['ignore', log, log]
+    })
+  } catch (error) {
+    closeSync(log)
+    throw new Error(`could not start ${name}: ${error instanceof Error ? error.message : String(error)}; see ${logFile}`)
+  }
+  child.unref()
+  // The child holds its own copy of the fd; the parent's would otherwise leak for its lifetime.
+  closeSync(log)
+  return new Promise<void>((resolve, reject) => {
+    let started = false
+    // A failed spawn must become a reported backend failure, never an uncaught 'error' event.
+    child.on('error', (error) => {
+      if (started) {
+        console.error(`[antumi] the ${name} process failed`, error)
+        return
+      }
+      reject(new Error(`could not start ${name}: ${error.message}; see ${logFile}`))
+    })
+    child.once('spawn', () => {
+      started = true
+      resolve()
+    })
+  })
+}
+
 async function launch(names: ('daemon' | 'core')[]): Promise<void> {
   const logs = join(antumiPaths().home, 'logs')
   mkdirSync(logs, { recursive: true, mode: 0o700 })
@@ -39,17 +74,7 @@ async function launch(names: ('daemon' | 'core')[]): Promise<void> {
     ANTUMI_MCP_JS: join(backend, 'mcp.mjs')
   }
   for (const name of names) {
-    const log = openSync(join(logs, `${name}.log`), 'a')
-    const child = spawn(process.execPath, [join(backend, `${name}.mjs`)], {
-      env,
-      detached: true,
-      // Detached on Windows means a console of its own, which would stay open on screen.
-      windowsHide: true,
-      stdio: ['ignore', log, log]
-    })
-    child.unref()
-    // The child holds its own copy of the fd; the parent's would otherwise leak for its lifetime.
-    closeSync(log)
+    await launchOne(name, join(backend, `${name}.mjs`), join(logs, `${name}.log`), env)
   }
 }
 
@@ -70,7 +95,12 @@ export function ensureBackend(): Promise<void> {
   return serialized(async () => {
     const names = await backendToStart(app.getVersion())
     if (names.length === 0) return
-    await launch(names)
+    try {
+      await launch(names)
+    } catch (error) {
+      console.error(`[antumi] the backend could not be started: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    }
     // The renderer retries on its own; waiting here only surfaces a start that never lands.
     const until = Date.now() + START_WAIT_MS
     while (Date.now() < until) {
@@ -89,6 +119,12 @@ export function ensureBackend(): Promise<void> {
 export function replaceOldDaemon(): Promise<void> {
   if (!app.isPackaged) return Promise.resolve()
   return serialized(async () => {
-    if (await daemonToStart(app.getVersion())) await launch(['daemon'])
+    if (!await daemonToStart(app.getVersion())) return
+    try {
+      await launch(['daemon'])
+    } catch (error) {
+      console.error(`[antumi] the daemon could not be started: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    }
   })
 }

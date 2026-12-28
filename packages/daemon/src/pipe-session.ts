@@ -74,17 +74,29 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   const child = spawn(launch.file, launch.args, { cwd, env: launch.env, stdio: 'pipe', detached: group, windowsHide: true })
   let exited = false
   let flushTimer: ReturnType<typeof setTimeout> | undefined
+  let wake: (() => void) | undefined
+  // Output after the session's exit has been reported is not its output: a background child that
+  // inherited the pipes may keep writing, and nothing may be appended or emitted for it.
+  const forwardOutput = (data: string) => { if (!exited) events.output(data) }
+  const forwardError = (data: string) => { if (!exited) events.errorOutput(data) }
   const finish = (exitCode: number) => {
     if (exited) return
     exited = true
     if (flushTimer) clearTimeout(flushTimer)
+    child.stdout.off('data', forwardOutput)
+    child.stderr.off('data', forwardError)
+    if (wake) {
+      child.stdout.off('end', wake)
+      child.stderr.off('end', wake)
+      wake = undefined
+    }
     events.exit(exitCode)
   }
   // Decoded as a stream, so a character split across chunks is not garbled.
   child.stdout.setEncoding('utf8')
   child.stderr.setEncoding('utf8')
-  child.stdout.on('data', events.output)
-  child.stderr.on('data', events.errorOutput)
+  child.stdout.on('data', forwardOutput)
+  child.stderr.on('data', forwardError)
   // A write racing the exit fails with EPIPE; unhandled, it would take the daemon and every PTY with it.
   child.stdin.on('error', ignore)
   child.stdout.on('error', ignore)
@@ -105,7 +117,7 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
     }
     flushTimer = setTimeout(() => finish(exitCode), EXIT_FLUSH_MS)
     flushTimer.unref()
-    const wake = () => { if (drained()) finish(exitCode) }
+    wake = () => { if (drained()) finish(exitCode) }
     child.stdout.once('end', wake)
     child.stderr.once('end', wake)
   })

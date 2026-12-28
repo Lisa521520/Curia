@@ -191,6 +191,32 @@ describe('pipe sessions', () => {
     }
   }, 20_000)
 
+  it('stops forwarding and buffering output once the exit is reported, while a grandchild still writes', async () => {
+    const { host, events, until, spawn, stdout, exited } = pipeHost()
+    // The root exits at once; its detached child keeps the inherited pipes and keeps writing well
+    // past the exit flush window.
+    const writer = "let n = 0; const t = setInterval(() => { process.stdout.write('late\\n'); process.stderr.write('late-error\\n'); if (++n > 250) clearInterval(t) }, 20)"
+    const sessionId = spawn(
+      `const g = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(writer)}], { stdio: 'inherit', detached: true }); g.unref(); process.stdout.write(String(g.pid) + '\\n'); setTimeout(() => process.exit(0), 50)`
+    )
+    let grandchild = 0
+    try {
+      await until(() => stdout(sessionId).some((event) => event.data.includes('\n')), 10_000)
+      grandchild = Number(stdout(sessionId).map((event) => event.data).join('').trim().split('\n')[0])
+      await until(() => exited(sessionId), 6_000)
+      const exitAt = events.findIndex((event) => event.event === 'exit' && event.sessionId === sessionId)
+      expect(exitAt).toBeGreaterThanOrEqual(0)
+      const attached = host.handlers.attach({ sessionId })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(events.slice(exitAt + 1).filter((event) => event.sessionId === sessionId && (event.event === 'data' || event.event === 'stderr'))).toEqual([])
+      const after = host.handlers.attach({ sessionId })
+      expect(after.endOffset).toBe(attached.endOffset)
+      expect(after.stderr).toBe(attached.stderr)
+    } finally {
+      if (grandchild) { try { process.kill(grandchild) } catch { /* already gone */ } }
+    }
+  }, 15_000)
+
   it('delivers the last output before it reports the exit', async () => {
     const { events, until, spawn, exited } = pipeHost()
     const sessionId = spawn(`process.stdout.write('final line\\n')`)

@@ -92,6 +92,10 @@ export class TerminalService {
   private readonly closedCwds = new Map<string, string>()
   private readonly spawning = new Map<string, Set<Promise<Terminal>>>()
   private readonly exits = new Map<string, ((exitCode: number | null) => void)[]>()
+  // Daemon sessions this service started and has not yet released: the daemon keeps an exited
+  // session, and its output, until released.
+  private readonly owned = new Set<string>()
+  private readonly releasing = new Map<string, Promise<void>>()
 
   constructor(
     file: string,
@@ -102,6 +106,8 @@ export class TerminalService {
   ) {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode = WAL')
+    // Sessions restored from a previous core are this service's to release once their tabs close.
+    for (const row of this.rows()) this.owned.add(row.sessionId)
   }
 
   onBeforeCloseUpgrade(reconcile: () => Promise<void>): void { this.beforeCloseUpgrade = reconcile }
@@ -161,6 +167,7 @@ export class TerminalService {
     const id = randomUUID()
     const env = { ...terminalEnv(), ...prompt, ...ownedBy({ kind: 'terminal', id }) }
     const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd: folder, env, cols: 100, rows: 30 })
+    this.owned.add(sessionId)
     const terminal = { id, sessionId, cwd: folder, title: path.basename(folder) || folder, createdAt: this.now() }
     this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at) VALUES (?, ?, ?, ?, ?)')
       .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt)
@@ -188,6 +195,7 @@ export class TerminalService {
     // Owned by the conversation rather than the tab: a server it starts outlives a closed tab.
     const env = { ...terminalEnv(), ...options.env, ...ownedBy({ kind: 'conversation', id: conversationId }) }
     const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd: folder, env, cols: 120, rows: 32 })
+    this.owned.add(sessionId)
     const title = options.title ?? (command.length > 60 ? `${command.slice(0, 59)}…` : command)
     const purpose = options.purpose ?? null
     const terminal = { id: randomUUID(), sessionId, cwd: folder, title, createdAt: this.now(), conversationId, command, purpose }
@@ -241,6 +249,7 @@ export class TerminalService {
   }
 
   async adoptUpgrade(agent: AgentKind, id: string, sessionId: string, command: string): Promise<Terminal> {
+    this.owned.add(sessionId)
     this.db.prepare('INSERT OR IGNORE INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
       .run(id, sessionId, os.homedir(), `升级 ${agentDescriptor(agent).label} CLI`, this.now(), command)
     const attached = await this.daemon.request('attach', { sessionId })
@@ -259,6 +268,7 @@ export class TerminalService {
       if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Curia 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
     }
     const { sessionId } = await this.daemon.request('spawn', { ...argv, agent, cwd, env: { ...terminalEnv(), ...env, ...ownedBy({ kind: 'terminal', id }) }, ...(unsetEnv?.length ? { unsetEnv: [...unsetEnv] } : {}), cols: 120, rows: 32 })
+    this.owned.add(sessionId)
     const terminal = { id, sessionId, cwd, title, createdAt: this.now(), command }
     this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
       .run(terminal.id, sessionId, cwd, terminal.title, terminal.createdAt, terminal.command)
@@ -302,7 +312,9 @@ export class TerminalService {
     if (close) {
       const current = this.rows().find((terminal) => terminal.id === id)
       if (current) this.closeTab(current)
-      await this.daemon.request('release', { sessionId: row.sessionId }).catch(() => {})
+      // A closed tab keeps running until the command ends. Only a process already shown to have
+      // exited can be released now; otherwise its exit handler releases it.
+      if (row.exited === 1 || current?.exited === 1) await this.releaseSession(row.sessionId)
     }
   }
 
@@ -376,7 +388,7 @@ export class TerminalService {
     if (terminal.exited === 1) await this.beforeCloseUpgrade?.()
     if (terminal.exited === 1) {
       this.closeTab(terminal)
-      await this.daemon.request('release', { sessionId: terminal.sessionId }).catch(() => {})
+      await this.releaseSession(terminal.sessionId)
       return
     }
     try {
@@ -395,6 +407,8 @@ export class TerminalService {
     }
     const current = this.rows().find((each) => each.id === id)
     if (current) this.closeTab(current)
+    // The process is confirmed gone by now (or the tab was already ended): let the daemon forget it.
+    await this.releaseSession(terminal.sessionId)
   }
 
   private closeTab(row: Row): void {
@@ -411,8 +425,16 @@ export class TerminalService {
     this.closedCwds.delete(sessionId)
     this.stopping.delete(sessionId)
     const row = this.rows().find((each) => each.sessionId === sessionId)
-    if (!row) return
-    if (row.command === null) return this.remove(sessionId)
+    if (!row) {
+      // A tab closed while its process still ran: this exit is its confirmation, so release it.
+      void this.releaseSession(sessionId)
+      return
+    }
+    if (row.command === null) {
+      this.remove(sessionId)
+      void this.releaseSession(sessionId)
+      return
+    }
     if (row.exited === 1) return
     this.db.prepare('UPDATE terminals SET exited = 1, exit_code = ? WHERE session_id = ?').run(exitCode, sessionId)
     this.changed()
@@ -424,9 +446,26 @@ export class TerminalService {
     const known = new Map(sessions.map((session) => [session.sessionId, session]))
     for (const row of this.rows()) {
       const session = known.get(row.sessionId)
-      if (!session || (session.exited && row.command === null)) this.remove(row.sessionId)
-      else if (session.exited && row.exited === 0) this.handleExit(row.sessionId, session.exitCode)
+      if (!session) this.remove(row.sessionId)
+      else if (session.exited) this.handleExit(row.sessionId, session.exitCode)
     }
+  }
+
+  // Forgets what the daemon keeps for a terminal once its process is confirmed gone and no tab
+  // still shows its output. A session the daemon no longer has is done; a transient failure stays
+  // tracked, so the exit handler or a later close can try again.
+  private releaseSession(sessionId: string): Promise<void> {
+    if (!this.owned.has(sessionId)) return Promise.resolve()
+    const pending = this.releasing.get(sessionId)
+    if (pending) return pending
+    const release = this.daemon.request('release', { sessionId }).then(
+      () => { this.owned.delete(sessionId) },
+      (error: unknown) => {
+        if (error instanceof Error && error.message === 'session-not-found') this.owned.delete(sessionId)
+      }
+    ).finally(() => { this.releasing.delete(sessionId) })
+    this.releasing.set(sessionId, release)
+    return release
   }
 
   private remove(sessionId: string): void {
