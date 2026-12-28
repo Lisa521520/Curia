@@ -60,6 +60,9 @@
 
   /* Dark has no shadows: a transparent one reads as none. */
   --shadow: 0 1px 2px light-dark(rgb(0 0 0 / 6%), transparent);
+  /* The composer floats over the page on a soft shadow; focus deepens it instead of tinting the border. */
+  --shadow-composer: 0 4px 18px light-dark(rgb(0 0 0 / 9%), rgb(0 0 0 / 40%)), 0 1px 3px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 28%));
+  --shadow-composer-focus: 0 6px 22px light-dark(rgb(0 0 0 / 12%), rgb(0 0 0 / 50%)), 0 2px 5px light-dark(rgb(0 0 0 / 7%), rgb(0 0 0 / 34%));
   /* Something floating over other apps' windows (the card of waiting requests). */
   --shadow-float: 0 6px 20px light-dark(rgb(0 0 0 / 16%), transparent);
   /* Document accents are independent; paper and body text keep the workspace's palette. */
@@ -8776,8 +8779,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-composer);
+  transition: box-shadow 0.16s ease;
 }
-.chat-input-card:focus-within { border-color: var(--accent); }
+.chat-input-card:focus-within { box-shadow: var(--shadow-composer-focus); }
 
 
 /* Slash commands: as wide as the input, above it. */
@@ -12192,7 +12197,6 @@ button.squad-member-main { cursor: pointer; }
 }
 :root .chat-input-card {
   border-radius: 21px;
-  box-shadow: 0 3px 16px color-mix(in srgb, var(--text) 6%, transparent);
 }
 :root .chat-input-field .cm-scroller { min-height: 58px; line-height: 1.6; }
 :root .chat-input { min-height: 58px; line-height: 1.6; }

@@ -209,7 +209,6 @@
   margin-inline-start: auto;
 }
 :root .conversation-draft-page .chat-draft-projects { min-height: 34px; }
-:root .conversation-draft-page .chat-input-card { box-shadow: none; }
 /* Keep general conversation navigation distinct from the transcript. */
 :root :is(.conversation-view, .discussion-view) > .conversation-header {
   border-bottom: 1px solid var(--border);
@@ -276,9 +275,6 @@
   height: 1px;
   background: var(--border);
   pointer-events: none;
-}
-:root :is(.conversation-view, .discussion-view) .chat-input-card {
-  box-shadow: none;
 }
 :root .inspector-panel .inspector-header {
   gap: 4px;
