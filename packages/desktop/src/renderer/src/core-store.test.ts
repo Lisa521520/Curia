@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, Discussion, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems } from './attention'
 import {
-  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, hideUtilityPanel, restoreUtilityPanels, filesContext,
+  conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, hideUtilityPanel, restoreUtilityPanels, showFilesPanel, showTerminal, filesContext,
   openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore,
   clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab
 } from './core-store'
@@ -116,6 +116,57 @@ describe('dismissing a utility tool by gesture', () => {
     setBrowserMaximized(true)
     restoreUtilityPanels()
     expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, browserMaximized: false, utilityPanelOrder: ['browser'] })
+  })
+})
+
+describe('revealing a tool behind a maximized one', () => {
+  it('brings a covered tool forward from its toolbar toggle instead of hiding it', () => {
+    toggleFilesPanel()
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    toggleFilesPanel()
+    expect(useCore.getState()).toMatchObject({
+      filesPanelOpen: true, browserPanelOpen: true,
+      filesMaximized: false, browserMaximized: false, utilityPanelOrder: ['files', 'browser']
+    })
+  })
+
+  it('brings a covered tool forward from an explicit show', () => {
+    toggleFilesPanel()
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    showFilesPanel()
+    expect(useCore.getState()).toMatchObject({
+      filesPanelOpen: true, browserPanelOpen: true,
+      filesMaximized: false, browserMaximized: false, utilityPanelOrder: ['files', 'browser']
+    })
+    // A terminal stacked under a maximized files tool is revealed the same way.
+    useCore.setState({
+      filesPanelOpen: true, terminalPanelOpen: true, utilityPanelOrder: ['files', 'terminal'],
+      browserPanelOpen: false, browserMaximized: false, filesMaximized: true
+    })
+    showTerminal('t1')
+    expect(useCore.getState()).toMatchObject({
+      terminalPanelOpen: true, filesPanelOpen: true, activeTerminalId: 't1',
+      terminalMaximized: false, filesMaximized: false, utilityPanelOrder: ['files', 'terminal']
+    })
+  })
+
+  it('still hides a visible tool from its own toggle', () => {
+    toggleFilesPanel()
+    toggleBrowserPanel()
+    setBrowserMaximized(true)
+    // The maximized tool closes from its toggle, leaving the other open and in view.
+    toggleBrowserPanel()
+    expect(useCore.getState()).toMatchObject({
+      browserPanelOpen: false, browserMaximized: false,
+      filesPanelOpen: true, filesMaximized: false, utilityPanelOrder: ['files']
+    })
+    // A visible docked tool that is not maximized still closes from its toggle.
+    toggleBrowserPanel()
+    expect(useCore.getState()).toMatchObject({ browserPanelOpen: true, filesPanelOpen: true, utilityPanelOrder: ['files', 'browser'] })
+    toggleBrowserPanel()
+    expect(useCore.getState()).toMatchObject({ browserPanelOpen: false, filesPanelOpen: true, utilityPanelOrder: ['files'] })
   })
 })
 

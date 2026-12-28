@@ -1,9 +1,12 @@
 import type { ChatItem } from '@antumi/protocol'
 import { withoutQuoteMarkers } from './chat-quotes'
+import { saidText } from './chat-state'
 
 export function copyTextForItem(item: ChatItem): string {
   switch (item.kind) {
-    case 'user': return withoutQuoteMarkers(item.text)
+    // The same words the bubble and per-message copy show: handoff and branch/delegation notes
+    // are Curia's own wrapping, not the user's message.
+    case 'user': return withoutQuoteMarkers(saidText(item.text))
     case 'assistant': case 'reasoning': case 'notice': return item.text
     case 'tool': return [item.title, item.input, item.output, ...item.diffs.map((diff) => `${diff.path}\n${diff.patch}`)].filter(Boolean).join('\n\n')
     case 'todos': return item.todos.map((todo) => `[${todo.status === 'completed' ? 'x' : ' '}] ${todo.content}`).join('\n')

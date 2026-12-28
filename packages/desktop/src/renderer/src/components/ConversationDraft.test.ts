@@ -5,11 +5,13 @@ import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { t } from '../i18n'
+import { agentLabel } from '../labels'
 import { draftModeKey } from '../draft-choices'
 import { usePreferences } from '../preferences'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
 import { DiscussionDraft } from './DiscussionDraft'
-import { ConversationDraft, carryConversationDraft, draftAgentAvailable, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
+import { ConversationDraft, carryConversationDraft, draftAgentAvailable, draftPlaceholder, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -177,6 +179,12 @@ describe('conversation draft images', () => {
     expect(render()).toContain('class="chat-add-button"')
     expect(render()).toContain('class="chat-images"')
   })
+})
+
+it('names the selected agent in the new-conversation input placeholder', () => {
+  expect(draftPlaceholder(true, 'codex')).toBe(t('ConversationDraft.messagePlaceholder', { name: agentLabel('codex') }))
+  expect(draftPlaceholder(false, 'codex')).toBe(t('ConversationDraft.chooseAnAgentAboveFirst'))
+  expect(draftPlaceholder(true, null)).toBe(t('ConversationDraft.chooseAnAgentAboveFirst'))
 })
 
 it('uses the shared discussion permission picker with a compatible core', () => {

@@ -11,7 +11,7 @@ import { AGENT_PREVIEW_SCHEME } from '../shared/agent-preview'
 import { CloseBehavior, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR, supportsSystemTray } from '../shared/close-behavior'
 import { readCloseBehavior, writeCloseBehavior } from './close-behavior-store'
 import { autostartState, setAutostart } from './autostart'
-import { isAutostartLaunch } from '../shared/autostart'
+import { AUTOSTART_ARG, isAutostartLaunch } from '../shared/autostart'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
@@ -85,6 +85,8 @@ let appQuitting = false
 // Signed in: warm the whole app in the tray, so the first click on Curia only has to show it.
 const autostartLaunch = isAutostartLaunch(process.argv)
 let mainWindowInitialized = false
+// A second launch during an autostart start asks for the window even before it is ready to show.
+let revealWhenReady = false
 const traySupported = supportsSystemTray(process.platform)
 const isTrayActive = (): boolean => tray !== null && !tray.isDestroyed()
 const closeBehaviorFile = join(app.getPath('userData'), 'window-close.json')
@@ -355,7 +357,8 @@ function createWindow(): void {
       applyNativeWindowGlass(win, { onError: (error) => console.warn('[antumi] native window glass unavailable', error) })
     }
     // A login launch warms the app in the tray; the tray icon or a second launch shows this window.
-    if (autostartLaunch && isTrayActive()) return
+    if (autostartLaunch && isTrayActive() && !revealWhenReady) return
+    revealWhenReady = false
     win.show()
   })
   if (insetTitleBar) {
@@ -408,7 +411,18 @@ function loadRenderer(win: BrowserWindow, hash?: string): void {
   })
   const release = () => { visualizationPages.remove(owner); agentPreviewPages.remove(owner) }
   win.webContents.on('destroyed', release)
-  win.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => { if (isMainFrame) release() })
+  // A reload or crash loses the page's open overlays and its "uncovered" word. Put menu shortcuts
+  // and the browser view back to their resting state, or the reloaded page inherits either.
+  const pageReplaced = () => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.setIgnoreMenuShortcuts(false)
+    slot.clearOcclusion(win)
+  }
+  win.webContents.on('render-process-gone', pageReplaced)
+  win.webContents.on('did-start-navigation', (_event, _url, inPlace, isMainFrame) => {
+    if (isMainFrame) release()
+    if (isMainFrame && !inPlace) pageReplaced()
+  })
   // A file dropped outside a drop target would otherwise replace the app with that file.
   win.webContents.on('will-navigate', (event, url) => {
     if (url !== win.webContents.getURL()) {
@@ -619,7 +633,8 @@ ipcMain.on('antumi:panel-window-dock', (event, payload: unknown) => {
   const kind = panelWindows.owns(event.sender)
   const parsed = parseDockPayload(payload)
   if (kind && parsed && parsed.docked === kind) {
-    if (!mainWindow) createWindow()
+    // The panel is about to sit in the main window: bring that window up, not just its object.
+    revealMainWindow()
     panelWindows.dock(kind, parsed)
   }
 })
@@ -636,14 +651,15 @@ ipcMain.handle('antumi:panel-quote', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return false
   const parsed = PanelQuote.safeParse(payload)
   if (!parsed.success) return false
-  if (!mainWindow) createWindow()
+  // The quote lands in the main window's composer; show it so the result is visible.
+  revealMainWindow()
   return panelWindows.deliver({ type: 'quote', ...parsed.data })
 })
 ipcMain.handle('antumi:panel-browser-context', (event, payload: unknown) => {
   if (!panelWindows.owns(event.sender)) return false
   const parsed = PanelBrowserContext.safeParse(payload)
   if (!parsed.success) return false
-  if (!mainWindow) createWindow()
+  revealMainWindow()
   return panelWindows.deliver({ type: 'browser-context', ...parsed.data })
 })
 ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
@@ -711,7 +727,9 @@ ipcMain.handle('antumi:backend-location-set', async (_event, location: unknown) 
   const parsed = BackendLocation.safeParse(location)
   if (!parsed.success) return false
   await backend.choose(parsed.data)
-  app.relaunch()
+  // app.relaunch() repeats this process's arguments. A backend switch is a user-requested restart,
+  // so leave out `--autostart`, or the restarted app starts hidden in the tray and seems to vanish.
+  app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== AUTOSTART_ARG) })
   app.quit()
   return true
 })
@@ -772,6 +790,15 @@ ipcMain.handle('antumi:set-language', (event, locale: unknown) => {
   uiLocale = parsed.data
   refreshTrayMenu()
   Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
+})
+
+// While a shortcut is being recorded in Settings, the application menu's own accelerators (reload,
+// close window, zoom, full screen…) would run instead of being captured. The recorder holds them
+// off for as long as it is listening, and a reload/crash below puts them back.
+ipcMain.handle('antumi:set-menu-shortcuts-ignored', (event, ignored: unknown) => {
+  if (!fromMain(event.sender) || typeof ignored !== 'boolean') return false
+  event.sender.setIgnoreMenuShortcuts(ignored)
+  return true
 })
 
 // Chrome's words for a page that asks before it is left, over the window the user is in. Modal and
@@ -1045,7 +1072,11 @@ if (!primary) {
   app.quit()
 }
 app.on('second-instance', () => {
-  if (mainWindowInitialized && !appQuitting) revealMainWindow()
+  if (appQuitting) return
+  // A user launch during an autostart start arrives before the window exists; remember it so the
+  // window shows as soon as it is ready instead of staying hidden in the tray.
+  revealWhenReady = true
+  if (mainWindowInitialized) revealMainWindow()
 })
 
 void app.whenReady().then(async () => {

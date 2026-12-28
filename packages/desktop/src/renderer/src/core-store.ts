@@ -591,10 +591,31 @@ function openPanels(s: CoreState): UtilityPanelsOpen {
   return { browser: s.browserPanelOpen, terminal: s.terminalPanelOpen, ports: s.portsPanelOpen, files: s.filesPanelOpen, git: s.gitPanelOpen }
 }
 
+// The tool the dock is showing full-window; the same priority the window uses to pick one.
+function maximizedUtilityPanel(s: CoreState): UtilityPanelKind | null {
+  if (s.browserPanelOpen && s.browserMaximized) return 'browser'
+  if (s.terminalPanelOpen && s.terminalMaximized) return 'terminal'
+  if (s.portsPanelOpen && s.portsMaximized) return 'ports'
+  if (s.filesPanelOpen && s.filesMaximized) return 'files'
+  if (s.gitPanelOpen && s.gitMaximized) return 'git'
+  return null
+}
+
+// Open in the dock and not hidden behind another tool maximized over it.
+function utilityPanelInView(s: CoreState, panel: UtilityPanelKind): boolean {
+  if (!openPanels(s)[panel]) return false
+  const front = maximizedUtilityPanel(s)
+  return front === null || front === panel
+}
+
 // One panel brought up: below what is open, the top one going past two, and no other left
-// maximized over it. Nothing changes for one already up.
+// maximized over it. A tool already up stays put unless another is maximized over it, which
+// clearing the front tool's maximize brings back into view beside it.
 export function shownUtilityPanel(s: CoreState, panel: UtilityPanelKind): Partial<UtilityPanelState> {
-  if (openPanels(s)[panel]) return {}
+  if (openPanels(s)[panel]) {
+    if (utilityPanelInView(s, panel)) return {}
+    return utilityPanels(s, visibleUtilityPanelOrder(s.utilityPanelOrder, openPanels(s)), false)
+  }
   return utilityPanels(s, openUtilityPanel(s.utilityPanelOrder, openPanels(s), panel), false)
 }
 
@@ -758,14 +779,16 @@ export async function toggleTerminalPanel(): Promise<void> {
     closePanelWindow('terminal')
     return
   }
-  const { terminalPanelOpen, terminals, settingsOpen } = useCore.getState()
-  const open = settingsOpen || !terminalPanelOpen
+  const state = useCore.getState()
+  const { terminalPanelOpen, terminals, settingsOpen } = state
+  // A tool stacked behind a maximized one comes forward instead of being dismissed unseen.
+  const open = settingsOpen || !terminalPanelOpen || !utilityPanelInView(state, 'terminal')
   useCore.setState((s) => (open ? revealUtilityPanel(s, 'terminal') : hiddenUtilityPanel(s, 'terminal')))
   if (open && terminals.length === 0) await openTerminal()
 }
 
 export function togglePortsPanel(): void {
-  useCore.setState((s) => (s.portsPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'ports') : revealUtilityPanel(s, 'ports')))
+  useCore.setState((s) => (s.portsPanelOpen && !s.settingsOpen && utilityPanelInView(s, 'ports') ? hiddenUtilityPanel(s, 'ports') : revealUtilityPanel(s, 'ports')))
 }
 
 export function setPortsMaximized(maximized: boolean): void {
@@ -826,7 +849,7 @@ export function toggleBrowserPanel(): void {
     closePanelWindow('browser')
     return
   }
-  useCore.setState((s) => (s.browserPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'browser') : revealUtilityPanel(s, 'browser')))
+  useCore.setState((s) => (s.browserPanelOpen && !s.settingsOpen && utilityPanelInView(s, 'browser') ? hiddenUtilityPanel(s, 'browser') : revealUtilityPanel(s, 'browser')))
 }
 
 export function setBrowserMaximized(maximized: boolean): void {
@@ -842,7 +865,7 @@ export function toggleFilesPanel(): void {
     closePanelWindow('files')
     return
   }
-  useCore.setState((s) => (s.filesPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'files') : revealUtilityPanel(s, 'files')))
+  useCore.setState((s) => (s.filesPanelOpen && !s.settingsOpen && utilityPanelInView(s, 'files') ? hiddenUtilityPanel(s, 'files') : revealUtilityPanel(s, 'files')))
 }
 
 // What the user is looking at, which the files panel follows: a key that changes when they look
@@ -1262,7 +1285,7 @@ export function toggleGitPanel(): void {
     closePanelWindow('git')
     return
   }
-  useCore.setState((s) => s.gitPanelOpen && !s.settingsOpen ? hiddenUtilityPanel(s, 'git') : revealUtilityPanel(s, 'git'))
+  useCore.setState((s) => s.gitPanelOpen && !s.settingsOpen && utilityPanelInView(s, 'git') ? hiddenUtilityPanel(s, 'git') : revealUtilityPanel(s, 'git'))
 }
 
 export function setGitMaximized(maximized: boolean): void {

@@ -26,8 +26,18 @@ export function GitPushDialog({ target, status, busy, push, close }: {
   const listId = useId()
   const branch = status.branch ?? ''
   const tracked = trackedBranch(status.branches.find((entry) => entry.ref === `refs/heads/${branch}`))
-  const [remote, setRemote] = useState(tracked?.remote ?? (status.remotes.includes('origin') ? 'origin' : status.remotes[0] ?? ''))
-  const [name, setName] = useState(tracked?.name ?? branch)
+  const trackedRemote = tracked?.remote ?? (status.remotes.includes('origin') ? 'origin' : status.remotes[0] ?? '')
+  const trackedName = tracked?.name ?? branch
+  const [remoteValue, setRemoteValue] = useState(trackedRemote)
+  const [nameValue, setNameValue] = useState(trackedName)
+  // The panel refreshes status after opening Push. If the upstream changed while the branch stayed
+  // the same (for example from a terminal), move untouched selectors onto the fresh target; a
+  // target the user has chosen by hand stays theirs. Deriving during render means the very first
+  // render after the refresh already uses the fresh target.
+  const [remoteEdited, setRemoteEdited] = useState(false)
+  const [nameEdited, setNameEdited] = useState(false)
+  const remote = remoteEdited ? remoteValue : trackedRemote
+  const name = nameEdited ? nameValue : trackedName
   const [outgoing, setOutgoing] = useState<{ key: string; value: GitOutgoing | null } | null>(null)
   const [outgoingFailed, setOutgoingFailed] = useState<string | null>(null)
   const titleId = useId()
@@ -74,9 +84,9 @@ export function GitPushDialog({ target, status, busy, push, close }: {
         <span className="mono">{branch}</span>
         <span className="muted" aria-hidden="true">→</span>
         <ChatPicker label={t('GitPush.remote')} value={remote} placeholder="" placement="below"
-          options={status.remotes.map((entry) => ({ value: entry, label: entry }))} onChange={setRemote} />
+          options={status.remotes.map((entry) => ({ value: entry, label: entry }))} onChange={(value) => { setRemoteEdited(true); setRemoteValue(value) }} />
         <span aria-hidden="true">:</span>
-        <input className="input mono git-push-target" aria-label={t('GitPush.target')} list={listId} value={name} data-other={other || undefined} spellCheck={false} onChange={(event) => setName(event.target.value)} />
+        <input className="input mono git-push-target" aria-label={t('GitPush.target')} list={listId} value={name} data-other={other || undefined} spellCheck={false} onChange={(event) => { setNameEdited(true); setNameValue(event.target.value) }} />
         <datalist id={listId}>{remoteBranches.map((entry) => <option key={entry} value={entry} />)}</datalist>
         {isNew && <span className="git-push-tag">{upstream ? t('GitPush.new') : t('GitPush.newAndUpstream')}</span>}
       </div>

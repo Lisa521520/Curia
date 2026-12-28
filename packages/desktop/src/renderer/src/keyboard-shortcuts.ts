@@ -18,7 +18,11 @@ export function isShortcut(action: ShortcutAction, event: ShortcutInput): boolea
 }
 
 export function recordingShortcut(): boolean {
-  return typeof document !== 'undefined' && document.querySelector('[data-shortcut-recording]') !== null
+  if (typeof document === 'undefined') return false
+  const recorder = document.querySelector('[data-shortcut-recording]')
+  // Settings keep visited categories mounted but hidden and inert. A recorder left in one of those
+  // is not taking keys, and must not make every shortcut elsewhere in the app look suspended.
+  return recorder !== null && recorder.closest('[hidden], [inert]') === null
 }
 
 export function useShortcutHint(action: ShortcutAction, label: string): string {

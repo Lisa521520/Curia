@@ -263,6 +263,14 @@ describe('Lite settings', () => {
     expect(render()).not.toContain('通知测试')
   })
 
+  it('mounts the shortcut editor as the active category without recording', () => {
+    useCore.setState({ settingsSection: 'shortcuts' })
+    const page = render()
+    expect(page).toContain('data-section="shortcuts"')
+    expect(page).toContain('shortcuts-settings')
+    expect(page).not.toContain('data-shortcut-recording')
+  })
+
   it('keeps old appearance / session-bell / autostart links inside 常规', () => {
     for (const id of ['appearance', 'session-bell', 'autostart']) {
       useCore.setState({ settingsSection: id })

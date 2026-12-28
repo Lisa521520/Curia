@@ -48,6 +48,11 @@ export function draftAgentAvailable(agent: AgentKind | null, installed: readonly
   return agent !== null && (!scansAgents || installed.includes(agent))
 }
 
+// The input says which agent the first message goes to, once one is ready to take it.
+export function draftPlaceholder(available: boolean, agent: AgentKind | null): string {
+  return !available || !agent ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ConversationDraft.messagePlaceholder', { name: agentLabel(agent) })
+}
+
 export function initialDraftPicks(initial: ConversationConfiguration | undefined, profile: AgentProfile | null, carry: DraftCarry | null, providerId: string | null): DraftPicks {
   return initial ? {
     [`${initial.agent}|${providerId ?? ''}`]: profile && (profile.modelProvider ?? null) !== (initial.modelProvider ?? null)
@@ -433,7 +438,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                 readOnly={busy}
                 prediction={prediction.current}
                 aria-label={t('ConversationDraft.firstMessage')}
-                placeholder={!available ? t('ConversationDraft.chooseAnAgentAboveFirst') : t('ChatComposer.messagePlaceholder')}
+                placeholder={draftPlaceholder(available, agent)}
                 onPasteCapture={(event) => {
                   if (imagesSupported && !busy) attached.handlers.onPaste(event)
                   files.onPasteCapture(event)

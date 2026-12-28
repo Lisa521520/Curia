@@ -51,7 +51,7 @@ function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCo
   onCollapsePreview: (collapse: 'panel' | 'chat' | null) => void
 }) {
   const separator = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointerId: number; startX: number; startWidth: number; collapse: 'panel' | 'chat' | null } | null>(null)
+  const drag = useRef<{ pointerId: number; startX: number; startWidth: number; collapse: 'panel' | 'chat' | null; moved: boolean } | null>(null)
   const [dragging, setDragging] = useState(false)
   const [collapse, setCollapse] = useState<'panel' | 'chat' | null>(null)
 
@@ -124,19 +124,21 @@ function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCo
         if (disabled || !limits || event.button !== 0) return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
-        drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, collapse: null }
+        drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, collapse: null, moved: false }
         setDragging(true)
       }}
       onPointerMove={(event) => {
-        if (drag.current?.pointerId !== event.pointerId) return
+        const state = drag.current
+        if (state?.pointerId !== event.pointerId) return
+        if (event.clientX !== state.startX) state.moved = true
         resizeAtPointer(event.clientX)
       }}
       onPointerUp={(event) => {
-        if (drag.current?.pointerId !== event.pointerId) return
-        // The last move may be coalesced into the release; settle on where the pointer let go.
-        resizeAtPointer(event.clientX)
         const state = drag.current
-        if (!state) return
+        if (state?.pointerId !== event.pointerId) return
+        // A click that never moved leaves the remembered width alone. A drag settles on where the
+        // pointer let go, since its last move may be coalesced into the release.
+        if (state.moved || state.collapse !== null || event.clientX !== state.startX) resizeAtPointer(event.clientX)
         const collapse = state.collapse
         if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
         finishDrag(event.pointerId)

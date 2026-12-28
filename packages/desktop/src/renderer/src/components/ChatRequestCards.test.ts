@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatItem } from '@antumi/protocol'
-import { ChatApprovalCard, ChatQuestionCard, ChatRequestLine } from './ChatRequestCards'
+import { ChatApprovalCard, ChatQuestionCard, ChatRequestLine, composerFocusLost } from './ChatRequestCards'
 
 vi.mock('../core-store', () => ({ perform: vi.fn() }))
 vi.mock('../appearance', () => ({ isDarkTheme: () => false, onThemeChange: () => () => {} }))
@@ -146,4 +146,21 @@ it('keeps the full pending question in its tooltip and card, not as a duplicate 
   const answered = renderToStaticMarkup(createElement(ChatRequestLine, { item: { ...item, resolution: 'answered', answers: { q: ['报告'] } } }))
   expect(answered).not.toContain('chat-ask-receipt-title')
   expect(answered).toContain('报告')
+})
+
+it('labels each request card with its request id so focus can tell the answered card from the next one', () => {
+  const question: Extract<ChatItem, { kind: 'question' }> = {
+    id: 'q:id', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'question-id',
+    questions: [{ id: 'q', header: '', question: 'Choose', options: [{ label: 'One', description: null }], multiSelect: false }],
+    answers: null, resolution: null
+  }
+  expect(render()).toContain('data-request-id="1"')
+  expect(renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item: question }))).toContain('data-request-id="question-id"')
+})
+
+it('only restores composer focus when the answered card went away or kept it, never from the next card', () => {
+  expect(composerFocusLost('first', { body: true, requestId: null })).toBe(true)
+  expect(composerFocusLost('first', { body: false, requestId: 'first' })).toBe(true)
+  expect(composerFocusLost('first', { body: false, requestId: 'second' })).toBe(false)
+  expect(composerFocusLost('first', { body: false, requestId: null })).toBe(false)
 })

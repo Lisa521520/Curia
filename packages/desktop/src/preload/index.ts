@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('antumi', {
   },
   setLanguage: (locale: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-language', locale),
   setTheme: (theme: string): Promise<unknown> => ipcRenderer.invoke('antumi:set-theme', theme),
+  setMenuShortcutsIgnored: (ignored: boolean): Promise<unknown> => ipcRenderer.invoke('antumi:set-menu-shortcuts-ignored', ignored),
   getSidebarMaterial: (): Promise<boolean> => ipcRenderer.invoke('antumi:get-sidebar-material'),
   revealFile: (candidates: string[]): Promise<unknown> => ipcRenderer.invoke('antumi:reveal-file', candidates),
   previewAllow: (path: string): void => ipcRenderer.send('antumi:preview-allow', path),

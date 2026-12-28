@@ -1,25 +1,39 @@
 import { useEffect, useState } from 'react'
 import { SHORTCUTS, SHORTCUT_GROUPS, SHORTCUT_GROUP_LABELS, reservedActionShortcut, shortcutBinding, shortcutBindings, shortcutConflict, withShortcut, type ShortcutAction } from '../../../shared/keyboard-shortcuts'
 import { useCore } from '../core-store'
+import { setMenuShortcutsIgnored } from '../desktop-bridge'
 import { currentShortcutLabel, SHORTCUT_PLATFORM } from '../keyboard-shortcuts'
 import { setPreference, usePreferences } from '../preferences'
 import { t, useLocale } from '../i18n'
 import './shortcuts-dialog.css'
 
-export function ShortcutsSettings() {
+// active: this category is the one on show. Leaving it (or closing settings) must end recording:
+// the recorder would otherwise keep holding the keyboard in a hidden section.
+export function ShortcutsSettings({ active = true }: { active?: boolean } = {}) {
   useLocale((state) => state.locale)
   const open = useCore((state) => state.settingsOpen)
+  const visible = open && active
   const settings = usePreferences((state) => state.panelShortcuts)
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
   const [error, setError] = useState<{ action: ShortcutAction; message: string } | null>(null)
+  const listening = visible && recording !== null
 
   useEffect(() => {
-    if (!open) { setRecording(null); setError(null) }
-  }, [open])
+    if (!visible) { setRecording(null); setError(null) }
+  }, [visible])
+
+  // The application menu's accelerators otherwise win over the page: Ctrl+R reloads the window
+  // instead of being offered to the recorder. Hold them off exactly while a binding is listening.
+  useEffect(() => {
+    if (!listening) return
+    setMenuShortcutsIgnored(true)
+    return () => { setMenuShortcutsIgnored(false) }
+  }, [listening])
 
   useEffect(() => {
-    if (!open || !recording) return
+    if (!visible || !recording) return
     const capture = (event: KeyboardEvent) => {
+      if (!visible) return
       event.preventDefault()
       event.stopImmediatePropagation()
       if (event.repeat) return
@@ -46,7 +60,7 @@ export function ShortcutsSettings() {
     }
     window.addEventListener('keydown', capture, true)
     return () => window.removeEventListener('keydown', capture, true)
-  }, [open, recording])
+  }, [visible, recording])
 
   const reset = (action: ShortcutAction) => {
     const current = usePreferences.getState().panelShortcuts
@@ -62,7 +76,7 @@ export function ShortcutsSettings() {
   }
 
   return (
-    <div className="shortcuts-settings" data-shortcut-recording={open && recording !== null || undefined}>
+    <div className="shortcuts-settings" data-shortcut-recording={visible && recording !== null || undefined}>
       {SHORTCUT_GROUPS.map((group) => (
         <section key={group} className="shortcuts-group">
           <h3>{t(SHORTCUT_GROUP_LABELS[group])}</h3>

@@ -10,7 +10,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import { indentationMarkers } from '@replit/codemirror-indentation-markers'
 import { tags } from '@lezer/highlight'
 import { perform } from '../core-store'
-import { dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
+import { commitSavedFile, dropFileDraft, fileDraft, fileScopeKey, fileScopeParams, keepFileDraft, markedDirty, registerFileDraft, registerFileSave, saveFileScroll, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { copyFileText } from '../file-actions'
 import { isTableTextPath } from '../file-links'
 import { fileQuoteText, quoteFileInChat, selectedFilePassage, useFileQuoteTarget } from '../file-quotes'
@@ -136,11 +136,21 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     setSaving(true)
     const result = await perform((rpc) => rpc.call('files.write', { ...fileScopeParams(scope), path, text, expectedMtimeMs: force ? null : base.current.mtimeMs }))
     setSaving(false)
-    if (!result || editor.current !== view) return
-    if (result.kind === 'conflict') { setNotice('conflict'); return }
+    if (!result) return
+    if (result.kind === 'conflict') {
+      if (editor.current === view) setNotice('conflict')
+      return
+    }
+    // The editor may have unmounted while the write was in flight (tab switch, hidden/detached
+    // panel). Settle the save by scope + path instead of dropping it on the floor.
+    if (editor.current !== view) {
+      commitSavedFile(key, path, text, result.mtimeMs)
+      return
+    }
     setBase(text, result.mtimeMs)
     setNotice(null)
     if (!syncDirty(view)) dropFileDraft(key, path)
+    else keepFileDraft(key, path, { text: view.state.sliceDoc(), base: text, mtimeMs: result.mtimeMs })
   }
   const saveRef = useRef(save)
   saveRef.current = save
@@ -195,6 +205,21 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     editor.current = view
     const releaseDraft = registerFileDraft(key, path, () => view.state.doc.eq(baseDoc(view))
       ? null : { text: view.state.sliceDoc(), base: base.current.text, mtimeMs: base.current.mtimeMs })
+    const releaseSave = registerFileSave(key, path, (savedText, mtimeMs) => {
+      const hadEdits = !view.state.doc.eq(baseDoc(view))
+      setBase(savedText, mtimeMs)
+      setNotice(null)
+      // A clean editor that was reopened from an older disk read has no edits of its own to keep:
+      // show what the completed save wrote instead of turning the stale text into a draft.
+      if (!hadEdits) {
+        if (view.state.sliceDoc() !== savedText) replace(view, savedText)
+        syncDirty(view)
+        dropFileDraft(key, path)
+        return
+      }
+      if (syncDirty(view)) keepFileDraft(key, path, { text: view.state.sliceDoc(), base: savedText, mtimeMs })
+      else dropFileDraft(key, path)
+    })
     syncDirty(view)
     const saved = useFileTabs.getState()[key]?.tabs.find((tab) => tab.file.path === path)
     const restore = requestAnimationFrame(() => {
@@ -209,6 +234,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     }).catch(() => {})
     return () => {
       releaseDraft()
+      releaseSave()
       current = false
       cancelAnimationFrame(restore)
       view.scrollDOM.removeEventListener('scroll', scroll)

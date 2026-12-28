@@ -622,6 +622,11 @@ body.stacked-panel-resizing * {
   outline: none;
 }
 
+/* Without the framed 49px header bar, a maximized tool's own 4px header padding would put its
+   tabs and picker under that 12px hit area. Give the top back to clear it; the inline and bottom
+   padding keep the bar 49px tall (12 + 30px controls + 6 + 1px border) as in the framed layout. */
+.utility-dock-motion[data-maximized] .terminal-panel-header { padding: 12px 12px 6px; }
+
 .utility-dock-grip::before {
   content: '';
   position: absolute;

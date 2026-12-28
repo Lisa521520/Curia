@@ -39,6 +39,7 @@ import { useMaintenancePolling } from './maintenance-updates'
 import { useBackendLocationFeed } from './backend-location-state'
 import { recordingPanelShortcut, usePanelShortcuts } from './panel-shortcuts'
 import { useExternalSessionsWhen } from './external-sessions'
+import { useOccludesBrowser } from './browser-occlusion'
 
 // Esc goes from a task back to the board, unless it is meant for what has the focus:
 // typing (the composer interrupts the agent with it), a terminal, or a menu or dialog, which close first.
@@ -74,6 +75,8 @@ export function App() {
   const error = useCore((s) => s.error)
   const newTaskOpen = useCore((s) => s.newTaskOpen)
   const taskLaunchId = useCore((s) => s.taskLaunchId)
+  const errorToast = Boolean(error && !newTaskOpen && !taskLaunchId)
+  useOccludesBrowser(errorToast)
   const settingsOpen = useCore((s) => s.settingsOpen)
   const [settingsVisited, setSettingsVisited] = useState(settingsOpen)
   useEffect(() => { if (settingsOpen) setSettingsVisited(true) }, [settingsOpen])
@@ -201,7 +204,7 @@ export function App() {
       {taskLaunchId && <TaskLaunchDialog key={taskLaunchId} taskId={taskLaunchId} />}
       <ProjectTrustDialog />
       <HistoryConsent />
-      {error && !newTaskOpen && !taskLaunchId && <ErrorToast message={error} />}
+      {errorToast && error && <ErrorToast message={error} />}
     </div>
   )
 }

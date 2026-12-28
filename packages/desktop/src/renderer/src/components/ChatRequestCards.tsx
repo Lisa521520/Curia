@@ -6,6 +6,7 @@ import { antumiToolPresentation, antumiToolTitle } from '../antumi-tool-presenta
 import { choiceAction, choiceText, chosenText, isPlainDeny } from '../approval-choice-text'
 import { questionAnswers } from '../chat-state'
 import { perform } from '../core-store'
+import { focusChatInput } from '../helper-conversations'
 import { commandKeyword, isCommandTool, toolLabel } from '../chat-tools'
 import { ChatPaths } from './ChatToolCard'
 import { CheckIcon } from './icons'
@@ -62,12 +63,45 @@ export function useResponder(conversationId: string, requestId: string) {
   // Whether the answer went through.
   const respond = async (decision: ChatDecision, extra: { choice?: string; mode?: ChatPermissionMode; message?: string; answers?: Record<string, string[]> } = {}): Promise<boolean> => {
     if (busy) return false
+    // Answering normally removes the focused card, and the composer that comes back in its place
+    // does not take focus on its own. Remember that the keys were on this request, not elsewhere
+    // or on a card that arrived behind it.
+    const focusedCard = typeof document !== 'undefined' && document.activeElement instanceof Element
+      ? document.activeElement.closest('.chat-request') : null
+    const focusedRequest = focusedCard?.getAttribute('data-request-id') === requestId
     setBusy(true)
     const done = await perform((rpc) => rpc.call('conversations.respond', { id: conversationId, requestId, decision, ...extra }))
     setBusy(false)
+    if (done !== null && focusedRequest) restoreComposerFocus(conversationId, requestId)
     return done !== null
   }
   return { busy, respond }
+}
+
+// After answering, focus belongs back in the composer only when it was lost (the card went away),
+// stayed on the answered card, or is nowhere in particular. A card that has taken focus in the
+// meantime is the next thing to answer and keeps it.
+export function composerFocusLost(answeredRequestId: string, active: { body: boolean; requestId: string | null }): boolean {
+  return active.body || active.requestId === answeredRequestId
+}
+
+// The request's card and the composer swap places after an answer. Wait for the composer to be
+// rendered and focusable, then put focus back in it only if focus was lost with the card.
+function restoreComposerFocus(conversationId: string, answeredRequestId: string, attempts = 60): void {
+  if (typeof document === 'undefined') return
+  requestAnimationFrame(() => {
+    const composer = document.querySelector<HTMLElement>(`.chat-view[data-conversation-id="${CSS.escape(conversationId)}"] .chat-dock-composer .chat-input`)
+    if (!composer || composer.closest('[hidden], [inert]') || composer.getClientRects().length === 0) {
+      if (attempts > 0) restoreComposerFocus(conversationId, answeredRequestId, attempts - 1)
+      return
+    }
+    const active = document.activeElement
+    const card = active instanceof Element ? active.closest('[data-request-id]') : null
+    if (composerFocusLost(answeredRequestId, {
+      body: !active || active === document.body || active === document.documentElement,
+      requestId: card?.getAttribute('data-request-id') ?? null
+    })) focusChatInput(conversationId)
+  })
 }
 
 // Whether a request card arriving should take the keys: from the page's idle focus or an empty
@@ -217,7 +251,7 @@ export function ChatApprovalCard({ conversationId, item, tool, singleApproval = 
     }
   }
   return (
-    <div ref={card} className="chat-request" data-waiting tabIndex={-1} onKeyDown={onKeyDown}>
+    <div ref={card} className="chat-request" data-request-id={item.requestId} data-waiting tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="chat-request-title">{tr('ChatRequestCards.approvalNeeded', { value1: terminal !== null ? what : detail ?? what })}</div>
       {detail && terminal === null && <p className="chat-request-detail muted">{what}</p>}
       {host && item.detail && <p className="chat-request-detail mono muted">{item.detail}</p>}
@@ -399,7 +433,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
   }
 
   return (
-    <div className="chat-request chat-ask" data-waiting ref={card} onKeyDown={onKeyDown}>
+    <div className="chat-request chat-ask" data-request-id={item.requestId} data-waiting ref={card} onKeyDown={onKeyDown}>
       <div className="chat-ask-head">
         <SlidingSegments className="segmented chat-ask-tabs" selection={mode === 'question' ? `question:${index}` : mode} role="tablist" aria-label={t('ChatRequestCards.question')}>
           {questions.map((each, at) => {

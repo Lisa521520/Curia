@@ -407,7 +407,9 @@ export function SettingsPage() {
             </header>
             {section.id === 'backend-location' && backendLocation === null
               ? <SettingsEmptyState icon={<LaptopIcon />} title={t('BackendLocation.title')}>{t('SettingsPage.connecting')}</SettingsEmptyState>
-              : <section.Body />}
+              : section.id === 'shortcuts'
+                ? <ShortcutsSettings active={open && !noMatches && section.id === active.id} />
+                : <section.Body />}
           </section>
         </div>
         ))}

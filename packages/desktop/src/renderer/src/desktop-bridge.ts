@@ -54,6 +54,7 @@ declare global {
       setTheme(theme: string): Promise<unknown>
       getSidebarMaterial?(): Promise<boolean>
       setLanguage?(locale: string): Promise<unknown>
+      setMenuShortcutsIgnored?(ignored: boolean): Promise<unknown>
       // Absent from a main older than the renderer.
       revealFile?(candidates: string[]): Promise<unknown>
       previewAllow?(path: string): void
@@ -486,6 +487,11 @@ export function onBrowserShortcut(listener: (kind: ShortcutAction | 'settings') 
 // Without the bridge (plain browser) the page still themes itself via data-theme.
 export function setNativeTheme(theme: 'system' | 'light' | 'dark'): void {
   void window.antumi?.setTheme(theme).catch(() => {})
+}
+
+// While a shortcut is recorded the native menu must not take its accelerators first.
+export function setMenuShortcutsIgnored(ignored: boolean): void {
+  void window.antumi?.setMenuShortcutsIgnored?.(ignored).catch(() => {})
 }
 
 export async function getNativeSidebarMaterial(): Promise<boolean> {

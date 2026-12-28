@@ -122,6 +122,10 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
       danger: true
     })) return
     const wasActive = terminal.id === active?.id
+    const remaining = terminals.filter((each) => each.id !== terminal.id)
+    // The new active terminal is the last remaining one (core-store's activeAmong), not the first:
+    // closing the active tab with three or more open must land focus on the tab that now shows.
+    const next = remaining.at(-1)
     closeTerminal(terminal.id)
     if (!wasActive && active) requestAnimationFrame(() => focusTerminal(active.sessionId))
     if (wasActive) {
@@ -129,10 +133,14 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
       // shell), put it on the new active tab or the new-tab button instead of the page body.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (window.document.activeElement !== window.document.body) return
-        const next = terminals.find((each) => each.id !== terminal.id)
-        const target = next
-          ? tabStrip.current?.querySelector<HTMLElement>(`[data-terminal-id="${CSS.escape(next.id)}"]`)
-          : tabStrip.current?.parentElement?.querySelector<HTMLElement>('.terminal-tab-add')
+        const strip = tabStrip.current
+        // Prefer the tab the list has actually made active; before that update lands, use the last
+        // remaining terminal (what activeAmong will select).
+        const renderedActive = strip?.querySelector<HTMLElement>(`[data-terminal-id="${CSS.escape(terminal.id)}"]`)
+          ? null : strip?.querySelector<HTMLElement>('.terminal-tab[data-active] [role="tab"]')
+        const target = renderedActive ?? (next
+          ? strip?.querySelector<HTMLElement>(`[data-terminal-id="${CSS.escape(next.id)}"]`)
+          : strip?.parentElement?.querySelector<HTMLElement>('.terminal-tab-add'))
         target?.focus()
       }))
     }

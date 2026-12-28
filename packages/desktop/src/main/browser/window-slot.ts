@@ -104,6 +104,15 @@ export class WindowSlot {
     else this.place()
   }
 
+  // A reload or renderer crash replaces the page that opened the overlay, so its "uncovered" word
+  // never comes. Forget that cover before the new page asks for its tab, or the view stays hidden.
+  clearOcclusion(owner: SlotWindow): void {
+    this.occludedBy.set(owner, false)
+    if (this.host !== owner || !this.occluded) return
+    this.occluded = false
+    this.place()
+  }
+
   rest(view: HostView): void {
     this.views.add(view)
     this.awake.delete(view)

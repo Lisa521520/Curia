@@ -8,6 +8,22 @@ const ANTUMI_LABEL = () => t('ChatCommandMenu.myCommands')
 
 type InputProps = Pick<TextareaHTMLAttributes<HTMLTextAreaElement>, 'aria-autocomplete' | 'aria-expanded' | 'aria-controls' | 'aria-activedescendant'>
 
+export type CommandMenuKey = 'move' | 'dismiss' | 'pick' | 'complete' | 'dismissPass' | 'pass'
+
+// What a key does over the command list. While the list is still loading there is nothing to pick:
+// Enter goes on to send and Tab goes on to move focus, as they do in the mention menu.
+export function commandMenuKeyAction(
+  event: { key: string; shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; isComposing?: boolean },
+  menu: { open: boolean; hasEntry: boolean; hasChoices: boolean }
+): CommandMenuKey {
+  if (!menu.open || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return 'pass'
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return menu.hasChoices ? 'move' : 'pass'
+  if (event.key === 'Escape') return 'dismiss'
+  if (event.key === 'Enter' && !event.shiftKey) return menu.hasEntry ? 'pick' : 'pass'
+  if (event.key === 'Tab' && !event.shiftKey) return menu.hasEntry ? 'complete' : 'dismissPass'
+  return 'pass'
+}
+
 function CommandOption({ entry, id, active, onHover, onPick }: {
   entry: CommandEntry
   id: string
@@ -92,18 +108,22 @@ export function useChatCommandMenu({ text, entries, agentLabel, input, sendComma
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
-    if (!open || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false
-    const entry = shown[active]
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const step = event.key === 'ArrowDown' ? 1 : -1
-      if (shown.length > 0) setHighlight((active + step + shown.length) % shown.length)
-    } else if (event.key === 'Escape') {
+    const action = commandMenuKeyAction(
+      { key: event.key, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey, altKey: event.altKey, isComposing: event.nativeEvent.isComposing },
+      { open, hasEntry: shown[active] !== undefined, hasChoices: shown.length > 0 }
+    )
+    if (action === 'pass') return false
+    if (action === 'dismissPass') {
       setClosedAt(text)
-    } else if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
-      if (entry) pick(entry, event.key === 'Tab')
-    } else {
       return false
     }
+    const entry = shown[active]
+    if (action === 'move') {
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      if (shown.length > 0) setHighlight((active + step + shown.length) % shown.length)
+    } else if (action === 'dismiss') {
+      setClosedAt(text)
+    } else if (entry) pick(entry, action === 'complete')
     event.preventDefault()
     return true
   }

@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, handoffMessage, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
-import { useChat } from '../chat-state'
+import { chatBlocks, useChat } from '../chat-state'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
-import { ConversationChat } from './ConversationChat'
+import { ConversationChat, blockHoldingKey, blockHoldingTool, railTurnsOf } from './ConversationChat'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -181,4 +181,48 @@ it('keeps completed turn totals and errors while omitting redundant success text
   useChat.setState({ [conversation.id]: { items: [next, reply, { ...turn, state: 'interrupted', error: '中断原因' }], before: null } }, true)
   expect(render()).toContain('已中断')
   expect(render()).toContain('中断原因')
+})
+
+describe('turn rail preview', () => {
+  const base = { stageId: 'first', revision: 1, at: 10 }
+  const user: ChatItem = { ...base, id: 'rail-user', kind: 'user', text: 'please', images: [] }
+  const reply: ChatItem = { ...base, id: 'rail-reply', at: 12, kind: 'assistant', text: 'Done', streaming: false }
+  const edit: ChatItem = { ...base, id: 'rail-edit', at: 11, kind: 'tool', name: 'Edit', title: 'rail-edit', input: null, status: 'done', output: null, diffs: [{ path: 'a.ts', change: 'update', patch: '+x' }] }
+  const turn: ChatItem = { ...base, id: 'rail-turn', at: 13, kind: 'turn', state: 'completed', error: null, durationMs: 1000 }
+  const blocksOf = (...items: ChatItem[]) => chatBlocks(items.map((item) => ({ kind: 'item' as const, item })))
+
+  it('shows a changed turn\'s answer once although its change card repeats it', () => {
+    const blocks = blocksOf(user, edit, reply, turn)
+    expect(blocks.at(-1)).toMatchObject({ kind: 'changes', reply: { text: 'Done' } })
+    expect(railTurnsOf(blocks)).toEqual([expect.objectContaining({ text: 'please', reply: 'Done' })])
+  })
+
+  it('keeps an ordinary turn\'s answer in the preview', () => {
+    expect(railTurnsOf(blocksOf(user, reply, turn))).toEqual([expect.objectContaining({ text: 'please', reply: 'Done' })])
+  })
+})
+
+describe('long-chat jump targets', () => {
+  const base = { stageId: 'first', revision: 1, at: 10 }
+  // A running turn is not folded yet; its first block is the one the target belongs to.
+  const user: ChatItem = { ...base, id: 'jump-user', kind: 'user', text: 'go', images: [] }
+  const read: ChatItem = { ...base, id: 'jump-read', at: 11, kind: 'tool', name: 'Read', title: 'jump-read', input: null, status: 'running', output: null, diffs: [] }
+  const reply: ChatItem = { ...base, id: 'jump-reply', at: 12, kind: 'assistant', text: 'Done', streaming: false }
+  const turn: ChatItem = { ...base, id: 'jump-turn', at: 13, kind: 'turn', state: 'completed', error: null, durationMs: 1000 }
+  const blocksOf = (...items: ChatItem[]) => chatBlocks(items.map((item) => ({ kind: 'item' as const, item })))
+
+  it('finds a tool call in a subagent run, not only in a plain tools run', () => {
+    const blocks = blocksOf(user, { ...base, id: 'jump-agent', at: 11, kind: 'tool', name: 'Agent', title: 'jump-agent', input: null, status: 'running', output: null, diffs: [] })
+    expect(blocks.map((block) => block.kind)).toContain('agents')
+    expect(blockHoldingTool(blocks, 'first/jump-agent')).toBe(blocks.findIndex((block) => block.kind === 'agents'))
+  })
+
+  it('finds a folded call and the answer inside its turn', () => {
+    const progress: ChatItem = { ...base, id: 'jump-progress', at: 10.5, kind: 'assistant', text: 'checking', streaming: false }
+    const blocks = blocksOf(user, progress, { ...read, at: 11.5 }, reply, turn)
+    expect(blocks[1]?.kind).toBe('fold')
+    expect(blockHoldingKey(blocks, 'item:first/jump-progress')).toBe(1)
+    expect(blockHoldingTool(blocks, 'first/jump-read')).toBe(1)
+    expect(blockHoldingKey(blocks, 'item:first/jump-reply')).toBe(2)
+  })
 })

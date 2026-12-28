@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { afterEach, expect, it } from 'vitest'
 import type { ResolvedFile } from '@antumi/protocol'
-import { closedFile, EMPTY_FILE_TABS, expandedFolders, exportFileTabs, fileDraft, fileScopeKey, fileScopeParams, forgetFileTabs, importFileTabs, keepFileDraft, markedDirty, openedFile, registerFileDraft, revealedFile, revealedFolder, saveFileScroll, toggledFolder, updateFileTabs, useFileTabs } from './file-tabs'
+import { closedFile, commitSavedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, exportFileTabs, fileDraft, fileScopeKey, fileScopeParams, forgetFileTabs, importFileTabs, keepFileDraft, markedDirty, openedFile, registerFileDraft, registerFileSave, revealedFile, revealedFolder, saveFileScroll, toggledFolder, updateFileTabs, useFileTabs } from './file-tabs'
 
 const file: ResolvedFile = { path: '/project/a.ts', root: '/project', relative: 'a.ts', kind: 'file' }
 afterEach(() => importFileTabs({ tabs: {}, drafts: [] }))
@@ -112,6 +112,45 @@ it('does not transfer a cached draft after the live editor saved or undid its ed
   keepFileDraft('scope', file.path, { text: 'stale', base: 'disk', mtimeMs: 1 })
   const release = registerFileDraft('scope', file.path, () => null)
   try { expect(exportFileTabs().drafts).toEqual([]) } finally { release() }
+})
+
+it('clears a tab and its cached draft when a save caught up after the editor unmounted', () => {
+  updateFileTabs('scope', (state) => markedDirty(openedFile(state, file, null), file.path, true))
+  keepFileDraft('scope', file.path, { text: 'saved text', base: 'disk', mtimeMs: 1 })
+  commitSavedFile('scope', file.path, 'saved text', 42)
+  expect(useFileTabs.getState().scope?.tabs[0]?.dirty).toBe(false)
+  expect(fileDraft('scope', file.path)).toBeUndefined()
+})
+
+it('keeps newer edits typed while a save was in flight, advancing their base to the saved file', () => {
+  updateFileTabs('scope', (state) => markedDirty(openedFile(state, file, null), file.path, true))
+  keepFileDraft('scope', file.path, { text: 'newer edits', base: 'disk', mtimeMs: 1 })
+  commitSavedFile('scope', file.path, 'saved text', 42)
+  expect(useFileTabs.getState().scope?.tabs[0]?.dirty).toBe(true)
+  expect(fileDraft('scope', file.path)).toEqual({ text: 'newer edits', base: 'saved text', mtimeMs: 42 })
+})
+
+it('hands a completed save to a remounted editor instead of leaving the old cached draft', () => {
+  updateFileTabs('scope', (state) => markedDirty(openedFile(state, file, null), file.path, true))
+  keepFileDraft('scope', file.path, { text: 'saved text', base: 'disk', mtimeMs: 1 })
+  const seen: Array<{ text: string; mtimeMs: number | null }> = []
+  const release = registerFileSave('scope', file.path, (text, mtimeMs) => {
+    seen.push({ text, mtimeMs })
+    dropFileDraft('scope', file.path)
+    updateFileTabs('scope', (state) => markedDirty(state, file.path, false))
+  })
+  try {
+    commitSavedFile('scope', file.path, 'saved text', 42)
+    expect(seen).toEqual([{ text: 'saved text', mtimeMs: 42 }])
+    expect(fileDraft('scope', file.path)).toBeUndefined()
+    expect(useFileTabs.getState().scope?.tabs[0]?.dirty).toBe(false)
+  } finally { release() }
+})
+
+it('clears dirty state for a tab whose editor never cached a draft', () => {
+  updateFileTabs('scope', (state) => markedDirty(openedFile(state, file, null), file.path, true))
+  commitSavedFile('scope', file.path, 'saved text', 42)
+  expect(useFileTabs.getState().scope?.tabs[0]?.dirty).toBe(false)
 })
 
 it('opens every project until a folder is folded, and reveals a file by opening its folders', () => {

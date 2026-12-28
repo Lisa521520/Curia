@@ -608,14 +608,55 @@ function assistantText(blocks: readonly ChatBlock[]): string {
     else if (block.kind === 'fold') {
       const inner = assistantText(block.blocks)
       if (inner) parts.push(inner)
-    } else if (block.kind === 'changes' && block.reply?.text) parts.push(block.reply.text)
+    }
   }
   return parts.join('\n')
+}
+
+// The rail's index of the user's turns. A turn's change card repeats the answer it carries, so the
+// changes block adds nothing here: the answer's own entry is already in `shown`.
+export function railTurnsOf(blocks: readonly ChatBlock[]): ChatRailTurn[] {
+  const found: ChatRailTurn[] = []
+  let current: ChatRailTurn | null = null
+  const push = () => { if (current) found.push(current) }
+  for (const block of blocks) {
+    const item = userItem(block)
+    if (item && !isAgentCallResult(item)) {
+      push()
+      // The preview names what the user said, not quote or handoff markers.
+      const { quotes, body } = parseQuotes(saidText(item.text))
+      const quoteText = quotes.length ? t('ChatComposer.quotes', { value1: quotes.length }) : ''
+      const text = body || quoteText || (parseHandoffMessage(item.text) && item.images.length === 0 ? t('ConversationChat.handoff') : '')
+      current = { key: block.key, text, reply: '', images: item.images.length }
+    } else if (current) {
+      const reply = assistantText([block])
+      if (reply) current.reply += (current.reply ? '\n' : '') + reply
+    }
+  }
+  push()
+  return found
 }
 
 // The outermost fold that holds a block key, if any, so a jump can open it first.
 function holdsKey(blocks: readonly ChatBlock[], key: string): boolean {
   return blocks.some((block) => block.key === key || (block.kind === 'fold' && holdsKey(block.blocks, key)))
+}
+
+// The top-level block a jump target lives in, including a folded turn it belongs to.
+export function blockHoldingKey(blocks: readonly ChatBlock[], key: string): number {
+  return blocks.findIndex((block) => holdsKey([block], key))
+}
+
+function toolsInBlock(block: ChatBlock): Extract<ChatItem, { kind: 'tool' }>[] {
+  if (block.kind === 'tools' || block.kind === 'browser' || block.kind === 'edits' || block.kind === 'agents' || block.kind === 'previews') return block.tools
+  if (block.kind === 'fold') return block.blocks.flatMap(toolsInBlock)
+  const item = block.kind === 'entry' && block.entry.kind === 'item' ? block.entry.item : null
+  return item?.kind === 'tool' ? [item] : []
+}
+
+// The top-level block a tool call lives in: a run of calls, a subagent, or a folded turn.
+export function blockHoldingTool(blocks: readonly ChatBlock[], key: string): number {
+  return blocks.findIndex((block) => toolsInBlock(block).some((tool) => itemKey(tool) === key))
 }
 
 function foldHolding(blocks: readonly ChatBlock[], key: string): string | null {
@@ -1071,7 +1112,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     setOpened(id, `call:${key}`, true)
     follow.current.pause()
     if (blockWindow.enabled) {
-      const at = blocks.findIndex((block) => 'tools' in block && block.tools.some((tool) => itemKey(tool) === key))
+      const at = blockHoldingTool(blocks, key)
       if (at >= 0) {
         setForceBlock(at)
         setTimeout(() => {
@@ -1112,7 +1153,8 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       skipRevealMotion()
       setOpened(id, fold, true)
     }
-    const index = fold ? -1 : blocks.findIndex((block) => block.key === key)
+    // A target inside a folded turn still needs its turn rendered while the jump measures it.
+    const index = blockHoldingKey(blocks, key)
     if (blockWindow.enabled && index >= 0) setForceBlock(index)
     setTimeout(() => {
       const target = locate()
@@ -1227,27 +1269,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const since = turnStartedAt === undefined ? items.findLast((item) => item.kind === 'user' && !isAgentCallResult(item))?.at ?? null : turnStartedAt
   const followSentMessage = useCallback(() => { follow.current.resume() }, [])
   const lastUserKey = blocks.findLast((block) => block.kind === 'entry' && isUserEntry(block.entry))?.key
-  const railTurns = useMemo<ChatRailTurn[]>(() => {
-    const found: ChatRailTurn[] = []
-    let current: ChatRailTurn | null = null
-    const push = () => { if (current) found.push(current) }
-    for (const block of blocks) {
-      const item = userItem(block)
-      if (item && !isAgentCallResult(item)) {
-        push()
-        // The preview names what the user said, not quote or handoff markers.
-        const { quotes, body } = parseQuotes(saidText(item.text))
-        const quoteText = quotes.length ? t('ChatComposer.quotes', { value1: quotes.length }) : ''
-        const text = body || quoteText || (parseHandoffMessage(item.text) && item.images.length === 0 ? t('ConversationChat.handoff') : '')
-        current = { key: block.key, text, reply: '', images: item.images.length }
-      } else if (current) {
-        const reply = assistantText([block])
-        if (reply) current.reply += (current.reply ? '\n' : '') + reply
-      }
-    }
-    push()
-    return found
-  }, [blocks])
+  const railTurns = useMemo<ChatRailTurn[]>(() => railTurnsOf(blocks), [blocks])
   const fileScope = useMemo(() => ({ conversationId: id, inspector: shown.inspector, roots }), [id, shown.inspector, roots, getLocale()])
   const contextMenu = useChatContextMenu(list, fileScope)
   const stopBackground = useCallback(async (tool: { id: string }) => (await perform((rpc) => rpc.call('conversations.stopBackground', { id, itemId: tool.id }))) !== null, [id])

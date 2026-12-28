@@ -89,23 +89,55 @@ export function forgetFileTabs(id: string): void {
 export type FileDraft = { text: string; base: string; mtimeMs: number | null }
 const drafts = new Map<string, FileDraft>()
 const liveDrafts = new Map<string, () => FileDraft | null>()
+const liveSaves = new Map<string, (savedText: string, mtimeMs: number | null) => void>()
+
+const draftKey = (id: string, path: string) => `${id}\0${path}`
 
 export function registerFileDraft(id: string, path: string, read: () => FileDraft | null): () => void {
-  const key = `${id}\0${path}`
+  const key = draftKey(id, path)
   liveDrafts.set(key, read)
   return () => { if (liveDrafts.get(key) === read) liveDrafts.delete(key) }
 }
 
+// The editor currently showing this file takes a completed save, even if it replaced the one that
+// started it. Without a live editor the cached draft is advanced by itself.
+export function registerFileSave(id: string, path: string, apply: (savedText: string, mtimeMs: number | null) => void): () => void {
+  const key = draftKey(id, path)
+  liveSaves.set(key, apply)
+  return () => { if (liveSaves.get(key) === apply) liveSaves.delete(key) }
+}
+
 export function fileDraft(id: string, path: string): FileDraft | undefined {
-  return drafts.get(`${id}\0${path}`)
+  return drafts.get(draftKey(id, path))
 }
 
 export function keepFileDraft(id: string, path: string, draft: FileDraft): void {
-  drafts.set(`${id}\0${path}`, draft)
+  drafts.set(draftKey(id, path), draft)
 }
 
 export function dropFileDraft(id: string, path: string): void {
-  drafts.delete(`${id}\0${path}`)
+  drafts.delete(draftKey(id, path))
+}
+
+// A save completes against the scope and path, not the mounted editor that started it: switching
+// tabs or hiding the panel while files.write is in flight must not leave the tab falsely dirty
+// with an old base mtime. A newer draft keeps its text but advances to the saved base; a draft the
+// save caught up with is discarded.
+export function commitSavedFile(id: string, path: string, savedText: string, mtimeMs: number | null): void {
+  const key = draftKey(id, path)
+  const live = liveSaves.get(key)
+  if (live) {
+    live(savedText, mtimeMs)
+    return
+  }
+  const draft = drafts.get(key)
+  if (!draft || draft.text === savedText) {
+    drafts.delete(key)
+    updateFileTabs(id, (state) => markedDirty(state, path, false))
+    return
+  }
+  drafts.set(key, { text: draft.text, base: savedText, mtimeMs })
+  updateFileTabs(id, (state) => markedDirty(state, path, true))
 }
 
 // The files window carries the open tabs and unsaved text, and hands them back when it docks.

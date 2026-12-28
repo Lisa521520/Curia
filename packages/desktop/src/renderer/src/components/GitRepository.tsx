@@ -96,7 +96,7 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
   const writing = useWritingCommit(target)
   const disabled = busy || writing || Boolean(status?.blocker) || !status?.git || Boolean(status?.readOnly)
   // intercept: true when it took the error over (opened a dialog for it), so it goes unreported.
-  const execute = async (action: GitAction, intercept?: (error: unknown) => boolean): Promise<GitResult | null> => {
+  const execute = async (action: GitAction, intercept?: (error: unknown) => boolean | Promise<boolean>): Promise<GitResult | null> => {
     if (busy) return null
     setBusy(true)
     setNote(null)
@@ -105,7 +105,7 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
         try {
           return await rpc.call('git.execute', { ...target, action })
         } catch (error) {
-          if (intercept?.(error)) return null
+          if (intercept && await intercept(error)) return null
           setProblem({ operation: describeGitAction(action), message: error instanceof RpcError && error.reason ? reasonText(error.reason, error.message) : error instanceof Error ? error.message : String(error), conflicted: false })
           return null
         }
@@ -146,12 +146,13 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
   const pushTo = async (remote: string, name: string, force = false): Promise<void> => {
     const tracked = trackedBranch(currentBranch)
     const retriable = updateSupported && tracked?.remote === remote && tracked.name === name
-    const pushed = await execute({ kind: 'push', remote, name, from: status?.branch ?? undefined, ...(force ? { force } : {}) }, (error) => {
+    const pushed = await execute({ kind: 'push', remote, name, from: status?.branch ?? undefined, ...(force ? { force } : {}) }, async (error) => {
       if (!retriable || !(error instanceof RpcError) || error.reason !== 'git-push-rejected') return false
       setDialog(null)
       const method = usePreferences.getState().gitPushRejectedUpdate
       if (method === 'ask') setRejected({ remote, name })
-      else void updateAndPush(method, remote, name)
+      // Await the retry inside execute so its busy state covers the update and the follow-up push.
+      else await updateAndPush(method, remote, name)
       return true
     })
     if (!pushed) return
