@@ -40,6 +40,11 @@ jobs:
         with:
           node-version: '24'
           cache: pnpm
+      - name: Check release versions
+        run: node scripts/check-release-versions.mjs
+      - name: Check MODIFICATIONS.md against upstream
+        if: env.RELEASE_TAG != ''
+        run: node scripts/check-modifications.mjs
       - name: Check release version and prepare notes
         id: version
         shell: bash
@@ -55,8 +60,9 @@ jobs:
           if (desktop.productName !== 'Curia' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(tag) || tag !== 'v' + version) {
             throw new Error('Tag must exactly match the Curia desktop package version: v' + version)
           }
-          // Core, daemon and protocol have separate version lifecycles. Their
-          // versions and the exact source commit are recorded in release-manifest.json.
+          // Core and daemon ship inside the desktop release and share its version;
+          // protocol keeps its own version. Versions and the exact source commit
+          // are recorded in release-manifest.json.
           const lines = readFileSync('CHANGELOG.md', 'utf8').split(/\r?\n/)
           const start = lines.findIndex(line => line === '## ' + version || line.startsWith('## ' + version + ' — '))
           if (start === -1) throw new Error('CHANGELOG.md has no release entry for ' + version)
@@ -161,6 +167,8 @@ jobs:
           cache: pnpm
       - name: Check release privacy
         run: node scripts/check-release-privacy.mjs
+      - name: Check release versions
+        run: node scripts/check-release-versions.mjs
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v8
         with:

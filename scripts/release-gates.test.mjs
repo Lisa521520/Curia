@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { EXPECTED_PAYLOAD_FILES, appVersion, releaseVersionProblem } from './release-policy.mjs'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
-const version = JSON.parse(readFileSync(path.join(repo, 'packages/desktop/package.json'), 'utf8')).version
+const version = appVersion()
 const fixtures = []
 
 function tmpFixture(prefix) {
@@ -25,6 +26,9 @@ function fixtureRepo() {
   mkdirSync(path.join(dir, 'scripts'), { recursive: true })
   copyFileSync(path.join(repo, 'scripts/check-release-privacy.mjs'), path.join(dir, 'scripts/check-release-privacy.mjs'))
   copyFileSync(path.join(repo, 'scripts/package-windows.mjs'), path.join(dir, 'scripts/package-windows.mjs'))
+  for (const name of ['release-policy.mjs', 'check-release-versions.mjs']) {
+    copyFileSync(path.join(repo, 'scripts', name), path.join(dir, 'scripts', name))
+  }
   // dist/ stays ignored so builder output from one run does not dirty the next run's checkout.
   writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\ndist/\n')
   for (const name of ['core', 'daemon', 'protocol']) {
@@ -55,20 +59,6 @@ function gitCommitAll(dir) {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim()
 }
 
-// Keep in sync with expectedFiles in package-windows.mjs.
-const expectedFiles = [
-  'Curia.exe', 'resources/app.asar', 'resources/backend/core.mjs', 'resources/backend/daemon.mjs',
-  'resources/backend/plugins/dsh/runtime.tgz',
-  'resources/backend/gateway.mjs', 'resources/backend/wechat-ilink.mjs', 'resources/backend/bridge-server.mjs',
-  'resources/backend/node_modules/node-pty/prebuilds/win32-x64/pty.node',
-  'resources/backend/node_modules/node-pty/LICENSE',
-  'resources/plugins/dsh-dev-runner/LICENSE', 'resources/plugins/dsh-dev-runner/host.mjs',
-  'resources/LICENSE-Curia.txt', 'resources/NOTICE-Lite.txt',
-  'resources/licenses/THIRD_PARTY_LICENSES.txt', 'resources/licenses/THIRD_PARTY_NOTICES.md',
-  'resources/licenses/microsoft-fluent-emoji.txt', 'resources/licenses/team-avatars-mit.txt',
-  'resources/licenses/dsh-wsl-folder.txt', 'resources/licenses/dsh-deliverables.txt', 'resources/licenses/dsh-dev-runner.txt'
-]
-
 // Minimal ASAR container: size pickle, header pickle (payload length, string length, JSON), file data.
 function makeAsar(entries) {
   const files = {}
@@ -93,9 +83,10 @@ function makeAsar(entries) {
   return Buffer.concat([size, header, ...chunks])
 }
 
-function makePayload({ sourceCommit = '0'.repeat(40), cleanCheckout = true, localCandidate = false, archiveVersion = version, tamper, arches = ['x64', 'arm64'], asarVersion = version } = {}) {
+function makePayload({ sourceCommit = '0'.repeat(40), cleanCheckout = true, localCandidate = false, archiveVersion = version, tamper, arches = ['x64', 'arm64'], asarVersion = version, omit } = {}) {
   const payload = tmpFixture('curia-release-payload-')
-  for (const file of expectedFiles) {
+  for (const file of EXPECTED_PAYLOAD_FILES) {
+    if (file === omit) continue
     const target = path.join(payload, file)
     mkdirSync(path.dirname(target), { recursive: true })
     writeFileSync(target, 'fixture')
@@ -183,6 +174,26 @@ describe('check-release-privacy', () => {
 })
 
 describe('package-windows --prepackaged', () => {
+  it('requires the runtime modules and helper binaries the app launches', () => {
+    for (const file of [
+      'resources/backend/mcp.mjs', 'resources/backend/usage-scan-worker.mjs', 'resources/backend/codearts-bridge.mjs',
+      'resources/curia-glass-window.exe', 'resources/icons/icon-win.ico', 'resources/icons/icon-win.png',
+      'resources/backend/node_modules/node-pty/prebuilds/win32-x64/winpty-agent.exe',
+      'resources/backend/node_modules/node-pty/prebuilds/win32-x64/winpty.dll',
+      'resources/backend/node_modules/node-pty/prebuilds/win32-x64/conpty.node',
+      'resources/backend/node_modules/node-pty/prebuilds/win32-x64/conpty/conpty.dll',
+      'resources/backend/node_modules/node-pty/prebuilds/win32-x64/conpty/OpenConsole.exe'
+    ]) expect(EXPECTED_PAYLOAD_FILES).toContain(file)
+  })
+
+  it('rejects a payload missing a runtime module', () => {
+    const dir = fixtureRepo()
+    const payload = makePayload({ omit: 'resources/backend/mcp.mjs' })
+    const run = runScript(dir, 'package-windows.mjs', ['--prepackaged', payload])
+    expect(run.status).toBe(1)
+    expect(run.stderr).toContain('Missing required packaged resource: resources/backend/mcp.mjs')
+  })
+
   it('verifies a payload without git and never claims a source commit', () => {
     const dir = fixtureRepo()
     // Deliberately wrong commit/cleanliness values: without git they cannot be checked.
@@ -244,5 +255,55 @@ describe('package-windows --prepackaged', () => {
     const manifest = readManifest(dir)
     expect(manifest.buildMode).toBe('local-candidate')
     expect(manifest.sourceCommit).toBeNull()
+  })
+})
+
+function versionFixture({ desktop = '1.2.3-lite.4', core = desktop, daemon = desktop, productName = 'Curia' } = {}) {
+  const dir = tmpFixture('curia-release-version-')
+  for (const [name, manifest] of [
+    ['desktop', { name: '@antumi/desktop', productName, version: desktop }],
+    ['core', { name: '@antumi/core', version: core }],
+    ['daemon', { name: '@antumi/daemon', version: daemon }]
+  ]) {
+    mkdirSync(path.join(dir, 'packages', name), { recursive: true })
+    writeFileSync(path.join(dir, 'packages', name, 'package.json'), JSON.stringify(manifest))
+  }
+  return dir
+}
+
+describe('release versions', () => {
+  it('checks plugin compatibility against the desktop app version, not the root manifest', () => {
+    const dir = versionFixture()
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'antumi', version: '0.22.3' }))
+    expect(appVersion(dir)).toBe('1.2.3-lite.4')
+  })
+
+  it('reports a core or daemon version that no longer matches the desktop', () => {
+    expect(releaseVersionProblem(versionFixture())).toBeNull()
+    expect(releaseVersionProblem(versionFixture({ core: '1.2.3-lite.3' }))).toContain('packages/core/package.json')
+    expect(releaseVersionProblem(versionFixture({ daemon: '1.2.3-lite.5' }))).toContain('packages/daemon/package.json')
+  })
+
+  it('runs the version preflight in a release fixture', () => {
+    const dir = fixtureRepo()
+    expect(runScript(dir, 'check-release-versions.mjs').status).toBe(0)
+    const corePath = path.join(dir, 'packages/core/package.json')
+    const core = JSON.parse(readFileSync(corePath, 'utf8'))
+    core.version = '0.0.0'
+    writeFileSync(corePath, JSON.stringify(core))
+    const bad = runScript(dir, 'check-release-versions.mjs')
+    expect(bad.status).toBe(1)
+    expect(bad.stderr).toContain('packages/core/package.json')
+  })
+})
+
+describe('verify-windows-install', () => {
+  it('checks the per-user and per-machine uninstall roots', () => {
+    const script = readFileSync(path.join(repo, 'packages/desktop/scripts/verify-windows-install.ps1'), 'utf8')
+    for (const root of [
+      'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+      'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+      'HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+    ]) expect(script).toContain(root)
   })
 })

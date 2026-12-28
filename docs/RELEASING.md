@@ -13,12 +13,18 @@
 git status --short
 git diff --check
 pnpm install --frozen-lockfile
+node scripts/check-release-versions.mjs
 node scripts/check-release-privacy.mjs
+node scripts/check-modifications.mjs
 pnpm typecheck
 pnpm test --maxWorkers=6
 # 正式构建前必须准备同一提交的 Linux x64 与 arm64 归档
 pnpm dist:win
 ```
+
+`pnpm test` 还会运行 `scripts/vitest.config.mjs` 下的发布闸门测试（隐私检查与 Windows 打包/清单校验，`scripts/release-gates.test.mjs`），使这些脚本的回归在 CI 的验证作业中同样被覆盖。
+
+`scripts/check-modifications.mjs` 会把 `MODIFICATIONS.md` 与固定上游 `v0.22.3`（`0e8f673`）的完整差异逐路径对比（自动浅克隆上游，或用 `--upstream <检出目录>` 复用本地快照）；不一致时非零退出，加 `--write` 可原地刷新索引。发布 tag 或手动发布运行时，CI 会在验证作业中执行该检查；日常 main 推送不强制，因此发版前应先运行 `node scripts/check-modifications.mjs --write`。
 
 发布前，清查源码、暂存区、Git 历史和实际安装包：**不包含个人会话、凭据、项目文件、机器绝对路径、运行日志、测试用户记录和个人截图。** 隐私检查脚本只是一个门槛，不替代对所有拟提交文件和发布资产的人工检查。如使用全新用户体验验收，不把验收后生成的数据再打进安装包。
 
@@ -33,6 +39,7 @@ pnpm dist:win
 ## 2. 版本与发布资产
 
 - 桌面端版本来自 `packages/desktop/package.json`。更新该版本及相应的 CHANGELOG 版本标题；Git tag 必须严格为 `v<desktop.version>`，如 `v0.22.3-lite.79`。
+- 桌面端、core 与 daemon 属于同一发布线，必须同步更新为相同版本（`packages/desktop/package.json`、`packages/core/package.json`、`packages/daemon/package.json`）。Linux 后端冒烟以 core 的 `serverVersion` 对比桌面版本，漏改会让发布 CI 失败；`scripts/check-release-versions.mjs` 在预检、`pnpm dist:win` 和 Windows 构建 CI 中执行同一检查。`packages/protocol` 的包版本与 `PROTOCOL_VERSION` 独立计数。
 - `-lite.N` 是 Curia 独立版本序列；alpha、beta、rc 等显式预发布标记用于预览发行。
 - 构建产物位于 `packages/desktop/dist/`：
 
@@ -97,6 +104,6 @@ NSIS 静默安装可能因单实例互斥被占或插件崩溃留下“文件已
 powershell -File packages/desktop/scripts/verify-windows-install.ps1 -InstallDir <安装目录> -Version <版本> -PayloadSums <PAYLOAD-SHA256SUMS>
 ```
 
-脚本核对 `Curia.exe`、`install-ok.txt`、卸载注册表键（`InstallLocation`/`DisplayVersion`/卸载器存在）与载荷哈希，任一不符以非零退出，供 CI 或升级器判定失败并重试/上报。注意：在低完整性/受限沙箱上下文里 NSIS 的注册表写入会被静默拒绝，校验脚本会如实报 FAIL；正式验收应在普通用户交互会话进行。
+脚本核对 `Curia.exe`、`install-ok.txt`、卸载注册表键（`InstallLocation`/`DisplayVersion`/卸载器存在）与载荷哈希，任一不符以非零退出，供 CI 或升级器判定失败并重试/上报。卸载键会同时查当前用户（HKCU）与所有用户（HKLM，含 `WOW6432Node`）视图；不传 `-InstallDir` 时先按已注册的 Curia 卸载项推断安装目录（当前用户优先，其次所有用户），再回退默认的当前用户目录，因此全用户安装也应按实际安装目录执行。注意：在低完整性/受限沙箱上下文里 NSIS 的注册表写入会被静默拒绝，校验脚本会如实报 FAIL；正式验收应在普通用户交互会话进行。
 
 如发现问题，请在 [Curia Issues](https://github.com/Lisa521520/Curia/issues) 使用脱敏信息反馈。

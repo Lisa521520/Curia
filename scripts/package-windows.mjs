@@ -7,6 +7,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, wri
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { EXPECTED_PAYLOAD_FILES, releaseVersionProblem } from './release-policy.mjs'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const desktop = path.join(repo, 'packages', 'desktop')
@@ -33,6 +34,8 @@ if (process.platform !== 'win32' || process.arch !== 'x64') {
 if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version) || pkg.productName !== 'Curia') {
   throw new Error('The desktop package must identify the Curia release and version')
 }
+const versionProblem = releaseVersionProblem(repo)
+if (versionProblem) throw new Error(versionProblem)
 
 const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
 const run = (script, scriptArgs = [], cwd = repo) => {
@@ -58,19 +61,7 @@ if (!prepackaged) {
 }
 
 const payload = prepackaged ?? path.join(dist, 'win-unpacked')
-const expectedFiles = [
-  'Curia.exe', 'resources/app.asar', 'resources/backend/core.mjs', 'resources/backend/daemon.mjs',
-  'resources/backend/plugins/dsh/runtime.tgz',
-  'resources/backend/gateway.mjs', 'resources/backend/wechat-ilink.mjs', 'resources/backend/bridge-server.mjs',
-  'resources/backend/node_modules/node-pty/prebuilds/win32-x64/pty.node',
-  'resources/backend/node_modules/node-pty/LICENSE',
-  'resources/plugins/dsh-dev-runner/LICENSE', 'resources/plugins/dsh-dev-runner/host.mjs',
-  'resources/LICENSE-Curia.txt', 'resources/NOTICE-Lite.txt',
-  'resources/licenses/THIRD_PARTY_LICENSES.txt', 'resources/licenses/THIRD_PARTY_NOTICES.md',
-  'resources/licenses/microsoft-fluent-emoji.txt', 'resources/licenses/team-avatars-mit.txt',
-  'resources/licenses/dsh-wsl-folder.txt', 'resources/licenses/dsh-deliverables.txt', 'resources/licenses/dsh-dev-runner.txt'
-]
-for (const file of expectedFiles) {
+for (const file of EXPECTED_PAYLOAD_FILES) {
   if (!existsSync(path.join(payload, file))) throw new Error(`Missing required packaged resource: ${file}`)
 }
 await verifyLinuxArchives(path.join(payload, 'resources/linux-backend'))

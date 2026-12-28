@@ -4,8 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { extractPlugin, packagePath, readManifest } from '../packages/core/src/plugin-package'
 import { PluginProcess } from '../packages/core/src/plugin-process'
+import { appVersion } from './release-policy.mjs'
 
-const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+// Plugin engines.antumi is checked against the desktop app (0.22.3-lite.N), not the
+// root workspace manifest, which stays at the upstream base version.
+const version = appVersion()
 const archives = process.argv.slice(2)
 if (!archives.length) throw new Error('Usage: pnpm exec tsx scripts/verify-source-plugin.ts plugin.zip [...]')
 for (const archive of archives) {
