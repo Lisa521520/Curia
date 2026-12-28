@@ -1440,7 +1440,7 @@ export const MESSAGES = {
   "BrowserBookmarks.importFromOtherBrowsers": {"zh":"从其他浏览器导入…","en":"Import from other browsers…"},
   "BrowserBookmarks.importBookmarks": {"zh":"导入收藏","en":"Import bookmarks"},
   "BrowserBookmarks.lookingForBrowsers": {"zh":"正在查找本机的浏览器…","en":"Looking for browsers on this computer…"},
-  "BrowserBookmarks.noBrowserBookmarksFound": {"zh":"未找到可导入的浏览器收藏（Chrome、Edge、Brave、Arc 等）。","en":"No bookmarks found from Chrome, Edge, Brave, Arc or similar browsers on this computer."},
+  "BrowserBookmarks.noBrowserBookmarksFound": {"zh":"未找到可导入的浏览器收藏（Chrome、Edge、Brave、Ego Lite、Opera、Vivaldi、Yandex、360 等）。","en":"No bookmarks found from Chrome, Edge, Brave, Ego Lite, Opera, Vivaldi, Yandex, 360 or similar browsers on this computer."},
   "BrowserBookmarks.profileCount": {"zh":"{profile} · {count} 个","en":"{profile} · {count}"},
   "BrowserBookmarks.fromHtmlFile": {"zh":"从 HTML 文件导入…","en":"Import from HTML file…"},
   "BrowserBookmarks.safariFirefoxExport": {"zh":"Safari、Firefox 等导出的收藏文件","en":"Bookmarks exported from Safari, Firefox and others"},

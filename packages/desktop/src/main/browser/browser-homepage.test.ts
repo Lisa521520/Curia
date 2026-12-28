@@ -81,6 +81,20 @@ describe('the local default browser homepage', () => {
     expect(await defaultBrowserHomepage('Microsoft Edge', { ...places, platform: 'win32' })).toBeNull()
   })
 
+  it('reads Ego Lite and Opera homepages from their Windows data folders', async () => {
+    const local = path.join(home, 'Local')
+    const roaming = path.join(home, 'Roaming')
+    const ego = path.join(local, 'Citro Labs', 'ego lite', 'User Data')
+    const opera = path.join(roaming, 'Opera Software', 'Opera Stable')
+    await write(path.join(ego, 'Local State'), { profile: { last_used: 'Profile 1' } })
+    await write(path.join(ego, 'Profile 1', 'Preferences'), { homepage: 'https://ego.example/', homepage_is_newtabpage: false })
+    await write(path.join(opera, 'Local State'), { profile: { last_used: 'Default' } })
+    await write(path.join(opera, 'Default', 'Preferences'), { homepage: 'https://opera.example/', homepage_is_newtabpage: false })
+    const windows = { ...places, platform: 'win32' as const, env: { LOCALAPPDATA: local, APPDATA: roaming } }
+    expect(await defaultBrowserHomepage('ego', windows)).toBe('https://ego.example/')
+    expect(await defaultBrowserHomepage('opera', windows)).toBe('https://opera.example/')
+  })
+
   it('uses the Firefox install default instead of an unrelated profile and parses preferences without executing them', async () => {
     const root = path.join(home, 'Library', 'Application Support', 'Firefox')
     await write(path.join(root, 'profiles.ini'), '[Profile0]\nName=Old\nPath=Profiles/old\nIsRelative=1\nDefault=1\n[Install123]\nDefault=Profiles/current\nLocked=1\n')

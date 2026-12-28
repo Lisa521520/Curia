@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
 import { BookmarkUrl, MAX_BOOKMARKS, type BookmarkFields } from '@antumi/protocol'
-import { browserDataRoot, CHROMIUM_BROWSERS, validBrowserProfileDir, type BrowserPlaces } from './browser-profiles'
+import { chromiumBrowserDataDir, CHROMIUM_BROWSERS, validBrowserProfileDir, type BrowserPlaces } from './browser-profiles'
 
 // A browser profile on this machine whose bookmarks can be brought in.
 export type BookmarkSource = { id: string; browser: string; profile: string; count: number }
@@ -13,6 +13,10 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024
 export type BookmarkPlaces = BrowserPlaces
 
 const LocalState = z.object({ profile: z.object({ info_cache: z.record(z.string(), z.object({ name: z.string().catch('') }).catch({ name: '' })) }) })
+
+// Chrome can keep its synced pages in AccountBookmarks (plain JSON, beside the local Bookmarks
+// file) when account bookmarks are on. Both are read for every Chromium browser; only one may exist.
+const BOOKMARK_FILES = ['Bookmarks', 'AccountBookmarks'] as const
 
 // The profiles a browser has, by folder and the name the user gave each; Default where it says nothing.
 async function profilesOf(userData: string): Promise<Array<{ dir: string; name: string }>> {
@@ -36,29 +40,44 @@ async function readSmall(file: string): Promise<string | null> {
   return readFile(file, 'utf8').catch(() => null)
 }
 
-function locate(id: string, places: BookmarkPlaces): { file: string; browser: string } | null {
+// The pages in one profile, merging local and account bookmarks. A URL saved in both is one
+// bookmark here, as it is after import; local Bookmarks wins for its title and folder.
+async function profileBookmarks(profileDir: string): Promise<{ found: boolean; bookmarks: BookmarkFields[] }> {
+  const reads = await Promise.all(BOOKMARK_FILES.map(async (name) => {
+    const raw = await readSmall(path.join(profileDir, name))
+    return raw === null ? null : chromiumBookmarks(safeJson(raw))
+  }))
+  const readable = reads.filter((found): found is BookmarkFields[] => found !== null)
+  const seen = new Set<string>()
+  const bookmarks: BookmarkFields[] = []
+  for (const list of readable) {
+    for (const bookmark of list) {
+      if (seen.has(bookmark.url)) continue
+      seen.add(bookmark.url)
+      bookmarks.push(bookmark)
+    }
+  }
+  return { found: readable.length > 0, bookmarks }
+}
+
+function locate(id: string, places: BookmarkPlaces): { dir: string } | null {
   const [browserId, profileDir] = id.split('/', 2)
   const browser = CHROMIUM_BROWSERS.find((each) => each.id === browserId)
-  const dir = browser?.dirs[places.platform]
-  const root = browserDataRoot(places)
+  const userData = browser ? chromiumBrowserDataDir(browser, places) : null
   // The profile is a folder name from Local State, never a path of its own.
-  if (!browser || !dir || !root || !profileDir || !validBrowserProfileDir(profileDir)) return null
-  return { file: path.join(root, dir, profileDir, 'Bookmarks'), browser: browser.name }
+  if (!browser || !userData || !profileDir || !validBrowserProfileDir(profileDir)) return null
+  return { dir: path.join(userData, profileDir) }
 }
 
 // The profiles on this machine that have bookmarks, browser by browser.
 export async function findBookmarkSources(places: BookmarkPlaces): Promise<BookmarkSource[]> {
-  const root = browserDataRoot(places)
-  if (!root) return []
   const found = await Promise.all(CHROMIUM_BROWSERS.map(async (browser) => {
-    const dir = browser.dirs[places.platform]
-    if (!dir) return []
-    const userData = path.join(root, dir)
+    const userData = chromiumBrowserDataDir(browser, places)
+    if (!userData) return []
     const profiles = await profilesOf(userData)
     const sources = await Promise.all(profiles.map(async ({ dir: profileDir, name }) => {
-      const raw = await readSmall(path.join(userData, profileDir, 'Bookmarks'))
-      const count = raw === null ? 0 : chromiumBookmarks(safeJson(raw)).length
-      return count > 0 ? [{ id: `${browser.id}/${profileDir}`, browser: browser.name, profile: name, count }] : []
+      const { bookmarks } = await profileBookmarks(path.join(userData, profileDir))
+      return bookmarks.length > 0 ? [{ id: `${browser.id}/${profileDir}`, browser: browser.name, profile: name, count: bookmarks.length }] : []
     }))
     return sources.flat()
   }))
@@ -68,9 +87,9 @@ export async function findBookmarkSources(places: BookmarkPlaces): Promise<Bookm
 // The bookmarks of one source findBookmarkSources gave.
 export async function readBookmarkSource(id: string, places: BookmarkPlaces): Promise<BookmarkFields[]> {
   const located = locate(id, places)
-  const raw = located ? await readSmall(located.file) : null
-  if (raw === null) throw new Error('bookmarks-unreadable')
-  return chromiumBookmarks(safeJson(raw))
+  const found = located ? await profileBookmarks(located.dir) : { found: false, bookmarks: [] }
+  if (!found.found) throw new Error('bookmarks-unreadable')
+  return found.bookmarks
 }
 
 const ChromiumNode = z.object({

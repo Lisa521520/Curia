@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
-import { browserApplicationId, browserDataRoot, CHROMIUM_BROWSERS, validBrowserProfileDir, type BrowserPlaces } from './browser-profiles'
+import { browserApplicationId, CHROMIUM_BROWSERS, chromiumBrowserDataDir, validBrowserProfileDir, type BrowserPlaces } from './browser-profiles'
 
 const run = promisify(execFile)
 const MAX_FILE_BYTES = 32 * 1024 * 1024
@@ -125,7 +125,6 @@ export async function defaultBrowserHomepage(application: string, places: Browse
   if (id === 'safari') return safariHomepage(places)
   if (id === 'firefox' || id === 'mozillafirefox') return firefoxHomepage(places)
   const browser = CHROMIUM_BROWSERS.find((browser) => browser.applications.includes(id))
-  const root = browserDataRoot(places)
-  const dir = browser?.dirs[places.platform]
-  return browser && root && dir ? chromiumHomepage(path.join(root, dir), browser.searchHomepage) : null
+  const userData = browser ? chromiumBrowserDataDir(browser, places) : null
+  return browser && userData ? chromiumHomepage(userData, browser.searchHomepage) : null
 }
