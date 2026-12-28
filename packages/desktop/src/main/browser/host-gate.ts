@@ -1,9 +1,29 @@
 import { randomUUID } from 'node:crypto'
-import type { CallbackResponse, WebRequestFilter } from 'electron'
-import { BROWSER_HOST_DECISION_WAIT_MS, isLocalHost, type BrowserNavigationOutcome } from '@antumi/protocol'
+import type { CallbackResponse, Session, WebRequestFilter } from 'electron'
+import { BROWSER_HOST_DECISION_WAIT_MS, browserHostOf, isLocalHost, type BrowserNavigationOutcome } from '@antumi/protocol'
 import type { Tab } from './tabs'
 
 export type HostCheck = { checkId: string; tabId: string; conversationId: string | null; host: string; url: string }
+
+// What a browser tab may use without asking: going fullscreen (Chromium still requires the page's
+// own gesture and Esc leaves it) and copying to the clipboard. Camera, microphone, screen capture,
+// location, notifications, clipboard reads, devices, files and storage stay refused.
+export const SAFE_BROWSER_PERMISSIONS: ReadonlySet<string> = new Set(['fullscreen', 'clipboard-sanitized-write'])
+
+export function browserPermissionAllowed(permission: string): boolean {
+  return SAFE_BROWSER_PERMISSIONS.has(permission)
+}
+
+// Electron's default session grants every permission request. Every session a browser tab runs in
+// installs this policy, including the plugin login sessions.
+export type BrowserPermissionSession = Pick<Session, 'setPermissionRequestHandler' | 'setPermissionCheckHandler'>
+
+export function applyBrowserPermissionPolicy(target: BrowserPermissionSession): void {
+  target.setPermissionRequestHandler((_contents, permission, callback) => {
+    callback(browserPermissionAllowed(permission))
+  })
+  target.setPermissionCheckHandler((_contents, permission) => browserPermissionAllowed(permission))
+}
 
 type GatedRequest = { url: string; resourceType: string; webContentsId?: number }
 export type GatedSession = {
@@ -24,6 +44,30 @@ export function gatedHost(request: Pick<GatedRequest, 'url' | 'resourceType'>): 
   return isLocalHost(url.hostname) ? null : url.hostname
 }
 
+// A conversation's tab may only load web pages. Chromium refuses file: navigation from a web page,
+// but the agent's own goto does not, and a data: document can wrap any site in an iframe. Keep both
+// out of a conversation's tabs; the user's own tab keeps its file:/data: pages (tools open them).
+// A blob: page comes from a page the tab already has; web apps use those for generated documents, so
+// they stay allowed, and core still refuses agent navigation to a blob: URL.
+export function navigationBlocked(request: Pick<GatedRequest, 'url' | 'resourceType'>, userOwned: boolean): boolean {
+  if (request.resourceType !== 'mainFrame' || userOwned) return false
+  let url: URL
+  try {
+    url = new URL(request.url)
+  } catch {
+    return false
+  }
+  if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'blob:') return false
+  return !(url.protocol === 'about:' && url.pathname === 'blank')
+}
+
+// A user may open a local HTML preview in its conversation's browser, which arrives as a non-web
+// URL; core's agent tools refuse those. Keep such a tab the user's own so the page and its links
+// load, while agent-created tabs stay on http(s).
+export function openedTabUserOwned(conversationId: string | null, url: string | undefined): boolean {
+  return conversationId === null || (url !== undefined && browserHostOf(url) === null)
+}
+
 // Holds every top-level navigation to a site outside local development until core says whether
 // the user allows it. One place for all of them: the agent's goto, a link the user clicks in the
 // live view, a redirect. Core keeps the policy; the gate only asks.
@@ -37,7 +81,7 @@ export class HostGate {
   private readonly sessions = new WeakSet<GatedSession>()
 
   constructor(
-    private readonly tabOf: (webContentsId: number) => Pick<Tab, 'id' | 'conversationId'> | null,
+    private readonly tabOf: (webContentsId: number) => Pick<Tab, 'id' | 'conversationId' | 'userOwned'> | null,
     private readonly ask: (check: HostCheck) => void
   ) {}
 
@@ -45,10 +89,25 @@ export class HostGate {
   install(session: GatedSession): void {
     if (this.sessions.has(session)) return
     this.sessions.add(session)
-    session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, (request, callback) => {
+    // <all_urls> also sees file: top-level loads; data: loads never reach the network stack, so
+    // core and browser-host refuse those before a page can be made.
+    session.webRequest.onBeforeRequest({ urls: ['<all_urls>'], types: ['mainFrame'] }, (request, callback) => {
+      if (request.resourceType !== 'mainFrame') {
+        callback({})
+        return
+      }
+      const tab = request.webContentsId !== undefined ? this.tabOf(request.webContentsId) : null
+      if (!tab) {
+        callback({})
+        return
+      }
+      if (navigationBlocked(request, tab.userOwned)) {
+        this.blocked.set(tab.id, 'denied')
+        callback({ cancel: true })
+        return
+      }
       const host = gatedHost(request)
-      const tab = host && request.webContentsId !== undefined ? this.tabOf(request.webContentsId) : null
-      if (!host || !tab) {
+      if (!host) {
         callback({})
         return
       }

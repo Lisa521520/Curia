@@ -65,6 +65,24 @@ describe('BrowserService', () => {
     await expect(service.click(CONV_A, opened.tab.id, { ref: 'e1' })).resolves.toMatchObject({ snapshot: 'clicked e1' })
   })
 
+  it('keeps a conversation\'s browser to http(s), while the user\'s own tab may open a local file', async () => {
+    const opened = await service.open(CONV_A, 'http://localhost:5173/')
+    const before = host.calls.length
+    for (const url of ['file:///C:/Users/me/.ssh/id_rsa', 'data:text/html,<iframe src="https://example.com">', 'blob:https://example.com/1', 'about:blank']) {
+      await expect(service.navigate(CONV_A, opened.tab.id, { url }), url).rejects.toMatchObject({ reason: 'browser-url-unsupported' })
+    }
+    await expect(service.open(CONV_A, 'file:///C:/Users/me/notes.html')).rejects.toMatchObject({ reason: 'browser-url-unsupported' })
+    expect(host.calls).toHaveLength(before)
+    expect(service.tabOf(opened.tab.id)?.url).toBe('http://localhost:5173/')
+    // The user's own tab is theirs: a file opened there needs no site allowance.
+    const panel = fakeConnection()
+    service.watchAll(panel)
+    const own = await service.newTab(panel, null, 'file:///C:/Users/me/notes.html')
+    expect(own).toMatchObject({ userOwned: true, conversationId: null, url: 'file:///C:/Users/me/notes.html' })
+    const moved = await service.userNavigate(panel, own.id, { url: 'file:///C:/Users/me/other.html' })
+    expect(moved.url).toBe('file:///C:/Users/me/other.html')
+  })
+
   it('asks the user about a site once per answer: once for allow, for the conversation for allowForSession', async () => {
     const opened = await service.open(CONV_A)
     const first = service.navigate(CONV_A, opened.tab.id, { url: 'https://example.com/' })

@@ -5,7 +5,8 @@ import type { WebContents } from 'electron'
 import { WebSocketServer, WebSocket } from 'ws'
 
 export type TabProxy = {
-  // Where Playwright connects (connectOverCDP); the token is in the path, known only to this process.
+  // Where Playwright connects (connectOverCDP): the ws URL itself, token included. Nothing else is
+  // told it, so a local client cannot read the token from an unauthenticated discovery route.
   endpoint: string
   close(): void
 }
@@ -72,9 +73,10 @@ export async function startTabProxy(webContents: WebContents): Promise<TabProxy>
 
   const server: Server = createServer((request, response) => {
     if (request.url === '/json/version' || request.url === '/json/version/') {
-      const { port } = addressOf(server)
+      // Unlike Chromium's own DevTools server there is no webSocketDebuggerUrl here: the token is
+      // known only to the proxy's owner, which already holds the full ws endpoint.
       response.setHeader('content-type', 'application/json')
-      response.end(JSON.stringify({ Browser: `Chrome/${process.versions.chrome}`, 'Protocol-Version': '1.3', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/devtools/browser/${token}` }))
+      response.end(JSON.stringify({ Browser: `Chrome/${process.versions.chrome}`, 'Protocol-Version': '1.3' }))
       return
     }
     response.statusCode = 404
@@ -118,7 +120,7 @@ export async function startTabProxy(webContents: WebContents): Promise<TabProxy>
   })
   let closed = false
   return {
-    endpoint: `http://127.0.0.1:${addressOf(server).port}`,
+    endpoint: `ws://127.0.0.1:${addressOf(server).port}/devtools/browser/${token}`,
     close: () => {
       if (closed) return
       closed = true

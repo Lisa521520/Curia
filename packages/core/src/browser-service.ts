@@ -490,6 +490,7 @@ export class BrowserService {
   }
 
   async open(conversationId: string, url?: string, viewport?: BrowserViewport | null): Promise<BrowserNavigation> {
+    if (url !== undefined && browserHostOf(url) === null) throw new Rejection('browser-url-unsupported', '浏览器只能打开 http:// 或 https:// 地址')
     const link = await this.ensureLink()
     const opened = await link.request('tabs.open', { conversationId, ...(viewport !== undefined ? { viewport } : {}) })
     this.tabs.set(opened.tab.id, opened.tab)
@@ -500,9 +501,12 @@ export class BrowserService {
   // was rather than on an error page. A viewport given holds the tab at it from here on.
   async navigate(conversationId: string, tabId: string, to: BrowserNavigateTo, viewport?: BrowserViewport | null): Promise<BrowserNavigation> {
     const link = await this.agentTab(conversationId, tabId)
+    const target = 'url' in to ? to.url : null
+    const hostName = target === null ? null : browserHostOf(target)
+    // The agent's browser reaches web pages only. file: and data: pages would read the machine or
+    // wrap a site the user has not allowed in an iframe, outside the site gate and its prompt.
+    if (target !== null && hostName === null) throw new Rejection('browser-url-unsupported', '浏览器只能打开 http:// 或 https:// 地址')
     return this.whileActing(conversationId, tabId, async () => {
-      const target = 'url' in to ? to.url : null
-      const hostName = target === null ? null : browserHostOf(target)
       if (hostName && target !== null) {
         const outcome = await this.permit(conversationId, tabId, hostName, target)
         if (outcome !== 'done') {

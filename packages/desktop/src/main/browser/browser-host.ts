@@ -7,7 +7,7 @@ import { BROWSER_HOST_PROTOCOL_VERSION, writePrivateJson, type BrowserHostResult
 import { BROWSER_VIEWPORT, normalizeBrowserUrl, type BrowserNavigateTo, type BrowserStatus, type BrowserViewport, type UiLocale } from '@antumi/protocol'
 import * as actions from './actions'
 import { HostError } from './host-error'
-import { HostGate } from './host-gate'
+import { applyBrowserPermissionPolicy, HostGate, navigationBlocked, openedTabUserOwned } from './host-gate'
 import { startHostServer, type HostServer } from './host-server'
 import { startTabProxy } from './tab-cdp-proxy'
 import { TabRegistry, type Tab } from './tabs'
@@ -42,6 +42,9 @@ const sessionAgents = new WeakMap<Session, Record<SiteUserAgent, string>>()
 function siteUserAgents(target: Session): Record<SiteUserAgent, string> {
   const known = sessionAgents.get(target)
   if (known) return known
+  // Every session browser tabs run in (the shared tab session and each plugin's login session)
+  // comes through here; Electron otherwise grants every permission a page asks for.
+  applyBrowserPermissionPolicy(target)
   const own = target.getUserAgent()
   const agents = { own, chrome: chromeUserAgent(own, process.versions.chrome), android: mobileUserAgent(process.versions.chrome, true) }
   sessionAgents.set(target, agents)
@@ -257,6 +260,11 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
         slot.setViewport(tab.id, next)
       }
     }, viewport, userOwned, options.newTab ?? false, options.userFocus ?? false)
+    // Playwright's goto bypasses Chromium's own file:/data: block; core refuses those for the agent
+    // first, and this keeps a page-initiated load in a conversation's tab inside web schemes too.
+    contents.on('will-navigate', (event, url) => {
+      if (navigationBlocked({ url, resourceType: 'mainFrame' }, tab.userOwned)) event.preventDefault()
+    })
     captures.set(tab.id, capture)
     views.set(tab.id, view)
     if (partition !== PARTITION) pluginPartitions.set(tab.id, partition)
@@ -456,7 +464,10 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
     'tabs.open': async ({ conversationId, url, viewport }) => {
       // A tab the user starts with no address is a new tab: its start page stands in until a page loads.
       // A conversation's tab opens behind the panel's current one; a user's tab is taken to by the panel.
-      const tab = await open(conversationId ?? null, viewport ?? null, conversationId == null, PARTITION, { newTab: conversationId == null && !url })
+      // A user also opens a local HTML preview in its conversation's browser ("open in browser"),
+      // which arrives here as a non-web URL; core's agent tools refuse those. Keep such a tab the
+      // user's own so the local page may load and its links work; agent-created tabs stay on http(s).
+      const tab = await open(conversationId ?? null, viewport ?? null, openedTabUserOwned(conversationId ?? null, url), PARTITION, { newTab: conversationId == null && !url })
       if (!url) return { tab: registry.describe(tab), outcome: 'done', snapshot: null }
       return keepAwake(tab.id, () => goto(tab, { url }))
     },
