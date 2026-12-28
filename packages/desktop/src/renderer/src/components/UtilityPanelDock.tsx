@@ -257,12 +257,9 @@ function StackedPanelSeparator({ ratio, close, upperPanel, lowerPanel, onRatioCh
 
 // The top edge of a lone tool: pulling it up takes the workspace, pulling it down dismisses the
 // page, and when the tool already covers the workspace the first pull restores it instead.
-function DockGrip({ panel, maximized, settled, onPreview, onRelease, onToggle }: {
+function DockGrip({ panel, maximized, onPreview, onRelease, onToggle }: {
   panel: UtilityPanelKind
   maximized: boolean
-  // False while the page is still replacing a stacked neighbor or a maximize started from a stack
-  // is settling: the handle stays out of the layout and inert until there is room for it.
-  settled: boolean
   onPreview: (pull: DockPull | null) => void
   onRelease: (intent: DockPullIntent | null, target: { panel: UtilityPanelKind; maximized: boolean }) => void
   onToggle: () => void
@@ -299,7 +296,6 @@ function DockGrip({ panel, maximized, settled, onPreview, onRelease, onToggle }:
     <div
       className="utility-dock-grip"
       data-dragging={dragging || undefined}
-      data-settled={settled || undefined}
       role="separator"
       aria-orientation="horizontal"
       aria-label={maximized
@@ -308,19 +304,16 @@ function DockGrip({ panel, maximized, settled, onPreview, onRelease, onToggle }:
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={maximized ? 100 : 0}
-      aria-hidden={!settled || undefined}
-      inert={!settled || undefined}
-      tabIndex={settled ? 0 : -1}
+      tabIndex={0}
       onKeyDown={(event) => {
-        if (!settled) return
         if ((event.key === 'ArrowUp' && !maximized) || (event.key === 'ArrowDown' && maximized)) {
           event.preventDefault()
           onToggle()
         }
       }}
-      onDoubleClick={() => { if (settled) onToggle() }}
+      onDoubleClick={onToggle}
       onPointerDown={(event) => {
-        if (!settled || event.button !== 0) return
+        if (event.button !== 0) return
         event.preventDefault()
         event.currentTarget.setPointerCapture(event.pointerId)
         drag.current = { pointerId: event.pointerId, startY: event.clientY, panel, maximized }
@@ -403,11 +396,6 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
   const stacked = layoutOrder.length > 1
   const singlePanel = visibleOrder.length === 1 ? visibleOrder[0] : null
   const covering = Boolean(maximized) || coveringWorkspace
-  // A handle only takes its 12px once the page has the dock to itself: during a stacked exit or a
-  // maximize started from a stack, the remaining tool fills the dock first and the handle slides in.
-  const gripSettled = singlePanel !== null
-    && renderedOrder.every((panel) => open[panel])
-    && !(openOrder.length > 1 && Boolean(maximized) && settled !== maximized)
   const setStackPreview = (next: StackedPanelDrag | null) => {
     setStackDrag(next)
     // Remember only a legal split, so letting go between the floor and the collapse distance
@@ -626,7 +614,6 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
           <DockGrip
             panel={singlePanel}
             maximized={Boolean(maximized)}
-            settled={gripSettled}
             onPreview={setSheetDrag}
             onRelease={releaseSheet}
             onToggle={() => { if (maximized) restoreUtilityPanels(); else maximizeUtilityPanel(singlePanel) }}
@@ -640,7 +627,7 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
           const basis = visible
             ? stacked
               ? `calc((100% - var(--stacked-panel-separator-size)) * ${fraction})`
-              : gripSettled ? 'calc(100% - var(--utility-grip-size))' : '100%'
+              : '100%'
             : '0px'
           const slotStyle: CSSProperties & { '--utility-slot-basis': string } = { '--utility-slot-basis': basis, minWidth: contentWidth }
           return <Fragment key={panel}>
