@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { applyActiveAgentProxy, blankProxyUnset, refreshActiveAgentProxy } from './agent-proxy'
-import type { ChatCommand, ChatReference, AgentProfile, FileRewind, SkillRef, WorkFailureNotice } from '@antumi/protocol'
+import type { ChatCommand, ChatReference, AgentProfile, FileRewind, SkillRef, WorkFailureNotice, TaskStatus } from '@antumi/protocol'
 import { agentCliAccess } from './agent-cli-access'
 import { limitChatPage } from './chat-page-limit'
 import { createHash, randomUUID } from 'node:crypto'
@@ -198,6 +198,7 @@ export class ConversationService {
   private delegationDelivery: {
     status(id: string): Conversation['delegationDelivery']
     resolve(id: string, batchId: string, action: 'retry' | 'markHandled'): Promise<void>
+    tick(): void
   } | null = null
   setDelegationDelivery(delivery: NonNullable<ConversationService['delegationDelivery']>): void { this.delegationDelivery = delivery }
   async resolveDelegationDelivery(id: string, batchId: string, action: 'retry' | 'markHandled'): Promise<void> {
@@ -206,6 +207,21 @@ export class ConversationService {
     await this.delegationDelivery.resolve(id, batchId, action)
   }
   refreshDelegation(id: string): void { const conversation = this.store.get(id); if (conversation) this.changed(conversation) }
+  // A task's chat is driven from its task: set by TaskService, for the guard below and for results
+  // held while the task could not take them.
+  private taskStatusReader: ((id: string) => TaskStatus | null) | null = null
+  setTaskStatusReader(reader: (id: string) => TaskStatus | null): void { this.taskStatusReader = reader }
+  // Delegated results wake a task's chat as a message does (TaskService.checkChatSend): only while
+  // the task is running, or pending and still planning. Otherwise they wait for the task to go on.
+  delegationWakeBlocked(id: string): boolean {
+    const conversation = this.store.get(id)
+    if (!conversation?.taskId || !this.taskStatusReader) return false
+    const status = this.taskStatusReader(conversation.taskId)
+    if (status === null) return true
+    return status === 'running' ? false : status === 'pending' ? !conversation.planOnly : true
+  }
+  // A task changed phase: results held while it could not take them go once it can.
+  taskStatusChanged(_taskId: string): void { this.delegationDelivery?.tick() }
   private delegationAvailable: ((id: string) => boolean) | null = null
   setDelegationAvailable(available: (id: string) => boolean): void { this.delegationAvailable = available }
   private callCleanup: ((id: string) => Promise<void>) | null = null

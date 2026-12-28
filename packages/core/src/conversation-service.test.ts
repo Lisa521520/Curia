@@ -73,10 +73,10 @@ describe('ConversationService', () => {
     notify() {}, onClose: () => () => {}
   }
 
-  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService, slim = false, optional: { todos?: TodoStore; routines?: RoutineService } = {}) {
+  function chatRpc(limits: UsageLimitResumes, profiles?: AgentProfileService, slim = false, optional: { todos?: TodoStore; routines?: RoutineService; taskService?: TaskService } = {}) {
     const worktreesRoot = path.join(root, 'worktrees')
     const attachments = attachmentsAt(root)
-    const taskService = new TaskService(tasks, projects, worktreesRoot, () => {}, attachments)
+    const taskService = optional.taskService ?? new TaskService(tasks, projects, worktreesRoot, () => {}, attachments)
     const worktrees = new WorktreeService(worktreesRoot, taskService, () => {})
     const sources = slim ? undefined : new SourceService([], undefined!, undefined!, undefined!, taskService, tasks, attachments, undefined!)
     return createRpcHandlers(taskService, service, projects, favorites,
@@ -981,12 +981,116 @@ describe('ConversationService', () => {
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'crash-queue', held: true }] })
   })
 
+  it('keeps the queue of an agent that exited cleanly with a message still waiting', async () => {
+    const first = await service.create('claude', [])
+    daemon.reply = () => {}
+    await service.send(first.id, 'first')
+    await service.send(first.id, 'queued before a clean exit', [], true, false, 'clean-queue')
+    daemon.exit(first.sessionId!, 0)
+    await settle()
+    expect(service.get(first.id).sessionId).toBeNull()
+    await service.continue(first.id)
+    expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'clean-queue', held: true }] })
+  })
+
   it('leaves nothing to restore after a clean exit', async () => {
     const first = await service.create('claude', [])
     daemon.exit(first.sessionId!, 0)
     await settle()
     await service.continue(first.id)
     expect(service.chatPage(first.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [] })
+  })
+
+  it.each(['review', 'done'] as const)('goes on with the task before releasing a held queued message (%s)', async (finished) => {
+    await withLimits(async (limits) => {
+      const repo = realpathSync(root)
+      const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+      const task = taskService.create({ title: 'Queued task', agent: 'claude', repos: [repo] })
+      const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: false, session: 'new' })
+      const rpc = chatRpc(limits, undefined, false, { taskService })
+      tasks.update(task.id, { status: 'running' })
+      daemon.reply = () => {}
+      await service.send(chat.id, 'first')
+      await service.send(chat.id, 'held message', [], true, false, 'held-message')
+      daemon.emit(service.get(chat.id).sessionId!, { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'broke', terminal_reason: 'error', duration_ms: 5 })
+      await settle()
+      const stage = service.stages(chat.id).at(-1)!
+      expect(service.stageChatItems(chat.id, stage.id).findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'held-message', held: true }] })
+      taskService.submit(task.id)
+      if (finished === 'done') taskService.move(task.id, 'done')
+      expect(taskService.get(task.id).status).toBe(finished)
+
+      const writes = daemon.writes.length
+      await rpc['conversations.sendQueued']({ id: chat.id, ref: 'held-message' }, connection)
+
+      expect(taskService.get(task.id).status).toBe('running')
+      await expect.poll(() => daemon.writes.slice(writes).some(({ frame }) => JSON.stringify(frame).includes('held message'))).toBe(true)
+    })
+  })
+
+  it('holds delegated results for a task chat that cannot take a message, and frees them when the task moves on', async () => {
+    const repo = realpathSync(root)
+    const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+    const task = taskService.create({ title: 'Wake guard', agent: 'claude', repos: [repo] })
+    const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: true, session: 'new' })
+    expect(service.delegationWakeBlocked(chat.id)).toBe(false)
+    tasks.update(task.id, { status: 'running' })
+    expect(service.delegationWakeBlocked(chat.id)).toBe(false)
+    tasks.update(task.id, { status: 'review' })
+    expect(service.delegationWakeBlocked(chat.id)).toBe(true)
+    tasks.update(task.id, { status: 'done' })
+    expect(service.delegationWakeBlocked(chat.id)).toBe(true)
+    tasks.update(task.id, { status: 'abandoned' })
+    expect(service.delegationWakeBlocked(chat.id)).toBe(true)
+    const free = await service.create('claude', [], false, { deferStart: true })
+    expect(service.delegationWakeBlocked(free.id)).toBe(false)
+  })
+
+  it('refuses releasing a message that is not waiting before waking a finished task', async () => {
+    await withLimits(async (limits) => {
+      const repo = realpathSync(root)
+      const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+      const task = taskService.create({ title: 'Finished task', agent: 'claude', repos: [repo] })
+      const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: false, session: 'new' })
+      const rpc = chatRpc(limits, undefined, false, { taskService })
+      tasks.update(task.id, { status: 'running' })
+      taskService.submit(task.id)
+      expect(taskService.get(task.id).status).toBe('review')
+
+      expect(() => rpc['conversations.sendQueued']({ id: chat.id, ref: 'missing' }, connection)).toThrow(expect.objectContaining({ reason: 'chat-nothing-queued' }))
+      expect(taskService.get(task.id).status).toBe('review')
+    })
+  })
+
+  it('does not reopen a running task to release a message when its chat is not live', async () => {
+    await withLimits(async (limits) => {
+      const repo = realpathSync(root)
+      const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+      const task = taskService.create({ title: 'Running task', agent: 'claude', repos: [repo] })
+      const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: false, session: 'new' })
+      const rpc = chatRpc(limits, undefined, false, { taskService })
+      tasks.update(task.id, { status: 'running' })
+      daemon.reply = () => {}
+      await service.send(chat.id, 'first')
+      await service.send(chat.id, 'queued while running', [], true, false, 'running-queued')
+      daemon.exit(service.get(chat.id).sessionId!, 0)
+      await settle()
+      expect(service.chatPage(chat.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [{ ref: 'running-queued', held: true }] })
+
+      const resume = vi.spyOn(taskService, 'resumeChat')
+      await expect(rpc['conversations.sendQueued']({ id: chat.id, ref: 'running-queued' }, connection)).rejects.toMatchObject({ reason: 'chat-not-running' })
+      expect(resume).not.toHaveBeenCalled()
+      expect(taskService.get(task.id).status).toBe('running')
+    })
+  })
+
+  it('wakes delegated result delivery when a task changes phase', async () => {
+    let ticks = 0
+    service.setDelegationDelivery({ status: () => null, resolve: async () => {}, tick: () => { ticks += 1 } })
+    const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+    const task = taskService.create({ title: 'Phase', agent: 'claude', repos: [realpathSync(root)] })
+    taskService.move(task.id, 'done')
+    expect(ticks).toBe(1)
   })
 
   it.each(['continue', 'reconcile', 'task'] as const)('resumes a partially migrated queue without duplicates (%s)', async (retry) => {

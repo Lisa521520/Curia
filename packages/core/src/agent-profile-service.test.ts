@@ -1216,6 +1216,22 @@ describe('reusable agent roles and delegated work', () => {
       expect(back).toContain('Review the reminder change')
     })
 
+    it('does not report an earlier attempt’s reply when a resumed call ends without one', async () => {
+      const call = await profiles.dispatch(parentId, reviewer.id, 'Inspect the module')
+      await waitFor(() => store.call(call.id).state === 'running')
+      complete(chats.get(call.conversationId).sessionId!, 'first attempt partial answer', true)
+      await waitFor(() => store.call(call.id).state === 'failed')
+
+      await profiles.resume(parentId, call.id, 'try again')
+      await waitFor(() => store.call(call.id).state === 'running')
+      const session = chats.get(call.conversationId).sessionId!
+      // A completed turn that said nothing: not a result, and not the failed attempt's reply.
+      daemon.emit(session, { type: 'result', subtype: 'success', is_error: false, result: '', duration_ms: 5 })
+
+      await waitFor(() => store.call(call.id).state === 'failed')
+      expect(store.call(call.id)).toMatchObject({ state: 'failed', result: null, error: '没有返回结果' })
+    })
+
     it('goes on after a cancel, and not with one done, never started, taken up too often, or editing past a read-only caller', async () => {
       const call = await profiles.dispatch(parentId, reviewer.id, 'Inspect the module')
       await waitFor(() => store.call(call.id).state === 'running')

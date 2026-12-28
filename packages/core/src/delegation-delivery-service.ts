@@ -21,7 +21,7 @@ const Batch = z.object({
   blocked: z.enum(['paused', 'uncertain']).nullable().default(null), reason: z.string().nullable().default(null)
 })
 type Batch = z.infer<typeof Batch>
-type Chats = Pick<ConversationService, 'get' | 'turnOver' | 'capacityAvailable' | 'resumeDelegation' | 'send' | 'delegationReceipt' | 'agentIdle' | 'awaitingMessage' | 'stop'>
+type Chats = Pick<ConversationService, 'get' | 'turnOver' | 'capacityAvailable' | 'resumeDelegation' | 'send' | 'delegationReceipt' | 'agentIdle' | 'awaitingMessage' | 'stop'> & { delegationWakeBlocked?(id: string): boolean }
 
 const RETRY_DELAYS = [2_000, 10_000, 30_000] as const
 const WAIT_FOR_CHANGE = new Set(['chat-busy', 'chat-starting', 'conversation-running', 'agent-call-writing', 'agent-capacity', 'core-stopping'])
@@ -163,6 +163,10 @@ export class DelegationDeliveryService {
       this.tick()
       return
     }
+    // A task's chat is driven from its task: a result does not wake one that is not running (or
+    // still planning), and waits for the task to go on rather than being lost. Cleanup above still
+    // runs, so a finished task does not keep an agent that was woken for a now-gone message.
+    if (this.chats.delegationWakeBlocked?.(parentId)) return
     if (saved?.blocked === 'paused' || !this.chats.capacityAvailable(parent.agent, parentId)) return
     const batch = saved
       ? { ...saved, entries: pending, text: textOf(pending), blocked: null }

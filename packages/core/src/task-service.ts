@@ -76,7 +76,7 @@ export type BranchNamer = (agent: AgentKind, title: string, modelProvider: strin
 const SLUG_WAIT_MS = 10_000
 
 // What a task needs of its chat.
-export type TaskConversations = Pick<ConversationService, 'startForTask' | 'send' | 'markUnattended' | 'savePlan' | 'stopForTask' | 'deleteForTask' | 'get' | 'runUsage' | 'capacityAvailable' | 'validateStartOptions' | 'pickedProvider' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'prepareInvestigationHandoff' | 'publishTaskConversation' | 'sourceDeliveryReceipt' | 'takeDeferredOpening' | 'sentRef'>>
+export type TaskConversations = Pick<ConversationService, 'startForTask' | 'send' | 'markUnattended' | 'savePlan' | 'stopForTask' | 'deleteForTask' | 'get' | 'runUsage' | 'capacityAvailable' | 'validateStartOptions' | 'pickedProvider' | 'unattendedStartMode'> & Partial<Pick<ConversationService, 'prepareInvestigationHandoff' | 'publishTaskConversation' | 'sourceDeliveryReceipt' | 'takeDeferredOpening' | 'sentRef' | 'setTaskStatusReader' | 'taskStatusChanged'>>
 
 export type TaskSquads = {
   preparing(id: string): boolean
@@ -275,6 +275,8 @@ export class TaskService {
     private readonly runs: AgentRunStore | null = null
   ) {
     this.roots = worktreeRoots(worktreesRoot)
+    // Delegated results are held for a task that is not running; the chat side asks this store.
+    this.chats?.setTaskStatusReader?.((id) => this.store.get(id)?.status ?? null)
   }
 
   // The root a task's worktrees and planning checkouts go under: where it has any already.
@@ -1365,6 +1367,9 @@ export class TaskService {
     if (before && before.status !== after.status) {
       try { this.statusListener?.(before, after) } catch (error) {
         console.error('[antumi-core] a status listener failed:', error instanceof Error ? error.message : error)
+      }
+      try { this.chats?.taskStatusChanged?.(id) } catch (error) {
+        console.error('[antumi-core] telling delegation delivery of a task change failed:', error instanceof Error ? error.message : error)
       }
     }
     return after

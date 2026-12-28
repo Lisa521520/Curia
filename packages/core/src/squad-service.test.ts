@@ -19,6 +19,7 @@ import { SquadStore } from './squad-store'
 import { TaskService } from './task-service'
 import { TaskStore } from './task-store'
 import { WorktreeSetup } from './worktree-setup'
+import { Rejection } from './rejection'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 describe('squad execution', () => {
@@ -1048,6 +1049,24 @@ describe('squad execution', () => {
     await squads.control(current().id, 'resume')
     expect(current().state).toBe('running')
     expect(chats.get(leaderId()).workspaceReadOnly).toBe(true)
+  })
+
+  it('keeps a cancelled team paused until teardown finishes, so a failed cancel can be retried', async () => {
+    await start(); await dispatch(id(2)); await releaseLeader()
+    const memberConversationId = current().works[0]!.conversationId!
+    const stop = vi.spyOn(chats, 'stop').mockRejectedValueOnce(new Rejection('chat-stop-timeout'))
+    await expect(service.cancel(taskId, undefined)).rejects.toMatchObject({ reason: 'chat-stop-timeout' })
+    expect(current()).toMatchObject({ state: 'paused' })
+    expect(service.get(taskId).status).toBe('running')
+    expect(current().works.some((work) => work.state === 'running')).toBe(true)
+    expect(chats.get(memberConversationId).sessionId).not.toBeNull()
+
+    stop.mockRestore()
+    await service.cancel(taskId, undefined)
+    expect(service.get(taskId).status).toBe('abandoned')
+    expect(current().state).toBe('cancelled')
+    expect(current().works.every((work) => work.state === 'cancelled')).toBe(true)
+    expect(chats.get(memberConversationId).sessionId).toBeNull()
   })
 
   it('switches the mode of develop work under way and to come, leaving the leader and readers read-only', async () => {

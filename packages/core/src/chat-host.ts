@@ -450,8 +450,9 @@ export class ChatHost {
   restoreQueue(conversationId: string, previous: ChatStage): void {
     const source = ChatLog.of(this.sessionsRoot, previous.conversationId, previous.stageId)
     const records = source.read().records
-    // A stage that lost its session, or whose agent crashed, leaves its queue unsent; held, it waits for the user.
-    if (!records.some((record) => record.dir === 'note' && record.id?.startsWith('send-failed:') || record.dir === 'exit' && record.code !== 0)) return
+    // Any queue entry the previous stage did not send (a failed or interrupted turn, or an agent
+    // that exited before it went out) waits for the user in the stage replacing it, however the
+    // stage ended; the delivery evidence below leaves out what it sent or the user dropped.
     const live = this.running(conversationId)
     const state = this.items(previous).find((item) => item.kind === 'state')
     const targetRecords = live.log.read().records

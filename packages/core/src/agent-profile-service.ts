@@ -616,11 +616,17 @@ export class AgentProfileService {
       // The user's message into its turn may yet run on as one more turn: that one's end is the call's.
       if (this.chats.steerUnsettled(child.id)) continue
       const items = this.chats.chatPage(child.id).items
-      const at = items.findIndex((item) => item.id === `u:${refOf(call)}`)
+      const ref = refOf(call)
+      const at = items.findIndex((item) => item.id === `u:${ref}`)
       const sent = at >= 0
       const ended = sent ? items.slice(at + 1).findLast((item) => item.kind === 'turn') : null
       if (ended?.kind === 'turn') {
-        const result = this.chats.messages(child.id).findLast((message) => message.role === 'assistant' && message.complete)?.text ?? ''
+        // Only what this go's own prompt was answered with: an earlier go's reply is not its result,
+        // even when this one ended without a final message.
+        const messages = this.chats.messages(child.id)
+        const prompt = messages.findLastIndex((message) => message.role === 'user' && message.eventKey === `chat:${ref}:user`)
+        const recorded = prompt >= 0 ? messages.slice(prompt + 1).findLast((message) => message.role === 'assistant' && message.complete)?.text : undefined
+        const result = recorded ?? items.slice(at + 1, items.indexOf(ended)).flatMap((item) => item.kind === 'assistant' ? [item.text] : []).join('\n\n')
         // The member's own leftovers go with it; its result may still speak of them as running.
         const left = backgroundWork(items)
         await this.stopChild(call)

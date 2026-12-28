@@ -953,12 +953,36 @@ export function createRpcHandlers(
     'conversations.cancelQueued': ({ id, ref, requireQueued }) => { notChannel(id); conversations.cancelQueued(id, ref, requireQueued); return OK },
     'conversations.sendQueued': ({ id, ref, now }, connection) => {
       notChannel(id)
+      const waiting = (): boolean => {
+        const state = conversations.chatPage(id).items.findLast((item) => item.kind === 'state')
+        return state?.kind === 'state' && state.queue.some((entry) => ref === undefined || entry.ref === ref)
+      }
+      // Nothing waiting is refused before a task is woken for it: a stale click must not move a
+      // finished task back to running.
+      if (!waiting()) throw new Rejection('chat-nothing-queued', 'no message is waiting')
+      const { taskId } = conversations.get(id)
+      // Releasing a held message goes on with a task as any message does: its task has to be
+      // running again (a planning task keeps planning) before the message reaches its agent.
+      if (taskId) service.checkResumeChat(taskId, id)
       if (connection.mobile) {
         taskChatReadyForPhone(id)
         profiles?.guardUser(id, true)
         squads?.guardUser(id, true)
       }
-      return userSent(id, async () => { await conversations.sendQueued(id, ref, now); return OK })
+      return userSent(id, async () => {
+        if (taskId && !connection.mobile) {
+          service.checkResumeChat(taskId, id)
+          // A running task with no live chat (a paused team, say) must be resumed by the user from
+          // the task, not quietly restarted by releasing a queued message. Only a task that is no
+          // longer running is reopened here, as sending it a message would.
+          if (service.get(taskId).status !== 'running') {
+            if (!waiting()) throw new Rejection('chat-nothing-queued', 'no message is waiting')
+            await service.resumeChat(taskId, undefined, true)
+          }
+        }
+        await conversations.sendQueued(id, ref, now)
+        return OK
+      })
     },
     'conversations.setUsageLimitAutoContinue': ({ id, stageId, itemId, autoContinue }) => { notChannel(id);
       if (autoContinue) sources?.automatic?.takeover(id)

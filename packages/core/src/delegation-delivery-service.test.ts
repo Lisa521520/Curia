@@ -15,7 +15,7 @@ describe('durable delegation result delivery', () => {
   let tasks: TaskStore
   let delivery: DelegationDeliveryService
   let parent: Conversation
-  let chats: Pick<ConversationService, 'get' | 'turnOver' | 'capacityAvailable' | 'resumeDelegation' | 'send' | 'delegationReceipt' | 'agentIdle' | 'awaitingMessage' | 'stop'>
+  let chats: Pick<ConversationService, 'get' | 'turnOver' | 'capacityAvailable' | 'resumeDelegation' | 'send' | 'delegationReceipt' | 'agentIdle' | 'awaitingMessage' | 'stop'> & { delegationWakeBlocked?: (id: string) => boolean }
   let now: number
   let entries: DelegationEntry[]
   let acknowledgeFails: boolean
@@ -115,6 +115,29 @@ describe('durable delegation result delivery', () => {
     expect(accepted.size).toBe(0)
     delivery.register(source('agent')); delivery.tick()
     await expect.poll(() => accepted.size).toBe(1)
+  })
+  it('holds results while a task parent cannot take them, then delivers once it can', async () => {
+    let blocked = true
+    parent.sessionId = null
+    const resume = vi.fn(async () => parent)
+    chats.resumeDelegation = resume
+    chats.delegationWakeBlocked = () => blocked
+    entries = [result('agent')]
+    delivery.tick()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(accepted.size).toBe(0)
+    expect(resume).not.toHaveBeenCalled()
+    blocked = false
+    delivery.tick()
+    await expect.poll(() => accepted.size).toBe(1)
+    expect(resume).toHaveBeenCalledTimes(1)
+  })
+  it('still stops an agent woken for a message when the task can no longer take results', async () => {
+    delivery.register({ ...source('agent'), active: () => true })
+    chats.delegationWakeBlocked = () => true
+    entries = []
+    delivery.tick()
+    await expect.poll(() => vi.mocked(chats.stop).mock.calls.length).toBe(1)
   })
   it('lets an idle caller go while its members work, unless it was woken for a message not yet sent', async () => {
     delivery.register({ ...source('agent'), active: () => true })

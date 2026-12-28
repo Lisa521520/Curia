@@ -459,7 +459,9 @@ export class SquadService {
   private async stopRun(id: string, cancel: boolean): Promise<void> {
     await this.serially(id, async () => {
       const run = this.store.run(id)
-      this.announce(this.store.patchRun(id, { delivery: null, state: cancel ? 'cancelled' : 'paused', summary: null }))
+      // Keep the run non-terminal until its processes are really stopped: a cancel whose teardown
+      // fails leaves it paused, so trying again still stops what was left. A pause ends paused.
+      this.announce(this.store.patchRun(id, { delivery: null, state: 'paused', summary: null }))
       const task = this.tasks.get(run.taskId)
       const pending = this.pendingRuns.get(run.taskId)
       const chat = (conversationId: string): Conversation | undefined => {
@@ -489,6 +491,7 @@ export class SquadService {
         await this.stopTerminals(conversationId)
       }
       this.announce(this.store.patchRun(id, { works: this.store.run(id).works.map((work) => squadWorkOpen(work) ? { ...work, state: 'cancelled', error: '用户停止了团队', updatedAt: Date.now() } : work) }))
+      if (cancel) this.announce(this.store.patchRun(id, { state: 'cancelled' }))
     })
   }
   async remove(taskId: string): Promise<void> {
@@ -572,17 +575,21 @@ export class SquadService {
       if (conversation.chat?.turn === 'running') continue
       // The user's message into its turn may yet run on as one more turn: that one's end is the work's.
       if (this.chats.steerUnsettled(work.conversationId)) continue
-      const sent = items.some((item) => item.id === `u:${refOf(work)}`)
+      const ref = refOf(work)
+      const sent = items.some((item) => item.id === `u:${ref}`)
       if (!sent && conversation.sessionId) {
         const context = await this.tasks.squadContext(run.taskId)
         const member = run.squad.members.find((each) => each.id === work.memberId)!
-        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text, member.id === run.squad.leaderId), [], false, false, refOf(work))
+        await this.chats.send(conversation.id, squadMemberPrompt(this.tasks.get(run.taskId), member, work, context.text, member.id === run.squad.leaderId), [], false, false, ref)
         continue
       }
       const ended = items.findLast((item) => item.kind === 'turn')
       if (ended?.kind === 'turn') {
-        const start = items.findIndex((item) => item.id === `u:${refOf(work)}`)
-        const recorded = this.chats.messages(work.conversationId).findLast((message) => message.role === 'assistant' && message.complete)
+        const start = items.findIndex((item) => item.id === `u:${ref}`)
+        // Only what this work's own prompt was answered with, not an earlier turn in the conversation.
+        const messages = this.chats.messages(work.conversationId)
+        const prompt = messages.findLastIndex((message) => message.role === 'user' && message.eventKey === `chat:${ref}:user`)
+        const recorded = prompt >= 0 ? messages.slice(prompt + 1).findLast((message) => message.role === 'assistant' && message.complete) : undefined
         const result = recorded?.text ?? items.slice(start + 1, items.indexOf(ended)).flatMap((item) => item.kind === 'assistant' ? [item.text] : []).join('\n\n')
         await this.stopConversation(work.conversationId)
         const text = result.trim() || null
