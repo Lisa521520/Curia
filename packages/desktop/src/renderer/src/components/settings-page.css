@@ -296,6 +296,11 @@
 .settings .settings-row-text { overflow-wrap: anywhere; }
 .settings .settings-inner[hidden] { display: none; }
 .settings .settings-search { width: 100%; min-width: 0; color: var(--text); background: var(--fill); border: 1px solid var(--border-2); border-radius: var(--radius-sm); padding: 6px 10px; font: inherit; font-size: var(--ui-control-size); }
+/* Over a translucent sidebar or a backdrop the palette hairline is lighter than the glass and reads
+   as a white outline; use the ink hairline that the frame's own edge uses instead. */
+:root:is([data-translucent-sidebar], [data-backdrop]) .settings .settings-search {
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+}
 .settings .settings-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .settings .settings-row-label { font-size: var(--settings-body); font-weight: 500; line-height: 1.45; }
 .settings .settings-row-description { margin: 3px 0 0; max-width: 66ch; font-size: var(--settings-secondary); line-height: 1.55; font-weight: 400; color: var(--text-muted); }
