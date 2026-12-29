@@ -8,7 +8,7 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 969 modified, 498 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 969 modified, 502 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
 ## Modified for Curia — M (969)
 
@@ -984,7 +984,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (498)
+## Added for Curia — A (502)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1072,6 +1072,8 @@ A packages/desktop/src/main/wsl/wsl-folder-browser.test.ts
 A packages/desktop/src/main/wsl/wsl-folder-browser.ts
 A packages/desktop/src/main/wsl/wsl-folder-picker.test.ts
 A packages/desktop/src/main/wsl/wsl-folder-picker.ts
+A packages/desktop/src/renderer/public/boot-early.js
+A packages/desktop/src/renderer/public/boot.css
 A packages/desktop/src/renderer/public/licenses/model-brands.txt
 A packages/desktop/src/renderer/public/licenses/spreadsheet-formatter.txt
 A packages/desktop/src/renderer/src/agent-avatar-assignment.test.ts
@@ -1442,6 +1444,8 @@ A packages/desktop/src/renderer/src/session-bell.test.ts
 A packages/desktop/src/renderer/src/session-bell.ts
 A packages/desktop/src/renderer/src/sidebar-material-transition.test.ts
 A packages/desktop/src/renderer/src/sidebar-material-transition.ts
+A packages/desktop/src/renderer/src/startup-screen.test.ts
+A packages/desktop/src/renderer/src/startup-screen.ts
 A packages/desktop/src/renderer/src/task-launch-provider.test.ts
 A packages/desktop/src/renderer/src/task-launch-provider.ts
 A packages/desktop/src/renderer/src/team-avatar-library.test.ts

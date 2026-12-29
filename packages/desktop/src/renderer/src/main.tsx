@@ -31,6 +31,7 @@ import { startUnsavedEditRetries } from './unsaved-edits'
 import { startUiLanguage } from './language'
 import { startWorktreeUpdates } from './worktree-store'
 import { startTooltipLayer } from './tooltip-layer'
+import { removeStartupScreen, startStartupScreen } from './startup-screen'
 
 // The card of waiting requests (main's request-popup.ts) is this page too, with only what it needs:
 // the main window alone tells the user things, counts on the dock and keeps worktrees current.
@@ -41,6 +42,7 @@ const windowsCaption = !popup && !panelKind && !settingsPreview && window.antumi
 if (windowsCaption) document.documentElement.dataset.windowsCaption = ''
 if (settingsPreview) useCore.setState({ settingsOpen: true, settingsSection: 'model-providers' })
 if (window.antumi?.platform) document.documentElement.dataset.platform = window.antumi.platform
+if (popup || panelKind || settingsPreview) removeStartupScreen()
 
 // Critical errors go to main's renderer.log so a crash leaves something to diagnose.
 window.addEventListener('error', (event) => logRendererError(`window error: ${event.message} at ${event.filename}:${event.lineno}`))
@@ -67,6 +69,7 @@ if (settingsPreview) {
   startAppearance()
   startCodeFont()
 } else {
+  startStartupScreen()
   startCoreConnection()
   startAppearance()
   startCodeFont()

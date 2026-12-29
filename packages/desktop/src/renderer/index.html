@@ -5,8 +5,44 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Curia</title>
+    <style>html[data-booting]{background:var(--bg,#eff5f2)}html[data-booting][data-boot-theme='dark']{background:var(--bg,#181818)}</style>
+    <script src="./boot-early.js"></script>
+    <link rel="stylesheet" href="./boot.css" />
   </head>
   <body>
+    <div id="boot" class="boot-screen" role="status" aria-label="正在加载 Curia">
+      <div class="boot-layout" aria-hidden="true">
+        <aside class="boot-side">
+          <span class="boot-bar boot-bar-top boot-anim" style="--i: 0"></span>
+          <div class="boot-groups">
+            <div class="boot-group">
+              <span class="boot-bar boot-bar-label boot-anim" style="--i: 1"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 2"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 3"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 4"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 5"></span>
+            </div>
+            <div class="boot-group">
+              <span class="boot-bar boot-bar-label boot-anim" style="--i: 6"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 7"></span>
+              <span class="boot-bar boot-bar-row boot-anim" style="--i: 8"></span>
+            </div>
+          </div>
+        </aside>
+        <main class="boot-main">
+          <div class="boot-stack">
+            <span class="boot-block boot-title boot-anim" style="--i: 1"></span>
+            <div class="boot-pills">
+              <span class="boot-block boot-pill boot-anim" style="--i: 2"></span>
+              <span class="boot-block boot-pill boot-anim" style="--i: 3"></span>
+              <span class="boot-block boot-pill boot-anim" style="--i: 4"></span>
+            </div>
+            <div class="boot-block boot-input boot-anim" style="--i: 5"></div>
+          </div>
+        </main>
+        <div class="boot-drag"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
