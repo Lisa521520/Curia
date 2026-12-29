@@ -16,7 +16,7 @@ html[data-booting] #boot {
   overflow: hidden;
   background: var(--boot-bg);
   color-scheme: light;
-  transition: opacity var(--motion-enter, 180ms) var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
+  transition: opacity var(--motion-enter, 200ms) var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
   user-select: none;
   -webkit-user-select: none;
   --boot-bg: var(--bg, light-dark(#eff5f2, #181818));

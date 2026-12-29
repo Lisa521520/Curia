@@ -390,6 +390,15 @@
 }
 
 :root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--motion-panel) var(--motion-ease-in-out); }
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
+  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
+  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
+  .conversation-group-label, .conversation-group-place, .conversation-group-more-label
+) { transition: transform var(--motion-panel) var(--motion-ease-in-out), clip-path var(--motion-panel) var(--motion-ease-in-out), opacity var(--motion-panel) var(--motion-ease-out), visibility var(--motion-panel); }
+:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
+  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search,
+  .task-list-empty, .conversation-group-activity, .conversation-group-new
+) { transition: transform var(--motion-panel) var(--motion-ease-in-out), opacity var(--motion-panel) var(--motion-ease-out), visibility var(--motion-panel); }
 :root[data-ui-motion='on'] body.side-panel-resizing .sidebar-conversations,
 :root[data-ui-motion='on'] .sidebar-conversations:has(.sidebar-resizer[data-dragging='true']) { transition: none; }
 

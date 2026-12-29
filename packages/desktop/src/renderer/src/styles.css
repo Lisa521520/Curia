@@ -108,12 +108,12 @@
   --page-discussion: 1000px;
   /* Motion roles, not ad-hoc numbers (DESIGN.md, 焦点与动效). Tint changes settle at once;
      overlays and fresh content enter on one curve; in-flow expansions and independent panels
-     share one size curve at two lengths. Direct manipulation stays immediate. */
+     keep the app's original 380ms pace. Direct manipulation stays immediate. */
   --motion-tint: 120ms;
-  --motion-enter: 180ms;
+  --motion-enter: 200ms;
   --motion-popover: 145ms;
-  --motion-layout: 240ms;
-  --motion-panel: 320ms;
+  --motion-layout: 380ms;
+  --motion-panel: 380ms;
   --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --motion-ease-in-out: ease-in-out;
 }

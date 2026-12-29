@@ -1,6 +1,6 @@
 // Timers that unmount a closed surface must follow the CSS motion roles in styles.css. Reading the
 // tokens keeps a token change from leaving the DOM behind after its transition has ended.
-const FALLBACK_MS = { tint: 120, enter: 180, popover: 145, layout: 240, panel: 320 } as const
+const FALLBACK_MS = { tint: 120, enter: 200, popover: 145, layout: 380, panel: 380 } as const
 
 export type MotionRole = keyof typeof FALLBACK_MS
 

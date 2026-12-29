@@ -6,18 +6,18 @@ describe('motion timings', () => {
 
   it('falls back to the CSS defaults outside a window', () => {
     expect(motionMs('tint')).toBe(120)
-    expect(motionMs('enter')).toBe(180)
+    expect(motionMs('enter')).toBe(200)
     expect(motionMs('popover')).toBe(145)
-    expect(motionMs('layout')).toBe(240)
-    expect(motionMs('panel')).toBe(320)
-    expect(motionSettleMs('panel')).toBe(380)
+    expect(motionMs('layout')).toBe(380)
+    expect(motionMs('panel')).toBe(380)
+    expect(motionSettleMs('panel')).toBe(440)
     expect(motionScrollBehavior()).toBe('auto')
   })
 
   it('reads the roles styles.css publishes', () => {
     const values: Record<string, string> = {
       '--motion-tint': '140ms', '--motion-enter': '200ms', '--motion-popover': '150ms',
-      '--motion-layout': '260ms', '--motion-panel': '360ms'
+      '--motion-layout': '360ms', '--motion-panel': '400ms'
     }
     vi.stubGlobal('window', {
       getComputedStyle: () => ({ getPropertyValue: (name: string) => values[name] ?? '' })
@@ -26,9 +26,9 @@ describe('motion timings', () => {
     expect(motionMs('tint')).toBe(140)
     expect(motionMs('enter')).toBe(200)
     expect(motionMs('popover')).toBe(150)
-    expect(motionMs('layout')).toBe(260)
-    expect(motionMs('panel')).toBe(360)
-    expect(motionSettleMs('layout')).toBe(320)
+    expect(motionMs('layout')).toBe(360)
+    expect(motionMs('panel')).toBe(400)
+    expect(motionSettleMs('layout')).toBe(420)
     expect(motionScrollBehavior()).toBe('smooth')
   })
 
@@ -39,7 +39,7 @@ describe('motion timings', () => {
     })
     vi.stubGlobal('document', { documentElement: { dataset: { uiMotion: 'off' } } })
     expect(motionMs('tint')).toBe(250)
-    expect(motionMs('enter')).toBe(180)
+    expect(motionMs('enter')).toBe(200)
     expect(motionScrollBehavior()).toBe('auto')
   })
 
@@ -50,7 +50,7 @@ describe('motion timings', () => {
     vi.stubGlobal('window', { getComputedStyle: () => ({ getPropertyValue: () => '' }) })
     instantMotion()
     expect(root.dataset.motionInstant).toBe('')
-    vi.advanceTimersByTime(379)
+    vi.advanceTimersByTime(439)
     expect(root.dataset.motionInstant).toBe('')
     vi.advanceTimersByTime(1)
     expect(root.dataset.motionInstant).toBeUndefined()
