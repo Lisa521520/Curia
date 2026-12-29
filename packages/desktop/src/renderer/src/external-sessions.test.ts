@@ -92,4 +92,16 @@ describe('external session scans', () => {
     const loaded = await import('./external-sessions')
     expect(loaded.useExternalSessions.getState().sessions).toEqual([session])
   })
+
+  it('reuses the scan when the draft page opens again on the same connection', async () => {
+    const { rpc, sent } = connection()
+    useCore.setState({ ...useCore.getInitialState(), rpc })
+    const first = loadExternalSessions()
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]!.id, result: { sessions: [session] } }))
+    await first
+
+    await loadExternalSessions()
+    expect(sent).toHaveLength(1)
+  })
 })

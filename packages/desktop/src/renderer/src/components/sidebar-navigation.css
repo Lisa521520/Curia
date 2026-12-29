@@ -389,16 +389,7 @@
   transform: translateX(-16px);
 }
 
-:root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out); }
-:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
-  .conversation-row-title, .conversation-row > .task-row-title, .conversation-row > .task-row-meta,
-  .conversation-row > .conversation-trailing, .conversation-row > .conversation-age,
-  .conversation-group-label, .conversation-group-place, .conversation-group-more-label
-) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
-:root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-list :is(
-  .conversation-list-toolbar > :not(.sidebar-list-toggle), .sidebar-search,
-  .task-list-empty, .conversation-group-activity, .conversation-group-new
-) { transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), opacity 280ms ease-in-out, visibility var(--layout-motion-duration, 380ms); }
+:root[data-ui-motion='on'] .sidebar-conversations:not([hidden]) { transition: width var(--motion-panel) var(--motion-ease-in-out); }
 :root[data-ui-motion='on'] body.side-panel-resizing .sidebar-conversations,
 :root[data-ui-motion='on'] .sidebar-conversations:has(.sidebar-resizer[data-dragging='true']) { transition: none; }
 
@@ -407,7 +398,7 @@
   clip-path: inset(-2px -2px -2px -2px round var(--radius-sm));
 }
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-row[aria-current='true'] {
-  transition: clip-path var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: clip-path var(--motion-panel) var(--motion-ease-in-out);
 }
 
 /* Project and archive folds preserve their rows and only reveal their vertical extent. */
@@ -422,10 +413,10 @@
   interpolate-size: allow-keywords;
   block-size: auto;
   overflow: clip;
-  transition: block-size var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    padding-block-end var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    opacity var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    visibility var(--layout-motion-duration, 380ms);
+  transition: block-size var(--motion-layout) var(--motion-ease-in-out),
+    padding-block-end var(--motion-layout) var(--motion-ease-in-out),
+    opacity var(--motion-enter) var(--motion-ease-out),
+    visibility var(--motion-layout);
 }
 :root[data-ui-motion='on'] .conversation-list ul[data-layout-fold][data-folded='true']:not([data-immediate]) {
   block-size: 0;
@@ -434,7 +425,7 @@
   visibility: hidden;
 }
 :root[data-ui-motion='on'] .sidebar-conversation-viewport .conversation-group-title::after {
-  transition: opacity var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: opacity var(--motion-enter) var(--motion-ease-out);
 }
 
 @starting-style {

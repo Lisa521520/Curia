@@ -45,7 +45,7 @@ describe('startup screen', () => {
     expect(boot.attrs.get('data-hidden')).toBe('')
     expect(boot.removed).toBe(false)
 
-    vi.advanceTimersByTime(200)
+    vi.advanceTimersByTime(300)
     expect(boot.removed).toBe(true)
     expect(rootAttrs.has('data-booting')).toBe(false)
     expect(bootMarks.map(([name]) => name)).toContain('boot:hidden')
@@ -58,20 +58,44 @@ describe('startup screen', () => {
 
     vi.advanceTimersByTime(STARTUP_SCREEN_TIMEOUT_MS - 1)
     expect(boot.removed).toBe(false)
-    vi.advanceTimersByTime(1 + 200)
+    vi.advanceTimersByTime(1 + 300)
     expect(boot.removed).toBe(true)
   })
 
   it('waits for the environment scan when the core supports it', () => {
     const { boot } = setupBoot()
     startStartupScreen()
-    useCore.setState({ connection: 'connected', rpc: { features: ['environment'] } as never, environment: null })
+    useCore.setState({ connection: 'connected', rpc: { features: ['environment'] } as never, environment: null, environmentSettled: false })
     expect(boot.attrs.has('data-hidden')).toBe(false)
-    useCore.setState({ environment: {} as never })
+    useCore.setState({ environment: {} as never, environmentSettled: true })
     expect(boot.attrs.has('data-hidden')).toBe(false)
     vi.advanceTimersByTime(MIN_STARTUP_SCREEN_MS)
     expect(boot.attrs.get('data-hidden')).toBe('')
-    vi.advanceTimersByTime(200)
+    vi.advanceTimersByTime(300)
+    expect(boot.removed).toBe(true)
+  })
+
+  it('does not trust a cached environment until this connection finishes scanning', () => {
+    const { boot } = setupBoot()
+    useCore.setState({ environment: {} as never })
+    startStartupScreen()
+    useCore.setState({ connection: 'connected', rpc: { features: ['environment'] } as never, environmentSettled: false })
+    vi.advanceTimersByTime(MIN_STARTUP_SCREEN_MS + 200)
+    expect(boot.attrs.has('data-hidden')).toBe(false)
+    useCore.setState({ environmentSettled: true })
+    expect(boot.attrs.get('data-hidden')).toBe('')
+    vi.advanceTimersByTime(300)
+    expect(boot.removed).toBe(true)
+  })
+
+  it('reveals the app when the environment scan settles with an error', () => {
+    const { boot } = setupBoot()
+    startStartupScreen()
+    useCore.setState({ connection: 'connected', rpc: { features: ['environment'] } as never, environmentSettled: false })
+    vi.advanceTimersByTime(MIN_STARTUP_SCREEN_MS)
+    useCore.setState({ environmentSettled: true, environmentError: 'scan failed' })
+    expect(boot.attrs.get('data-hidden')).toBe('')
+    vi.advanceTimersByTime(300)
     expect(boot.removed).toBe(true)
   })
 

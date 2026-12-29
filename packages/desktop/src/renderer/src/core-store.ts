@@ -189,6 +189,10 @@ export type CoreState = {
   // What core found of git and the agent CLIs; null until it says, or on a core that does not look.
   agentCli: Partial<Record<AgentKind, AgentCliStatus>>
   environment: Environment | null
+  // Whether this connection's own scan has answered (or failed). A cached environment can paint
+  // the page earlier, but the startup skeleton waits for this so the first screen is not stale.
+  environmentSettled: boolean
+  environmentError: string | null
   newTaskOpen: boolean
   // What the new task dialog starts from when it opens on a task already begun, as the board's quick add hands over.
   newTaskDraft: NewTaskDraft | null
@@ -328,6 +332,8 @@ export const useCore = create<CoreState>()(() => {
   chatSettings: null,
   agentCli: {},
   environment: cached.environment ?? null,
+  environmentSettled: false,
+  environmentError: null,
   newTaskOpen: false,
   newTaskDraft: null,
   taskLaunchId: null,
@@ -415,6 +421,8 @@ onCacheScopeChange(() => {
     tasks: cached.tasks ?? {},
     conversations: cached.conversations ?? {},
     environment: cached.environment ?? null,
+    environmentSettled: false,
+    environmentError: null,
     modelProviders: cached.modelProviders ?? []
   })
 })
@@ -1731,7 +1739,7 @@ export function useEnvironmentSupported(): boolean {
 // Looks at the machine again, for the user who has just installed something.
 export async function refreshEnvironment(): Promise<void> {
   const environment = await perform((rpc) => rpc.call('system.environment', { refresh: true }))
-  if (environment) useCore.setState({ environment })
+  if (environment) useCore.setState({ environment, environmentSettled: true, environmentError: null })
 }
 
 export function useAwakeSupported(): boolean {
@@ -1892,7 +1900,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
     const rpc = activeRpc
     activeRpc = null
     rpc?.close()
-    if (rpc && useCore.getState().rpc === rpc) useCore.setState({ rpc: null, connection: 'connecting', login: null })
+    if (rpc && useCore.getState().rpc === rpc) useCore.setState({ rpc: null, connection: 'connecting', login: null, environmentSettled: false, environmentError: null })
     if (stopActiveConnection === stop) stopActiveConnection = null
   }
   const waitRetry = () => new Promise<void>((resolve) => {
@@ -1961,7 +1969,13 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
           if (memoryListings.get(rpc)?.has(profileId)) void loadAgentMemories(rpc, profileId)
         })
         const discussionChanges = new Map<string, Discussion | null>()
-        useCore.setState({ attentionSummaryLoading: true, attentionSummaryError: null, agentCli: {} })
+        useCore.setState({
+          attentionSummaryLoading: true,
+          attentionSummaryError: null,
+          agentCli: {},
+          environmentSettled: !rpc.features.includes('environment'),
+          environmentError: null
+        })
         listen('squads.changed', ({ squad }) => {
           if (!initialized) squadChanges.set(squad.id, squad)
           useCore.setState((state) => ({ squads: { ...state.squads, [squad.id]: squad } }))
@@ -2109,7 +2123,18 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         // A list that answers after a change was announced would be the older of the two.
         if (full && rpc.features.includes('plugins')) void rpc.call('plugins.list', {}).then((plugins) => { if (active && !pluginsChanged) receivePlugins(plugins) }).catch(() => {})
         const accounts = full && rpc.features.includes('agent-accounts') ? await rpc.call('accounts.list', {}).catch(() => null) : null
-        if (full && rpc.features.includes('environment')) void rpc.call('system.environment', {}).then((environment) => { if (active) useCore.setState({ environment }) }).catch(() => {})
+        if (full && rpc.features.includes('environment')) {
+          bootMark('env:start')
+          void rpc.call('system.environment', {}).then((environment) => {
+            if (!active || activeRpc !== rpc) return
+            bootMark('env:end')
+            useCore.setState({ environment, environmentSettled: true, environmentError: null })
+          }).catch((error) => {
+            if (!active || activeRpc !== rpc) return
+            bootMark('env:failed')
+            useCore.setState({ environmentSettled: true, environmentError: error instanceof Error ? error.message : String(error) })
+          })
+        }
         // A stop while the lists were loading must not publish a dead connection as connected.
         if (!active || attempt.signal.aborted) return
         bootMark('loaded')
@@ -2161,7 +2186,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
       // A sign-in belongs to the connection that started it; core has dropped it. The scanned
       // environment stays: it is still this backend's, and cached history keeps rendering until
       // the next scan replaces it.
-      useCore.setState({ rpc: null, connection: 'connecting', login: null })
+      useCore.setState({ rpc: null, connection: 'connecting', login: null, environmentSettled: false, environmentError: null })
       await waitRetry()
     }
   })()

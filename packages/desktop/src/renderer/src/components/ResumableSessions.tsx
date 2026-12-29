@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { AgentKind, ExternalSession } from '@antumi/protocol'
 import { getLocale, t } from '../i18n'
 import { agentLabel, agoText } from '../labels'
@@ -52,13 +52,18 @@ export function ResumableSessionList({ sessions, onResumed }: { sessions: readon
 export function useResumableSessions() {
   const environment = useCore((state) => state.environment)
   const providers = useCore((state) => state.modelProviders)
+  const rpc = useCore((state) => state.rpc)
   const disabled = usePreferences((state) => state.disabledAgents)
   const probes = useProviderProbes((state) => state.probes)
   const sessions = useExternalSessions((state) => state.sessions)
   const loading = useExternalSessions((state) => state.loading)
   const failed = useExternalSessions((state) => state.failed)
+  const owner = useExternalSessions((state) => state.owner)
+  // A list read from the cache is not a finished scan for this connection; only then may we call
+  // an empty result empty.
+  const settled = Boolean(rpc && owner === rpc && !loading)
   const history = resumableSessions(sessions ?? [], (agent) => canResume(agent, environment, disabled, providers, probes))
-  return { sessions, loading, failed, history, environment }
+  return { sessions, loading, failed, history, environment, settled }
 }
 
 // A scan that failed offered no sessions, not an empty machine: say so and let the user ask again.
@@ -81,16 +86,35 @@ function DraftHistoryRow({ session, busy, onResume }: { session: ExternalSession
   )
 }
 
+// While the first scan for this connection is on its way, hold the history rows' shape instead of
+// announcing an empty list. The bars and pulse match the startup and chat skeletons.
+function DraftHistorySkeleton() {
+  return (
+    <div className="chat-draft-history-rows chat-draft-history-skeleton" role="status" aria-label={t('SetupGuide.findingSessions')}>
+      {[0, 1, 2].map((index) => (
+        <div key={index} className="chat-draft-history-placeholder" aria-hidden="true" style={{ '--i': index } as CSSProperties}>
+          <span className="chat-draft-history-placeholder-icon" />
+          <span className="chat-draft-history-placeholder-text">
+            <span className="chat-draft-history-placeholder-title" />
+            <span className="chat-draft-history-placeholder-meta" />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // The new-conversation page offers the same history, from the list preloaded when the app connected.
 // The full list drops down in the app's own menu surface, with a search field first; three recent
 // chats sit flat on the page meanwhile, in the same row style as the sidebar.
 export function DraftHistorySessions() {
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, failed, history, environment } = useResumableSessions()
+  const { sessions, loading, failed, history, environment, settled } = useResumableSessions()
   const coreRpc = useCore((state) => state.rpc)
   const scansEnvironment = coreRpc ? coreRpc.features.includes('environment') : true
-  // Still looking (no cache yet, or the agent scan/refresh has not answered): don't say "none".
-  const pendingScan = loading || (scansEnvironment && environment === null)
+  // Still looking (this connection has not settled its scan yet, or the agent scan has not answered):
+  // cached rows stay visible, but without rows we show the history skeleton instead of "none".
+  const pendingScan = connected && (loading || !settled || (scansEnvironment && environment === null))
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -136,6 +160,8 @@ export function DraftHistorySessions() {
         ? (!expanded && <div className="chat-draft-history-rows">{rows(all.slice(0, RESUMABLE_SHOWN))}</div>)
         : failed && !loading
           ? <HistoryLoadFailed className="chat-draft-history-note muted" />
+          : pendingScan
+            ? <DraftHistorySkeleton />
           : sessions !== null && !pendingScan
             ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
             : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
@@ -146,7 +172,7 @@ export function DraftHistorySessions() {
 export function HistorySessionsSettings() {
   const open = useCore((state) => state.settingsOpen)
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, failed, history } = useResumableSessions()
+  const { sessions, loading, failed, history, settled } = useResumableSessions()
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const matches = history.all.filter((session) => [
@@ -162,7 +188,7 @@ export function HistorySessionsSettings() {
           aria-label={t('ResumableSessions.search')} onChange={(event) => setQuery(event.target.value)} />
       </div>
       {history.count === 0 && failed && !loading ? <HistoryLoadFailed />
-        : history.count === 0 && (loading || sessions === null) ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'ResumableSessions.disconnected')}</p>
+        : history.count === 0 && (loading || sessions === null || (open && connected && !settled)) ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'ResumableSessions.disconnected')}</p>
         : history.count === 0 ? <p role="status">{t('ResumableSessions.empty')}</p>
         : matches.length === 0 ? <p role="status">{t('ResumableSessions.noMatches')}</p>
         : <>

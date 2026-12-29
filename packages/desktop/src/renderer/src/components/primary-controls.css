@@ -54,7 +54,7 @@
 }
 
 :root[data-ui-motion='on'] :is(.sidebar-navigation, .conversation-list-toolbar, .title-bar, .statusbar, .settings-nav) :is(.inbox-entry, .statusbar-settings, .sidebar-pinned-agent-open, .sidebar-tool, .sidebar-add, .utility-panel-button, .settings-nav-item) {
-  transition: background-color 150ms ease-out, color 120ms ease-out;
+  transition: background-color var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out);
 }
 
 
@@ -79,5 +79,7 @@
   cursor: default;
 }
 :root[data-ui-motion='on'] :is(.tool-button, .icon-button, .chat-picker, .menu-item, .sidebar-tool, .sidebar-add, .utility-panel-button, .title-bar-new, .statusbar-awake, .statusbar-worktrees) {
-  transition: background-color 130ms ease-out, color 100ms ease-out, border-color 130ms ease-out;
+  transition: background-color var(--motion-tint) var(--motion-ease-out),
+    color var(--motion-tint) var(--motion-ease-out),
+    border-color var(--motion-tint) var(--motion-ease-out);
 }

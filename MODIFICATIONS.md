@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 969 modified, 502 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 970 modified, 505 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (969)
+## Modified for Curia — M (970)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -488,6 +488,7 @@ M packages/desktop/src/renderer/index.html
 M packages/desktop/src/renderer/src/agent-calls.ts
 M packages/desktop/src/renderer/src/agent-cli-text.ts
 M packages/desktop/src/renderer/src/agent-memories.test.ts
+M packages/desktop/src/renderer/src/agent-models.ts
 M packages/desktop/src/renderer/src/agent-readiness-text.ts
 M packages/desktop/src/renderer/src/antumi-tool-presentation.test.ts
 M packages/desktop/src/renderer/src/App.tsx
@@ -984,7 +985,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (502)
+## Added for Curia — A (505)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1080,6 +1081,7 @@ A packages/desktop/src/renderer/src/agent-avatar-assignment.test.ts
 A packages/desktop/src/renderer/src/agent-avatar-assignment.ts
 A packages/desktop/src/renderer/src/agent-avatar-library.test.ts
 A packages/desktop/src/renderer/src/agent-avatar-library.ts
+A packages/desktop/src/renderer/src/agent-models.test.ts
 A packages/desktop/src/renderer/src/appearance-motion.test.ts
 A packages/desktop/src/renderer/src/assets/agent-avatars/001.webp
 A packages/desktop/src/renderer/src/assets/agent-avatars/002.webp
@@ -1429,6 +1431,8 @@ A packages/desktop/src/renderer/src/local-adapters/dsh-wsl-folder.LICENSE.txt
 A packages/desktop/src/renderer/src/markdown-format.test.ts
 A packages/desktop/src/renderer/src/markdown-math.test.ts
 A packages/desktop/src/renderer/src/markdown-math.ts
+A packages/desktop/src/renderer/src/motion.test.ts
+A packages/desktop/src/renderer/src/motion.ts
 A packages/desktop/src/renderer/src/new-delegation-inspector.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.ts

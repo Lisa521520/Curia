@@ -33,6 +33,7 @@ import { GitPanel } from './GitPanel'
 import { setAutoHiddenConversationList } from './ConversationListToggle'
 import { usePreferences } from '../preferences'
 import { COLLAPSED_NAVIGATION_WIDTH, clampSidebarWidth } from '../sidebar-width'
+import { instantMotion, motionSettleMs } from '../motion'
 import './utility-panel-dock-motion.css'
 
 // The divider before the utility dock. Unlike the inspector's ratio, the dock's width is fixed in
@@ -95,6 +96,7 @@ function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCo
   }
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!limits || disabled) return
+    instantMotion()
     if (event.key === 'ArrowLeft') nudge(UTILITY_PANEL_KEY_STEP)
     else if (event.key === 'ArrowRight') nudge(-UTILITY_PANEL_KEY_STEP)
     else if (event.key === 'Home') onWidthChange(limits.minPanelWidth)
@@ -119,7 +121,7 @@ function DockSeparator({ panelName, width, limits, disabled, onWidthChange, onCo
       aria-valuetext={t('UtilityPanelDock.usesPixels', { value1: panelName, value2: Math.round(width) })}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={handleKeyDown}
-      onDoubleClick={() => { if (limits && !disabled) onWidthChange(limits.defaultPanelWidth) }}
+      onDoubleClick={() => { if (limits && !disabled) { instantMotion(); onWidthChange(limits.defaultPanelWidth) } }}
       onPointerDown={(event) => {
         if (disabled || !limits || event.button !== 0) return
         event.preventDefault()
@@ -207,9 +209,11 @@ function StackedPanelSeparator({ ratio, close, upperPanel, lowerPanel, onRatioCh
     const direction = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
     if (direction !== 0) {
       event.preventDefault()
+      instantMotion()
       onRatioChange(clampStackedPanelRatio(ratio + direction * STACKED_PANEL_KEY_STEP))
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
+      instantMotion()
       onRatioChange(event.key === 'Home' ? MIN_STACKED_PANEL_RATIO : MAX_STACKED_PANEL_RATIO)
     }
   }
@@ -231,7 +235,7 @@ function StackedPanelSeparator({ ratio, close, upperPanel, lowerPanel, onRatioCh
       aria-valuetext={t('UtilityPanelDock.uses', { value1: UTILITY_PANEL_NAME[upperPanel], value2: Math.round(ratio * 100) })}
       tabIndex={visible ? 0 : -1}
       onKeyDown={handleKeyDown}
-      onDoubleClick={() => onRatioChange(DEFAULT_STACKED_PANEL_RATIO)}
+      onDoubleClick={() => { instantMotion(); onRatioChange(DEFAULT_STACKED_PANEL_RATIO) }}
       onPointerDown={(event) => {
         if (event.button !== 0 || !visible) return
         event.preventDefault()
@@ -499,7 +503,7 @@ export function UtilityPanelDock({ open, maximized, order, onMaximizeSettled }: 
     if (canAnimate()) {
       // No width transition fires for some stacked/reordered states. A fallback also covers a
       // hidden settings workspace and a transition canceled by a preference change.
-      timer = window.setTimeout(finish, 420)
+      timer = window.setTimeout(finish, motionSettleMs('panel'))
     } else finish()
     return () => {
       if (timer !== undefined) window.clearTimeout(timer)

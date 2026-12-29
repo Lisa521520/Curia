@@ -3642,6 +3642,10 @@ export const MESSAGES = {
     "zh": "正在扫描本机可用的智能体…",
     "en": "Scanning this computer for available agents…"
   },
+  "ConversationDraft.agentsScanFailed": {
+    "zh": "未能检测本机可用的智能体。",
+    "en": "Could not check this computer for available agents."
+  },
   "ConversationDraft.noAgentsFound": {
     "zh": "没有检测到可用的外部智能体。",
     "en": "No available external agents were found."

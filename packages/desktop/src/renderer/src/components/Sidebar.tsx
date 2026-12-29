@@ -6,9 +6,7 @@ import { clampSidebarWidth, COLLAPSED_NAVIGATION_WIDTH, DEFAULT_CONVERSATION_LIS
 import { SidebarNavigation } from './SidebarNavigation'
 import { SidebarCollapseContext, useConversationListAvailable, useConversationListHidden } from './ConversationListToggle'
 import { startsSidebarCollapse } from './sidebar-motion'
-
-// The drawer's width animation (--layout-motion-duration in styles.css).
-const COLLAPSE_MOTION_MS = 380
+import { instantMotion, motionMs } from '../motion'
 
 // The drawer closes like a curtain: while the width shrinks, the list keeps its expanded layout and is
 // clipped by the shrinking viewport, so the text slides under the edge instead of vanishing or
@@ -36,9 +34,17 @@ function useCollapsing(active: boolean, available: boolean, drawer: RefObject<HT
       if (event.target === node && event.propertyName === 'width') setCollapsing(false)
     }
     node?.addEventListener('transitionend', done)
-    const fallback = window.setTimeout(() => setCollapsing(false), COLLAPSE_MOTION_MS + 200)
+    node?.addEventListener('transitioncancel', done)
+    // Turning motion off cancels the width tween without a transitionend; let the icon layout in.
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.dataset.uiMotion !== 'on') setCollapsing(false)
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-motion'] })
+    const fallback = window.setTimeout(() => setCollapsing(false), motionMs('panel') + 60)
     return () => {
       node?.removeEventListener('transitionend', done)
+      node?.removeEventListener('transitioncancel', done)
+      observer.disconnect()
       window.clearTimeout(fallback)
     }
   }, [collapsing, drawer])
@@ -106,6 +112,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
       return
     }
     event.preventDefault()
+    instantMotion()
     setPreference(widthKey, clampSidebarWidth(next, windowWidth, navigationWidth))
   }
 
@@ -127,7 +134,7 @@ export function Sidebar({ children }: { children: ReactNode }) {
         title={t('Sidebar.dragToResizeDoubleClickToReset')}
         tabIndex={0}
         onKeyDown={handleKeyDown}
-        onDoubleClick={() => setPreference(widthKey, DEFAULT_CONVERSATION_LIST_WIDTH)}
+        onDoubleClick={() => { instantMotion(); setPreference(widthKey, DEFAULT_CONVERSATION_LIST_WIDTH) }}
         onPointerDown={(event) => {
           if (event.button !== 0) {
             return

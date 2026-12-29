@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { motionSettleMs } from '../motion'
 
 // Exit keeps the actual content alive, but a closed disclosure does not keep subscriptions running.
 function useLayoutPresence(open: boolean, immediate: boolean) {
@@ -12,7 +13,7 @@ function useLayoutPresence(open: boolean, immediate: boolean) {
     const settle = () => setRetained(false)
     if (immediate || root.dataset.uiMotion !== 'on') { settle(); return }
     // Also covers zero-height content and a transition that was interrupted.
-    const timer = window.setTimeout(settle, 440)
+    const timer = window.setTimeout(settle, motionSettleMs('layout'))
     const observer = new MutationObserver(() => { if (root.dataset.uiMotion !== 'on') settle() })
     observer.observe(root, { attributes: true, attributeFilter: ['data-ui-motion'] })
     return () => { window.clearTimeout(timer); observer.disconnect() }
@@ -57,7 +58,7 @@ export function useLayoutSizeMotion() {
   const begin = useCallback(() => {
     setSizing(true)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setSizing(false), 420)
+    timer.current = window.setTimeout(() => setSizing(false), motionSettleMs('layout'))
   }, [])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return { sizing, begin }

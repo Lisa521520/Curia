@@ -13,11 +13,11 @@
 .chat-visualization-controls select { min-width: 0; width: 100%; }
 
 :root[data-ui-motion='on'] .chat-visualization[data-layout-sizing] {
-  transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    margin-inline var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: width var(--motion-layout) var(--motion-ease-in-out),
+    margin-inline var(--motion-layout) var(--motion-ease-in-out);
 }
 :root[data-ui-motion='on'] .chat-visualization[data-layout-sizing] .chat-visualization-frame {
-  transition: height var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: height var(--motion-layout) var(--motion-ease-in-out);
 }
 body.side-panel-resizing :is(.chat-visualization, .chat-visualization-frame),
 body.stacked-panel-resizing :is(.chat-visualization, .chat-visualization-frame) {

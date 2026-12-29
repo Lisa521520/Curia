@@ -9,7 +9,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
-import { perform, reusableAgentAccount, reusableAgentProfile, type DraftCarry, setSettingsOpen, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
+import { perform, refreshEnvironment, reusableAgentAccount, reusableAgentProfile, type DraftCarry, setSettingsOpen, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
 import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
@@ -17,6 +17,7 @@ import { useInstalledAgents, useScannedAgents } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { agentEntries, antumiEntries, commandQuery } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
+import { cachedChatCatalog, useChatCatalog } from '../agent-models'
 import { confirmQuota, modelText, RecommendedMark, useRecommendation } from './AgentQuota'
 import { setPreference, usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
@@ -125,9 +126,10 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const legacyInstalled = useInstalledAgents()
   const scanned = useScannedAgents()
   const environment = useCore((s) => s.environment)
+  const environmentError = useCore((s) => s.environmentError)
   const coreRpc = useCore((s) => s.rpc)
   const scansAgents = coreRpc ? coreRpc.features.includes('environment') : true
-  const scanningAgents = scansAgents && environment === null
+  const scanningAgents = scansAgents && environment === null && !environmentError
   const installed = scanningAgents ? [] : (scansAgents ? scanned : legacyInstalled)
   const recommendation = useRecommendation(installed)
   const from = useCore((s) => home ? null : s.conversationDraftFrom)
@@ -159,7 +161,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const busy = useComposerPending(composerId).sending > 0
   // The model provider picked, for whichever agent it serves; null is the agent's own account.
   const [pickedProviderId, setProviderId] = useState<string | null>(() => profile ? profile.modelProvider ?? null : initial ? initial.modelProvider ?? null : carry?.modelProvider ?? (agent ? usePreferences.getState().defaultProviders[agent] : null) ?? null)
-  const homeReady = useCore((s) => home && s.connection === 'connected' && Boolean(s.environment || !s.rpc?.features.includes('environment')))
+  const homeReady = useCore((s) => home && s.connection === 'connected' && Boolean(!s.rpc?.features.includes('environment') || s.environmentSettled))
   useLayoutEffect(() => {
     if (!homeReady || agent || text || value.mentions.length) return
     const state = useCore.getState()
@@ -198,9 +200,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
     return initial && initialAccount ? { [initial.agent]: initialAccount } : {}
   })
   const pickedAccount = agent ? reusableAgentAccount(accounts, agent, accountPicks[agent], providerId) : null
-  // Each agent's models (a provider's where it runs on one), asked for once it is picked; absent
-  // while asking, null when core cannot say.
-  const [catalogs, setCatalogs] = useState<Record<string, ChatCatalog | null>>({})
+  // Each agent's models (a provider's where it runs on one), shared across drafts and pickers.
   const rpc = useCore((s) => s.rpc)
   const deferStart = rpc?.features.includes('deferred-conversation-start') ?? false
   const optionsSupported = useChatOptionsSupported()
@@ -238,16 +238,8 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
 
   const provider = providerOf(agent)
   const key = agent ? providerId ? `${agent}|${providerId}|${provider?.revision ?? 'missing'}` : agent : null
-  useEffect(() => {
-    if (!agent || !key || !rpc || !optionsSupported || key in catalogs) return
-    let current = true
-    const settle = (catalog: ChatCatalog | null) => current && setCatalogs((known) => ({ ...known, [key]: catalog }))
-    // Not through perform: an older core without the method just offers no models.
-    rpc.call('conversations.chatCatalog', { agent, ...(providerId ? { modelProvider: providerId } : {}) }).then(settle, () => settle(null))
-    return () => { current = false }
-  }, [agent, key, provider, providerId, rpc, optionsSupported, catalogs])
-
-  const catalog = key ? catalogs[key] : null
+  // Not through perform: an older core without the method just offers no models.
+  const catalog = useChatCatalog(rpc, optionsSupported ? key : null, agent, providerId)
   // A page starts where the agent was last started from it; a provider's models are its own.
   const draftChoices = usePreferences((s) => s.draftChoices)
   const remembered = agent && !providerId && !profile ? draftChoices[agent] : undefined
@@ -278,7 +270,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
     allowed: !profile && !busy && !settingsLoading && !value.mentions.length && !attached.images.length && !attached.uploading && !files.pasting })
   // The model a start would run, as quota windows name models; unknown until its catalog is in.
   const modelFor = (kind: AgentKind) => {
-    const models = catalogs[catalogKey(kind, providerOf(kind))]?.models ?? []
+    const models = cachedChatCatalog(rpc, catalogKey(kind, providerOf(kind)))?.models ?? []
     const id = (kind === agent ? selectedModel : picks[`${kind}|${providerId ?? ''}`]?.model) ?? models.find((each) => each.isDefault)?.id
     return modelText(models.find((each) => each.id === id))
   }
@@ -369,6 +361,10 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
               {!profile && <div className="chat-draft-selection">
                 <h3 className="chat-draft-section-title">{t('AgentProfiles.engine')}</h3>
                 {scanningAgents ? <p className="chat-draft-agents-scanning muted" role="status">{t('ConversationDraft.scanningAgents')}</p>
+                : environmentError && environment === null ? <div className="chat-draft-agents-empty" role="alert">
+                  <span>{t('ConversationDraft.agentsScanFailed')}</span>
+                  <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>
+                </div>
                 : installed.length === 0 ? <div className="chat-draft-agents-empty" role="status">
                   <span>{t('ConversationDraft.noAgentsFound')}</span>
                   <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'agents')}>{t('ConversationDraft.checkAgentsInSettings')}</button>
@@ -467,7 +463,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                 {agent && optionsSupported && (
                   <>
                     <span className="chat-dock-spacer" />
-                    {catalog === undefined && <span className="chat-options-note muted">{t('AgentModelPicker.loadingModels')}</span>}
+                {catalog === undefined && <span className="chat-options-loading" role="status" aria-label={t('AgentModelPicker.loadingModels')}><span aria-hidden="true" /></span>}
                     {catalog === null && !provider && <ModelsUnavailableNote agent={agent} />}
                     {catalog && (
                       <ChatModelPicker

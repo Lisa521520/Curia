@@ -5,10 +5,10 @@
 
 :root[data-ui-motion='on'] :is(.chat-entry, .discussion-msg, .discussion-system)[data-fresh],
 :root[data-ui-motion='on'] .chat-working {
-  animation: message-arrival 200ms cubic-bezier(.2, .8, .2, 1) both;
+  animation: message-arrival var(--motion-enter) var(--motion-ease-out) both;
 }
 :root[data-ui-motion='on'] .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node {
-  animation: message-arrival 200ms cubic-bezier(.2, .8, .2, 1) both;
+  animation: message-arrival var(--motion-enter) var(--motion-ease-out) both;
 }
 :root[data-ui-motion='off'] :is(.chat-entry, .discussion-msg, .discussion-system)[data-fresh],
 :root[data-ui-motion='off'] .chat-working,

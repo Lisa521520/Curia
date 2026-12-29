@@ -62,7 +62,7 @@
 }
 .document-pdf-content > canvas { width: 100%; height: 100%; }
 :root[data-ui-motion='on'] .document-pdf-paper[data-zoom-motion='true'] {
-  transition: --document-pdf-scale var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: --document-pdf-scale var(--motion-layout) var(--motion-ease-in-out);
 }
 
 /* Disclosures retain their geometry and state until their animated boundary has closed. */
@@ -72,12 +72,12 @@
 .document-outline { transform: translateX(-100%); visibility: hidden; }
 .document-outline[data-open] { transform: translateX(0); visibility: visible; }
 :root[data-ui-motion='on'] .document-search-reveal {
-  transition: grid-template-rows var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    visibility 0s linear var(--layout-motion-duration, 380ms);
+  transition: grid-template-rows var(--motion-layout) var(--motion-ease-in-out),
+    visibility 0s linear var(--motion-layout);
 }
 :root[data-ui-motion='on'] .document-outline {
-  transition: transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    visibility 0s linear var(--layout-motion-duration, 380ms);
+  transition: transform var(--motion-panel) var(--motion-ease-in-out),
+    visibility 0s linear var(--motion-panel);
 }
 :root[data-ui-motion='on'] :is(.document-search-reveal, .document-outline)[data-open] {
   transition-delay: 0s;

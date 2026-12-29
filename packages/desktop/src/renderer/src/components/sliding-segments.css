@@ -33,9 +33,9 @@
 }
 .sliding-segments > button:focus-visible { outline-offset: -2px; }
 :root[data-ui-motion='on'] .sliding-segments[data-segment-motion='on'] > .sliding-segment-pill {
-  transition: transform 160ms cubic-bezier(.2,.8,.2,1),
-    width 160ms cubic-bezier(.2,.8,.2,1),
-    height 160ms cubic-bezier(.2,.8,.2,1);
+  transition: transform var(--motion-enter) var(--motion-ease-out),
+    width var(--motion-enter) var(--motion-ease-out),
+    height var(--motion-enter) var(--motion-ease-out);
 }
 .sliding-segments[data-segment-ready='true'] > button:hover:not([aria-checked='true'],[aria-pressed='true'],[aria-selected='true'],:disabled,[aria-disabled='true']) {
   background: var(--fill);

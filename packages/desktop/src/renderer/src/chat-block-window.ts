@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { motionScrollBehavior } from './motion'
 
 // Windowing over the chat's turn blocks. Each block has its own height, so the window is found from
 // cumulative heights rather than index arithmetic. Heights start at a fixed estimate and are
@@ -94,7 +95,7 @@ export function useChatBlockWindow({ scrollerRef, count, enabled }: {
     const element = scrollerRef.current
     const target = offsets[Math.max(0, Math.min(count, index))]
     if (!element || target === undefined) return
-    element.scrollTo({ top: Math.max(0, target - slack), behavior: 'smooth' })
+  element.scrollTo({ top: Math.max(0, target - slack), behavior: motionScrollBehavior() })
   }, [offsets, count, scrollerRef])
 
   // The block whose top is nearest above a given scroll position.

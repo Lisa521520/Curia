@@ -2,6 +2,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RpcConnection } from '@antumi/protocol'
 import type { StateCreator } from 'zustand'
 import { useCore } from '../core-store'
 import { useExternalSessions } from '../external-sessions'
@@ -74,5 +75,18 @@ describe('history scan failure', () => {
     const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
     expect(page).toContain(t('ResumableSessions.disconnected'))
     expect(page).not.toContain(t('SetupGuide.disconnected'))
+  })
+
+  it('holds an empty history until this connection has finished its scan', () => {
+    const rpc = { features: ['session-import'], call: async () => ({ sessions: [] }), close() {}, closed: new Promise(() => {}) } as unknown as RpcConnection
+    useCore.setState({ rpc })
+    useExternalSessions.setState({ sessions: [], loading: false, failed: false }, true)
+    const pending = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(pending).toContain('chat-draft-history-skeleton')
+    expect(pending).not.toContain(t('ResumableSessions.empty'))
+
+    useExternalSessions.setState({ owner: rpc })
+    const settled = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(settled).toContain(t('ResumableSessions.empty'))
   })
 })

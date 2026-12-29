@@ -55,6 +55,7 @@ import { SelectionComment } from './SelectionComment'
 import { effortLabel } from './ChatOptionsBar'
 import { useChatTypeface } from '../chat-typeface'
 import { useFreshEntries, useJustFinished } from '../chat-motion'
+import { motionScrollBehavior, motionSettleMs } from '../motion'
 import './message-motion.css'
 import { acknowledgeInitialMessage, discardFailedInitialMessage, forgetInitialMessage, releaseInitialMessage, sendInitialMessage, useInitialMessages, type InitialMessage } from '../initial-messages'
 import { acknowledgeChatDeliveries, discardChatDelivery, forgetChatDelivery, NO_DELIVERIES, useChatDeliveries, withChatDeliveries, type ChatDelivery } from '../chat-deliveries'
@@ -191,7 +192,7 @@ function ChatSkeleton() {
   const rows = ['user', 'line', 'line', 'short', 'user', 'line', 'short']
   return (
     <div className="chat-skeleton" role="status" aria-label={t('ConversationChat.loadingChatHistory')}>
-      {rows.map((row, index) => <span key={index} className="chat-skeleton-row" data-row={row} style={{ animationDelay: `${index * 120}ms` }} />)}
+      {rows.map((row, index) => <span key={index} className="chat-skeleton-row" data-row={row} style={{ animationDelay: `${index * 80}ms` }} />)}
     </div>
   )
 }
@@ -871,7 +872,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     if (!element) return
     element.dataset.layoutImmediate = ''
     window.clearTimeout(immediateLayoutTimer.current)
-    immediateLayoutTimer.current = window.setTimeout(() => { delete element.dataset.layoutImmediate }, 420)
+    immediateLayoutTimer.current = window.setTimeout(() => { delete element.dataset.layoutImmediate }, motionSettleMs('layout'))
   }, [])
   useEffect(() => () => window.clearTimeout(immediateLayoutTimer.current), [])
   const follow = useRef(new ChatScrollFollow())
@@ -1001,7 +1002,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
         if (!found) return
         for (const disclosure of editDisclosures(found, path)) setOpened(id, disclosure, true)
         requestAnimationFrame(() => requestAnimationFrame(() => {
-          scope()?.querySelector(`[data-diff-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    scope()?.querySelector(`[data-diff-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start', behavior: motionScrollBehavior() })
         }))
       }))
     }
@@ -1098,7 +1099,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     const target = above.at(-1)
     if (!target) return
     follow.current.pause()
-    element.scrollTo({ top: Math.max(0, target.top - IN_VIEW_SLACK), behavior: 'smooth' })
+    element.scrollTo({ top: Math.max(0, target.top - IN_VIEW_SLACK), behavior: motionScrollBehavior() })
   }
 
   // Brings a call into view from the working line's list of background work: opens the fold that
@@ -1126,14 +1127,14 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       const element = list.current
       const target = element?.querySelector<HTMLElement>(`[data-tool-key="${CSS.escape(key)}"]`)
       if (!element || !target) return
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    target.scrollIntoView({ block: 'center', behavior: motionScrollBehavior() })
       target.dataset.flash = ''
       setTimeout(() => delete target.dataset.flash, 1500)
     }))
   }, [id, foldOf, skipRevealMotion])
 
   // Brings one of the user's messages into view, and marks it for a moment so the eye finds it.
-  const jump = (key: string, behavior: ScrollBehavior = 'smooth') => {
+  const jump = (key: string, behavior: ScrollBehavior = motionScrollBehavior()) => {
     const element = list.current
     if (!element) return
     follow.current.pause()

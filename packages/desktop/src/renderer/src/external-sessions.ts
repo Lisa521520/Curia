@@ -54,12 +54,18 @@ function writeCachedSessions(sessions: readonly ExternalSession[]): void {
 // What the first visit offers to go on with; the previous launch's scan until the first fresh one answers.
 export const useExternalSessions = create<ExternalSessionsState>()(() => ({ sessions: readCachedSessions(), loading: false }))
 
+// Re-entering the new-conversation page should show the cache it already has, not start another
+// scan for the same connection. Failures and a new connection still trigger a fresh read at once.
+const RESCAN_INTERVAL_MS = 15_000
+let lastScan: { rpc: RpcConnection; at: number } | null = null
+
 // A backend that fell back to this machine replaces what the window staged for the one it chose.
 // A load already under way keeps its owner and loading state, so its answer for the real backend
 // still lands; only the rows shown meanwhile change hands. A failed load keeps its failure. Rows
 // already loaded for the running backend were written while the scope was unknown, so keep them
 // under the scope now known.
 onCacheScopeChange(() => {
+  lastScan = null
   const state = useExternalSessions.getState()
   if (state.owner && !state.loading && !state.failed) {
     if (state.sessions) writeCachedSessions(state.sessions)
@@ -80,8 +86,10 @@ export async function loadExternalSessions(): Promise<void> {
   const { rpc } = useCore.getState()
   const state = useExternalSessions.getState()
   if (!rpc || (state.loading && state.owner === rpc)) return
+  if (lastScan?.rpc === rpc && !state.failed && Date.now() - lastScan.at < RESCAN_INTERVAL_MS) return
   if (!rpc.features.includes('session-import')) {
     useExternalSessions.setState({ owner: rpc, sessions: [], loading: false }, true)
+    lastScan = { rpc, at: Date.now() }
     return
   }
   const same = state.owner === rpc
@@ -93,11 +101,13 @@ export async function loadExternalSessions(): Promise<void> {
     const unavailable = [...new Set(warnings?.map(warning => warning.agent))]
     writeCachedSessions(sessions)
     useExternalSessions.setState({ sessions, unavailable, loading: false, failed: false })
+    lastScan = { rpc, at: Date.now() }
     markHistory('load-end')
   } catch {
     if (useExternalSessions.getState().owner === rpc) {
       const kept = useExternalSessions.getState().sessions
       useExternalSessions.setState({ sessions: kept ?? [], loading: false, failed: true })
+      lastScan = { rpc, at: Date.now() }
     }
     markHistory('load-failed')
   }

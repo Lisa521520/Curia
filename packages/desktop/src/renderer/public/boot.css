@@ -1,7 +1,8 @@
 /* Startup skeleton: lives beside index.html so the first paint has something to show before the
    app bundle and the first core connection are ready. main.tsx removes it once loaded. */
 /* The skeleton paints before styles.css exists, so each token falls back to the default work
-   palette; once the app palette loads, the first frame and the app share the same colours. */
+   palette and the motion fallbacks below; once the app loads, first frame and app share colours
+   and timing. */
 html[data-booting] { background: var(--bg, #eff5f2); }
 html[data-booting][data-boot-theme='dark'] { background: var(--bg, #181818); }
 html[data-boot-skip] #boot { display: none; }
@@ -15,7 +16,7 @@ html[data-booting] #boot {
   overflow: hidden;
   background: var(--boot-bg);
   color-scheme: light;
-  transition: opacity 160ms ease;
+  transition: opacity var(--motion-enter, 180ms) var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
   user-select: none;
   -webkit-user-select: none;
   --boot-bg: var(--bg, light-dark(#eff5f2, #181818));
@@ -37,7 +38,7 @@ html[data-boot-motion='off'] #boot { transition: none; }
 .boot-layout { position: relative; display: flex; width: 100%; height: 100%; min-width: 0; }
 .boot-side {
   box-sizing: border-box;
-  flex: 0 0 clamp(220px, 22vw, 380px);
+  flex: 0 0 var(--boot-side-width, 320px);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -51,6 +52,8 @@ html[data-boot-motion='off'] #boot { transition: none; }
 .boot-group { display: flex; flex-direction: column; gap: 8px; }
 .boot-bar-label { width: 56%; height: 20px; border-radius: 5px; }
 .boot-bar-row { width: 82%; height: 20px; border-radius: 5px; }
+/* The collapsed drawer is a narrow icon rail; only its top placeholder belongs there. */
+html[data-boot-side='rail'] .boot-groups { display: none; }
 
 .boot-main {
   box-sizing: border-box;
@@ -62,7 +65,7 @@ html[data-boot-motion='off'] #boot { transition: none; }
   padding: 32px;
   background: var(--boot-main);
 }
-.boot-stack { display: flex; flex-direction: column; align-items: center; width: clamp(280px, 52%, 700px); }
+.boot-stack { display: flex; flex-direction: column; align-items: center; width: min(800px, 100%); }
 .boot-block { background: var(--boot-bar); }
 .boot-title { width: min(240px, 46%); height: 36px; border-radius: 10px; }
 .boot-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, 1.2vw, 16px); margin-top: clamp(18px, 2.4vh, 28px); }
@@ -80,6 +83,7 @@ html[data-boot-motion='off'] #boot { transition: none; }
 
 .boot-drag { position: absolute; inset: 0 0 auto; height: 44px; -webkit-app-region: drag; }
 
+/* Keep in step with the chat history skeleton in styles.css: same pulse, depth and stagger. */
 .boot-anim { animation: boot-breathe 1.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 80ms); }
 @keyframes boot-breathe {
   0%, 100% { opacity: 1; }
@@ -91,8 +95,6 @@ html[data-boot-motion='off'] .boot-anim { animation: none; }
 }
 
 @media (max-width: 760px) {
-  .boot-side { flex-basis: 200px; }
-  .boot-stack { width: 86%; }
   .boot-title { height: 30px; }
   .boot-pill { width: 64px; height: 30px; }
   .boot-input { border-radius: 14px; }

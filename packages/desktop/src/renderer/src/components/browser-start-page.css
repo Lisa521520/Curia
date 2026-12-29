@@ -34,7 +34,7 @@
 .browser-start-search > svg { flex: none; width: 18px; height: 18px; color: var(--text-3); }
 .browser-start-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
 .browser-start-input::placeholder { color: var(--text-3); }
-.browser-start-go { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); cursor: pointer; transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }
+.browser-start-go { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-text); cursor: pointer; transition: background-color var(--motion-tint) var(--motion-ease-out), box-shadow var(--motion-tint) var(--motion-ease-out); }
 .browser-start-go svg { width: 15px; height: 15px; }
 .browser-start-go:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--text)); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent); }
 .browser-start-go:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 78%, var(--text)); }

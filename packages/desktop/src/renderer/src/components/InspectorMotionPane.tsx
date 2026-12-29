@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PanelSeparator } from './PanelSeparator'
 import { inspectorPanelLimits, type InspectorPanelLimits } from './side-panel-size'
+import { motionSettleMs } from '../motion'
 import './inspector-motion.css'
 
 // Keep the real inspector mounted during its exit, and reuse it if the user reverses direction.
@@ -17,8 +18,22 @@ export function useInspectorPresence(open: boolean): boolean {
       setPresent(false)
       return
     }
-    const timer = window.setTimeout(() => setPresent(false), 420)
-    return () => window.clearTimeout(timer)
+    // The slot's own transitionend ends the keep-alive as soon as the width has settled; the timer
+    // is the fallback for a transition that never started (a hidden workspace, a canceled tween).
+    const done = (event: TransitionEvent) => {
+      if (event.propertyName === 'flex-basis' && event.target instanceof Element && event.target.classList.contains('inspector-motion-slot')) setPresent(false)
+    }
+    document.addEventListener('transitionend', done)
+    const observer = new MutationObserver(() => {
+      if (document.documentElement.dataset.uiMotion !== 'on') setPresent(false)
+    })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ui-motion'] })
+    const timer = window.setTimeout(() => setPresent(false), motionSettleMs('panel'))
+    return () => {
+      document.removeEventListener('transitionend', done)
+      observer.disconnect()
+      window.clearTimeout(timer)
+    }
   }, [open, present])
   return open || present
 }

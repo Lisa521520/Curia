@@ -100,14 +100,14 @@
 }
 
 :root[data-ui-motion='on'] .utility-workspace > .utility-dock-motion {
-  transition: width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    top var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    right var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    transform var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: width var(--motion-panel) var(--motion-ease-in-out),
+    top var(--motion-panel) var(--motion-ease-in-out),
+    right var(--motion-panel) var(--motion-ease-in-out),
+    transform var(--motion-panel) var(--motion-ease-in-out);
 }
 :root[data-ui-motion='on'] .utility-dock-spacer,
 :root[data-ui-motion='on'] .utility-dock-motion > :is(.utility-panel-slot, .stacked-panel-separator) {
-  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out), visibility var(--layout-motion-duration, 380ms);
+  transition: flex-basis var(--motion-panel) var(--motion-ease-in-out), visibility var(--motion-panel);
 }
 @starting-style {
   :root[data-ui-motion='on'] .utility-dock-motion[data-stacked] .utility-panel-slot,

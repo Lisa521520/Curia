@@ -106,6 +106,16 @@
   --page-wide: 1152px;
   /* A group chat reads a little wider than a single chat's measure. */
   --page-discussion: 1000px;
+  /* Motion roles, not ad-hoc numbers (DESIGN.md, 焦点与动效). Tint changes settle at once;
+     overlays and fresh content enter on one curve; in-flow expansions and independent panels
+     share one size curve at two lengths. Direct manipulation stays immediate. */
+  --motion-tint: 120ms;
+  --motion-enter: 180ms;
+  --motion-popover: 145ms;
+  --motion-layout: 240ms;
+  --motion-panel: 320ms;
+  --motion-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-ease-in-out: ease-in-out;
 }
 
 /* The default desktop palette uses neutral surfaces and controls. */
@@ -578,7 +588,7 @@ textarea {
   border-radius: 999px;
   background: var(--border-2);
   transform: translate(-50%, -50%);
-  transition: width 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.16s ease;
+  transition: width var(--motion-tint) var(--motion-ease-out), background var(--motion-tint) var(--motion-ease-out);
 }
 
 .stacked-panel-separator:hover::after,
@@ -639,7 +649,7 @@ body.stacked-panel-resizing * {
   border-radius: 999px;
   background: var(--border-2);
   transform: translateX(-50%);
-  transition: width 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.16s ease;
+  transition: width var(--motion-tint) var(--motion-ease-out), background var(--motion-tint) var(--motion-ease-out);
 }
 
 .utility-dock-grip:hover::before,
@@ -714,7 +724,7 @@ body.utility-dock-pulling * {
 }
 
 :root[data-ui-motion='on'] .utility-dock-hint {
-  animation: utility-dock-hint-in 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: utility-dock-hint-in var(--motion-enter) var(--motion-ease-out);
 }
 
 @keyframes utility-dock-hint-in {
@@ -996,7 +1006,7 @@ body.utility-dock-pulling * {
 .conversation-group-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .conversation-group-fold:hover { background: var(--surface-muted); color: var(--text); }
 .conversation-group-fold:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.conversation-group-title svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.15s; }
+.conversation-group-title svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform var(--motion-tint) var(--motion-ease-out); }
 .conversation-group-fold[aria-expanded='false'] > svg { transform: rotate(-90deg); }
 /* A group as a folder: its mark in the rows' icon column, its name as large as theirs and lighter,
    a guide down from the mark through its rows, like a file tree. The chevron waits for the
@@ -1005,7 +1015,7 @@ body.utility-dock-pulling * {
 .conversation-group[data-tree] .conversation-group-fold { gap: 8px; padding: 8px 12px; }
 .conversation-group[data-tree] .conversation-group-fold:hover { color: var(--text); }
 .conversation-group[data-tree] .count { font-size: var(--ui-secondary-size); color: var(--text-3); }
-.conversation-group[data-tree] .conversation-group-fold > svg { opacity: 0; transition: opacity 0.12s, transform 0.15s; }
+.conversation-group[data-tree] .conversation-group-fold > svg { opacity: 0; transition: opacity var(--motion-tint) var(--motion-ease-out), transform var(--motion-tint) var(--motion-ease-out); }
 .conversation-group[data-tree] .conversation-group-title:hover .conversation-group-fold > svg,
 .conversation-group[data-tree] .conversation-group-title:focus-within .conversation-group-fold > svg { opacity: 1; }
 .conversation-group-mark { width: 16px; height: 16px; display: grid; place-items: center; flex-shrink: 0; }
@@ -1044,15 +1054,15 @@ body.utility-dock-pulling * {
 .conversation-group-more { width: 100%; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--ui-secondary-size); text-align: left; cursor: pointer; }
 .conversation-group-more:hover { background: var(--surface-muted); color: var(--text); }
 .conversation-group-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.conversation-group-more svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform 0.15s; }
+.conversation-group-more svg { width: 12px; height: 12px; flex-shrink: 0; transition: transform var(--motion-tint) var(--motion-ease-out); }
 .conversation-group-more[aria-expanded='true'] svg { transform: rotate(180deg); }
 .conversation-group-more-row { display: flex; }
 /* Show less beside show more: only as wide as its word. */
 .conversation-group-more[data-beside] { width: auto; flex-shrink: 0; padding-left: 12px; }
 /* Centered in the row's 16px icon column, on the title's first line, like a task's status icon. */
 /* The mark before a conversation's name: a ring when nothing is going on, a spinner while its agent
-   works, a dot for what wants the user: amber and pulsing when it waits on them, red when it failed,
-   the accent when a turn finished unseen. */
+   works, a dot for what wants the user: static amber when it waits on them (the row breathes), red
+   when it failed, the accent when a turn finished unseen. */
 .conversation-status {
   justify-self: center;
   display: grid;
@@ -1065,18 +1075,9 @@ body.utility-dock-pulling * {
 .conversation-status[data-glyph='idle'] { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text-muted) 55%, transparent); }
 .conversation-status[data-glyph='unseen'] { background: var(--accent); transform: scale(0.75); }
 .conversation-status[data-glyph='failed'] { background: var(--danger); transform: scale(0.75); }
-.conversation-status[data-glyph='awaiting'] { background: var(--warning); transform: scale(0.75); animation: status-pulse 1.6s ease-out infinite; }
+.conversation-status[data-glyph='awaiting'] { background: var(--warning); transform: scale(0.75); }
 .conversation-status .chat-spinner { width: 12px; height: 12px; }
 
-@keyframes status-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warning) 55%, transparent); }
-  100% { box-shadow: 0 0 0 6px transparent; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .conversation-status[data-glyph='awaiting'],
-  :root:not([data-ui-motion='on']) .discussion-mark[data-tone='awaiting'] { animation: none; }
-}
 .conversation-exit-failed { color: var(--danger); }
 .conversation-header, .task-terminal-header { flex-wrap: wrap; }
 /* Text of several sizes lines up by its baseline rather than by the middle of each box, which left
@@ -1174,7 +1175,7 @@ button.pane-chip:focus-visible { outline: 2px solid var(--focus); outline-offset
 .pane-chip[data-active='true'] { background: var(--accent-bg); color: var(--accent); }
 .conversation-row .pane-chip { grid-column: 3; justify-self: end; }
 /* The other column's composer, folded to a line until it comes to the front. */
-.chat-pane-reply { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: transparent; color: var(--text-3); font: inherit; text-align: left; cursor: text; transition: border-color 0.12s, color 0.12s; }
+.chat-pane-reply { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: transparent; color: var(--text-3); font: inherit; text-align: left; cursor: text; transition: border-color var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out); }
 .chat-pane-reply:hover { border-color: var(--border-2); color: var(--text-muted); }
 .chat-pane-reply:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .chat-pane-reply-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1434,7 +1435,8 @@ span.chat-translate .spinner { width: 12px; height: 12px; }
 .working-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .working-detail::before { content: '· '; }
 @keyframes working-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .working-summary[data-state='running'] .working-label { animation: none; color: var(--status-running); background: none; } }
+:root:not([data-ui-motion='on']) .working-summary[data-state='running'] .working-label { animation: none; color: var(--status-running); background: none; }
+
 .working-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px 0 8px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--status-running) 8%, transparent); font: inherit; cursor: pointer; }
 .working-chip:has([data-state='awaiting']) { background: color-mix(in srgb, var(--warning) 12%, transparent); }
 .working-chip:hover { filter: brightness(0.97); }
@@ -1607,7 +1609,7 @@ button.task-tag:hover {
 .status-icon .spin {
   transform-box: fill-box;
   transform-origin: center;
-  animation: spin 1.2s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
 @keyframes spin {
@@ -1649,7 +1651,7 @@ button.task-tag:hover {
   transform-box: view-box;
   transform-origin: 13px 3px;
   transform: scale(0);
-  transition: transform 0.2s ease-out;
+  transition: transform var(--motion-enter) var(--motion-ease-out);
 }
 
 .status-icon[data-blocked] .status-blocker {
@@ -1667,17 +1669,16 @@ button.task-tag:hover {
   stroke-linecap: round;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .status-icon .spin,
-  :root:not([data-ui-motion='on']) .status-icon .status-enter,
-  :root:not([data-ui-motion='on']) .status-icon .status-enter .check {
-    animation: none;
-  }
-
-  :root:not([data-ui-motion='on']) .status-icon .status-blocker {
-    transition: none;
-  }
+:root:not([data-ui-motion='on']) .status-icon .spin,
+:root:not([data-ui-motion='on']) .status-icon .status-enter,
+:root:not([data-ui-motion='on']) .status-icon .status-enter .check {
+  animation: none;
 }
+
+:root:not([data-ui-motion='on']) .status-icon .status-blocker {
+  transition: none;
+}
+
 
 .status-pill {
   display: inline-flex;
@@ -1967,13 +1968,20 @@ button.task-tag:hover {
   box-shadow: 0 8px 24px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 45%));
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--motion-tint) var(--motion-ease-out);
 }
 
 [data-tooltip]:hover::after,
 [data-tooltip]:focus-visible::after {
   opacity: 1;
   transition-delay: 0.3s;
+}
+
+/* Fallback tooltips (where popovers are unavailable) keep the hover-intent delay when motion is
+   off; the runtime tooltip layer already waits 300ms in JS. */
+:root[data-ui-motion='off'] [data-tooltip]:hover::after,
+:root[data-ui-motion='off'] [data-tooltip]:focus-visible::after {
+  transition: opacity 1ms linear 0.3s !important;
 }
 
 /* The status bar and the chat's bottom row sit at the bottom-left: open upward and to the right.
@@ -2997,7 +3005,7 @@ button.task-tag:hover {
   --workspace-action-hover-edge: color-mix(in srgb, var(--accent) 58%, transparent);
   --workspace-action-hover-glow: 0 0 13px color-mix(in srgb, var(--accent) 29%, transparent);
   /* Color and shadow interpolate monotonically; a spring easing is only for spatial motion. */
-  --workspace-action-hover-transition: background-color 140ms ease-out,
+  --workspace-action-hover-transition: background-color var(--motion-tint) var(--motion-ease-out),
     border-color 140ms ease-out, color 140ms ease-out,
     box-shadow 140ms ease-out, scale 100ms ease-out;
 }
@@ -3036,7 +3044,7 @@ button.task-tag:hover {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  transition: background var(--motion-tint) var(--motion-ease-out), border-color var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out);
 }
 
 .button:hover:not(:disabled) {
@@ -3258,7 +3266,7 @@ button.task-tag:hover {
   border-radius: var(--radius);
   background: transparent;
   box-shadow: none;
-  transition: background 0.12s;
+  transition: background var(--motion-tint) var(--motion-ease-out);
 }
 
 .md-editor.task-detail-details:hover:not(:focus-within) {
@@ -3434,7 +3442,7 @@ button.task-tag:hover {
   border-radius: 2px;
   background: var(--border);
   transform: translateX(-50%);
-  transition: background 0.12s ease, width 0.12s ease;
+  transition: background var(--motion-tint) var(--motion-ease-out), width var(--motion-tint) var(--motion-ease-out);
 }
 
 .side-panel-separator:hover::after,
@@ -3476,11 +3484,6 @@ body.side-panel-resizing * {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
-  animation: panel-in 0.22s ease-out;
-}
-
-.side-panel[data-closing='true'] {
-  animation: panel-out 0.18s ease-in forwards;
 }
 
 .terminal-body:has(> .inspector-panel[data-maximized]) > .chat-view { display: none; }
@@ -3546,7 +3549,7 @@ body.side-panel-resizing * {
 .file-notice { display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 4px 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--fill); color: var(--warning-text); font-size: var(--chat-font-small, 12px); }
 .file-notice > span { flex: 1; min-width: 0; }
 .file-notice .link-button { margin: 0; }
-.file-fold-marker { display: inline-block; color: var(--text-3); transition: transform 120ms; }
+.file-fold-marker { display: inline-block; color: var(--text-3); transition: transform var(--motion-tint) var(--motion-ease-out); }
 .file-fold-marker[data-open='true'] { transform: rotate(90deg); }
 .cm-gutters:not(:hover) .file-fold-marker[data-open='true'] { visibility: hidden; }
 .file-tree { display: flex; flex-direction: column; flex: 1; min-height: 0; container: file-tree / inline-size; }
@@ -3578,7 +3581,7 @@ body.side-panel-resizing * {
 .file-tree-row[aria-selected='true'] { background: var(--fill-2); }
 .file-tree-row:disabled { color: var(--text-3); cursor: default; background: transparent; }
 .file-tree-indent { align-self: stretch; flex: 0 0 12px; margin-left: 4px; border-left: 1px solid var(--border); }
-.file-tree-chevron { display: grid; place-items: center; flex: 0 0 16px; height: 16px; color: var(--text-3); transition: transform 120ms; }
+.file-tree-chevron { display: grid; place-items: center; flex: 0 0 16px; height: 16px; color: var(--text-3); transition: transform var(--motion-tint) var(--motion-ease-out); }
 .file-tree-chevron[data-open] { transform: rotate(90deg); }
 .file-tree-chevron svg { width: 14px; height: 14px; }
 .file-tree-icon { display: grid; place-items: center; flex: 0 0 16px; height: 16px; margin-right: 4px; color: var(--text-3); }
@@ -3592,9 +3595,8 @@ body.side-panel-resizing * {
 .file-tree-filter-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .file-tree-filter-empty > span { text-wrap: balance; }
 .file-tree-filter-empty .link-button { padding: 0; font-size: inherit; text-align: left; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .file-tree-chevron, :root:not([data-ui-motion='on']) .file-fold-marker { transition: none; }
-}
+:root:not([data-ui-motion='on']) .file-tree-chevron, :root:not([data-ui-motion='on']) .file-fold-marker { transition: none; }
+
 .file-source > .cm-editor { flex: 1; min-height: 0; }
 .file-search { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; font-family: var(--font); font-size: var(--chat-font-small, 12px); }
 .file-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -3616,28 +3618,6 @@ body.side-panel-resizing * {
 .file-search-action { flex-shrink: 0; height: 26px; padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .file-search-action:hover { background: var(--surface-muted); }
 .file-search-action:focus-visible { outline: 2px solid var(--focus); }
-
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-}
-
-@keyframes panel-out {
-  to {
-    opacity: 0;
-    transform: translateX(32px);
-  }
-}
-
-/* Still end the animation (almost at once): the panel unmounts on animationend. */
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .side-panel,
-  :root:not([data-ui-motion='on']) .side-panel[data-closing='true'] {
-    animation-duration: 1ms;
-  }
-}
 
 /* The task inspector: what the agent changed, next to its chat. */
 .inspector-panel { container: inspector / inline-size; }
@@ -4003,7 +3983,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .inspector-fold > summary .chat-tool-chevron {
-  transition: transform 0.15s;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
 }
 
 .inspector-fold[open] > summary .chat-tool-chevron {
@@ -4071,7 +4051,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 }
 
 .changed-folder > summary .chat-tool-chevron {
-  transition: transform 0.15s;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
 }
 
 .changed-folder[open] > summary .chat-tool-chevron {
@@ -4349,7 +4329,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   left: 7px !important;
   width: 4px !important;
   border-radius: 999px;
-  transition: left 0.12s, width 0.12s;
+  transition: left var(--motion-tint) var(--motion-ease-out), width var(--motion-tint) var(--motion-ease-out);
 }
 .xterm .xterm-scrollable-element > .scrollbar.vertical:hover > .slider,
 .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider.active {
@@ -4558,11 +4538,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .connection-dot {
-    animation: none !important;
-  }
+:root:not([data-ui-motion='on']) .connection-dot {
+  animation: none !important;
 }
+
 
 .usage-segment {
   display: inline-flex;
@@ -4621,7 +4600,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   height: 100%;
   border-radius: inherit;
   background: var(--level-color);
-  transition: width 0.3s;
+  transition: width var(--motion-layout) var(--motion-ease-in-out);
 }
 
 .usage-meter[data-level='normal'] > span {
@@ -5046,6 +5025,20 @@ div.inspector-empty > p { margin: 0 0 8px; }
   background: rgb(0 0 0 / 38%);
 }
 
+/* Every dialog enters on the same curve as the other overlays; the backdrop only fades. */
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+@keyframes modal-backdrop-in {
+  from { opacity: 0; }
+}
+:root[data-ui-motion='on'] .modal[open] {
+  animation: modal-in var(--motion-enter) var(--motion-ease-out);
+}
+:root[data-ui-motion='on'] .modal[open]::backdrop {
+  animation: modal-backdrop-in var(--motion-enter) var(--motion-ease-out);
+}
+
 .modal-body {
   display: flex;
   flex-direction: column;
@@ -5123,7 +5116,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chevron {
   width: 16px;
   height: 16px;
-  transition: transform 0.15s;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
 }
 
 .chevron[data-open='true'] {
@@ -5444,7 +5437,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 999px;
   /* An off switch must stay visible on a light surface; the hairline border was almost invisible. */
   background: var(--text-3);
-  transition: background 0.15s;
+  transition: background var(--motion-tint) var(--motion-ease-out);
 }
 
 .switch-track::after {
@@ -5457,7 +5450,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border-radius: 50%;
   background: var(--surface);
   box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 22%), rgb(0 0 0 / 45%));
-  transition: transform 0.15s;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
 }
 
 .switch input:checked + .switch-track {
@@ -5993,10 +5986,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .session-import-list-actions { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; background: var(--surface); border-bottom: 1px solid var(--border); }
 .session-import-summary { flex: 1; min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: var(--ui-secondary-size); color: var(--text-muted); }
 /* Said once as it lands, then still. */
-.session-import-result { display: inline-flex; align-items: center; gap: 4px; color: var(--status-done); font-weight: 600; animation: session-import-result-in 0.2s ease-out; }
+.session-import-result { display: inline-flex; align-items: center; gap: 4px; color: var(--status-done); font-weight: 600; animation: session-import-result-in var(--motion-enter) var(--motion-ease-out); }
 .session-import-result svg { width: 14px; height: 14px; }
 @keyframes session-import-result-in { from { opacity: 0; transform: translateY(2px); } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .session-import-result { animation: none; } }
+:root:not([data-ui-motion='on']) .session-import-result { animation: none; }
+
 .session-import-group { padding-top: 8px; }
 .session-import-group + .session-import-group { border-top: 1px solid var(--border); }
 .session-import-folder { display: flex; align-items: center; gap: 8px; padding: 0; }
@@ -6199,7 +6193,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   box-shadow: var(--shadow);
   line-height: 1.5;
   pointer-events: none;
-  animation: toast-in 0.18s ease-out;
+  animation: toast-in var(--motion-enter) var(--motion-ease-out);
 }
 
 .toast-icon {
@@ -6222,9 +6216,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   from { opacity: 0; transform: translate(-50%, 4px); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .toast { animation: none; }
-}
+:root:not([data-ui-motion='on']) .toast { animation: none; }
+
 
 /* Task sources: the sidebar entry, the inbox pane, the link on imported tasks. */
 /* Same inset, padding and icon gap as .task-row so the two line up. */
@@ -6315,10 +6308,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
   from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
   to { box-shadow: 0 0 0 7px transparent; }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .inbox-entry-count[data-change] .inbox-entry-count-digits,
-  :root:not([data-ui-motion='on']) .inbox-entry-count[data-change='up']::after { animation: none; }
-}
+:root:not([data-ui-motion='on']) .inbox-entry-count[data-change] .inbox-entry-count-digits,
+:root:not([data-ui-motion='on']) .inbox-entry-count[data-change='up']::after { animation: none; }
+
 
 .inbox-synced {
   margin-right: 4px;
@@ -6951,7 +6943,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 14px;
   height: 14px;
   transform: rotate(-90deg);
-  transition: transform 0.15s;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
 }
 
 .snapshot-toggle[aria-expanded='true'] svg {
@@ -7064,7 +7056,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   line-height: 18px;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--motion-tint) var(--motion-ease-out);
 }
 
 .image-thumb:hover .image-thumb-remove,
@@ -7179,7 +7171,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   left: 50%;
   max-width: none;
   max-height: none;
-  transition: transform 0.12s ease-out;
+  transition: transform var(--motion-tint) var(--motion-ease-out);
   user-select: none;
 }
 
@@ -7314,6 +7306,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
   animation-range: 0 var(--chat-fade-head), calc(100% - var(--chat-fade)) 100%;
 }
 
+/* The edge fade follows the scroll position rather than time, so it stays when motion is off. */
+:root[data-ui-motion='off'] .chat-list {
+  animation: chat-fade-top linear both, chat-fade-bottom linear both !important;
+  animation-timeline: scroll(self), scroll(self) !important;
+  animation-range: 0 var(--chat-fade-head), calc(100% - var(--chat-fade)) 100% !important;
+}
+
 @property --chat-fade-top { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --chat-fade-bottom { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @keyframes chat-fade-top { from { --chat-fade-top: 0px; } to { --chat-fade-top: var(--chat-fade-head); } }
@@ -7332,7 +7331,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-entry {
   min-width: 0;
   border-radius: var(--radius);
-  transition: box-shadow 0.3s;
+  transition: box-shadow var(--motion-tint) var(--motion-ease-out);
 }
 .source-repair-entry {
   display: flex;
@@ -7347,11 +7346,10 @@ div.inspector-empty > p { margin: 0 0 8px; }
   padding-inline-start: 12px;
   overflow-wrap: anywhere;
 }
-/* What arrives while the chat is open rises into place; what was already there is simply there.
-   The user's own message has its relay from the composer instead, which measures where the
-   bubble lands and so must find it still. */
-.chat-entry[data-fresh]:not([data-user]),
-.chat-working { animation: chat-entry-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* What arrives while the chat is open rises into place; fresh messages take message-arrival from
+   message-motion.css, while the subagent shell and cards below use this shared entrance. The
+   user's own message has its relay from the composer instead, which measures where the bubble
+   lands and so must find it still. */
 @keyframes chat-entry-in {
   from { opacity: 0; transform: translateY(8px); }
 }
@@ -7385,7 +7383,6 @@ div.inspector-empty > p { margin: 0 0 8px; }
   color: var(--text-muted);
 }
 .chat-activity-node > svg { width: 14px; height: 14px; }
-:root[data-ui-motion='on'] .chat-activity:has(> .chat-activity-content > .chat-entry[data-fresh]) > .chat-activity-node { animation: chat-entry-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .chat-activity-node .chat-tool-icon,
 .chat-activity-node .chat-tool-icon svg { width: 14px; height: 14px; color: inherit; }
 .chat-activity-node[data-status='running'] { border-color: var(--status-running); color: var(--status-running); }
@@ -7654,13 +7651,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .copy-button.copy-button-text svg { width: 12px; height: 12px; }
 
 /* A message's own actions, showing when the pointer is over it. */
-.chat-message-actions { display: flex; gap: 2px; height: 22px; margin-top: 2px; opacity: 0; transition: opacity 0.12s; }
+.chat-message-actions { display: flex; gap: 2px; height: 22px; margin-top: 2px; opacity: 0; transition: opacity var(--motion-tint) var(--motion-ease-out); }
 .chat-assistant:hover > .chat-message-actions,
 .chat-entry:hover > .chat-message-actions,
 .chat-message-actions:focus-within { opacity: 1; }
 /* A message's actions show on hover, as a reply's do; a retry it is waiting on stays in view. */
 .chat-user-footer { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 22px; margin-top: 4px; }
-.chat-user-secondary-actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+.chat-user-secondary-actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity var(--motion-tint) var(--motion-ease-out); }
 .chat-entry:hover > .chat-user-footer .chat-user-secondary-actions,
 .chat-user-footer:focus-within .chat-user-secondary-actions { opacity: 1; }
 .chat-user-delivery { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; margin-top: 4px; font-size: var(--chat-font-small); color: var(--text-3); }
@@ -7851,14 +7848,13 @@ div.inspector-empty > p { margin: 0 0 8px; }
   35% { transform: translate(2px, -1px); }
   70% { transform: translate(-1px, 1px); }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg,
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg path:last-of-type,
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-globe-satellite,
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark,
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark-cursor { animation: none; }
-  :root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind='read'] .book-page { display: none; }
-}
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg,
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind] svg path:last-of-type,
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-globe-satellite,
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark,
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'] .chat-browser-mark-cursor { animation: none; }
+:root:not([data-ui-motion='on']) .chat-tool-icon[data-status='running'][data-kind='read'] .book-page { display: none; }
+
 
 .chat-tool-count { color: var(--text-3); }
 .chat-tool-title {
@@ -7910,7 +7906,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-tool-row:focus-visible .chat-tool-summary { color: var(--text); }
 .chat-tool-description { flex: 1; min-width: 0; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-tool-chevron { flex-shrink: 0; display: grid; place-items: center; width: 14px; height: 14px; color: var(--text-muted); }
-.chat-tool-chevron svg { width: 12px; height: 12px; transition: transform 0.12s; }
+.chat-tool-chevron svg { width: 12px; height: 12px; transition: transform var(--motion-tint) var(--motion-ease-out); }
 .chat-tool-row .chat-tool-chevron { opacity: 0; }
 .chat-tool-row:hover .chat-tool-chevron,
 .chat-tool-row:focus-visible .chat-tool-chevron,
@@ -7931,7 +7927,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   margin: 2px 0 2px 4px;
   padding-left: 8px;
   border-left: 1px solid var(--border-2);
-  transition: --chat-rail 0.5s ease-out;
+  transition: --chat-rail 0.5s var(--motion-ease-out);
 }
 /* While the run goes, its line is a rail that fills top down as the calls finish; it rests once
    the run is over. */
@@ -7977,12 +7973,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
   border: 2px solid var(--border);
   border-top-color: var(--status-running);
   border-radius: 999px;
-  animation: spin 0.8s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-spinner { animation: none; border-color: var(--status-running); }
-}
+:root:not([data-ui-motion='on']) .chat-spinner { animation: none; border-color: var(--status-running); }
+
 
 /* A finished turn's work, behind one line saying how long it took. */
 .chat-fold-header {
@@ -8032,7 +8027,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   stroke-width: 1;
   stroke-dasharray: 4 3;
   vector-effect: non-scaling-stroke;
-  transition: stroke 0.3s, stroke-width 0.15s, opacity 0.15s;
+  transition: stroke var(--motion-tint) var(--motion-ease-out), stroke-width var(--motion-tint) var(--motion-ease-out), opacity var(--motion-tint) var(--motion-ease-out);
 }
 .chat-subagents-wires path[data-status='done'] { stroke: var(--status-done); opacity: 0.7; }
 .chat-subagents-wires path[data-status='failed'] { stroke: var(--danger); opacity: 0.6; }
@@ -8064,7 +8059,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font-size: var(--chat-font-size, 14px);
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s;
+  transition: background-color var(--motion-tint) var(--motion-ease-out), border-color var(--motion-tint) var(--motion-ease-out);
 }
 .chat-subagent-card:hover,
 .chat-subagent-card:focus-visible { background: var(--fill); }
@@ -8081,7 +8076,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-subagent-card:is(:hover, [aria-expanded='true']) .chat-subagent-title { color: var(--text); }
 /* A fan that arrives while the user watches unfolds: the wires draw out from the main agent, then
    the cards rise in one after another. */
-.chat-subagents[data-fresh] .chat-subagents-root { animation: chat-entry-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.chat-subagents[data-fresh] .chat-subagents-root { animation: chat-entry-in var(--motion-enter) var(--motion-ease-out) both; }
 .chat-subagents[data-fresh] .chat-subagents-wires { animation: chat-wire-in 0.35s ease-out 0.1s both; }
 .chat-subagents[data-fresh] .chat-subagent-lane {
   animation: chat-lane-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -8120,7 +8115,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  animation: chat-entry-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: chat-entry-in var(--motion-enter) var(--motion-ease-out) both;
 }
 .chat-subagent-label { margin: 0 0 4px; padding-left: 4px; color: var(--text-3); font-size: var(--chat-font-small, 12px); font-weight: 500; }
 .chat-subagent-text { padding: 8px 12px; border-radius: var(--radius-lg); background: var(--fill); color: var(--text-muted); font-size: var(--chat-font-small, 12px); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; scrollbar-gutter: stable; }
@@ -8213,7 +8208,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-changes-more:hover { background: var(--fill); color: var(--text); }
 .chat-changes-more:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .chat-changes-more span { display: grid; place-items: center; width: 14px; height: 14px; }
-.chat-changes-more svg { width: 14px; height: 14px; transition: transform 0.12s; }
+.chat-changes-more svg { width: 14px; height: 14px; transition: transform var(--motion-tint) var(--motion-ease-out); }
 .chat-changes-more[aria-expanded='true'] svg { transform: rotate(180deg); }
 .chat-turn-actions { align-items: center; opacity: 1; }
 .chat-turn-summary-static {
@@ -8324,7 +8319,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s;
+  transition: background var(--motion-tint) var(--motion-ease-out);
 }
 .chat-ask-option:hover:not(:disabled) { background: var(--fill); }
 /* Picked: a filled row and a check at its end. The number keeps its colour, and the accent stays
@@ -8444,21 +8439,30 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-initial-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .chat-initial-error .button { flex-shrink: 0; }
 
-/* While the chat is read: rows in the shape of messages and replies. */
-.chat-skeleton { display: flex; flex-direction: column; gap: 8px; }
+/* While the chat is read: rows in the shape of messages and replies. Same 1.5s pulse, depth and
+   80ms stagger as the startup skeleton in public/boot.css. */
+@keyframes skeleton-breathe {
+  50% { opacity: .55; }
+}
+.chat-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  /* A local read can finish before the eye registers a loading state; wait a moment first. */
+  animation: loading-reveal var(--motion-enter) var(--motion-ease-out) 150ms both;
+}
 .chat-skeleton-row {
   height: 12px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  animation: pulse 1.4s ease-in-out infinite both;
+  background: var(--fill-2);
+  animation: skeleton-breathe 1.5s ease-in-out infinite both;
 }
 .chat-skeleton-row[data-row='user'] { align-self: flex-end; width: 42%; height: 36px; border-radius: var(--radius); }
 .chat-skeleton-row[data-row='line'] { width: 88%; }
 .chat-skeleton-row[data-row='short'] { width: 56%; }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-skeleton-row { animation: none; }
-}
+:root:not([data-ui-motion='on']) .chat-skeleton-row { animation: none; }
+
 
 /* Scrolled back, a way down to the latest: held at the bottom of the list's view. */
 .chat-latest {
@@ -8514,7 +8518,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 /* Work left in the background: an hourglass turning over. */
 .chat-working-icon[data-phase='waiting'] svg { animation: working-flip 2.4s ease-in-out infinite; }
 /* The user's turn: the amber of a conversation that waits on them. */
-.chat-working-ask { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); animation: status-pulse 1.6s ease-out infinite; }
+.chat-working-ask { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
 @keyframes working-breathe { 0%, 100% { transform: scale(0.94); } 50% { transform: scale(1.04); } }
 @keyframes working-flow { to { stroke-dashoffset: -7; } }
 @keyframes working-spark { 0%, 100% { opacity: 0; transform: scale(0.4); } 30% { opacity: 1; transform: scale(1); } 60% { opacity: 0; } }
@@ -8540,7 +8544,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .background-item > .chat-background-stop { margin-top: 8px; margin-right: 4px; }
 /* Stops one piece of background work: the size of the 后台 badge beside it, with no box of its own
    until hovered, and the composer's stop square before the word. */
-.chat-background-stop { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); font: inherit; font-size: var(--chat-font-small); line-height: 16px; white-space: nowrap; cursor: pointer; transition: background-color 0.12s, color 0.12s; }
+.chat-background-stop { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); font: inherit; font-size: var(--chat-font-small); line-height: 16px; white-space: nowrap; cursor: pointer; transition: background-color var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out); }
 .chat-background-stop::before { content: ''; width: 7px; height: 7px; border-radius: 1.5px; background: currentColor; }
 .chat-background-stop:hover:not(:disabled),
 .chat-background-stop:focus-visible { background: var(--fill-2); color: var(--text); }
@@ -8597,10 +8601,9 @@ div.inspector-empty > p { margin: 0 0 8px; }
   to { background-position: 0 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-sheen { animation: none; background: none; color: var(--text-muted); }
-  :root:not([data-ui-motion='on']) .chat-sheen.chat-working-sheen { color: var(--text-3); }
-}
+:root:not([data-ui-motion='on']) .chat-sheen { animation: none; background: none; color: var(--text-muted); }
+:root:not([data-ui-motion='on']) .chat-sheen.chat-working-sheen { color: var(--text-3); }
+
 
 /* Below the list: the project's changes, what waits on the user, and the composer. Only the
    input itself is boxed, so the dock reads as part of the conversation. */
@@ -8862,7 +8865,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .chat-handoff-send[aria-disabled='true'] { background: var(--fill); color: var(--text-muted); cursor: help; }
 
 .chat-input-button {
-  animation: chat-button-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: chat-button-in var(--motion-enter) var(--motion-ease-out);
   display: grid;
   flex-shrink: 0;
   place-items: center;
@@ -9248,7 +9251,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   background: rgb(0 0 0 / 40%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s;
+  transition: opacity var(--motion-tint) var(--motion-ease-out);
 }
 
 .chat-image:hover .chat-image-actions,
@@ -9290,7 +9293,7 @@ div.inspector-empty > p { margin: 0 0 8px; }
   color: var(--text-muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--motion-tint) var(--motion-ease-out);
 }
 
 .chat-image:hover .chat-image-remove,
@@ -9552,7 +9555,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .chat-todos-ring { flex-shrink: 0; width: 14px; height: 14px; transform: rotate(-90deg); }
 .chat-todos-ring circle { fill: none; stroke-width: 2; }
 .chat-todos-ring-track { stroke: var(--fill-2); }
-.chat-todos-ring-fill { stroke: var(--info); stroke-linecap: round; transition: stroke-dashoffset 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s; }
+.chat-todos-ring-fill { stroke: var(--info); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--motion-ease-out), stroke var(--motion-enter) var(--motion-ease-out); }
 .chat-todos-ring[data-done] .chat-todos-ring-fill { stroke: var(--status-done); }
 /* A beat for each step finished in view, in two names so one beat can follow another; a larger one
    when the last lands. */
@@ -9566,33 +9569,31 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 }
 
 /* The chat's motion, held still: what moved to say "going" stays tinted instead. */
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-assistant[data-streaming] .chat-markdown > :last-child::after { animation: none; text-shadow: none; }
-  :root:not([data-ui-motion='on']) .chat-entry[data-fresh],
-  :root:not([data-ui-motion='on']) .chat-working,
-  :root:not([data-ui-motion='on']) .chat-working-tick,
-  :root:not([data-ui-motion='on']) .chat-working-icon svg,
-  :root:not([data-ui-motion='on']) .chat-working-icon svg *,
-  :root:not([data-ui-motion='on']) .chat-working-ask,
-  :root:not([data-ui-motion='on']) .chat-input-button,
-  :root:not([data-ui-motion='on']) .chat-todos-ring[data-beat],
-  :root:not([data-ui-motion='on']) .chat-todos-ring[data-finished],
-  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished],
-  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path,
-  :root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header),
-  :root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
-  :root:not([data-ui-motion='on']) .chat-activity-node[data-finished] > .chat-tool-icon { animation: none; }
-  :root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path { stroke-dashoffset: 0; }
-  :root:not([data-ui-motion='on']) .chat-working-line { stroke-dashoffset: 0; }
-  :root:not([data-ui-motion='on']) .chat-working-spark { opacity: 1; }
-  :root:not([data-ui-motion='on']) .chat-reasoning-body[data-streaming]::before { animation: none; height: 100%; background: var(--accent); }
-  :root:not([data-ui-motion='on']) .chat-turn-head-icon[data-live='running']::before { animation: none; background: color-mix(in srgb, var(--accent) 55%, transparent); }
-  :root:not([data-ui-motion='on']) .chat-subagents-wires path[data-status='running'],
-  :root:not([data-ui-motion='on']) .chat-subagents[data-fresh] :is(.chat-subagents-root, .chat-subagents-wires, .chat-subagent-lane),
-  :root:not([data-ui-motion='on']) .chat-subagent-card[data-finished],
-  :root:not([data-ui-motion='on']) .chat-subagent-body { animation: none; }
-  :root:not([data-ui-motion='on']) .chat-tool-run-lines { transition: none; }
-}
+:root:not([data-ui-motion='on']) .chat-assistant[data-streaming] .chat-markdown > :last-child::after { animation: none; text-shadow: none; }
+:root:not([data-ui-motion='on']) .chat-entry[data-fresh],
+:root:not([data-ui-motion='on']) .chat-working,
+:root:not([data-ui-motion='on']) .chat-working-tick,
+:root:not([data-ui-motion='on']) .chat-working-icon svg,
+:root:not([data-ui-motion='on']) .chat-working-icon svg *,
+:root:not([data-ui-motion='on']) .chat-input-button,
+:root:not([data-ui-motion='on']) .chat-todos-ring[data-beat],
+:root:not([data-ui-motion='on']) .chat-todos-ring[data-finished],
+:root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished],
+:root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path,
+:root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header),
+:root:not([data-ui-motion='on']) [data-finished] > :is(.chat-tool-row, .chat-tool-header) > .chat-tool-icon,
+:root:not([data-ui-motion='on']) .chat-activity-node[data-finished] > .chat-tool-icon { animation: none; }
+:root:not([data-ui-motion='on']) .chat-subagent-mark[data-finished] svg path { stroke-dashoffset: 0; }
+:root:not([data-ui-motion='on']) .chat-working-line { stroke-dashoffset: 0; }
+:root:not([data-ui-motion='on']) .chat-working-spark { opacity: 1; }
+:root:not([data-ui-motion='on']) .chat-reasoning-body[data-streaming]::before { animation: none; height: 100%; background: var(--accent); }
+:root:not([data-ui-motion='on']) .chat-turn-head-icon[data-live='running']::before { animation: none; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+:root:not([data-ui-motion='on']) .chat-subagents-wires path[data-status='running'],
+:root:not([data-ui-motion='on']) .chat-subagents[data-fresh] :is(.chat-subagents-root, .chat-subagents-wires, .chat-subagent-lane),
+:root:not([data-ui-motion='on']) .chat-subagent-card[data-finished],
+:root:not([data-ui-motion='on']) .chat-subagent-body { animation: none; }
+:root:not([data-ui-motion='on']) .chat-tool-run-lines { transition: none; }
+
 .chat-todos-count {
   flex-shrink: 0;
   padding: 1px 8px;
@@ -9861,6 +9862,23 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .chat-draft-branch[data-blocked] svg,
 .chat-draft-branch[data-blocked] .chat-draft-branch-arrow { color: var(--warning-text); }
 .chat-options-note { font-size: var(--chat-font-small, 12px); }
+/* While the model catalog is on its way, hold the picker's slot with the same quiet bar as the
+   skeletons. The short delay keeps a cached answer from flashing a placeholder. */
+@keyframes loading-reveal { from { opacity: 0; } to { opacity: 1; } }
+.chat-options-loading {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  animation: loading-reveal var(--motion-enter) var(--motion-ease-out) var(--motion-tint) both;
+}
+.chat-options-loading > span {
+  display: block;
+  width: 84px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fill-2);
+  animation: skeleton-breathe 1.5s ease-in-out infinite both;
+}
 /* Under a member's input: what sending does, or why the last one did not go. */
 .managed-composer-note { padding-left: 8px; color: var(--text-3); }
 .managed-composer-note[data-failed] { color: var(--warning-text); }
@@ -10112,7 +10130,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: background var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out);
 }
 .chat-approve-option:hover { color: var(--text); background: var(--fill); }
 .chat-approve-option[aria-checked='true'] { color: var(--text); background: var(--fill-2); }
@@ -10205,16 +10223,16 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
   70% { opacity: 0; max-height: 80px; }
   100% { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-top-color: transparent; }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .worktree-row[data-cleaning='removed'] { animation: none; display: none; }
-}
+:root:not([data-ui-motion='on']) .worktree-row[data-cleaning='removed'] { animation: none; display: none; }
+
 /* At work rather than unavailable: full strength, the spinner in the button's own ink. */
 .worktrees-clean[data-cleaning]:disabled { opacity: 1; cursor: progress; }
 .worktrees-clean .chat-spinner { border-color: color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; }
 .worktrees-freed { display: inline-flex; align-items: center; gap: 4px; align-self: center; font-size: var(--ui-control-size); color: var(--status-done); white-space: nowrap; animation: worktrees-freed 6s ease forwards; }
 .worktrees-freed svg { width: 14px; height: 14px; }
 @keyframes worktrees-freed { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .worktrees-freed { animation: none; } }
+:root:not([data-ui-motion='on']) .worktrees-freed { animation: none; }
+
 .worktree-size { font-size: var(--ui-secondary-size); text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .worktree-actions { display: flex; align-items: center; gap: 2px; }
 .worktree-actions .worktree-open { padding: 2px 8px; font-size: var(--ui-secondary-size); }
@@ -10327,7 +10345,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-tab[data-active] .browser-tab-name { font-weight: 400; }
 .browser-tab[data-loading] .browser-tab-name { font-style: italic; }
 .browser-tab-close { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; }
-.browser-tab-close { width: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.browser-tab-close { width: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity var(--motion-tint) var(--motion-ease-out); }
 .browser-tab:hover .browser-tab-close,
 .browser-tab:focus-within .browser-tab-close,
 .browser-tab[data-active] .browser-tab-close { width: 18px; opacity: 1; pointer-events: auto; }
@@ -10398,7 +10416,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .browser-history-search { height: 32px; font-size: var(--ui-control-size); }
 .browser-site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; min-height: 0; margin: 0; padding: 2px; overflow-y: auto; scrollbar-gutter: stable; list-style: none; }
 .browser-site { position: relative; display: flex; }
-.browser-site-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
+.browser-site-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--motion-tint) var(--motion-ease-out), background-color var(--motion-tint) var(--motion-ease-out); }
 .browser-site-card:hover { border-color: var(--border-2); background: var(--surface-muted); }
 .browser-site-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .browser-site-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 16px; }
@@ -10470,7 +10488,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .chat-browser-activity:is([data-status='failed'], [data-status='denied']) .chat-browser-activity-dot { background: var(--danger); }
 .chat-browser-activity[data-status='interrupted'] .chat-browser-activity-dot { background: var(--text-muted); }
 .chat-tool > .chat-browser-activity { width: auto; margin: 4px 12px 12px; }
-.chat-browser-activity[data-status='running'] .chat-browser-window { animation: chat-browser-window-open 0.3s cubic-bezier(.2, .8, .2, 1) both; }
+.chat-browser-activity[data-status='running'] .chat-browser-window { animation: chat-browser-window-open var(--motion-enter) var(--motion-ease-out) both; }
 .chat-browser-activity[data-status='running']:is([data-action='navigate'], [data-action='tabs'], [data-action='wait'], [data-action='working']) .chat-browser-loading { opacity: 1; animation: chat-browser-load 1.8s ease-in-out infinite; }
 .chat-browser-activity[data-status='running'][data-action='click'] .chat-browser-cursor { animation: chat-browser-point 2.4s ease-in-out infinite; }
 .chat-browser-activity[data-status='running'][data-action='click'] .chat-browser-click-ring { animation: chat-browser-click 2.4s ease-out infinite; }
@@ -10487,10 +10505,9 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 @keyframes chat-browser-type { 0%, 10% { width: 0; } 80%, 100% { width: 64px; } }
 @keyframes chat-browser-scroll { 0%, 20%, 100% { transform: translateY(0); } 70%, 85% { transform: translateY(-12px); } }
 @keyframes chat-browser-read { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'] .chat-browser-window,
-  :root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'][data-action] :is(.chat-browser-loading, .chat-browser-cursor, .chat-browser-click-ring, .chat-browser-typed, .chat-browser-page, .chat-browser-page-line) { animation: none; }
-}
+:root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'] .chat-browser-window,
+:root:not([data-ui-motion='on']) .chat-browser-activity[data-status='running'][data-action] :is(.chat-browser-loading, .chat-browser-cursor, .chat-browser-click-ring, .chat-browser-typed, .chat-browser-page, .chat-browser-page-line) { animation: none; }
+
 
 /* Environment check: the notice over the lists while nothing can run, and the settings rows. */
 .environment-notice {
@@ -10564,7 +10581,7 @@ button.composer-stat-pill:focus-visible { outline: 2px solid var(--focus); outli
 .agent-group-title { color: var(--text-muted); font-size: var(--ui-secondary-size); font-weight: 600; }
 summary.agent-group-head { width: fit-content; cursor: pointer; list-style: none; }
 summary.agent-group-head::-webkit-details-marker { display: none; }
-summary.agent-group-head::before { content: '▶'; color: var(--text-muted); font-size: 9px; transition: transform 0.15s; }
+summary.agent-group-head::before { content: '▶'; color: var(--text-muted); font-size: 9px; transition: transform var(--motion-tint) var(--motion-ease-out); }
 details[open] > summary.agent-group-head::before { transform: rotate(90deg); }
 summary.agent-group-head:hover .agent-group-title { color: var(--text); }
 summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-xs); }
@@ -11038,20 +11055,18 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .ant-head-mark[data-asleep='true'] .ant-head-eyes-open, .ant-head-mark[data-asleep='true'] .ant-head-eyes-shut { animation: none; }
 .ant-head-mark[data-asleep='true'] .ant-head-eyes-open { opacity: 0; }
 .ant-head-mark[data-asleep='true'] .ant-head-eyes-shut { opacity: 1; }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .ant-head-eyes-open, :root:not([data-ui-motion='on']) .ant-head-eyes-shut { animation: none; }
-  :root:not([data-ui-motion='on']) .ant-head-mark:not([data-asleep='true']) .ant-head-eyes-shut { opacity: 0; }
-}
+:root:not([data-ui-motion='on']) .ant-head-eyes-open, :root:not([data-ui-motion='on']) .ant-head-eyes-shut { animation: none; }
+:root:not([data-ui-motion='on']) .ant-head-mark:not([data-asleep='true']) .ant-head-eyes-shut { opacity: 0; }
+
 /* Opening: what unfolds settles in from just above, as the window has already grown to fit it;
    folding is at once, so the island is out of the way as soon as the pointer leaves. */
-:root[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: island-unfold 160ms ease-out; }
+:root[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: island-unfold var(--motion-enter) var(--motion-ease-out); }
 @keyframes island-unfold {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on'])[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: none; }
-}
+:root:not([data-ui-motion='on'])[data-island] .request-popup-frame[data-expanded='true'] .island > * { animation: none; }
+
 /* Open with nothing to answer: the agents at work and the replies not yet looked at, each a row
    to its chat. */
 .island-activity { display: flex; flex-direction: column; gap: 2px; padding: 8px; }
@@ -11130,7 +11145,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   border-right-color: var(--status-running);
   animation: spin 1s linear infinite;
 }
-.discussion-dot[data-tone='awaiting'] { background: var(--warning); transform: scale(0.75); animation: status-pulse 1.6s ease-out infinite; }
+.discussion-dot[data-tone='awaiting'] { background: var(--warning); transform: scale(0.75); }
 .discussion-dot[data-tone='done'] { background: var(--status-done); transform: scale(0.75); }
 .discussion-view .detail-header .discussion-dot { margin-top: 0; }
 /* A group chat's row in the list: its mark in the status column, coloured as the dot would be. */
@@ -11149,7 +11164,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   pointer-events: none;
   animation: spin 1s linear infinite;
 }
-.discussion-mark[data-tone='awaiting'] { color: var(--warning-text); animation: status-pulse 1.6s ease-out infinite; }
+.discussion-mark[data-tone='awaiting'] { color: var(--warning-text); }
 .discussion-mark[data-tone='done'] { color: var(--status-done); }
 /* A task's row in the list: the board's icon in a conversation's status ring (.agent-status-mark). */
 .task-mark { color: var(--text-muted); }
@@ -11167,9 +11182,11 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .agent-status-mark[data-glyph='failed'] .agent-status-ring { border-color: var(--danger); }
 .agent-status-mark[data-glyph='awaiting'] .agent-status-ring { border-color: var(--warning); }
 .conversation-row:has(> .agent-status-mark:not([data-glyph='idle'])) { --mark-clearance: 4px; }
-.conversation-row:has(> .agent-status-mark[data-glyph='awaiting']) { position: relative; isolation: isolate; }
+.conversation-row:has(> .agent-status-mark[data-glyph='awaiting']),
+.conversation-row:has(> .discussion-mark[data-tone='awaiting']) { position: relative; isolation: isolate; }
 /* Behind the row's content and above its hover/selection fill, without moving either. */
-.conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after {
+.conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after,
+.conversation-row:has(> .discussion-mark[data-tone='awaiting'])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -11184,12 +11201,12 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
   0%, 100% { opacity: 0.2; }
   50% { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .agent-status-mark[data-glyph='running'] .agent-status-ring,
-  :root:not([data-ui-motion='on']) .discussion-mark[data-tone='working']::before,
-  :root:not([data-ui-motion='on']) .discussion-dot[data-tone='working'],
-  :root:not([data-ui-motion='on']) .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after { animation: none; }
-}
+:root:not([data-ui-motion='on']) .agent-status-mark[data-glyph='running'] .agent-status-ring,
+:root:not([data-ui-motion='on']) .discussion-mark[data-tone='working']::before,
+:root:not([data-ui-motion='on']) .discussion-dot[data-tone='working'],
+:root:not([data-ui-motion='on']) .conversation-row:has(> .agent-status-mark[data-glyph='awaiting'])::after,
+:root:not([data-ui-motion='on']) .conversation-row:has(> .discussion-mark[data-tone='awaiting'])::after { animation: none; }
+
 /* The task's status in the row's meta line: a word in the status's colour, no heavier than the rest. */
 .conversation-task-status { font-weight: 500; }
 
@@ -11284,7 +11301,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-msg:not([data-mine]) { padding-right: 12px; }
 .discussion-openings[data-side-by-side] .discussion-msg { padding-right: 0; }
 .discussion-reply-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-2); font-size: var(--chat-font-small); }
-.discussion-msg-actions { display: flex; gap: 2px; height: 22px; margin: -2px 0 0 -8px; opacity: 0; transition: opacity 0.12s; }
+.discussion-msg-actions { display: flex; gap: 2px; height: 22px; margin: -2px 0 0 -8px; opacity: 0; transition: opacity var(--motion-tint) var(--motion-ease-out); }
 .discussion-msg[data-mine] .discussion-msg-actions { margin: -2px -8px 0 0; }
 .discussion-msg:hover .discussion-msg-actions, .discussion-msg-actions:focus-within { opacity: 1; }
 .discussion-msg-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--chat-font-small); color: var(--text-3); }
@@ -11343,7 +11360,8 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-typing i:nth-child(2) { animation-delay: 0.15s; }
 .discussion-typing i:nth-child(3) { animation-delay: 0.3s; margin-right: 4px; }
 @keyframes discussion-typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.5; } 30% { transform: translateY(-3px); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .discussion-typing i { animation: none; } }
+:root:not([data-ui-motion='on']) .discussion-typing i { animation: none; }
+
 /* The summary as a card, as a chat app shows a forwarded record: what it is, then what came of it. */
 /* The summary takes the column, as a member's long answer may, so their right edges line up. */
 .discussion-msg[data-kind='summary'] .discussion-msg-body { flex: 1; }
@@ -11367,7 +11385,7 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 .discussion-draft-format-flow b { font-weight: 500; color: var(--text-muted); }
 .discussion-draft-settings { border-radius: var(--radius-lg); background: var(--fill); }
 .discussion-draft-settings-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--ui-secondary-size); text-align: left; cursor: pointer; }
-.discussion-draft-settings-toggle svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform 0.15s; }
+.discussion-draft-settings-toggle svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform var(--motion-tint) var(--motion-ease-out); }
 .discussion-draft-settings[data-open] .discussion-draft-settings-toggle svg { transform: none; }
 .discussion-draft-settings-body { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
 .group-draft-permission { padding-inline: 8px; }
@@ -11477,7 +11495,7 @@ button.squad-member-main { cursor: pointer; }
 .squad-tag[data-kind='develop'] { background: var(--accent-bg); color: var(--accent); }
 .squad-tag[data-kind='error'] { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .squad-member-toggle { display: grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-3); cursor: pointer; flex-shrink: 0; }
-.squad-member-toggle svg { width: 12px; height: 12px; transition: transform 0.12s ease; }
+.squad-member-toggle svg { width: 12px; height: 12px; transition: transform var(--motion-tint) var(--motion-ease-out); }
 .squad-member-edit[data-open] .squad-member-toggle svg { transform: rotate(90deg); }
 .squad-member-actions { display: flex; gap: 12px; flex-shrink: 0; font-size: var(--ui-secondary-size); }
 .squad-member-fields { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 4px 12px 12px 60px; border: 0; min-width: 0; }
@@ -11657,8 +11675,6 @@ button.squad-member-main { cursor: pointer; }
 /* The app's confirm box (ConfirmDialog): the question as the title, what it means under it, the
    actions on the right. A destructive one gets a warning mark and a danger-tinted button. */
 .confirm-dialog { width: min(420px, calc(100vw - 32px)); border-radius: var(--radius-lg); }
-.confirm-dialog[open] { animation: confirm-dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.confirm-dialog[open]::backdrop { animation: confirm-dialog-fade 0.16s ease-out; }
 .confirm-dialog-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11691,11 +11707,6 @@ button.squad-member-main { cursor: pointer; }
   font-weight: 500;
 }
 .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 20%, transparent); }
-@keyframes confirm-dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
-@keyframes confirm-dialog-fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on']) .confirm-dialog[open], :root:not([data-ui-motion='on']) .confirm-dialog[open]::backdrop { animation: none; }
-}
 /* The server's folders (ServerFolderDialog), listed through core when the backend runs on a
    server: a path bar, the folders under it, and the confirm-dialog's actions. */
 .server-folder-dialog { width: min(560px, calc(100vw - 32px)); border-radius: var(--radius-lg); }
@@ -11720,8 +11731,6 @@ button.squad-member-main { cursor: pointer; }
 .server-folder-footer .button { min-width: 76px; }
 .server-folder-hidden { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: var(--ui-control-size); color: var(--text-muted); }
 .server-folder-hidden input { margin: 0; accent-color: var(--accent); }
-.server-folder-dialog[open] { animation: confirm-dialog-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { :root:not([data-ui-motion='on']) .server-folder-dialog[open] { animation: none; } }
 
 /* Lined up with the composer under it (.chat-dock). */
 .project-run-notice { margin: 8px max(16px, calc((100% - var(--chat-width)) / 2)) 0; }
@@ -12072,7 +12081,7 @@ button.squad-member-main { cursor: pointer; }
   opacity: var(--backdrop-opacity, 0.65);
   filter: blur(var(--backdrop-blur, 0px));
   transform: scale(var(--backdrop-scale, 1));
-  transition: opacity 0.2s ease, filter 0.2s ease, transform 0.2s ease;
+  transition: opacity var(--motion-enter) var(--motion-ease-out), filter var(--motion-enter) var(--motion-ease-out), transform var(--motion-enter) var(--motion-ease-out);
 }
 :root[data-backdrop]:not([data-window='request-popup']) .app::after {
   content: '';
@@ -12081,7 +12090,7 @@ button.squad-member-main { cursor: pointer; }
   z-index: -1;
   pointer-events: none;
   background: color-mix(in srgb, var(--palette-bg) var(--backdrop-scrim-alpha, 46%), transparent);
-  transition: background-color 0.2s ease;
+  transition: background-color var(--motion-enter) var(--motion-ease-out);
 }
 :root[data-backdrop][data-backdrop-scope='frame']:not([data-window='request-popup']) .app::after { backdrop-filter: blur(var(--backdrop-glass-blur, 12px)); }
 :root[data-backdrop][data-backdrop-scope='full']:not([data-window='request-popup']) {
@@ -12125,12 +12134,11 @@ button.squad-member-main { cursor: pointer; }
   --border-2: var(--palette-border-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::before,
-  :root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::after,
-  :root:not([data-ui-motion='on']) .appearance-preview-window::before,
-  :root:not([data-ui-motion='on']) .appearance-preview-window::after { transition: none; }
-}
+:root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::before,
+:root:not([data-ui-motion='on'])[data-backdrop]:not([data-window='request-popup']) .app::after,
+:root:not([data-ui-motion='on']) .appearance-preview-window::before,
+:root:not([data-ui-motion='on']) .appearance-preview-window::after { transition: none; }
+
 
 
 /* Palette-specific paint only. Geometry and typography below are shared by every palette. */

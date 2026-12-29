@@ -64,7 +64,7 @@
 .management-workspace .management-nav-item[aria-current='page']:hover { background: var(--primary-control-selected-hover, var(--fill-2)); }
 .management-nav-item[aria-current='page'] > svg, .management-nav-item:hover > svg { color: var(--text); }
 .management-nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-:root[data-ui-motion='on'] .management-nav-item { transition: background-color 150ms ease-out, color 120ms ease-out; }
+:root[data-ui-motion='on'] .management-nav-item { transition: background-color var(--motion-tint) var(--motion-ease-out), color var(--motion-tint) var(--motion-ease-out); }
 
 .management-workspace .management-content {
   grid-area: 1 / 2 / 3 / 3;

@@ -116,21 +116,21 @@
 }
 
 :root[data-ui-motion='on'] .inspector-motion-slot {
-  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    --inspector-motion-inner-ratio var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    --inspector-motion-gap-ratio var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out);
+  transition: flex-basis var(--motion-panel) var(--motion-ease-in-out),
+    --inspector-motion-inner-ratio var(--motion-panel) var(--motion-ease-in-out),
+    --inspector-motion-gap-ratio var(--motion-panel) var(--motion-ease-in-out);
 }
 
 /* The separator travels with the visible edge. It remains in the layout during the transition. */
 :root[data-ui-motion='on'] .side-panel-separator:has(+ .inspector-motion-slot) {
-  transition: flex-basis var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    width var(--layout-motion-duration, 380ms) var(--layout-motion-easing, ease-in-out),
-    opacity var(--layout-motion-duration, 380ms) ease-in-out,
-    visibility var(--layout-motion-duration, 380ms);
+  transition: flex-basis var(--motion-panel) var(--motion-ease-in-out),
+    width var(--motion-panel) var(--motion-ease-in-out),
+    opacity var(--motion-panel) var(--motion-ease-in-out),
+    visibility var(--motion-panel);
 }
 
 :root[data-ui-motion='on'] .conversation-split > :is(.inspector-motion-primary, .conversation-split-panes) {
-  transition: visibility var(--layout-motion-duration, 380ms);
+  transition: visibility var(--motion-panel);
 }
 
 @starting-style {

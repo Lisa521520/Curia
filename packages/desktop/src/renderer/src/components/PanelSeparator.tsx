@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { MAX_SIDE_PANEL_RATIO, MIN_SIDE_PANEL_RATIO, clampSidePanelRatio, sidePanelRatioAtPointer } from './side-panel-size'
+import { instantMotion } from '../motion'
 
 // The drag handle before a side panel. `ratio` is the panel's share of the width; the arrow keys
 // nudge it as well.
@@ -44,6 +45,7 @@ export function PanelSeparator({ panelName, ratio, onRatioChange, onReset, disab
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault()
+      instantMotion()
       onRatioChange(event.key === 'Home' ? minRatio : maxRatio)
       return
     }
@@ -54,6 +56,7 @@ export function PanelSeparator({ panelName, ratio, onRatioChange, onReset, disab
     event.preventDefault()
     // Fixed pixel limits can leave only a few points of travel; keep the arrow key useful there.
     const step = Math.min(0.02, Math.max(0.0025, (maxRatio - minRatio) / 4))
+    instantMotion()
     onRatioChange(clampSidePanelRatio(ratio + direction * step, minRatio, maxRatio))
   }
 
@@ -72,7 +75,7 @@ export function PanelSeparator({ panelName, ratio, onRatioChange, onReset, disab
       aria-valuetext={t('PanelSeparator.uses', { panelName: panelName, value2: Math.round(ratio * 100) })}
       tabIndex={disabled ? -1 : 0}
       onKeyDown={handleKeyDown}
-      onDoubleClick={onReset}
+      onDoubleClick={() => { instantMotion(); onReset?.() }}
       onPointerDown={(event) => {
         if (disabled || event.button !== 0) {
           return
