@@ -170,6 +170,8 @@ jobs:
       - name: Check release versions
         run: node scripts/check-release-versions.mjs
       - run: pnpm install --frozen-lockfile
+      - name: Run Windows release gates
+        run: pnpm test:release-gates
       - uses: actions/download-artifact@v8
         with:
           pattern: linux-backend-*

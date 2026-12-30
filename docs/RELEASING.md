@@ -22,7 +22,7 @@ pnpm test --maxWorkers=6
 pnpm dist:win
 ```
 
-`pnpm test` 还会运行 `scripts/vitest.config.mjs` 下的发布闸门测试（隐私检查与 Windows 打包/清单校验，`scripts/release-gates.test.mjs`），使这些脚本的回归在 CI 的验证作业中同样被覆盖。
+`pnpm test` 还会运行 `scripts/vitest.config.mjs` 下的发布闸门测试（隐私检查与 Windows 打包/清单校验，`scripts/release-gates.test.mjs`）。其中 Windows 打包用例只在本机 Windows 上执行：Ubuntu 验证作业会跳过它们，Windows 构建作业在打包前再运行 `pnpm test:release-gates` 覆盖这些用例。
 
 `scripts/check-modifications.mjs` 会把 `MODIFICATIONS.md` 与固定上游 `v0.22.3`（`0e8f673`）的完整差异逐路径对比（自动浅克隆上游，或用 `--upstream <检出目录>` 复用本地快照）；不一致时非零退出，加 `--write` 可原地刷新索引。发布 tag 或手动发布运行时，CI 会在验证作业中执行该检查；日常 main 推送不强制，因此发版前应先运行 `node scripts/check-modifications.mjs --write`。
 

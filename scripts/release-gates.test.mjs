@@ -173,7 +173,9 @@ describe('check-release-privacy', () => {
   })
 })
 
-describe('package-windows --prepackaged', () => {
+// package-windows only runs on native Windows x64. The Ubuntu verify job skips these tests;
+// the Windows build job runs this file again with `pnpm test:release-gates`.
+describe.runIf(process.platform === 'win32')('package-windows --prepackaged', () => {
   it('requires the runtime modules and helper binaries the app launches', () => {
     for (const file of [
       'resources/backend/mcp.mjs', 'resources/backend/usage-scan-worker.mjs', 'resources/backend/codearts-bridge.mjs',
