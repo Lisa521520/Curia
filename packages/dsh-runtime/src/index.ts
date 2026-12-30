@@ -23,6 +23,10 @@ const Frame = z.looseObject({ jsonrpc: z.literal('2.0'), id: z.union([z.string()
 type Frame = z.infer<typeof Frame>
 const Configs = z.looseObject({ configOptions: z.array(z.unknown()).optional(), sessionId: z.string().optional() })
 const Answer = z.object({ outcome: z.object({ outcome: z.string(), answers: z.array(z.object({ questionId: z.string(), selectedOptionIds: z.array(z.string()) })).optional() }) })
+const TitleEvent = z.looseObject({
+  title: z.string(),
+  source: z.looseObject({ kind: z.string(), model: z.looseObject({ provider: z.string(), model: z.string() }).optional() })
+})
 const PRESETS = { ask: 'workspace-write', acceptEdits: 'antumi-auto', plan: 'read-only', readOnly: 'read-only', bypass: 'danger-full-access' } as const
 
 export function apply(ctx: Context): void {
@@ -74,7 +78,24 @@ export function apply(ctx: Context): void {
     return next()
   })
   ctx.on('session/event', (session, event) => {
-    if (session.header.id !== sessionId || event.type !== 'assistant/message' || !prompting || !event.data.usage) return
+    if (session.header.id !== sessionId) return
+    // DSH generates a new session's title from the first prompt with the model route that turn
+    // recorded. Send an accepted model-written title to Curia as a standard ACP session info update;
+    // the base provider's deterministic fallback is not forwarded (Curia keeps its own first-line title
+    // if generation fails).
+    const observed = z.looseObject({ type: z.string(), data: z.unknown() }).safeParse(event)
+    if (observed.success && observed.data.type === 'session/title') {
+      const titled = TitleEvent.safeParse(observed.data.data)
+      if (titled.success && titled.data.source.kind === 'provider' && titled.data.title.trim()) {
+        const model = titled.data.source.model
+        write({ jsonrpc: '2.0', method: 'session/update', params: { sessionId, update: {
+          sessionUpdate: 'session_info_update', title: titled.data.title,
+          ...(model ? { _meta: { antumiTitleModel: model } } : {})
+        } } })
+      }
+      return
+    }
+    if (event.type !== 'assistant/message' || !prompting || !event.data.usage) return
     const used = event.data.usage
     hasUsage = true
     totals.inputTokens += used.inputTokens

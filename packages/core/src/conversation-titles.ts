@@ -1,7 +1,16 @@
 import { isHelper, plainTeamMentions, type ChatItem, type Conversation, type ConversationMessage, type TitleNaming } from '@antumi/protocol'
 import type { ConversationStore } from './conversation-store'
+import type { QuickProvider } from './quick-request'
 
 export type TitleGenerator = (conversation: Conversation, prompt: string) => Promise<string>
+
+// A title is asked of the model the chat is using: the agent's own route keeps it on its provider,
+// own-account agents receive it as the picked quick model. The small-job fallback only applies where
+// the conversation has no selected model.
+export function titleQuickChoice(selected: string | undefined, fallback: string | undefined, provider: QuickProvider | undefined): { picked?: string; provider?: QuickProvider } {
+  const model = selected?.trim() || fallback?.trim() || undefined
+  return provider ? { provider: model ? { ...provider, model } : provider } : { picked: model }
+}
 
 export function cleanConversationTitle(text: string): string | null {
   const lines = text.trim().split(/\r?\n/).filter((line) => line.trim())
@@ -44,6 +53,8 @@ export class ConversationTitles {
     if (!items.some((item) => item.kind === 'turn' && item.state === 'completed' && !item.resumed)) return
     const conversation = this.store.get(id)
     if (!conversation || conversation.titleLocked || conversation.archivedAt != null || conversation.taskId || conversation.routineId || conversation.discussionId || conversation.squadRunId || isHelper(conversation)) return
+    // DSH generates its own session title with the chat's selected model (adopt below).
+    if (conversation.agent === 'dsh') return
     const progress = this.store.titleProgress(id)
     const messages = this.store.messages(id, progress.sequence)
     const answer = messages.findLast((message) => message.role === 'assistant' && message.complete)
@@ -68,5 +79,17 @@ export class ConversationTitles {
     }).catch((error: unknown) => {
       console.error('[antumi-core] conversation title generation failed', error instanceof Error ? error.message : 'unknown error')
     }).finally(() => { if (this.pending.get(id) === token) this.pending.delete(id) })
+  }
+
+  // A title the agent generated for itself (DSH's first-prompt provider): keep manual names, fixed
+  // conversations, archived chats and an explicit "off" ahead of it.
+  adopt(id: string, title: string): void {
+    if (this.mode === 'off') return
+    const conversation = this.store.get(id)
+    if (!conversation || conversation.titleLocked || conversation.archivedAt != null || conversation.taskId || conversation.routineId || conversation.discussionId || conversation.squadRunId || isHelper(conversation)) return
+    const cleaned = cleanConversationTitle(title)
+    if (!cleaned || cleaned === conversation.title) return
+    const current = this.store.setGeneratedTitle(id, cleaned)
+    if (current) this.changed(current)
   }
 }

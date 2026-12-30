@@ -477,6 +477,13 @@ export class ConversationService {
     return conversation?.modelProvider ? quickProviderOf(this.routeFor(conversation, conversation.agent)) : undefined
   }
 
+  // The model the agent chose for this conversation, where it remembers one; DSH keeps its choice
+  // in its own configuration and titles itself.
+  selectedModel(conversationId: string): string | undefined {
+    const conversation = this.store.get(conversationId)
+    return conversation ? this.store.chatOptions(conversationId)[conversation.agent]?.model ?? undefined : undefined
+  }
+
   // The same for something that has no conversation yet, such as a task's branch name: as its
   // first start would run.
   quickProviderFor(providerId: string, agent: AgentKind): QuickProvider | undefined {
@@ -2368,6 +2375,7 @@ export class ConversationService {
         allowBypass,
         optionsWhileBusy: agentDescriptor(stage.agent).capabilities.optionsWhileBusy,
         promptSuggestions: this.promptSuggestions,
+        onTitle: (title) => this.titles.adopt(conversation.id, title),
         preferred: { permissionMode, ...remembered.preferred },
         keepImage: (data) => this.keepImage(data),
         todos: this.userTodos && !conversation.discussionId && !conversation.parentConversationId && !conversation.channel,

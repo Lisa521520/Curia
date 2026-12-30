@@ -1164,6 +1164,9 @@ export class AcpDriver implements ChatDriver {
     if (update.sessionUpdate === 'session_info_update') {
       const compaction = Compaction.safeParse(update).data?._meta['opencode/compaction']
       if (compaction && this.setup) this.compacted(compaction, at)
+      // DSH titles its sessions with the model route the turn runs on and reports accepted titles
+      // as a standard session info update.
+      if (this.dialect.idPrefix === 'dsh' && typeof update.title === 'string' && update.title.trim()) this.options.onTitle?.(update.title)
       return
     }
     // Native DSH background job snapshots are independent of model rounds.

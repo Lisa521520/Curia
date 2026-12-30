@@ -65,6 +65,8 @@ createInterface({input:process.stdin}).on('line', line => {
 
 let actions = [], wire = 'openai-chat', call = 0, admitted
 const bodies = []
+const titleBodies = []
+const chatModels = []
 const key = 'fake-dsh-smoke-key'
 const shellTool = process.platform === 'win32' ? 'pwsh' : 'bash'
 const shellKeyCommand = process.platform === 'win32' ? 'Write-Output $env:ANTUMI_MODEL_PROVIDER_KEY' : 'printf "%s" "$ANTUMI_MODEL_PROVIDER_KEY"'
@@ -74,9 +76,17 @@ const server = createServer(async (req, res) => {
   for await (const bytes of req) body += bytes
   const request = JSON.parse(body)
   bodies.push(body)
-  const action = actions.shift() ?? { text: 'done' }
-  admitted?.()
-  admitted = undefined
+  // DSH's own first-prompt title provider asks the same model route for a title. Answer that
+  // auxiliary request apart from the scripted main-turn actions and record which model it used.
+  const titleRequest = /Create a concise title for an AI coding-assistant session|Generate the session title from this JSON array/.test(body)
+  if (titleRequest) titleBodies.push({ model: request.model, body })
+  else chatModels.push(request.model)
+  const action = titleRequest ? { text: 'Smoke Thread Title' } : actions.shift() ?? { text: 'done' }
+  if (!titleRequest) {
+    admitted?.()
+    admitted = undefined
+  }
+  const text = action.text ?? 'done'
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   res.flushHeaders()
   const emit = (event, value) => res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(value)}\n\n`)
@@ -86,7 +96,7 @@ const server = createServer(async (req, res) => {
     assert.equal(req.headers.authorization, `Bearer ${key}`)
     emit('message_start', { type: 'message_start', message: { id, type: 'message', role: 'assistant', model: request.model, content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 0 } } })
     emit('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
-    emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'done' } })
+    emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })
     emit('content_block_stop', { type: 'content_block_stop', index: 0 })
     emit('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } })
     emit('message_stop', { type: 'message_stop' })
@@ -97,12 +107,12 @@ const server = createServer(async (req, res) => {
     emit('response.created', { type: 'response.created', response })
     emit('response.output_item.added', { type: 'response.output_item.added', output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
     emit('response.content_part.added', { type: 'response.content_part.added', item_id: item.id, output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } })
-    emit('response.output_text.delta', { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: 'done' })
+    emit('response.output_text.delta', { type: 'response.output_text.delta', item_id: item.id, output_index: 0, content_index: 0, delta: text })
     emit('response.output_item.done', { type: 'response.output_item.done', output_index: 0, item })
     emit('response.completed', { type: 'response.completed', response: { ...response, status: 'completed', output: [item], usage: { input_tokens: 10, output_tokens: 3, total_tokens: 13 } } })
   } else {
     assert.equal(req.headers.authorization, `Bearer ${key}`)
-    const delta = action.tool ? { role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: action.tool, arguments: JSON.stringify(action.args) } }] } : { role: 'assistant', content: action.text ?? 'done' }
+    const delta = action.tool ? { role: 'assistant', tool_calls: [{ index: 0, id, type: 'function', function: { name: action.tool, arguments: JSON.stringify(action.args) } }] } : { role: 'assistant', content: text }
     emit(null, { id, object: 'chat.completion.chunk', created: 0, model: request.model, choices: [{ index: 0, delta, finish_reason: null }] })
     emit(null, { id, object: 'chat.completion.chunk', created: 0, model: request.model, choices: [{ index: 0, delta: {}, finish_reason: action.tool ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 3, total_tokens: 13 } })
     res.write('data: [DONE]\n\n')
@@ -145,10 +155,19 @@ function start(lock = false) {
 const absent = async (file) => assert.equal(await access(file).then(() => true, () => false), false)
 async function opened(client, resume) {
   const init = await client.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: {}, terminal: false } })
-  assert.equal(init._meta.antumiDshRuntime, 1)
+  assert.equal(init._meta.antumiDshRuntime, 2)
   assert.equal(init._meta.steering?.supported, true)
   const session = await client.request(resume ? 'session/resume' : 'session/new', { cwd: main, mcpServers: ['antumi', 'probe'].map((name) => ({ name, command: process.execPath, args: [mcp], env: [] })), ...(resume ? { sessionId: resume } : {}) })
   return session.sessionId ?? resume
+}
+async function titled(client) {
+  const deadline = Date.now() + 15_000
+  while (Date.now() < deadline) {
+    const update = [...client.updates].reverse().find((entry) => entry.sessionUpdate === 'session_info_update' && entry.title === 'Smoke Thread Title')
+    if (update) return update
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error('no generated session title update from DSH')
 }
 async function prompt(client, sessionId, prescribed) {
   actions = [...prescribed, { text: 'done' }]
@@ -163,6 +182,12 @@ try {
   const session = await opened(client)
   await client.request('session/set_mode', { sessionId: session, modeId: 'acceptEdits' })
   await prompt(client, session, [{ tool: 'mcp__probe__echo', args: {} }])
+  const title = await titled(client)
+  assert.equal(title.title, 'Smoke Thread Title')
+  assert(titleBodies.length >= 1)
+  assert.equal(title._meta?.antumiTitleModel?.model ?? titleBodies.at(-1)?.model, chatModels[0])
+  assert(titleBodies.every((entry) => entry.model === chatModels[0]))
+  assert(titleBodies.at(-1)?.body.includes('Run this isolated smoke test.'))
   assert(client.updates.some((update) => update.content?.some((entry) => entry.content?.text?.includes('"keyPresent":false'))))
   await prompt(client, session, [{ tool: 'write', args: { file_path: path.join(extra, 'allowed'), content: 'allowed' } }])
   assert.equal(await readFile(path.join(extra, 'allowed'), 'utf8'), 'allowed')

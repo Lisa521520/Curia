@@ -57,6 +57,7 @@ import type { ProjectConfigStore } from './project-config'
 import type { WorktreeService } from './worktree-service'
 import type { ComputerAwakeService } from './computer-awake-service'
 import type { ChatSettingsStore } from './chat-settings'
+import { titleQuickChoice } from './conversation-titles'
 import type { EnvironmentService } from './environment-check'
 import type { ScheduleService } from './schedule-service'
 import type { RoutineService } from './routine-service'
@@ -303,18 +304,13 @@ export function createRpcHandlers(
   }) : null
   const formatSuggestions = new FormatSuggestions(quick)
   conversations.setTitleGenerator(async (conversation, prompt) => {
-    // DSH native chats have no Curia quick provider and DSH takes no one-off quick requests, so
-    // asking it for a rewritten title failed on every first reply and left long first messages as
-    // the sidebar title. Fall back to the first non-empty line of the first user message; the
-    // caller cleans quotes and truncates to 40 characters.
-    if (conversation.agent === 'dsh' && !conversations.quickProvider(conversation.id)) {
-      const first = conversations.messages(conversation.id).find((message) => message.role === 'user' && message.text.trim())
-      return first?.text.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? ''
-    }
-    const { text } = await quick.ask(conversation.agent, prompt,
-      chatSettings.current().titleModels[conversation.agent], {
-        kind: 'title', conversationId: conversation.id, baseline: () => conversations.costBaseline(conversation.id)
-      }, conversations.quickProvider(conversation.id))
+    // Ask the model the chat itself is using, not a separate small model. DSH titles itself through
+    // its session-title provider and reports it over ACP; the other agents share this quick request.
+    const choice = titleQuickChoice(conversations.selectedModel(conversation.id),
+      chatSettings.current().titleModels[conversation.agent], conversations.quickProvider(conversation.id))
+    const { text } = await quick.ask(conversation.agent, prompt, choice.picked, {
+      kind: 'title', conversationId: conversation.id, baseline: () => conversations.costBaseline(conversation.id)
+    }, choice.provider)
     return text
   })
   // The small model rewrites an agent's last reply as an issue's summary when it drafted none.

@@ -34,6 +34,14 @@ function start(options: Partial<ChatStageOptions> = {}) {
 }
 
 describe('DeepSeek Harness ACP', () => {
+  it('reports the title DSH generated for the chat model to the conversation', () => {
+    const titles: string[] = []
+    const { receive } = start({ onTitle: (title) => titles.push(title) })
+    receive({ method: 'session/update', params: { sessionId: 'session', update: { sessionUpdate: 'session_info_update', title: '缓存方案分析', _meta: { antumiTitleModel: { provider: 'qwen-token-plan', model: 'qwen4-max' } } } } })
+    receive({ method: 'session/update', params: { sessionId: 'session', update: { sessionUpdate: 'session_info_update', title: '   ' } } })
+    expect(titles).toEqual(['缓存方案分析'])
+  })
+
   it('negotiates resume and preserves the original id when the response has none', () => {
     const { driver, receive, opening } = start({ resume: 'persisted' })
     expect(opening).toMatchObject([{ method: 'session/resume', params: { sessionId: 'persisted' } }])
