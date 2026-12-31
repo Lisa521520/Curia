@@ -44,6 +44,7 @@ import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { sendChatDelivery } from '../chat-delivery-send'
 import { useComposerPrediction } from '../composer-predictions'
 import { isComposingKey } from '../composer-keys'
+import { beginPinnedCommandSend } from '../pinned-command-sends'
 
 export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
   return !isComposingKey(event.nativeEvent) && !event.repeat && isShortcut('send-message', event.nativeEvent)
@@ -84,6 +85,23 @@ export function composerKeyAction(
   if (sendsMessage(event)) return 'send'
   if (state.interruptible && !event.repeat && isShortcut('interrupt-turn', event.nativeEvent)) return 'interrupt'
   return null
+}
+
+export type PinnedCommandAction = 'send' | 'input' | 'ignore'
+
+// What a pinned command's trigger does: while a submit or pinned send is in flight it is dropped,
+// before it can fall through to writing the expanded prompt into the input. A no-argument command
+// goes straight out when the composer can take it; everything else opens in the input.
+export function pinnedCommandAction(state: {
+  editing: boolean
+  submitting: boolean
+  resolving: boolean
+  sending: boolean
+  takesArguments: boolean
+  canTake: boolean
+}): PinnedCommandAction {
+  if (state.submitting || state.resolving || state.sending) return 'ignore'
+  return !state.editing && !state.takesArguments && state.canTake ? 'send' : 'input'
 }
 
 // Images from two sources in order, each once.
@@ -359,6 +377,8 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const pasteBlocked = resolving || lostPastes(value)
   const manualDelegation = useCore((s) => Boolean(s.rpc?.features.includes('agent-profiles') && canDelegate(conversation, Boolean(conversation.taskId && s.tasks[conversation.taskId]?.squadId)))) && !compact && !editing
   const submitting = useRef(false)
+  // A pinned command's direct send is under way: a second trigger is dropped, not written back.
+  const pinnedSending = useRef(false)
   const delivering = useChatDeliveries((messages) => messages[id]?.some((message) => message.phase === 'sending') ?? false)
   const queueEditRpc = useCore((state) => queueEditConnection(state.rpc))
   const queuedEdits = useQueuedEdits(id)
@@ -563,13 +583,25 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   // ahead of whatever is typed there; one that takes none goes as it stands and leaves the input
   // alone, unless the agent cannot take it now, when it waits in the input instead.
   const runPinned = async (command: SavedChatCommand) => {
-    if (editing?.submitting || resolving) return
+    const action = pinnedCommandAction({
+      editing: Boolean(editing), submitting: Boolean(editing?.submitting), resolving,
+      sending: pinnedSending.current, takesArguments: takesArguments(command), canTake
+    })
+    if (action === 'ignore') return
     const prompt = expandPrompt(command.prompt, '')
-    if (!editing && !takesArguments(command) && canTake) {
+    if (action === 'send') {
+      pinnedSending.current = true
       setBusy(true)
-      const ready = await surface.prepareSend(stopped)
-      const sent = ready && await perform((rpc) => rpc.call('conversations.send', { id, text: prompt, ...(queueable || stopped ? { queue: true } : {}) }))
-      setBusy(false)
+      const release = beginPinnedCommandSend(id)
+      let sent = false
+      try {
+        const ready = await surface.prepareSend(stopped)
+        sent = Boolean(ready) && Boolean(await perform((rpc) => rpc.call('conversations.send', { id, text: prompt, ...(queueable || stopped ? { queue: true } : {}) })))
+      } finally {
+        release()
+        pinnedSending.current = false
+        setBusy(false)
+      }
       if (sent) return
     }
     const opening = takesArguments(command) ? `/${command.name} ` : prompt

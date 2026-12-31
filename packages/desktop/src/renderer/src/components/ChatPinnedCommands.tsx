@@ -4,6 +4,7 @@ import type { Conversation, SavedChatCommand } from '@antumi/protocol'
 import { pinnedCommands, takesArguments } from '../chat-commands'
 import { runInComposer } from '../composer-command-runs'
 import { useCore } from '../core-store'
+import { usePinnedCommandSending } from '../pinned-command-sends'
 import { ContextMenu, MenuItem, type MenuPoint } from './ContextMenu'
 import { MoreIcon } from './icons'
 
@@ -26,6 +27,7 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
   const box = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const more = useRef<HTMLButtonElement>(null)
+  const sending = usePinnedCommandSending(conversation.id)
   const [fit, setFit] = useState({ count: pinned.length, more: true })
   const [at, setAt] = useState<MenuPoint | null>(null)
   const close = useCallback(() => setAt(null), [])
@@ -58,7 +60,7 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
 
   const visible = fit.more ? pinned.slice(0, fit.count) : []
   const folded = fit.more ? pinned.slice(fit.count) : []
-  const run = (command: SavedChatCommand) => runInComposer(conversation.id, command)
+  const run = (command: SavedChatCommand) => { if (!sending) runInComposer(conversation.id, command) }
   return (
     <div ref={box} className="chat-dock-spacer chat-pinned-commands">
       {pinned.length > 0 && <>
@@ -73,6 +75,7 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
             className="chat-pinned-command"
             data-tooltip={tooltip(command)}
             data-tooltip-side="top-end"
+            disabled={sending}
             onClick={() => run(command)}
           >
             /{command.name}
@@ -100,7 +103,7 @@ export function ChatPinnedCommands({ conversation, shown }: { conversation: Conv
         {at && folded.length > 0 && (
           <ContextMenu at={at} align="end" above trigger={more.current} label={t('ChatPinnedCommands.more')} onClose={close}>
             {folded.map((command) => (
-              <MenuItem key={command.id} label={`/${command.name}`} hint={command.description || null} onSelect={() => { close(); run(command) }} />
+              <MenuItem key={command.id} label={`/${command.name}`} hint={command.description || null} disabled={sending} onSelect={() => { close(); run(command) }} />
             ))}
           </ContextMenu>
         )}

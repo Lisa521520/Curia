@@ -13,7 +13,7 @@ import { ContextMenu, MenuItem, menuPoint, type MenuPoint } from './ContextMenu'
 import { AgentIcon, ArrowLeftIcon, ArrowRightIcon, CameraIcon, CloseIcon, CopyIcon, CustomSizeIcon, FitPanelIcon, GlobeIcon, LaptopIcon, MonitorIcon, PhoneIcon, PlusIcon, RefreshIcon, TabletIcon } from './icons'
 import { Spinner } from './Spinner'
 import { BrowserCaptureButton, BrowserDeveloperButton, BrowserShareButton } from './BrowserActions'
-import { BrowserDownloadsButton, useBrowserDownloads } from './BrowserDownloads'
+import { BrowserDownloadsButton, useBrowserDownloads, useBrowserDownloadsStatus } from './BrowserDownloads'
 import { useFrozenBrowserFrame } from '../browser-occlusion'
 import { ADDRESS_SUGGESTIONS, AddressSuggestions, useBrowserHistory, type AddressSuggestion } from './BrowserHistory'
 import { BrowserStartPage } from './BrowserStartPage'
@@ -371,6 +371,7 @@ export function BrowserPanel() {
   const engine = usePreferences((state) => state.browserSearchEngine)
   const { tabs, selectedId, loaded } = useWatchAllBrowser()
   const downloads = useBrowserDownloads()
+  const downloadsStatus = useBrowserDownloadsStatus()
   const tab = tabs.find((each) => each.id === selectedId) ?? null
   const startPage = tab ? isStartPageTab(tab) : false
   // A new tab's address waits empty, as a browser's new tab does, until something is loaded.
@@ -506,7 +507,7 @@ export function BrowserPanel() {
       ) : (
         <div className="browser-start-host">
           {/* Downloads outlive the tabs that made them, so the list stays reachable, but only once there is one. */}
-          {downloads.length > 0 && <div className="browser-empty-actions"><BrowserDownloadsButton downloads={downloads} /></div>}
+              {(downloads.length > 0 || downloadsStatus === 'loading' || downloadsStatus === 'failed') && <div className="browser-empty-actions"><BrowserDownloadsButton downloads={downloads} /></div>}
           <BrowserStartPage tab={null} />
         </div>
       )}

@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
-import { ChatComposer, composerHasContent, composerKeyAction, sendsMessage, sendsToNewConversation, steersMessage, takesSuggestion } from './ChatComposer'
+import { beginPinnedCommandSend, pinnedCommandSending } from '../pinned-command-sends'
+import { ChatComposer, composerHasContent, composerKeyAction, pinnedCommandAction, sendsMessage, sendsToNewConversation, steersMessage, takesSuggestion } from './ChatComposer'
 import { ChatSurfaceContext, conversationSurface } from './chat-surface'
 
 vi.hoisted(() => {
@@ -84,6 +85,60 @@ describe('empty-send guard', () => {
     expect(composerHasContent('hello', 0, 0)).toBe(true)
     expect(composerHasContent('', 1, 0)).toBe(true)
     expect(composerHasContent('', 0, 1)).toBe(true)
+  })
+})
+
+describe('pinned commands deciding to send, ignore or open in the input', () => {
+  const ready = { editing: false, submitting: false, resolving: false, sending: false, takesArguments: false, canTake: true }
+
+  it('sends a no-argument command as it stands only when the composer can take it', () => {
+    expect(pinnedCommandAction(ready)).toBe('send')
+    // Busy because the agent is starting, a paste is held, etc.: the prompt waits in the input.
+    expect(pinnedCommandAction({ ...ready, canTake: false })).toBe('input')
+  })
+
+  it('opens a command that takes arguments in the input instead of sending it', () => {
+    expect(pinnedCommandAction({ ...ready, takesArguments: true })).toBe('input')
+    expect(pinnedCommandAction({ ...ready, takesArguments: true, canTake: false })).toBe('input')
+  })
+
+  it('drops a second trigger while the first pinned send is in flight instead of writing it back', () => {
+    expect(pinnedCommandAction(ready)).toBe('send')
+    // A click before the busy re-render still sees canTake true; the in-flight guard drops it.
+    expect(pinnedCommandAction({ ...ready, sending: true })).toBe('ignore')
+    // A click after the busy re-render must not fall through to the input fallback either.
+    expect(pinnedCommandAction({ ...ready, sending: true, canTake: false })).toBe('ignore')
+    // Once the send settles the guard is released and a fresh click may send again.
+    expect(pinnedCommandAction({ ...ready, sending: false, canTake: true })).toBe('send')
+  })
+
+  it('drops every pinned trigger while an edit or the composer is already submitting', () => {
+    expect(pinnedCommandAction({ ...ready, submitting: true })).toBe('ignore')
+    expect(pinnedCommandAction({ ...ready, resolving: true })).toBe('ignore')
+    expect(pinnedCommandAction({ ...ready, submitting: true, takesArguments: true, canTake: false })).toBe('ignore')
+    expect(pinnedCommandAction({ ...ready, resolving: true, takesArguments: true, canTake: false })).toBe('ignore')
+  })
+
+  it('keeps opening argument commands in the input while editing a historical message', () => {
+    expect(pinnedCommandAction({ ...ready, editing: true })).toBe('input')
+    expect(pinnedCommandAction({ ...ready, editing: true, takesArguments: true })).toBe('input')
+    expect(pinnedCommandAction({ ...ready, editing: true, canTake: false })).toBe('input')
+  })
+
+  it('marks the conversation as sending a pinned command until that send settles', () => {
+    const other = '22222222-2222-4222-8222-222222222222'
+    expect(pinnedCommandSending(conversation.id)).toBe(false)
+    const release = beginPinnedCommandSend(conversation.id)
+    expect(pinnedCommandSending(conversation.id)).toBe(true)
+    expect(pinnedCommandSending(other)).toBe(false)
+
+    // A second overlapping send keeps the buttons waiting until both have settled.
+    const second = beginPinnedCommandSend(conversation.id)
+    release()
+    expect(pinnedCommandSending(conversation.id)).toBe(true)
+    release()
+    second()
+    expect(pinnedCommandSending(conversation.id)).toBe(false)
   })
 })
 
