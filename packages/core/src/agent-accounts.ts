@@ -42,7 +42,8 @@ export type AccountDeps = {
   // Signs in, in a terminal the user follows.
   signIn(argv: { command: string; args: readonly string[] }, env: Record<string, string>, title: string, agent?: AgentKind, cwd?: string, unsetEnv?: readonly string[]): Promise<Terminal>
   waitForExit(terminalId: string): Promise<number | null>
-  // An account was signed in, or out, or removed: its usage is worth reading now, or no more.
+  // An account was signed in, or out, or removed, or auto-switch moved its agent to it: its usage
+  // and the environment's sign-in state are worth reading now, or no more.
   accountChanged(agent: AgentKind, id: string, removed: boolean): void
   changed(accounts: AgentAccounts): void
   // A sign-in that was meant to add an account signed in as the one `same` already is, and was dropped.
@@ -379,6 +380,10 @@ export class AgentAccountStore {
     const next = pickAccount(longestRested, usage, agent, spent, now)
     if (!next) return null
     this.setActive(agent, next.id).catch((error: unknown) => console.error('[antumi-core] cannot save the active account', error))
+    // A switch changes which account the environment's sign-in checks and the active usage speak
+    // for, as a sign-in does; neither refresh holds up the switch or fails it. Only a real change:
+    // a reading that finds the agent already moved off the spent account refreshes nothing.
+    if (next.id !== current) this.deps.accountChanged(agent, next.id, false)
     return next.id
   }
 

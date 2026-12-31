@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentAccounts, AgentUsage, Terminal } from '@antumi/protocol'
+import type { AgentAccounts, AgentKind, AgentUsage, Terminal } from '@antumi/protocol'
 import { AgentAccountStore, type AccountDeps } from './agent-accounts'
 import { agentCliAccess } from './agent-cli-access'
 import * as adapters from './agents'
@@ -344,12 +344,85 @@ describe('AgentAccountStore', () => {
     exits.splice(0).forEach((exit) => exit())
     await vi.waitFor(() => expect(touched).toHaveLength(2))
     const readings = [usage('default', 100), usage('work', 70), usage('spare', 20)]
+    // Auto-switch off: the spent account is left where it is, and nothing is refreshed.
+    await accounts.setAutoSwitch(false)
+    expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBeNull()
+    expect(touched).toHaveLength(2)
+    await accounts.setAutoSwitch(true)
     expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBe('spare')
     expect(accounts.activeOf('claude')).toBe('spare')
-    // Another conversation hitting the same limit finds the agent moved already.
+    // The switch is announced like a sign-in, so what speaks for the active account is read again.
+    expect(touched.slice(0, 2)).toEqual(expect.arrayContaining([['claude', 'work', false], ['claude', 'spare', false]]))
+    expect(touched.slice(2)).toEqual([['claude', 'spare', false]])
+    // Another conversation hitting the same limit finds the agent moved already: nothing is refreshed.
     expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBe('spare')
+    expect(touched).toHaveLength(3)
     await accounts.setAutoSwitch(false)
     expect(accounts.switchFrom('claude', 'spare', [...readings, usage('spare', 100)], NOW)).toBeNull()
+    expect(touched).toHaveLength(3)
+    await settled(accounts)
+  })
+
+  it('does not announce a switch when auto-switch leaves the agent where it is, and leaves a picked account to the caller', async () => {
+    const accounts = store()
+    await accounts.load()
+    await accounts.add('claude', null)
+    claudeSignedIn('work')
+    exits.shift()?.()
+    await vi.waitFor(() => expect(touched).toEqual([['claude', 'work', false]]))
+    // Picking an account by hand is the RPC handler's to refresh; the store itself announces nothing.
+    await accounts.activate('claude', 'work')
+    expect(touched).toHaveLength(1)
+    // Nowhere to go: no signed-in account has quota, so the agent stays and nothing is refreshed.
+    expect(accounts.switchFrom('claude', 'work', [usage('work', 100)], NOW)).toBeNull()
+    expect(accounts.activeOf('claude')).toBe('work')
+    // Already moved off the account that ran out: another conversation's reading changes nothing.
+    expect(accounts.switchFrom('claude', 'default', [usage('default', 100), usage('work', 30)], NOW)).toBe('work')
+    expect(touched).toEqual([['claude', 'work', false]])
+    await settled(accounts)
+  })
+
+  it('refreshes the account it auto-switched to once, and a reading of that account does not switch again', async () => {
+    let switched: ((agent: AgentKind, id: string) => void) | undefined
+    const accounts = store({
+      accountChanged: (agent, id, removed) => {
+        touched.push([agent, id, removed])
+        // After the setup sign-ins, do what main does: read the account the agent moved to, whose
+        // reading comes back through the usage callback that leads to observeUsage.
+        if (!removed) switched?.(agent, id)
+      }
+    })
+    await accounts.load()
+    await accounts.add('claude', null)
+    await accounts.add('claude', null)
+    for (const id of ['work', 'spare']) writeFileSync(path.join(root, 'agent-accounts', 'claude', id, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }))
+    exits.splice(0).forEach((exit) => exit())
+    await vi.waitFor(() => expect(touched).toHaveLength(2))
+    const used = new Map<string | undefined, number>([
+      [undefined, 100],
+      [path.join(root, 'agent-accounts', 'claude', 'work'), 10],
+      [path.join(root, 'agent-accounts', 'claude', 'spare'), 20]
+    ])
+    const read: string[] = []
+    const claude = vi.fn(async (home?: string): Promise<UsageReading> => {
+      read.push(home ?? 'default')
+      return { signedIn: true, windows: [{ kind: 'session', model: null, usedPercent: used.get(home) ?? 0, windowMinutes: 300, resetsAt: NOW + 3_600_000 }], plan: null }
+    })
+    // Main's usage callback: every reading is a chance to move off a spent account.
+    let observed: (entry: AgentUsage) => void = () => {}
+    const usage = new UsageService({ claude }, (entry) => observed(entry), () => NOW, {}, () => accounts.homes())
+    observed = () => { accounts.observeUsage(usage.list(), NOW) }
+    switched = (agent, id) => { void usage.readAccount(agent, id) }
+    await usage.refresh()
+    await vi.waitFor(() => expect(touched).toHaveLength(3))
+    // The reading that switched the agent away from the spent account refreshed the one it moved to,
+    // whose own reading did not move it on again; the loop settled on one switch.
+    expect(touched).toEqual([['claude', 'work', false], ['claude', 'spare', false], ['claude', 'work', false]])
+    expect(accounts.activeOf('claude')).toBe('work')
+    expect(read.filter((account) => account === 'default')).toHaveLength(1)
+    expect(read.filter((account) => account === path.join(root, 'agent-accounts', 'claude', 'work'))).toHaveLength(2)
+    expect(read.filter((account) => account === path.join(root, 'agent-accounts', 'claude', 'spare'))).toHaveLength(1)
+    await settled(accounts)
   })
 
   it('runs a TRAE account in a TRAE_HOME of its own, and moves off a spent one to another that is signed in, with no reading to go by', async () => {
