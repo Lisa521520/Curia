@@ -1,9 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { maskedCredentialTitle, type HistoryAccess, type HistoryAccessRequest, type RpcConnection } from '@antumi/protocol'
+import { maskedCredentialTitle, RpcError, type HistoryAccess, type HistoryAccessRequest, type RpcConnection } from '@antumi/protocol'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { askConfirm } from '../confirm-dialog'
-import { setChatSettings, setSettingsOpen, showError, useCore } from '../core-store'
+import { rpcErrorMessage, setChatSettings, setSettingsOpen, showError, useCore } from '../core-store'
 import { getLocale, t } from '../i18n'
 import { agentLabel } from '../labels'
 import { dshRoute } from '../model-provider-choice'
@@ -36,6 +36,50 @@ function when(time: number): string {
   return new Date(time).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' })
 }
 
+// A decision that lost its request is stale; every other failure keeps the reason core or the
+// connection gave, so an internal error or a dropped connection is not reported as expiry.
+export function historyConsentError(error: unknown): string {
+  return error instanceof RpcError && error.reason === 'history-request-gone'
+    ? t('History.stale')
+    : rpcErrorMessage(error)
+}
+
+export type PendingHistoryState = {
+  owner: RpcConnection | null
+  requests: HistoryAccessRequest[] | null
+  error: string | null
+}
+
+export const PENDING_HISTORY_INITIAL: PendingHistoryState = { owner: null, requests: null, error: null }
+
+export type PendingHistoryLoad =
+  | { ok: true; requests: HistoryAccessRequest[] }
+  | { ok: false; error: string }
+
+export async function readPendingHistory(owner: RpcConnection): Promise<PendingHistoryLoad> {
+  try {
+    return { ok: true, requests: (await owner.call('history.pending', {})).requests }
+  } catch (error) {
+    return { ok: false, error: rpcErrorMessage(error) }
+  }
+}
+
+// A failed read keeps the last queue for the same connection: what the user already saw stays
+// answerable, and the failure is shown with a retry instead of silently clearing the dialog.
+export function settlePendingHistory(state: PendingHistoryState, owner: RpcConnection, load: PendingHistoryLoad): PendingHistoryState {
+  if (load.ok) return { owner, requests: load.requests, error: null }
+  return { owner, requests: state.owner === owner ? state.requests : null, error: load.error }
+}
+
+export function PendingHistoryNotice({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div className="legacy-history-notice" role="alert">
+      <span>{t('ChatMentionMenu.loadFailed')} {error}</span>
+      <button type="button" className="button ghost" onClick={onRetry}>{t('Common.retry')}</button>
+    </div>
+  )
+}
+
 export function HistoryRequestDetails({ request }: { request: HistoryAccessRequest }) {
   const { scope, conversationTitle, conversationId, agent, providerName, model } = request
   const route = [agentLabel(agent), providerName ? safeName(providerName) : t('History.local'),
@@ -63,8 +107,8 @@ export function HistoryRequestDetails({ request }: { request: HistoryAccessReque
 }
 
 // Keep this out of agent permission prompts: neither unattended mode nor a remembered tool choice can answer.
-function HistoryQuestion({ request, remaining, owner, refresh }: {
-  request: HistoryAccessRequest; remaining: number; owner: RpcConnection; refresh: () => void
+function HistoryQuestion({ request, remaining, owner, refresh, error }: {
+  request: HistoryAccessRequest; remaining: number; owner: RpcConnection; refresh: () => void; error: string | null
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const locked = useRef(false)
@@ -83,8 +127,8 @@ function HistoryQuestion({ request, remaining, owner, refresh }: {
     try {
       if (decision === 'off') await setChatSettings({ historyAccess: 'off' })
       else await owner.call('history.decide', { requestId: request.requestId, allow: decision === 'once' })
-    } catch {
-      if (useCore.getState().rpc === owner) showError(t('History.stale'))
+    } catch (failure) {
+      if (useCore.getState().rpc === owner) showError(historyConsentError(failure))
     } finally {
       refresh()
       locked.current = false
@@ -95,6 +139,7 @@ function HistoryQuestion({ request, remaining, owner, refresh }: {
     onCancel={event => { event.preventDefault(); void respond('deny') }}>
     <div className="modal-body">
       <HistoryRequestDetails request={request} />
+      {error && <PendingHistoryNotice error={error} onRetry={refresh} />}
       {remaining > 0 && <p className="muted">{t('History.another', { count: remaining })}</p>}
       <footer className="modal-footer">
         <button type="button" className="button" disabled={busy} onClick={() => void respond('deny')}>{t('History.deny')}</button>
@@ -106,17 +151,15 @@ function HistoryQuestion({ request, remaining, owner, refresh }: {
 }
 
 function PendingHistory({ owner }: { owner: RpcConnection }) {
-  const [queue, setQueue] = useState<{ owner: RpcConnection; requests: HistoryAccessRequest[] } | null>(null)
+  const [state, setState] = useState<PendingHistoryState>(PENDING_HISTORY_INITIAL)
   const refresh = useRef(() => {})
   useEffect(() => {
     let active = true
     let version = 0
     const load = () => {
       const current = ++version
-      void owner.call('history.pending', {}).then(({ requests }) => {
-        if (active && current === version) setQueue({ owner, requests })
-      }, () => {
-        if (active && current === version) setQueue(null)
+      void readPendingHistory(owner).then((result) => {
+        if (active && current === version) setState((previous) => settlePendingHistory(previous, owner, result))
       })
     }
     refresh.current = load
@@ -124,9 +167,12 @@ function PendingHistory({ owner }: { owner: RpcConnection }) {
     load()
     return () => { active = false; stop(); refresh.current = () => {} }
   }, [owner])
-  const first = queue?.owner === owner && queue.requests[0]
-  return first && queue ? <HistoryQuestion key={first.requestId} owner={owner} request={first}
-    remaining={queue.requests.length - 1} refresh={() => refresh.current()} /> : null
+  const own = state.owner === owner ? state : null
+  const first = own?.requests?.[0]
+  const retry = () => refresh.current()
+  if (own && first && own.requests) return <HistoryQuestion key={first.requestId} owner={owner} request={first}
+    remaining={own.requests.length - 1} refresh={retry} error={own.error} />
+  return own?.error ? <PendingHistoryNotice error={own.error} onRetry={retry} /> : null
 }
 
 export function HistoryConsent() {

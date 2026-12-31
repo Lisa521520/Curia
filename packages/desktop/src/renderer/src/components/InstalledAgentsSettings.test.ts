@@ -8,7 +8,7 @@ import { useCore } from '../core-store'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { isEnvironmentInstruction } from '../environment-text'
-import { InstalledAgentsSettings } from './InstalledAgentsSettings'
+import { copyCommandAndOpenTerminal, InstalledAgentsSettings } from './InstalledAgentsSettings'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -158,5 +158,40 @@ describe('InstalledAgentsSettings', () => {
     expect(isEnvironmentInstruction('irm https://trae.cn/trae-cli/install_v2.ps1 | iex')).toBe(false)
     expect(isEnvironmentInstruction('$d = \'C:\\\\temp\'; Invoke-WebRequest $d')).toBe(false)
     expect(isEnvironmentInstruction('xcode-select --install')).toBe(false)
+  })
+})
+
+describe('copy command and open terminal', () => {
+  const writeText = vi.fn()
+
+  beforeEach(() => {
+    writeText.mockReset()
+    useCore.setState({ error: null })
+    vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel', clipboard: { writeText } })
+  })
+
+  it('reports a refused copy and neither claims it copied nor opens a terminal', async () => {
+    writeText.mockRejectedValueOnce(new Error('clipboard denied'))
+    const copied = vi.fn()
+    const open = vi.fn(async () => null)
+
+    await expect(copyCommandAndOpenTerminal('npm install -g example', copied, open)).resolves.toBe(false)
+
+    expect(copied).not.toHaveBeenCalled()
+    expect(open).not.toHaveBeenCalled()
+    expect(useCore.getState().error).toBe(t('fileActions.copyFailedTryAgain'))
+  })
+
+  it('marks the command copied and opens the terminal only after the copy landed', async () => {
+    writeText.mockResolvedValueOnce(undefined)
+    const copied = vi.fn()
+    const open = vi.fn(async () => null)
+
+    await expect(copyCommandAndOpenTerminal('npm install -g example', copied, open)).resolves.toBe(true)
+
+    expect(writeText).toHaveBeenCalledWith('npm install -g example')
+    expect(copied).toHaveBeenCalledOnce()
+    expect(open).toHaveBeenCalledOnce()
+    expect(useCore.getState().error).toBeNull()
   })
 })

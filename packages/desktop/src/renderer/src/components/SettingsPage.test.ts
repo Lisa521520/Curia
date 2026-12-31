@@ -9,7 +9,7 @@ import { setSettingsOpen, useCore } from '../core-store'
 import { useBackendLocation } from '../backend-location-state'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { generalTabForSearch, matchingSettingsSections, settingsDraftSections, settingsSearchTarget, SettingsPage } from './SettingsPage'
+import { AlwaysAllowedSitesView, generalTabForSearch, matchingSettingsSections, readAllowedSites, settingsDraftSections, settingsSearchTarget, SettingsPage, type AlwaysAllowedSitesState } from './SettingsPage'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -382,5 +382,73 @@ describe('cross-chat access', () => {
     expect(details({ ...read, unresolved: true })).toContain('不会发送正文')
     setLocale('en')
     expect(details(read)).toContain('related messages')
+  })
+})
+
+describe('always allowed sites', () => {
+  const site = { host: 'example.com', allowedAt: 1_700_000_000_000 }
+  const view = (state: AlwaysAllowedSitesState) =>
+    renderToStaticMarkup(createElement(AlwaysAllowedSitesView, { state, onRetry: () => {}, onForget: () => {} }))
+
+  function sitesRpc(replies: Array<{ sites: (typeof site)[] } | { error: string }>) {
+    let index = 0
+    const seen: string[] = []
+    const client = createRpcClient((raw) => {
+      const request: { id: number; method: string } = JSON.parse(raw)
+      seen.push(request.method)
+      const reply = replies[index++]
+      if (!reply) throw new Error('unexpected RPC call')
+      if ('error' in reply) client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32000, message: reply.error } }))
+      else client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: reply.sites }))
+    })
+    return { rpc: { ...client, features: ['browser-sites'], close() {}, closed: Promise.resolve() }, seen }
+  }
+
+  it('reports a failed first read with a retry instead of an empty section and shows the sites after retrying', async () => {
+    const { rpc: sites, seen } = sitesRpc([{ error: 'browser offline' }, { sites: [site] }])
+
+    const failed = await readAllowedSites(sites)
+    expect(failed).toEqual({ phase: 'failed', error: 'browser offline' })
+    const failedHtml = view(failed)
+    expect(failedHtml).toContain('role="alert"')
+    expect(failedHtml).toContain(t('ChatMentionMenu.loadFailed'))
+    expect(failedHtml).toContain('browser offline')
+    expect(failedHtml).toContain(`>${t('Common.retry')}</button>`)
+    expect(failedHtml).not.toContain(t('SettingsPage.noAlwaysAllowedSites'))
+    expect(failedHtml).not.toContain(site.host)
+
+    const ready = await readAllowedSites(sites)
+    expect(ready).toEqual({ phase: 'ready', sites: [site] })
+    expect(seen).toEqual(['browser.sites', 'browser.sites'])
+    const readyHtml = view(ready)
+    expect(readyHtml).toContain(site.host)
+    expect(readyHtml).toContain(t('SettingsPage.removeSite'))
+    expect(readyHtml).not.toContain('role="alert"')
+    expect(readyHtml).not.toContain(t('Common.retry'))
+    expect(readyHtml).not.toContain(t('SettingsPage.noAlwaysAllowedSites'))
+  })
+
+  it('keeps an empty list as its own answer without an error or retry', async () => {
+    const { rpc: sites } = sitesRpc([{ sites: [] }])
+
+    const ready = await readAllowedSites(sites)
+
+    expect(ready).toEqual({ phase: 'ready', sites: [] })
+    const html = view(ready)
+    expect(html).toContain(t('SettingsPage.noAlwaysAllowedSites'))
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('Common.retry'))
+  })
+
+  it('offers the section only on a supporting core and does not present loading as empty or failed', () => {
+    useCore.setState({ settingsSection: 'permissions', settingsOpen: true })
+    expect(render()).not.toContain(t('SettingsPage.alwaysAllowedSites'))
+
+    useCore.setState({ rpc: { ...rpc, features: [...rpc.features, 'browser-sites'] } })
+    const loading = render()
+    expect(loading).toContain(t('SettingsPage.alwaysAllowedSites'))
+    expect(loading).not.toContain(t('ChatMentionMenu.loadFailed'))
+    expect(loading).not.toContain(t('SettingsPage.noAlwaysAllowedSites'))
+    expect(loading).not.toContain(t('Common.retry'))
   })
 })

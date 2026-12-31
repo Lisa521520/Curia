@@ -1,10 +1,10 @@
 import { HistoryAccessSetting } from './HistoryConsent'
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
-import type { BrowserSite } from '@antumi/protocol'
+import type { BrowserSite, RpcConnection } from '@antumi/protocol'
 import { SHORTCUTS, SHORTCUT_GROUP_LABELS } from '../../../shared/keyboard-shortcuts'
 import { getLocale, localized, messageSearchText, t, useLocale } from '../i18n'
-import { perform, setChatSettings, setSettingsOpen, useCore } from '../core-store'
+import { perform, rpcErrorMessage, setChatSettings, setSettingsOpen, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
@@ -125,33 +125,75 @@ function RunPermissionSettings() {
   )
 }
 
-// The sites agents open in every conversation without asking, each to be taken back here.
-function AlwaysAllowedSites() {
-  const rpc = useCore((s) => s.rpc)
-  const supported = rpc?.features.includes('browser-sites') ?? false
-  const [sites, setSites] = useState<BrowserSite[] | null>(null)
-  useEffect(() => {
-    if (!supported) return
-    void perform((rpc) => rpc.call('browser.sites', {})).then((list) => list && setSites(list))
-  }, [rpc, supported])
-  if (!supported) return null
-  const forget = async (host: string) => {
-    if (await perform((rpc) => rpc.call('browser.forgetSite', { host }))) setSites((current) => current?.filter((site) => site.host !== host) ?? null)
+export type AlwaysAllowedSitesState =
+  | { phase: 'loading' }
+  | { phase: 'failed'; error: string }
+  | { phase: 'ready'; sites: BrowserSite[] }
+
+// A failed read is its own answer, so the section says what failed and offers a retry instead of
+// looking like a core that simply has no allowed sites.
+export async function readAllowedSites(rpc: RpcConnection): Promise<AlwaysAllowedSitesState> {
+  try {
+    return { phase: 'ready', sites: await rpc.call('browser.sites', {}) }
+  } catch (error) {
+    return { phase: 'failed', error: rpcErrorMessage(error) }
   }
+}
+
+// Props-only view so loading, failure and the site list render the same on the server.
+export function AlwaysAllowedSitesView({ state, onRetry, onForget }: {
+  state: AlwaysAllowedSitesState
+  onRetry: () => void
+  onForget: (host: string) => void
+}) {
   return (
     <SettingsGroup title={t('SettingsPage.alwaysAllowedSites')}>
       <p className="settings-subsection-note">{t('SettingsPage.alwaysAllowedSitesDescription')}</p>
-      {sites?.length === 0 && <p className="settings-subsection-note">{t('SettingsPage.noAlwaysAllowedSites')}</p>}
-      {sites?.map((site) => (
+      {state.phase === 'failed' && (
+        <p className="settings-row-description" role="alert">
+          {t('ChatMentionMenu.loadFailed')} {state.error}{' '}
+          <button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button>
+        </p>
+      )}
+      {state.phase === 'ready' && state.sites.length === 0 && <p className="settings-subsection-note">{t('SettingsPage.noAlwaysAllowedSites')}</p>}
+      {state.phase === 'ready' && state.sites.map((site) => (
         <SettingsRow
           key={site.host}
           label={site.host}
           description={t('SettingsPage.siteAllowedAgo', { ago: agoText(site.allowedAt) })}
-          control={() => <button type="button" className="button small" onClick={() => void forget(site.host)}>{t('SettingsPage.removeSite')}</button>}
+          control={() => <button type="button" className="button small" onClick={() => onForget(site.host)}>{t('SettingsPage.removeSite')}</button>}
         />
       ))}
     </SettingsGroup>
   )
+}
+
+// The sites agents open in every conversation without asking, each to be taken back here.
+function AlwaysAllowedSites() {
+  const rpc = useCore((s) => s.rpc)
+  const open = useCore((s) => s.settingsOpen)
+  const supported = rpc?.features.includes('browser-sites') ?? false
+  const [state, setState] = useState<AlwaysAllowedSitesState>({ phase: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    // The page stays mounted after its first visit; reopening settings asks for the current list.
+    if (!rpc || !supported || !open) return
+    let live = true
+    setState({ phase: 'loading' })
+    void readAllowedSites(rpc).then((next) => { if (live) setState(next) })
+    return () => { live = false }
+  }, [rpc, supported, open, attempt])
+  if (!supported) return null
+  const retry = () => {
+    setState({ phase: 'loading' })
+    setAttempt((count) => count + 1)
+  }
+  const forget = async (host: string) => {
+    if (await perform((rpc) => rpc.call('browser.forgetSite', { host }))) {
+      setState((current) => current.phase === 'ready' ? { phase: 'ready', sites: current.sites.filter((site) => site.host !== host) } : current)
+    }
+  }
+  return <AlwaysAllowedSitesView state={state} onRetry={retry} onForget={(host) => void forget(host)} />
 }
 
 // Not an agent, but every task needs it for its worktree: what core found, and how to install it.

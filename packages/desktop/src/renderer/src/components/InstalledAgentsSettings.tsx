@@ -8,6 +8,7 @@ import { cliStatusText, cliErrorText, cliBackendOutdated, cliChannelText, cliCom
 import { checkStatusText, isEnvironmentInstruction } from '../environment-text'
 import { agentLabel, humanizeRpcError, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
+import { copyWithFeedback } from '../clipboard-copy'
 import { CopyButton } from './CopyButton'
 import { AgentIcon, ChevronDownIcon, RefreshIcon } from './icons'
 import { Toggle } from './SettingsControls'
@@ -37,14 +38,21 @@ function Fix({ label, command }: { label: string; command: string }) {
   )
 }
 
+// The terminal opens only once the clipboard accepted the command, so a refused copy cannot look
+// copied and then paste older clipboard content into a new terminal.
+export async function copyCommandAndOpenTerminal(command: string, copied: () => void, open: () => Promise<unknown> = openTerminal): Promise<boolean> {
+  return copyWithFeedback(command, () => {
+    copied()
+    void open()
+  })
+}
+
 // Newcomers follow the shown command literally; make the copy-and-open step one click.
 function CommandAndTerminal({ command }: { command: string }) {
   const [copied, setCopied] = useState(false)
   const run = () => {
-    void navigator.clipboard.writeText(command).catch(() => {}).then(() => {
-      setCopied(true)
-      void openTerminal()
-    })
+    setCopied(false)
+    void copyCommandAndOpenTerminal(command, () => setCopied(true))
   }
   return (
     <button type="button" className="button" onClick={run}>

@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { useEffect, useState, type ReactNode } from 'react'
+import { copyWithFeedback } from '../clipboard-copy'
 import { CheckIcon, CopyIcon } from './icons'
 
 // Copies its text, and says it did with a check for a moment. With children it shows them before
@@ -18,7 +19,10 @@ export function CopyButton({ text, label = t('CopyButton.copy'), children }: { t
       data-copied={copied || undefined}
       aria-label={copied ? t('BranchStatus.copied') : label}
       title={copied ? t('BranchStatus.copied') : label}
-      onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
+      onClick={() => {
+        setCopied(false)
+        void copyWithFeedback(text, () => setCopied(true))
+      }}
     >
       {children}
       {copied ? <CheckIcon /> : <CopyIcon />}
