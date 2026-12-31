@@ -404,7 +404,7 @@ export async function startBrowserHost(slot: WindowSlot, hostFile: string, confi
         for (const requests of pluginRequests.values()) for (const request of requests) request.abort()
         gate.cancelAll()
         tabSession.removeListener('will-download', onDownload)
-        downloads.dispose()
+        await downloads.dispose()
         await Promise.all(tabs.map((tab) => tab.attachment.close()))
         await server?.close()
       },

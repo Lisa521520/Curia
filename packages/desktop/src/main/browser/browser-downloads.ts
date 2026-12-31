@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, renameSync, statSync } from 'node:fs'
 import { rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { BrowserDownload } from '@antumi/protocol'
@@ -33,19 +33,59 @@ export function reserveDownloadPath(directory: string, filename: string): string
 // or null when it could not be put (docs/REMOTE.md 内置浏览器).
 export type DownloadMirror = (local: string) => Promise<string | null>
 
+// Moving a partial file out of its name, deleting it, and reporting a failure. Tests stand in to
+// hold a removal open or make it fail, as a locked file does on Windows.
+export type DownloadCleanup = {
+  quarantine?: (from: string, to: string) => void
+  remove?: (path: string) => Promise<void>
+  warn?: (message: string, error: unknown) => void
+}
+
+type FileIdentity = { dev: number; ino: number; birthtimeMs: number }
+
+function identityOf(file: string): FileIdentity | null {
+  try {
+    const info = statSync(file)
+    return { dev: info.dev, ino: info.ino, birthtimeMs: info.birthtimeMs }
+  } catch { return null }
+}
+
+function sameFile(one: FileIdentity, other: FileIdentity): boolean {
+  return one.dev === other.dev && one.ino === other.ino && one.birthtimeMs === other.birthtimeMs
+}
+
+function missing(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+}
+
 // DownloadItems belong to the app's browser session, independently of a tab or panel's lifetime.
 export class BrowserDownloads {
   private readonly records = new Map<string, BrowserDownload>()
   private readonly items = new Map<string, DownloadSource>()
   // Where each file is here, when the record names it as core reads it elsewhere.
   private readonly localPaths = new Map<string, string>()
+  // Partial files already moved aside to their own trash name; their removal may still be running
+  // or may have failed and be waiting for the next cancel, finish or download to try again.
+  private readonly trash = new Map<string, { running: boolean; removal: Promise<void> | null }>()
+  // Partial files Windows would not let go of under their final name. Their identity is kept so a
+  // different file later put at that path is never moved aside by a retry.
+  private readonly locked = new Map<string, FileIdentity>()
+  private readonly quarantine: (from: string, to: string) => void
+  private readonly remove: (path: string) => Promise<void>
+  private readonly report: (message: string, error: unknown) => void
   private timer: NodeJS.Timeout | null = null
 
-  constructor(private readonly directory: string, private readonly changed: (downloads: BrowserDownload[]) => void, private readonly mirror: DownloadMirror | null = null) {}
+  constructor(private readonly directory: string, private readonly changed: (downloads: BrowserDownload[]) => void, private readonly mirror: DownloadMirror | null = null, cleanup: DownloadCleanup = {}) {
+    this.quarantine = cleanup.quarantine ?? ((from, to) => renameSync(from, to))
+    this.remove = cleanup.remove ?? ((file) => rm(file, { force: true }))
+    this.report = cleanup.warn ?? ((message, error) => console.warn(`[downloads] ${message}`, error))
+  }
 
   list(): BrowserDownload[] { return [...this.records.values()].reverse().map((record) => ({ ...record })) }
 
   start(item: DownloadSource, tab: { id: string; conversationId: string | null }): void {
+    // A partial file that was locked a moment ago can usually be moved aside now.
+    this.retryCleanup()
     const record: BrowserDownload = { id: randomUUID(), tabId: tab.id, conversationId: tab.conversationId, url: item.getURL(), filename: item.getFilename(), path: '', receivedBytes: 0, totalBytes: Math.max(0, item.getTotalBytes()), state: 'progressing', paused: false, startedAt: Date.now(), finishedAt: null }
     this.records.set(record.id, record)
     try {
@@ -60,6 +100,7 @@ export class BrowserDownloads {
     }
     this.items.set(record.id, item)
     item.on('updated', (_event, state) => {
+      if (record.finishedAt !== null) return
       record.receivedBytes = Math.max(0, item.getReceivedBytes())
       record.totalBytes = Math.max(0, item.getTotalBytes())
       record.paused = item.isPaused()
@@ -67,13 +108,18 @@ export class BrowserDownloads {
       if (!this.timer) this.timer = setTimeout(() => this.publish(), 200)
     })
     item.once('done', (_event, state) => {
+      // Already finished by dispose for a source whose cancel did not report done: a late event
+      // must not touch a file a later download may have taken the name of, but it may have
+      // released a partial file that could not be moved aside then.
+      if (record.finishedAt !== null) { this.retryCleanup(); return }
       record.receivedBytes = Math.max(0, item.getReceivedBytes())
       record.totalBytes = Math.max(0, item.getTotalBytes())
       record.paused = false
       this.items.delete(record.id)
-      // Only a completed download keeps its file: a cancel or interruption leaves no empty reservation
-      // or partial file that would look whole under its final name.
-      if (state !== 'completed') void rm(record.path, { force: true }).catch(() => {})
+      this.retryCleanup()
+      // Only a completed download keeps its file: a cancel or interruption moves its empty
+      // reservation or partial file out of the final name at once, then deletes it in the background.
+      if (state !== 'completed') this.discard(record.path)
       const finish = (final: BrowserDownload['state']) => {
         delete record.syncing
         record.state = final; record.finishedAt = Date.now()
@@ -103,6 +149,7 @@ export class BrowserDownloads {
     // to cancel, so say what is happening rather than that the download has ended.
     if (record.syncing) throw new HostError('browser-download-syncing', '文件已下载完成，正在同步到电脑')
     if (record.finishedAt !== null || !item) throw new HostError('browser-download-finished', '下载已经结束')
+    this.retryCleanup()
     item.cancel()
   }
 
@@ -116,7 +163,98 @@ export class BrowserDownloads {
     return here
   }
 
-  dispose(): void { if (this.timer) clearTimeout(this.timer); this.timer = null }
+  // Cancels every active download and removes its partial file, waiting for pending and retried
+  // removals, so quitting does not leave a truncated file under a download's name or a
+  // .curia-deleting-* file behind. Best effort: a file the OS still holds is reported, not thrown.
+  async dispose(): Promise<void> {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    for (const [id, item] of [...this.items]) {
+      const record = this.records.get(id)
+      try { item.cancel() }
+      catch (error) { this.report(`could not cancel an unfinished download: ${record?.path ?? id}`, error) }
+      // cancel() may have reported done at once (handled above); if not, finish here ourselves.
+      if (!record || record.finishedAt !== null || record.syncing) { this.items.delete(id); continue }
+      this.items.delete(id)
+      if (record.path) this.discard(record.path)
+      record.state = 'cancelled'
+      record.finishedAt = Date.now()
+    }
+    // Unfinished records whose item is already gone, such as a reservation whose download never
+    // started. Syncing records keep their completed file: only the copy elsewhere is still running.
+    for (const [id, record] of [...this.records]) {
+      if (record.finishedAt !== null || record.syncing || this.items.has(id)) continue
+      if (record.path) this.discard(record.path)
+      record.state = 'cancelled'
+      record.finishedAt = Date.now()
+    }
+    await this.drainCleanup()
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+  }
+
+  // A file that was busy during cancel is often free a moment later, and after quit no next
+  // download comes to retry it. A few spaced attempts, while the host's shutdown deadline still
+  // bounds a removal that never settles.
+  private async drainCleanup(rounds = 3): Promise<void> {
+    for (let round = 0; round < rounds; round++) {
+      this.retryCleanup()
+      const removals = [...this.trash.values()].flatMap((entry) => entry.removal ? [entry.removal] : [])
+      if (removals.length) await Promise.all(removals)
+      if (this.trash.size === 0 && this.locked.size === 0) return
+      if (round + 1 < rounds) await new Promise<void>((resolve) => setTimeout(resolve, 25))
+    }
+  }
+
+  // A cancelled or interrupted download must not keep its name: move the partial file aside
+  // synchronously, so a download of the same name started at once takes the original name even
+  // while the old file's deletion is still pending or stuck, then remove the trash in the background.
+  private discard(origin: string): void {
+    this.quarantinePartial(origin)
+  }
+
+  private quarantinePartial(origin: string, expected?: FileIdentity): boolean {
+    const identity = identityOf(origin)
+    // Gone, or replaced by a file that is not the partial set aside earlier: leave it alone.
+    if (expected && (!identity || !sameFile(expected, identity))) { this.locked.delete(origin); return false }
+    const trash = path.join(this.directory, `.curia-deleting-${randomUUID()}`)
+    try { this.quarantine(origin, trash) }
+    catch (error) {
+      if (missing(error)) { this.locked.delete(origin); return false }
+      // Windows may still hold the file; keep the name marked and try again before the next download.
+      if (identity) this.locked.set(origin, identity)
+      else this.locked.delete(origin)
+      this.report(`could not move an unfinished download aside: ${origin}`, error)
+      return false
+    }
+    this.locked.delete(origin)
+    this.trash.set(trash, { running: false, removal: null })
+    this.removeTrash(trash)
+    return true
+  }
+
+  private removeTrash(trash: string): Promise<void> {
+    const pending = this.trash.get(trash)
+    if (!pending) return Promise.resolve()
+    if (pending.removal) return pending.removal
+    pending.running = true
+    pending.removal = Promise.resolve().then(() => this.remove(trash)).then(
+      () => { this.trash.delete(trash) },
+      (error: unknown) => {
+        pending.running = false
+        pending.removal = null
+        this.report(`could not remove an unfinished download: ${trash}`, error)
+      },
+    )
+    return pending.removal
+  }
+
+  // Retried when a download is cancelled, ends, or the next one starts: an unfinished file that
+  // was busy a moment ago can usually be moved aside or removed by then.
+  private retryCleanup(): void {
+    for (const [origin, locked] of [...this.locked]) this.quarantinePartial(origin, locked)
+    for (const trash of [...this.trash.keys()]) this.removeTrash(trash)
+  }
 
   private get(id: string): BrowserDownload {
     const record = this.records.get(id)
