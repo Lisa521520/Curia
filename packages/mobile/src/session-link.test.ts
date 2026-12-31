@@ -63,13 +63,13 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function link() {
+function link(movedTo: number | null = null, welcomePort?: number) {
   const close = vi.fn()
   const call = vi.fn(async (_method?: string): Promise<unknown> => [])
   const ended = deferred<string>()
   const connection: MobileConnection = {
-    welcome: { type: 'welcome', computer: computer.name, deviceId: 'phone', access: 'view', serverVersion: '0.1', features: [] },
-    url: 'ws://localhost:8000/', close, closed: ended.promise, on: () => () => {}, call: call as MobileConnection['call'], receive: vi.fn(), failAll: vi.fn()
+    welcome: { type: 'welcome', computer: computer.name, deviceId: 'phone', access: 'view', serverVersion: '0.1', features: [], ...(welcomePort !== undefined ? { port: welcomePort } : {}) },
+    url: 'ws://localhost:8000/', close, closed: ended.promise, movedTo, on: () => () => {}, call: call as MobileConnection['call'], receive: vi.fn(), failAll: vi.fn()
   }
   return { connection, call, close, ended }
 }
@@ -329,7 +329,7 @@ describe('phone link ownership', () => {
     try {
       await session.connect(computer.key)
       expect(session.useSession.getState().status).toBe('online')
-      live.ended.resolve('shutdown')
+      live.ended.resolve('disabled')
       await vi.waitFor(() => expect(session.useSession.getState().status).toBe('disconnected'))
       await vi.waitFor(() => expect(session.useSession.getState().computers[0]?.paused).toBe('disconnected'))
       expect(session.useSession.getState().notice).toMatch(/手机接入|phone access/i)
@@ -340,6 +340,82 @@ describe('phone link ownership', () => {
       foreground('active')
       await vi.waitFor(() => expect(session.useSession.getState().status).toBe('online'))
       expect(transport).toHaveBeenCalledTimes(2)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('goes offline and retries after the computer restarts or core reconnects', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const live = link(null, 8000)
+    const again = link()
+    transport.mockResolvedValueOnce(live.connection).mockResolvedValueOnce(again.connection)
+    try {
+      await session.connect(computer.key)
+      expect(session.useSession.getState().status).toBe('online')
+      live.ended.resolve('shutdown')
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('offline'))
+      expect(session.useSession.getState().computers[0]?.paused).toBeUndefined()
+      expect(session.useSession.getState().notice ?? '').not.toMatch(/手机接入|phone access/i)
+      await vi.waitFor(() => expect(saveComputers).toHaveBeenLastCalledWith([expect.objectContaining({ lastOnlineAt: expect.any(Number) })]))
+      expect(vi.mocked(saveComputers).mock.calls.some(([computers]) => computers.some((each) => each.paused !== undefined))).toBe(false)
+      // The existing retry comes back on its own, without the user or a foreground switch.
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('online'), { timeout: 3_000 })
+      expect(transport).toHaveBeenCalledTimes(2)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('keeps the port the computer says it moved to and dials it on the next retry', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const live = link(9000, 8000)
+    const again = link()
+    transport.mockResolvedValueOnce(live.connection).mockResolvedValueOnce(again.connection)
+    try {
+      await session.connect(computer.key)
+      live.ended.resolve('shutdown')
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('offline'))
+      await vi.waitFor(() => expect(session.useSession.getState().computers[0]?.port).toBe(9000))
+      expect(session.useSession.getState().computers[0]?.paused).toBeUndefined()
+      expect(session.useSession.getState().notice ?? '').not.toMatch(/手机接入|phone access/i)
+      await vi.waitFor(() => expect(transport).toHaveBeenCalledTimes(2), { timeout: 3_000 })
+      expect(transport.mock.calls[1]![0].urls).toEqual(['ws://localhost:9000/'])
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('online'))
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('keeps the port the computer is listening on once it says so in its welcome', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const live = link(null, 9100)
+    transport.mockResolvedValueOnce(live.connection)
+    try {
+      await session.connect(computer.key)
+      await vi.waitFor(() => expect(session.useSession.getState().computers[0]?.port).toBe(9100))
+      await vi.waitFor(() => expect(saveComputers).toHaveBeenLastCalledWith([expect.objectContaining({ port: 9100 })]))
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('still waits for the user when an older computer says only shutdown', async () => {
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const live = link()
+    transport.mockResolvedValueOnce(live.connection)
+    try {
+      await session.connect(computer.key)
+      live.ended.resolve('shutdown')
+      await vi.waitFor(() => expect(session.useSession.getState().status).toBe('disconnected'))
+      await vi.waitFor(() => expect(session.useSession.getState().computers[0]?.paused).toBe('disconnected'))
+      expect(session.useSession.getState().notice).toMatch(/手机接入|phone access/i)
+      await new Promise((resolve) => setTimeout(resolve, 1_100))
+      expect(transport).toHaveBeenCalledTimes(1)
     } finally {
       await session.disconnect()
     }

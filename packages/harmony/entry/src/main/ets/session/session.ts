@@ -478,7 +478,7 @@ export class Session {
     const bridges = welcome.bridges ?? computer.bridges
     const now = this.platform.now()
     this.saveComputers(this.computers.map((each: Computer) => each.key !== computer.key ? each : {
-      key: each.key, name: welcome.computer, port: each.port, hosts: hosts, bridges: bridges, deviceId: welcome.deviceId,
+      key: each.key, name: welcome.computer, port: welcome.port !== null ? welcome.port : each.port, hosts: hosts, bridges: bridges, deviceId: welcome.deviceId,
       access: welcome.access, pairedAt: each.pairedAt, lastOnlineAt: now
     }))
     this.welcome = welcome
@@ -571,9 +571,10 @@ export class Session {
         this.revoked()
         return
       }
-      if (reason === 'shutdown') {
-        // The computer turned phone access off: no polling every 30 seconds. A foreground or a
-        // manual connect tries once more, and succeeds once access is back on.
+      // The user turned phone access off: no polling every 30 seconds. An older computer never
+      // says which port it listens on and only knows 'shutdown', as it sent for both.
+      if (reason === 'disabled' || (reason === 'shutdown' && link.welcome.port === null)) {
+        // A foreground or a manual connect tries once more, and succeeds once access is back on.
         this.phoneAccessOff.add(computer.key)
         this.savePhoneAccessOff()
         this.clearRetry()
@@ -583,10 +584,13 @@ export class Session {
         this.tell(this.connectNotice)
         return
       }
+      // The computer went away for a moment (restart, port change, core reconnect): offline and
+      // retry. A moving computer names its new port with the close, so the next dial reaches it.
       this.status = 'offline'
       const lost = this.platform.now()
+      const moved = link.movedTo
       this.saveComputers(this.computers.map((each: Computer) => each.key !== computer.key ? each : {
-        key: each.key, name: each.name, port: each.port, hosts: each.hosts, bridges: each.bridges, deviceId: each.deviceId,
+        key: each.key, name: each.name, port: moved !== null ? moved : each.port, hosts: each.hosts, bridges: each.bridges, deviceId: each.deviceId,
         access: each.access, pairedAt: each.pairedAt, lastOnlineAt: lost
       }))
       this.changed()

@@ -81,6 +81,8 @@ export class MobileConnection {
   readonly url: string
   // Why the link ended: a closing reason from the gateway, or 'lost'.
   readonly closed: Promise<string>
+  // The port the computer said it will listen on, when it closed to move; null otherwise.
+  movedTo: number | null = null
   onFrame: (frame: string) => void = () => {}
   private readonly link: MobileLink
 
@@ -287,7 +289,10 @@ async function secure(opened: Opened, options: ConnectOptions): Promise<MobileCo
       if (frame === null) return
       const control = controlOf(frame)
       if (control !== null) {
-        if (control.type === 'closing') reason = control.reason
+        if (control.type === 'closing') {
+          reason = control.reason
+          connection.movedTo = control.port
+        }
         return
       }
       try {

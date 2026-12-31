@@ -14,7 +14,7 @@ import { openTodoCount } from '../entry/src/main/ets/model/todos'
 import { backgroundLabel, backgroundWork, bareCommand, limitAt } from '../entry/src/main/ets/model/background'
 import { createHash } from 'node:crypto'
 import { until } from '../../core/src/fake-connection'
-import { HELLO, dropSockets, nodeSocket, random, startComputer, type TestComputer } from './fixture'
+import { HELLO, dropSockets, freePort, nodeSocket, random, startComputer, type TestComputer } from './fixture'
 import { STRINGS, useResourceWords } from './words'
 
 // The HarmonyOS app's session, which its pages draw, against the real gateway and core: what the
@@ -427,6 +427,19 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     phone.setActive(true)
     await until(() => (phone.status === 'online' ? true : undefined), 5_000)
     expect(phone.notice).not.toBe(STRINGS.get('phone_access_off'))
+  })
+
+  it('goes offline and reconnects on the new port after the computer moves, instead of waiting for phone access', async () => {
+    const phone = session()
+    await paired(phone)
+    const nextPort = await freePort()
+    await computer.mobile.setPort(nextPort)
+    await until(() => (phone.status === 'offline' ? true : undefined))
+    expect(phone.notice).not.toBe(STRINGS.get('phone_access_off'))
+    await until(() => (computer.mobile.status().state === 'running' && computer.port() === nextPort ? true : undefined))
+    // The phone kept the moved port and reconnects on its own, without a foreground switch.
+    await until(() => (phone.status === 'online' ? true : undefined), 5_000)
+    expect(phone.lastConnectError).toBeNull()
   })
 
   it('reads a chat image in chunks, once, and gives none for one the computer does not have', async () => {

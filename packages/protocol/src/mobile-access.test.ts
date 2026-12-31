@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
 import { MOBILE_METHODS, MOBILE_NOTIFICATIONS, mobileMayCall } from './mobile-access'
-import { decodeChatLink, decodePairingCode, encodeChatLink, encodePairingCode, MOBILE_PROTOCOL_VERSION, MobileBridgeAddress, MobileExtraHost } from './mobile'
+import { decodeChatLink, decodePairingCode, encodeChatLink, encodePairingCode, MOBILE_PROTOCOL_VERSION, MobileBridgeAddress, MobileControl, MobileExtraHost } from './mobile'
 import { isRpcMethod, isRpcNotificationName, rpcSchemas, type RpcMethod } from './rpc'
 
 describe('the phone allowlist', () => {
@@ -79,5 +79,31 @@ describe('the user\'s own addresses', () => {
     for (const host of ['10.77.0.2', 'relay.example.com', 'my-box', 'fd00::2', '::ffff:10.0.0.1', ' 8.159.153.95 ']) expect(MobileExtraHost.safeParse(host).success, host).toBe(true)
     for (const host of ['10.77.0.2:7820', 'host:7820', 'http://relay.example.com', 'relay.example.com/x', '-bad.com', '', 'a b']) expect(MobileExtraHost.safeParse(host).success, host).toBe(false)
     expect(MobileExtraHost.parse(' 8.159.153.95 ')).toBe('8.159.153.95')
+  })
+})
+
+describe('the phone link’s control messages', () => {
+  const portOf = (text: string): number | undefined => {
+    const control = MobileControl.parse(JSON.parse(text))
+    return 'port' in control ? control.port : undefined
+  }
+
+  it('tells phone access off apart from the computer going away, and keeps the old reasons', () => {
+    for (const reason of ['revoked', 'shutdown', 'disabled', 'replaced', 'error'] as const) {
+      expect(MobileControl.parse({ type: 'closing', reason })).toMatchObject({ type: 'closing', reason })
+    }
+    // An older phone reads a reason it does not know as 'error' and keeps trying.
+    expect(MobileControl.parse({ type: 'closing', reason: 'something-newer' })).toMatchObject({ type: 'closing', reason: 'error' })
+    // A moving computer names the port it will be on; a value a phone cannot use is dropped.
+    expect(MobileControl.parse({ type: 'closing', reason: 'shutdown', port: 7821 })).toMatchObject({ type: 'closing', reason: 'shutdown', port: 7821 })
+    expect(MobileControl.parse({ type: 'closing', reason: 'shutdown', port: 0 })).toMatchObject({ type: 'closing', reason: 'shutdown' })
+    expect(portOf(JSON.stringify({ type: 'closing', reason: 'shutdown', port: 0 }))).toBeUndefined()
+  })
+
+  it('reads the port a welcome says the computer listens on, and leaves out one it cannot use', () => {
+    const welcome = { type: 'welcome', deviceId: 'd', access: 'view', computer: 'Studio', serverVersion: '1', features: [], port: 7821 }
+    expect(MobileControl.parse(welcome)).toMatchObject(welcome)
+    expect(portOf(JSON.stringify({ ...welcome, port: '7821' }))).toBeUndefined()
+    expect(portOf(JSON.stringify({ type: 'welcome', deviceId: 'd', access: 'view', computer: 'Studio', serverVersion: '1', features: [] }))).toBeUndefined()
   })
 })

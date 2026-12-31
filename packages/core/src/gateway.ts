@@ -34,6 +34,7 @@ export type GatewayDevice = { id: string; publicKey: string; access: MobileAcces
 export type GatewayPairing = { id: string; psk: string; expiresAt: number }
 export type PairingAnswer = { deviceId: string; access: MobileAccess } | { rejected: string }
 export type GatewayBridge = { address: string; id: string; secret: string }
+type ClosingReason = Extract<MobileControl, { type: 'closing' }>['reason']
 
 export type GatewayOptions = {
   port: number
@@ -43,6 +44,8 @@ export type GatewayOptions = {
   computerName: string
   // A completed pairing handshake, for core to confirm with the user.
   onPairing(pairing: { pairingId: string; publicKey: string; hello: Hello; code: string }): void
+  // The phone left while its pairing still waited for the user's answer; the code is spent.
+  onPairingClosed?(pairingId: string): void
   onSeen?(deviceId: string): void
   onBridge?(state: BridgeLinkState): void
   // Bound for tests; any interface otherwise.
@@ -72,7 +75,8 @@ type Session = {
   access: MobileAccess | null
   core: WebSocket | null
   pending: Set<number | string>
-  close(reason: Extract<MobileControl, { type: 'closing' }>['reason']): void
+  // A moving gateway also says which port it will be on when it is back.
+  close(reason: ClosingReason, port?: number): void
 }
 
 export class Gateway {
@@ -84,6 +88,7 @@ export class Gateway {
   private readonly failures = new Map<string, number[]>()
   private timer: NodeJS.Timeout | null = null
   private hosts: string[] = []
+  private listeningPort: number | null = null
   private toBridge: { config: GatewayBridge; link: BridgeLink } | null = null
   private readonly now: () => number
 
@@ -108,14 +113,18 @@ export class Gateway {
     this.timer = setInterval(() => this.sweep(), 5_000)
     this.timer.unref()
     const address = this.server.address()
-    return typeof address === 'object' && address !== null ? address.port : this.options.port
+    this.listeningPort = typeof address === 'object' && address !== null ? address.port : this.options.port
+    return this.listeningPort
   }
 
-  async stop(): Promise<void> {
+  // 'shutdown' when the computer is going away for a moment (restart, core reconnect, port
+  // change), 'disabled' when the user turned phone access off. `port` tells phones where the
+  // computer will be reachable again when it moves.
+  async stop(reason: ClosingReason = 'shutdown', port?: number): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.toBridge?.link.stop()
     this.toBridge = null
-    this.sessions.forEach((session) => session.close('shutdown'))
+    this.sessions.forEach((session) => session.close(reason, port))
     await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()))
     this.server = null
   }
@@ -136,8 +145,10 @@ export class Gateway {
   }
 
   answerPairing(pairingId: string, answer: PairingAnswer): void {
-    this.waiting.get(pairingId)?.(answer)
+    const resolve = this.waiting.get(pairingId)
+    // Gone before any close listener runs: the phone's close after an answer is not a pairing closed.
     this.waiting.delete(pairingId)
+    resolve?.(answer)
   }
 
   setHosts(hosts: readonly string[]): void {
@@ -210,12 +221,12 @@ export class Gateway {
       access: null,
       core: null,
       pending: new Set(),
-      close: (reason) => {
+      close: (reason, port) => {
         if (closed) return
         closed = true
         if (session.link) {
           try {
-            session.link.send(JSON.stringify({ mobile: { type: 'closing', reason } }))
+            session.link.send(JSON.stringify({ mobile: { type: 'closing', reason, ...(port !== undefined ? { port } : {}) } }))
           } catch {
             // Closing anyway.
           }
@@ -306,7 +317,13 @@ export class Gateway {
       link.send(JSON.stringify({ mobile: { type: 'pairing', state: 'confirming', code } }))
       const answer = await new Promise<PairingAnswer>((resolve) => {
         this.waiting.set(pairing.id, resolve)
-        socket.once('close', () => resolve({ rejected: 'closed' }))
+        socket.once('close', () => {
+          // Only a close while still waiting is the phone leaving; after an answer it is expected.
+          if (this.waiting.get(pairing.id) !== resolve) return
+          this.waiting.delete(pairing.id)
+          this.options.onPairingClosed?.(pairing.id)
+          resolve({ rejected: 'closed' })
+        })
         this.options.onPairing({ pairingId: pairing.id, publicKey, hello, code })
       })
       if ('rejected' in answer) {
@@ -364,7 +381,8 @@ export class Gateway {
       mobile: {
         type: 'welcome', deviceId: device.id, access: device.access, computer: this.options.computerName,
         serverVersion: hello.serverVersion, features: hello.features ?? [], ...(hello.home ? { home: hello.home } : {}), hosts: this.hosts,
-        bridges: this.toBridge ? [bridgePhoneUrl(this.toBridge.config.address, this.toBridge.config.id)] : []
+        bridges: this.toBridge ? [bridgePhoneUrl(this.toBridge.config.address, this.toBridge.config.id)] : [],
+        port: this.listeningPort ?? this.options.port
       }
     }))
 

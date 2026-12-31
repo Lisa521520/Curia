@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { base64Url, decodeChatLink, decodePairingCode, type Conversation, type MobileWebPushSubscription } from '@antumi/protocol'
+import { base64Url, decodeChatLink, decodePairingCode, type Conversation, type MobileStatus, type MobileWebPushSubscription } from '@antumi/protocol'
 import type { CoreToGateway, GatewayToCore } from './gateway-ipc'
-import { MobileService, type GatewayLauncher } from './mobile-service'
+import { MobileService, type GatewayLauncher, type GatewayStopReason } from './mobile-service'
 import type { HarmonyNotice } from './harmony-push'
 import { MobileStore } from './mobile-store'
 import type { Connection } from './rpc-server'
@@ -60,6 +60,7 @@ describe('MobileService', () => {
   let replies: Record<string, string>
   let launches: number
   let sent: CoreToGateway[]
+  let changedStatuses: MobileStatus[]
   let service: MobileService
   let gatewayFailure: 'error' | 'port-in-use' | null
   let gateways: ((message: GatewayToCore) => void)[]
@@ -79,6 +80,7 @@ describe('MobileService', () => {
     replies = {}
     launches = 0
     sent = []
+    changedStatuses = []
     gatewayFailure = null
     gateways = []
     exits = []
@@ -95,7 +97,7 @@ describe('MobileService', () => {
       return { send: (message) => sent.push(message), stop() {} }
     }
     service = new MobileService(store, {
-      dir: path.join(dir, 'mobile'), connections: () => [], changed() {}, launch,
+      dir: path.join(dir, 'mobile'), connections: () => [], changed: (status) => changedStatuses.push(status), launch,
       addresses: async () => ['192.168.1.2'], post: async (url, body, click) => { posts.push({ url, body, click }) },
       webPush: async (endpoint, headers, body) => { pushes.push({ endpoint, headers, body }); return pushStatus },
       harmonyPush: async (token, notice) => { harmony.push({ token, notice }); return harmonyAnswer },
@@ -142,6 +144,35 @@ describe('MobileService', () => {
     const pairing = await service.beginPairing()
     expect(decodePairingCode(pairing.uri)?.hosts).toEqual(['192.168.1.2', '10.77.0.2', 'relay.example.com'])
     expect(service.status()).toMatchObject({ addresses: ['192.168.1.2', '10.77.0.2', 'relay.example.com'], extraHosts: ['10.77.0.2', 'relay.example.com'] })
+  })
+
+  it('drops a pending confirmation reported closed, refuses its answer, and keeps a newer pairing', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    const hello = { name: 'Pixel', platform: 'android' as const, app: 'test' }
+    const first = await service.beginPairing()
+    gateways[0]!({ type: 'paired', pairingId: first.id, publicKey: 'pk1', hello, code: '123456' })
+    expect(service.status().pairing).toMatchObject({ id: first.id, request: { name: 'Pixel', code: '123456' } })
+    changedStatuses.length = 0
+
+    // The phone leaves before the user answers on the computer: the confirmation is broadcast gone.
+    gateways[0]!({ type: 'pairingClosed', pairingId: first.id })
+    expect(service.status().pairing).toBeNull()
+    expect(changedStatuses.at(-1)?.pairing).toBeNull()
+    expect(() => service.confirmPairing(first.id, 'view')).toThrow(expect.objectContaining({ reason: 'mobile-pairing-gone' }))
+    expect(service.status().devices).toEqual([])
+
+    // A new code opens; a late report for the old pairing leaves it alone.
+    const second = await service.beginPairing()
+    gateways[0]!({ type: 'paired', pairingId: second.id, publicKey: 'pk2', hello: { ...hello, name: 'Late' }, code: '654321' })
+    expect(service.status().pairing).toMatchObject({ id: second.id, request: { name: 'Late', code: '654321' } })
+    gateways[0]!({ type: 'pairingClosed', pairingId: first.id })
+    gateways[0]!({ type: 'pairingClosed', pairingId: 'not-open' })
+    expect(service.status().pairing).toMatchObject({ id: second.id, request: { name: 'Late', code: '654321' } })
+    service.confirmPairing(second.id, 'view')
+    expect(service.status().pairing).toBeNull()
+    expect(service.status().devices).toMatchObject([{ name: 'Late', access: 'view' }])
   })
 
   it('gives phones the relay\'s address once it is set up, and its setup only then', async () => {
@@ -626,7 +657,7 @@ describe('MobileService', () => {
   // A gateway launcher whose links record every stop, so a test can see each forked child stopped.
   // It sends no listening message: these tests turn on the fork and its stop, not the running state.
   const capturing = () => {
-    const forked: { send: (message: CoreToGateway) => void; stop: ReturnType<typeof vi.fn> }[] = []
+    const forked: { send: (message: CoreToGateway) => void; stop: ReturnType<typeof vi.fn<(reason?: GatewayStopReason, port?: number) => void>> }[] = []
     const sent: CoreToGateway[] = []
     const launch: GatewayLauncher = () => {
       const link = { send: (message: CoreToGateway) => { sent.push(message) }, stop: vi.fn() }
@@ -644,6 +675,7 @@ describe('MobileService', () => {
     expect(forked).toHaveLength(1)
     local.stop()
     expect(forked.every((link) => link.stop.mock.calls.length > 0)).toBe(true)
+    expect(forked[0]!.stop).toHaveBeenCalledWith('shutdown', undefined)
   })
 
   it('does not fork a gateway when stopped while its key is still loading', async () => {
@@ -663,6 +695,19 @@ describe('MobileService', () => {
     await turningOn
     expect(forked).toHaveLength(1)
     expect(sent.find((message) => message.type === 'start')).toMatchObject({ type: 'start', config: { port: 7900 } })
+    local.stop()
+  })
+
+  it('tells the gateway to close phones as disabled when access goes off, and as a move with the new port', async () => {
+    const { forked, local } = capturing()
+    await local.start('ws://127.0.0.1:1/?token=t')
+    await local.setEnabled(true)
+    expect(forked).toHaveLength(1)
+    await local.setPort(7900)
+    expect(forked[0]!.stop).toHaveBeenCalledWith('shutdown', 7900)
+    expect(forked).toHaveLength(2)
+    await local.setEnabled(false)
+    expect(forked[1]!.stop).toHaveBeenCalledWith('disabled', undefined)
     local.stop()
   })
 })

@@ -629,8 +629,10 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
   const hosts = [...new Set(welcome.hosts ?? computer.hosts)].slice(0, 16)
   // A computer that says which bridges it has is believed: one it left would only fail.
   const bridges = welcome.bridges ?? computer.bridges
+  // A computer that says which port it listens on now is believed: a moved port would only fail.
+  const port = welcome.port ?? computer.port
   void updateComputers((computers) => computers.map((each) => each.key === computer.key
-    ? { ...each, name: welcome.computer, deviceId: welcome.deviceId, access: welcome.access, hosts, bridges, lastOnlineAt: Date.now() }
+    ? { ...each, name: welcome.computer, deviceId: welcome.deviceId, access: welcome.access, port, hosts, bridges, lastOnlineAt: Date.now() }
     : each)).catch(() => {})
   useSession.setState({ status: 'online', welcome, lastConnectError: null, lastConnectAttempts: [] })
   link.on('conversations.workFailed', (notice) => {
@@ -714,7 +716,9 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
       revoked(computer.key)
       return
     }
-    if (reason === 'shutdown') {
+    // The user turned phone access off: wait for them rather than polling a closed port. An older
+    // computer never says which port it listens on and only knows 'shutdown', as it sent for both.
+    if (reason === 'disabled' || (reason === 'shutdown' && link.welcome.port === undefined)) {
       phoneAccessOff.add(computer.key)
       clearRetry()
       stopBackground()
@@ -723,8 +727,13 @@ async function connected(link: MobileConnection, computer: Computer): Promise<vo
       say(t('phoneAccessOff'))
       return
     }
+    // The computer went away for a moment (restart, port change, core reconnect): offline and
+    // retry. A moving computer names its new port with the close, so the next dial reaches it.
+    const movedTo = link.movedTo ?? null
     useSession.setState({ status: 'offline' })
-    void updateComputers((computers) => computers.map((each) => each.key === computer.key ? { ...each, lastOnlineAt: Date.now() } : each)).catch(() => {})
+    void updateComputers((computers) => computers.map((each) => each.key === computer.key
+      ? { ...each, lastOnlineAt: Date.now(), ...(movedTo !== null ? { port: movedTo } : {}) }
+      : each)).catch(() => {})
     retryLater(computer.key)
   })
   scheduleProbe(link)

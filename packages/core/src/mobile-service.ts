@@ -52,7 +52,10 @@ const CONFIRM_MS = 2 * 60_000
 const RESTART_DELAYS_MS = [1_000, 5_000, 30_000, 60_000]
 const PUSH_GAP_MS = 30_000
 
-export type GatewayLink = { send(message: CoreToGateway): void; stop(): void }
+// 'disabled' is the user turning phone access off; 'shutdown' is the computer going away for a
+// moment. `port` names where a moving gateway will listen when it is back.
+export type GatewayStopReason = 'shutdown' | 'disabled'
+export type GatewayLink = { send(message: CoreToGateway): void; stop(reason?: GatewayStopReason, port?: number): void }
 export type GatewayLauncher = (onMessage: (message: GatewayToCore) => void, onExit: () => void) => GatewayLink
 
 // From source, through the workspace's tsx, as mcp-command does; packaged, the gateway.mjs bundled
@@ -75,7 +78,23 @@ export const forkGateway: GatewayLauncher = (onMessage, onExit) => {
     send: (message) => {
       if (child.connected) child.send(message)
     },
-    stop: () => child.kill('SIGTERM')
+    stop: (reason = 'shutdown', port) => {
+      // A reason or a new port only the gateway can tell phones, so it closes them and goes itself.
+      // SIGTERM cannot carry either, and is the fallback if the child does not leave on its own.
+      if (child.connected && (reason === 'disabled' || port !== undefined)) {
+        try {
+          child.send({ type: 'stop', reason, ...(port !== undefined ? { port } : {}) })
+        } catch {
+          child.kill('SIGTERM')
+          return
+        }
+        const forced = setTimeout(() => child.kill('SIGTERM'), 500)
+        forced.unref()
+        child.once('exit', () => clearTimeout(forced))
+        return
+      }
+      child.kill('SIGTERM')
+    }
   }
 }
 
@@ -161,10 +180,10 @@ export class MobileService {
   }
 
   // Every gateway this service forked goes, not only the last: a launch that raced must leave none.
-  private stopLinks(): void {
+  private stopLinks(reason: GatewayStopReason = 'shutdown', port?: number): void {
     // Old children may still deliver IPC that was queued before they were stopped.
     this.gatewaySeq += 1
-    for (const link of this.links) link.stop()
+    for (const link of this.links) link.stop(reason, port)
     this.links.clear()
     this.link = null
   }
@@ -192,14 +211,14 @@ export class MobileService {
   async setEnabled(enabled: boolean): Promise<MobileStatus> {
     this.save({ ...this.settings, enabled })
     if (enabled) await this.launch()
-    else this.shutdown()
+    else this.shutdown('disabled')
     return this.notify()
   }
 
   async setPort(port: number): Promise<MobileStatus> {
     this.save({ ...this.settings, port })
     if (this.settings.enabled) {
-      this.shutdown()
+      this.shutdown('shutdown', port)
       await this.launch()
     }
     return this.notify()
@@ -660,11 +679,11 @@ export class MobileService {
     this.notify()
   }
 
-  private shutdown(): void {
+  private shutdown(reason: GatewayStopReason = 'shutdown', port?: number): void {
     this.stopping = true
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.closePairing('shutdown')
-    this.stopLinks()
+    this.stopLinks(reason, port)
     this.relay.stop()
     this.bridge.setState('off', null)
     this.state = 'off'
@@ -685,6 +704,9 @@ export class MobileService {
       this.error = message.reason === 'port-in-use' ? 'port-in-use' : message.message
     } else if (message.type === 'bridge') {
       this.bridge.setState(message.state, message.error)
+    } else if (message.type === 'pairingClosed') {
+      this.pairingClosed(message)
+      return
     } else {
       this.paired(message)
       return
@@ -710,6 +732,16 @@ export class MobileService {
     pairing.timer = setTimeout(() => this.closePairing('timeout'), CONFIRM_MS)
     pairing.timer.unref()
     this.link?.send({ type: 'pairing', pairing: null })
+    this.notify()
+  }
+
+  // The phone waiting for confirmation dropped its connection: the pairing is spent, so the
+  // confirmation goes and the desktop cannot then pair a phone that is no longer there.
+  private pairingClosed(message: Extract<GatewayToCore, { type: 'pairingClosed' }>): void {
+    const pairing = this.pairing
+    // A late report for an earlier pairing must not clear the code the user has opened since.
+    if (!pairing || pairing.id !== message.pairingId) return
+    this.closePairing('cancelled')
     this.notify()
   }
 

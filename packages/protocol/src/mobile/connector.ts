@@ -15,6 +15,8 @@ export type MobileConnection = RpcClient & {
   close(): void
   // Why the link ended: a closing reason from the gateway, or 'lost'.
   closed: Promise<string>
+  // The port the computer said it will listen on, when it closed to move; null otherwise.
+  readonly movedTo?: number | null
 }
 
 export type MobileConnectOptions = {
@@ -286,6 +288,7 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
     const placeholder = options.unsupportedItemText ?? 'Open this on the computer to see it.'
     const client = createRpcClient((frame) => secured.send(frame))
     let reason = 'lost'
+    let movedTo: number | null = null
     afterWelcome = (text) => {
       const control = (() => {
         try {
@@ -295,7 +298,10 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
         }
       })()
       if (control?.success) {
-        if (control.data.type === 'closing') reason = control.data.reason
+        if (control.data.type === 'closing') {
+          reason = control.data.reason
+          movedTo = control.data.port ?? null
+        }
         return
       }
       client.receive(withUnsupportedItems(text, placeholder))
@@ -305,7 +311,7 @@ async function secure({ url, socket }: Opened, options: MobileConnectOptions): P
       return reason
     })
     if (options.signal?.aborted) throw cancelled()
-    return { ...client, welcome, url, close, closed: ended }
+    return { ...client, welcome, url, close, closed: ended, get movedTo() { return movedTo } }
   } catch (error) {
     close()
     if (options.signal?.aborted) throw cancelled()

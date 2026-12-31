@@ -42,6 +42,8 @@ export interface Welcome {
   features: string[]
   hosts: string[] | null
   bridges: string[] | null
+  // The port the computer listens on now; null from a computer that does not say.
+  port: number | null
 }
 
 // One control message, or null when the text is not one this version reads.
@@ -52,6 +54,8 @@ export interface Control {
   code: string
   reason: string
   welcome: Welcome | null
+  // closing: where the computer will listen when it is back, when it is moving ports.
+  port: number | null
 }
 
 function text(value: JsonValue | undefined): string | null {
@@ -66,6 +70,10 @@ function strings(value: JsonValue | undefined, max: number): string[] | null {
     out.push(item)
   }
   return out
+}
+
+function portOf(value: JsonValue | undefined): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535 ? value : null
 }
 
 // null for anything that is not a pairing code this version reads.
@@ -141,7 +149,7 @@ function welcomeOf(value: JsonRecord): Welcome | null {
   if (deviceId === null || access === null || computer === null || serverVersion === null || features === null) return null
   const hosts = value['hosts'] === undefined ? null : strings(value['hosts'], 16)
   const bridges = value['bridges'] === undefined ? null : strings(value['bridges'], 4)
-  return { deviceId: deviceId, access: access, computer: computer, serverVersion: serverVersion, features: features, hosts: hosts, bridges: bridges }
+  return { deviceId: deviceId, access: access, computer: computer, serverVersion: serverVersion, features: features, hosts: hosts, bridges: bridges, port: portOf(value['port']) }
 }
 
 // The gateway's own message inside a frame ({ mobile: ... }), or null for a JSON-RPC frame.
@@ -153,18 +161,18 @@ export function controlOf(frame: string): Control | null {
   const type = text(mobile['type'])
   if (type === 'pairing') {
     const state = text(mobile['state'])
-    if (state === 'confirming') return { type: type, state: state, code: text(mobile['code']) ?? '', reason: '', welcome: null }
-    if (state === 'rejected') return { type: type, state: state, code: '', reason: text(mobile['reason']) ?? 'rejected', welcome: null }
+    if (state === 'confirming') return { type: type, state: state, code: text(mobile['code']) ?? '', reason: '', welcome: null, port: null }
+    if (state === 'rejected') return { type: type, state: state, code: '', reason: text(mobile['reason']) ?? 'rejected', welcome: null, port: null }
     return null
   }
   if (type === 'welcome') {
     const welcome = welcomeOf(mobile)
-    return welcome === null ? null : { type: type, state: '', code: '', reason: '', welcome: welcome }
+    return welcome === null ? null : { type: type, state: '', code: '', reason: '', welcome: welcome, port: null }
   }
   if (type === 'closing') {
     const reason = text(mobile['reason'])
-    const known = reason === 'revoked' || reason === 'shutdown' || reason === 'replaced' ? reason : 'error'
-    return { type: type, state: '', code: '', reason: known, welcome: null }
+    const known = reason === 'revoked' || reason === 'shutdown' || reason === 'disabled' || reason === 'replaced' ? reason : 'error'
+    return { type: type, state: '', code: '', reason: known, welcome: null, port: portOf(mobile['port']) }
   }
   return null
 }

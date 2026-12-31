@@ -81,16 +81,17 @@ function inProcess(onPort: (port: number) => void): GatewayLauncher {
         else if (message.type === 'pairing') gateway?.setPairing(message.pairing)
         else if (message.type === 'answer') gateway?.answerPairing(message.pairingId, message.answer)
         else if (message.type === 'bridge') gateway?.setBridge(message.bridge)
+        else if (message.type === 'stop') void gateway?.stop(message.reason, message.port).then(onExit)
         else gateway?.revoke(message.deviceId)
       },
-      stop: () => void gateway?.stop().then(onExit)
+      stop: (reason, port) => void gateway?.stop(reason, port).then(onExit)
     }
   }
 }
 
 // A port nothing listens on: the pairing code carries the configured port, and the default one
 // may be the real Antumi's on this machine.
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const probe = createServer()
   await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
   const address = probe.address()

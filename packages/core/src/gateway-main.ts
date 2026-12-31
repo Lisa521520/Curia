@@ -28,6 +28,7 @@ process.on('message', (raw) => {
       coreUrl: config.coreUrl,
       computerName: config.computerName,
       onPairing: (pairing) => send({ type: 'paired', ...pairing }),
+      onPairingClosed: (pairingId) => send({ type: 'pairingClosed', pairingId }),
       onBridge: (state) => send({ type: 'bridge', ...state })
     })
     gateway.start().then((port) => send({ type: 'listening', port }), (error: unknown) => {
@@ -40,6 +41,12 @@ process.on('message', (raw) => {
   else if (message.type === 'answer') gateway?.answerPairing(message.pairingId, message.answer)
   else if (message.type === 'hosts') gateway?.setHosts(message.hosts)
   else if (message.type === 'bridge') gateway?.setBridge(message.bridge)
+  else if (message.type === 'stop') {
+    // The phones hear why before the process goes; core waits for this exit before relaunching.
+    const running = gateway
+    gateway = null
+    void (running?.stop(message.reason, message.port) ?? Promise.resolve()).finally(() => process.exit(0))
+  }
   else gateway?.revoke(message.deviceId)
 })
 

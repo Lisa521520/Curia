@@ -265,8 +265,19 @@ export const MobileControl = z.union([
     // Where the computer can be reached now, for the phone to keep: its addresses change.
     hosts: z.array(z.string()).max(16).optional(),
     // The bridges the computer is reachable through now; a phone keeps no others.
-    bridges: z.array(z.string()).max(4).optional()
+    bridges: z.array(z.string()).max(4).optional(),
+    // The port the computer listens on now; a phone keeps it for its next connect. A newer
+    // computer's value this app cannot read is left out rather than failing the whole welcome.
+    port: z.number().int().min(1).max(65535).optional().catch(undefined)
   }),
-  z.object({ type: z.literal('closing'), reason: z.enum(['revoked', 'shutdown', 'replaced', 'error']).catch('error') })
+  // Why the computer let go: 'disabled' is the user turning phone access off, and the phone waits
+  // for them; 'shutdown' is the computer going away for a moment (restart, core reconnect, port
+  // change), and the phone retries. A reason a newer computer adds reads as 'error' here.
+  z.object({
+    type: z.literal('closing'),
+    reason: z.enum(['revoked', 'shutdown', 'disabled', 'replaced', 'error']).catch('error'),
+    // Where the computer will listen once it is back, when it is moving ports.
+    port: z.number().int().min(1).max(65535).optional().catch(undefined)
+  })
 ])
 export type MobileControl = z.infer<typeof MobileControl>

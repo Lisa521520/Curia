@@ -55,8 +55,20 @@ function handlers(mobile: () => MobileService, calls: string[]): RpcHandlers {
   return Object.fromEntries((Object.keys(rpcSchemas) as RpcMethod[]).map((method) => [method, implemented[method] ?? missing])) as RpcHandlers
 }
 
-// The gateway in this process, on a free loopback port.
-function inProcess(onPort: (port: number) => void): GatewayLauncher {
+async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve())
+  })
+  const address = server.address()
+  const value = typeof address === 'object' && address ? address.port : 0
+  await new Promise<void>((resolve) => server.close(() => resolve()))
+  return value
+}
+
+// The gateway in this process, on a free loopback port unless the test asks for the real one.
+function inProcess(onPort: (port: number) => void, honorConfiguredPort: () => boolean = () => false): GatewayLauncher {
   return (onMessage, onExit) => {
     let gateway: Gateway | null = null
     return {
@@ -64,9 +76,10 @@ function inProcess(onPort: (port: number) => void): GatewayLauncher {
         if (message.type === 'start') {
           const { config } = message
           gateway = new Gateway({
-            port: 0, host: '127.0.0.1', coreUrl: config.coreUrl, computerName: config.computerName,
+            port: honorConfiguredPort() ? config.port : 0, host: '127.0.0.1', coreUrl: config.coreUrl, computerName: config.computerName,
             staticKey: keyPairFromPrivate(base64Url.decode(config.privateKey)),
             onPairing: (pairing) => onMessage({ type: 'paired', ...pairing }),
+            onPairingClosed: (pairingId) => onMessage({ type: 'pairingClosed', pairingId }),
             onBridge: (state) => onMessage({ type: 'bridge', ...state })
           })
           void gateway.start().then((port) => {
@@ -78,9 +91,10 @@ function inProcess(onPort: (port: number) => void): GatewayLauncher {
         else if (message.type === 'pairing') gateway?.setPairing(message.pairing)
         else if (message.type === 'answer') gateway?.answerPairing(message.pairingId, message.answer)
         else if (message.type === 'bridge') gateway?.setBridge(message.bridge)
+        else if (message.type === 'stop') void gateway?.stop(message.reason, message.port).then(onExit)
         else gateway?.revoke(message.deviceId)
       },
-      stop: () => void gateway?.stop().then(onExit)
+      stop: (reason, port) => void gateway?.stop(reason, port).then(onExit)
     }
   }
 }
@@ -92,6 +106,7 @@ describe('the phone link', () => {
   let server: RpcServer
   let mobile: MobileService
   let port = 0
+  let honorConfiguredPort = false
   let statuses: MobileStatus[]
   let calls: string[]
   const open: MobileConnection[] = []
@@ -102,13 +117,14 @@ describe('the phone link', () => {
     store = new MobileStore(path.join(dir, 'antumi.db'))
     statuses = []
     calls = []
+    honorConfiguredPort = false
     const token = 'test-token'
     server = await startRpcServer({ port: 0, token, handlers: handlers(() => mobile, calls) })
     mobile = new MobileService(store, {
       dir: path.join(dir, 'mobile'),
       connections: () => server.connections,
       changed: (status) => statuses.push(status),
-      launch: inProcess((value) => (port = value)),
+      launch: inProcess((value) => (port = value), () => honorConfiguredPort),
       computerName: 'Studio',
       addresses: async () => ['127.0.0.1']
     })
@@ -297,6 +313,89 @@ describe('the phone link', () => {
     mobile.revoke(connection.welcome.deviceId)
     expect(await connection.closed).toBe('revoked')
     expect(mobile.status().devices).toEqual([])
+  })
+
+  it('tells a phone phone access is off, and only then, when the user turns it off', async () => {
+    const { connection } = await pair(generateKeyPair())
+    const closed = connection.closed
+    await mobile.setEnabled(false)
+    expect(await closed).toBe('disabled')
+    expect(connection.movedTo).toBeNull()
+    expect(mobile.status()).toMatchObject({ enabled: false, state: 'off' })
+    await until(() => (server.connections.size === 0 ? true : undefined))
+  })
+
+  it('closes phones as a restart, not as phone access off, when the service stops', async () => {
+    const { connection } = await pair(generateKeyPair())
+    const closed = connection.closed
+    mobile.stop()
+    expect(await closed).toBe('shutdown')
+    expect(connection.movedTo).toBeNull()
+  })
+
+  it('closes a phone as a restart when its core loopback link goes away', async () => {
+    const { connection } = await pair(generateKeyPair())
+    const closed = connection.closed
+    await server.close()
+    expect(await closed).toBe('shutdown')
+    expect(connection.movedTo).toBeNull()
+  })
+
+  it('tells a connected phone the new port when the computer moves, so it reconnects there', async () => {
+    const phone = generateKeyPair()
+    const { connection, computerKey } = await pair(phone)
+    expect(connection.welcome.port).toBe(port)
+    const nextPort = await freePort()
+    honorConfiguredPort = true
+    const closed = connection.closed
+    await mobile.setPort(nextPort)
+    expect(await closed).toBe('shutdown')
+    expect(connection.movedTo).toBe(nextPort)
+    await until(() => (port === nextPort && mobile.status().state === 'running' ? true : undefined))
+
+    const again = await connectMobile({ urls: [`ws://127.0.0.1:${nextPort}/`], mode: 'connect', staticKey: phone, computerKey, hello: { name: 'Pixel', platform: 'android', app: 'test' } })
+    open.push(again)
+    expect(again.welcome.port).toBe(nextPort)
+    await until(() => (mobile.status().devices[0]?.online ? true : undefined))
+  })
+
+  it('drops the confirmation and pairs nothing when the phone leaves before the user answers', async () => {
+    const pairing = await mobile.beginPairing()
+    const code = decodePairingCode(pairing.uri)!
+    const abort = new AbortController()
+    const connecting = connectMobile({
+      urls: url(), mode: 'pair', staticKey: generateKeyPair(), computerKey: base64Url.decode(code.key),
+      pairing: { id: code.pairing, psk: base64Url.decode(code.psk) }, hello: { name: 'Pixel', platform: 'android', app: 'test' },
+      signal: abort.signal
+    })
+    const request = await until(() => mobile.status().pairing?.request ?? undefined)
+    expect(request).toMatchObject({ name: 'Pixel', platform: 'android' })
+
+    // The phone drops away before the user answers on the computer.
+    abort.abort()
+    await expect(connecting).rejects.toMatchObject({ reason: 'unreachable' })
+    await until(() => (mobile.status().pairing === null ? true : undefined))
+    expect(mobile.status().devices).toEqual([])
+    // The user's click arrives after the confirmation is gone: nothing is paired.
+    expect(() => mobile.confirmPairing(pairing.id, 'view')).toThrow(expect.objectContaining({ reason: 'mobile-pairing-gone' }))
+    expect(mobile.status().devices).toEqual([])
+
+    // A new code opens and pairs normally.
+    const next = await mobile.beginPairing()
+    const nextCode = decodePairingCode(next.uri)!
+    let shown = ''
+    const again = connectMobile({
+      urls: url(), mode: 'pair', staticKey: generateKeyPair(), computerKey: base64Url.decode(nextCode.key),
+      pairing: { id: nextCode.pairing, psk: base64Url.decode(nextCode.psk) }, hello: { name: 'Pixel', platform: 'android', app: 'test' },
+      onPairingCode: (value) => (shown = value)
+    })
+    const nextRequest = await until(() => mobile.status().pairing?.request ?? undefined)
+    expect(nextRequest).toMatchObject({ name: 'Pixel', code: shown })
+    mobile.confirmPairing(next.id, 'view')
+    const connection = await again
+    open.push(connection)
+    expect(connection.welcome.access).toBe('view')
+    expect(mobile.status().devices).toHaveLength(1)
   })
 })
 
