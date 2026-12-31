@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, rename, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { get } from 'node:http'
 import { createServer } from 'node:net'
 import path from 'node:path'
@@ -52,14 +52,34 @@ export function tarEntry(archive: Uint8Array, wanted: string): Uint8Array | null
   return null
 }
 
+type ObtainOptions = { platform?: NodeJS.Platform; arch?: string; download?: Download; downloading?: () => void }
+
+// Concurrent relay starts ask for the same program; one download serves them all. Calls are
+// remembered per target, so a failed attempt can be retried.
+const inFlight = new Map<string, Promise<string>>()
+let partialSeq = 0
+
 // The program's path, fetched and checked if it is not there yet.
-export async function obtainWireproxy(dir: string, options: { platform?: NodeJS.Platform; arch?: string; download?: Download; downloading?: () => void } = {}): Promise<string> {
+export async function obtainWireproxy(dir: string, options: ObtainOptions = {}): Promise<string> {
   const platform = options.platform ?? process.platform
   const asset = ASSETS[`${platform}-${options.arch ?? process.arch}`]
   if (!asset) throw new WireproxyUnavailable('unsupported-platform', `no wireproxy for ${platform} ${options.arch ?? process.arch}`)
   const executable = platform === 'win32' ? 'wireproxy.exe' : 'wireproxy'
   const target = path.join(dir, `wireproxy-${VERSION}${platform === 'win32' ? '.exe' : ''}`)
   if (await stat(target).then((info) => info.size > 0, () => false)) return target
+  const running = inFlight.get(target)
+  if (running) return running
+  const task = fetchWireproxy(target, asset, executable, options)
+  inFlight.set(target, task)
+  try {
+    return await task
+  } finally {
+    if (inFlight.get(target) === task) inFlight.delete(target)
+  }
+}
+
+async function fetchWireproxy(target: string, asset: { name: string; sha256: string }, executable: string, options: ObtainOptions): Promise<string> {
+  const dir = path.dirname(target)
   options.downloading?.()
   let archive: Uint8Array
   try {
@@ -73,10 +93,16 @@ export async function obtainWireproxy(dir: string, options: { platform?: NodeJS.
   if (!program) throw new WireproxyUnavailable('download-failed', `${asset.name} holds no ${executable}`)
   await mkdir(dir, { recursive: true })
   // Written aside and moved in, so a half-written file is never taken for the program.
-  const partial = `${target}.partial`
-  await writeFile(partial, program)
-  await chmod(partial, 0o755)
-  await rename(partial, target)
+  // The aside name is unique per attempt: another process may be installing at the same time.
+  const partial = `${target}.${process.pid}.${++partialSeq}.partial`
+  try {
+    await writeFile(partial, program)
+    await chmod(partial, 0o755)
+    await rename(partial, target)
+  } catch (error) {
+    await rm(partial, { force: true }).catch(() => {})
+    throw error
+  }
   return target
 }
 

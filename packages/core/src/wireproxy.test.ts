@@ -65,6 +65,33 @@ describe('wireproxy', () => {
     expect(existsSync(found)).toBe(true)
   })
 
+  it('shares one download between concurrent starts and retries after it fails', async () => {
+    const dir = tempDir()
+    let downloads = 0
+    let release!: (archive: Uint8Array) => void
+    let started!: () => void
+    const downloading = new Promise<void>((resolve) => { started = resolve })
+    const gate = new Promise<Uint8Array>((resolve) => { release = resolve })
+    const download = async () => {
+      downloads += 1
+      started()
+      return gate
+    }
+    const first = obtainWireproxy(dir, { platform: 'darwin', arch: 'arm64', download })
+    const second = obtainWireproxy(dir, { platform: 'darwin', arch: 'arm64', download })
+    await downloading
+    // Give the second call time to finish its existence check and join the running attempt.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(downloads).toBe(1)
+    release(tar({ wireproxy: 'not it' }))
+    await expect(first).rejects.toMatchObject({ reason: 'download-failed' })
+    await expect(second).rejects.toMatchObject({ reason: 'download-failed' })
+    expect(readdirSync(dir)).toEqual([])
+    // The shared attempt is forgotten once it settles, so the next start tries again.
+    await expect(obtainWireproxy(dir, { platform: 'darwin', arch: 'arm64', download })).rejects.toMatchObject({ reason: 'download-failed' })
+    expect(downloads).toBe(2)
+  })
+
   it('reads the latest handshake from the health endpoint, and none from a tunnel without one', async () => {
     let body = 'public_key=abc\nlast_handshake_time_sec=1794586879\nlast_handshake_time_nsec=643916000\ntx_bytes=3092\n'
     const server = createServer((_request, response) => response.end(body))
