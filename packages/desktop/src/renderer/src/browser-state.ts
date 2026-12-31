@@ -68,15 +68,22 @@ export function useWatchBrowserTabs(conversationId: string | null): readonly Bro
     if (!rpc || !conversationId || !rpc.features.includes('browser')) return
     let current = true
     let changed = false
-    const off = rpc.on('browser.tabsChanged', ({ conversationId: id, tabs: next }) => {
-      if (id !== conversationId) return
+    const off = rpc.on('browser.tabsChanged', (change) => {
+      if (!receiveWatchedBrowserTabs(conversationId, change)) return
       changed = true
-      receiveBrowserTabs(id, next)
-      setKnown({ rpc, id })
+      setKnown({ rpc, id: conversationId })
     })
     void rpc.call('browser.watch', { conversationId }).then((next) => {
       if (!current) return
-      if (!changed) receiveBrowserTabs(conversationId, next)
+      if (!changed) {
+        // A first answer carries only this conversation's tabs. When the panel watches every tab the
+        // strip already has the host's order; keep it rather than rebuilding the strip by owner.
+        const watch = useBrowserWatch.getState()
+        const hostOrder = watch.rpc === rpc && watch.answered
+          ? hostOrderForConversation(useBrowserTabs.getState()[ALL_TABS]?.tabs, conversationId, next)
+          : undefined
+        receiveBrowserTabs(conversationId, next, hostOrder)
+      }
       setKnown({ rpc, id: conversationId })
     }).catch(() => {})
     return () => {
@@ -126,6 +133,41 @@ export function selectAfter(current: BrowserTabs | undefined, tabs: readonly Bro
 export function receiveBrowserTabs(conversationId: string | null, tabs: readonly BrowserTab[], all?: readonly BrowserTab[]): void {
   const scope = scopeOf(conversationId)
   useBrowserTabs.setState((s) => mergeAll({ ...s, [scope]: selectAfter(s[scope], tabs) }, all))
+}
+
+// A conversation's watcher hears the same browser.tabsChanged as the global listener. It takes its
+// scope's tabs and, when the change carries every tab, the host's order for the strip: merging the
+// scopes without it would put a dragged or interleaved strip back together by owner.
+export function receiveWatchedBrowserTabs(watched: string, change: {
+  conversationId: string | null
+  tabs: readonly BrowserTab[]
+  all?: readonly BrowserTab[]
+}): boolean {
+  if (change.conversationId !== watched) return false
+  receiveBrowserTabs(change.conversationId, change.tabs, change.all)
+  return true
+}
+
+// The strip's order for a conversation's first watch answer, which has no host order of every tab:
+// keep the tabs already in the strip where they are, take the answer's state for its open tabs, and
+// add tabs it opened at the end. Without a known strip, merging the scopes is all there is.
+export function hostOrderForConversation(all: readonly BrowserTab[] | undefined, conversationId: string, next: readonly BrowserTab[]): readonly BrowserTab[] | undefined {
+  if (!all) return undefined
+  const answered = new Map(next.map((tab) => [tab.id, tab]))
+  const kept: BrowserTab[] = []
+  const seen = new Set<string>()
+  for (const tab of all) {
+    const updated = answered.get(tab.id)
+    if (updated) {
+      kept.push(updated)
+      seen.add(tab.id)
+    } else if (tab.conversationId !== conversationId) {
+      kept.push(tab)
+      seen.add(tab.id)
+    }
+  }
+  for (const tab of next) if (!seen.has(tab.id)) kept.push(tab)
+  return kept
 }
 
 // Everything at once, as watchAll answers: each owner's tabs replace what was known of them, in the

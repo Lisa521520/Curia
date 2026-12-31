@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type BrowserStatus, type BrowserTab, type RpcConnection } from '@antumi/protocol'
-import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
+import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, hostOrderForConversation, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, receiveWatchedBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
 
 const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
 
@@ -94,6 +94,46 @@ describe('the order of every tab', () => {
     expect(useBrowserTabs.getState()['c1']?.tabs.map((each) => each.id)).toEqual(['a'])
     expect(useBrowserTabs.getState()[USER_TABS]?.tabs.map((each) => each.id)).toEqual(['u'])
     expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u')
+  })
+})
+
+describe('a conversation watcher and the order of every tab', () => {
+  const a = { ...tab('a'), conversationId: 'c1' }
+  const u = { ...tab('u'), conversationId: null }
+  const ids = () => useBrowserTabs.getState()[ALL_TABS]?.tabs.map((each) => each.id)
+
+  it('keeps the host order when the change it hears carries every tab', () => {
+    useBrowserTabs.setState({}, true)
+    receiveAllBrowserTabs([a, u])
+    expect(ids()).toEqual(['a', 'u'])
+    // The host moved the user's tab in front of the conversation's. The global listener and the
+    // watcher of c1 both hear the same change, with every tab in the host's order.
+    const change = { conversationId: 'c1', tabs: [a], all: [u, a] }
+    receiveBrowserTabs(change.conversationId, change.tabs, change.all)
+    expect(ids()).toEqual(['u', 'a'])
+    expect(receiveWatchedBrowserTabs('c1', change)).toBe(true)
+    expect(ids()).toEqual(['u', 'a'])
+    expect(useBrowserTabs.getState()['c1']?.tabs.map((each) => each.id)).toEqual(['a'])
+    expect(useBrowserTabs.getState()[USER_TABS]?.tabs.map((each) => each.id)).toEqual(['u'])
+  })
+
+  it('ignores another conversation and keeps the old merge when no host order comes', () => {
+    useBrowserTabs.setState({}, true)
+    receiveAllBrowserTabs([a, u])
+    expect(receiveWatchedBrowserTabs('c2', { conversationId: 'c1', tabs: [], all: [u] })).toBe(false)
+    expect(ids()).toEqual(['a', 'u'])
+    // Without every tab, the conversation's scope still updates as it did before.
+    expect(receiveWatchedBrowserTabs('c1', { conversationId: 'c1', tabs: [] })).toBe(true)
+    expect(useBrowserTabs.getState()['c1']?.tabs).toEqual([])
+    expect(ids()).toEqual(['u'])
+  })
+
+  it('keeps the strip order for a first watch answer that carries no every-tab order', () => {
+    const a2 = { ...tab('a2'), conversationId: 'c1' }
+    expect(hostOrderForConversation(undefined, 'c1', [a])).toBeUndefined()
+    expect(hostOrderForConversation([u, a], 'c1', [a])?.map((each) => each.id)).toEqual(['u', 'a'])
+    expect(hostOrderForConversation([u, a], 'c1', [a, a2])?.map((each) => each.id)).toEqual(['u', 'a', 'a2'])
+    expect(hostOrderForConversation([u, a], 'c1', [])?.map((each) => each.id)).toEqual(['u'])
   })
 })
 
