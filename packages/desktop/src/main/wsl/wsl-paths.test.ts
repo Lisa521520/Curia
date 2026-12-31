@@ -36,6 +36,19 @@ describe('wslUncPath', () => {
     expect(wslUncPath('Ubuntu', 'home/me')).toBeNull()
     expect(wslUncPath('Ubuntu', '/home/me/12:00.log')).toBeNull()
     expect(wslUncPath('Ubuntu', '/home/me/a\\b')).toBeNull()
+    for (const unsafe of ['/home/me/a.', '/home/me/a ', '/home/me/a /b', '/home/me/aux', '/home/me/CON.txt', '/home/me/com1.txt', '/home/me/LPT9.log', '/home/me/a?b', '/home/me/a\nb', '/home/me/a\tb', '/home/me/a\u0000b']) {
+      expect(wslUncPath('Ubuntu', unsafe), unsafe).toBeNull()
+    }
+  })
+
+  it('keeps names with inner dots and spaces', () => {
+    for (const [linux, unc] of [
+      ['/home/me/report.txt', '\\\\wsl.localhost\\Ubuntu\\home\\me\\report.txt'],
+      ['/home/me/a.b/c', '\\\\wsl.localhost\\Ubuntu\\home\\me\\a.b\\c'],
+      ['/home/me/.config/a', '\\\\wsl.localhost\\Ubuntu\\home\\me\\.config\\a'],
+      ['/home/me/x/../report.txt', '\\\\wsl.localhost\\Ubuntu\\home\\me\\report.txt'],
+      ['/mnt/c/My Folder/a.txt', '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\My Folder\\a.txt']
+    ] as const) expect(wslUncPath('Ubuntu', linux), linux).toBe(unc)
   })
 
   it('round-trips with parseWslPath', () => {
@@ -83,6 +96,16 @@ describe('windowsPathForLinux', () => {
   it('is null for a relative path or a name Windows cannot spell', () => {
     expect(windowsPathForLinux('Ubuntu', 'proj')).toBeNull()
     expect(windowsPathForLinux('Ubuntu', '/mnt/c/a:b')).toBeNull()
+    for (const unsafe of ['/mnt/c/a.', '/mnt/c/a ', '/mnt/c/a /b', '/mnt/c/aux', '/mnt/c/CON.txt', '/mnt/c/com1.txt', '/mnt/c/a?b', '/mnt/c/a\nb', '/mnt/c/a\tb', '/mnt/c/a\u0000b', '/home/me/a.', '/home/me/aux']) {
+      expect(windowsPathForLinux('Ubuntu', unsafe), unsafe).toBeNull()
+    }
+  })
+
+  it('keeps ordinary drive names and nested folders', () => {
+    expect(windowsPathForLinux('Ubuntu', '/mnt/c/report.txt')).toBe('C:\\report.txt')
+    expect(windowsPathForLinux('Ubuntu', '/mnt/c/a.b/c')).toBe('C:\\a.b\\c')
+    expect(windowsPathForLinux('Ubuntu', '/mnt/c/My Folder/a.txt')).toBe('C:\\My Folder\\a.txt')
+    expect(windowsPathForLinux('Ubuntu', '/mnt/c/a/../b.txt')).toBe('C:\\b.txt')
   })
 
   it('round-trips with linuxPathForBackend', () => {

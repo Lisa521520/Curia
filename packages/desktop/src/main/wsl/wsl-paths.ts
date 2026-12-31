@@ -7,8 +7,13 @@ export type WslLocation = { distro: string; linuxPath: string }
 const WSL_UNC = /^(?:[\\/]{2}\?[\\/]UNC[\\/]|[\\/]{2})(?:wsl\.localhost|wsl\$)[\\/]+([^\\/]+)(?:[\\/]+(.*))?$/i
 const DRIVE_PATH = /^(?:\\\\\?\\)?([A-Za-z]):[\\/](.*)$/
 const DRIVE_MOUNT = /^\/mnt\/([a-z])(?:\/(.*))?$/i
-// What Windows refuses in a file name, so a Linux path holding one has no UNC spelling we can trust.
-const NOT_WINDOWS_NAME = /[\\:*?"<>|]/
+// What Windows refuses in a name, strips from its end, or reserves for a device; a Linux path
+// holding any of these has no Windows spelling that opens the same file.
+const NOT_WINDOWS_NAME = /[\\:*?"<>|\u0000-\u001f]/
+const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+
+const windowsSpellable = (linuxPath: string): boolean => linuxPath.split('/').every((part) =>
+  !NOT_WINDOWS_NAME.test(part) && !/[. ]$/.test(part) && !WINDOWS_RESERVED_NAME.test(part))
 
 const sameDistro = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
@@ -28,7 +33,7 @@ export function parseWslPath(windowsPath: string): WslLocation | null {
 export function wslUncPath(distro: string, linuxPath: string): string | null {
   if (!linuxPath.startsWith('/')) return null
   const clean = cleanLinuxPath(linuxPath)
-  if (NOT_WINDOWS_NAME.test(clean)) return null
+  if (!windowsSpellable(clean)) return null
   return `\\\\wsl.localhost\\${distro}${clean === '/' ? '\\' : clean.replace(/\//g, '\\')}`
 }
 
@@ -50,6 +55,6 @@ export function windowsPathForLinux(distro: string, linuxPath: string): string |
   const clean = cleanLinuxPath(linuxPath)
   const drive = DRIVE_MOUNT.exec(clean)
   if (!drive?.[1]) return wslUncPath(distro, clean)
-  if (drive[2] && NOT_WINDOWS_NAME.test(drive[2])) return null
+  if (drive[2] && !windowsSpellable(drive[2])) return null
   return `${drive[1].toUpperCase()}:\\${(drive[2] ?? '').replace(/\//g, '\\')}`
 }
