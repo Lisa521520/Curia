@@ -94,6 +94,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Ubuntu verify runs the full suite but skips tests that only run on Windows and never
+  # exercises a real DSH CLI. This job covers both and gates the Windows build; it does not
+  # package, upload release assets or publish.
+  verify-windows:
+    name: Verify Windows
+    # Tests run on windows-latest; the installer build job below stays pinned to windows-2025.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG != '' && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run Windows release gates
+        run: pnpm test:release-gates
+      - name: Run DSH runtime smoke with the real CLI
+        shell: pwsh
+        timeout-minutes: 15
+        env:
+          # Keep in step with maintenance.checkedVersion in packages/core/src/agents/dsh/dsh-adapter.ts.
+          DSH_SMOKE_VERSION: 0.2.2-rc.5
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'dsh-cli'
+          npm.cmd install --prefix $prefix --no-audit --no-fund "@deepseek-ai/dsh@$env:DSH_SMOKE_VERSION"
+          $cli = Join-Path $prefix 'node_modules\@deepseek-ai\dsh\lib\bin.js'
+          if (-not (Test-Path $cli)) { throw "DSH CLI entrypoint not found: $cli" }
+          node scripts/build-plugins.mjs
+          node --import tsx scripts/smoke-dsh-runtime.mjs --dsh $cli
+      # Windows-only tests (process-tree cleanup, localized ACL folders) and real PowerShell/.cmd
+      # launchers, junctions and named pipes take different branches on Ubuntu; run the suite here.
+      # vitest.config.ts already caps workers at 4 on Windows; keep the flag explicit.
+      - name: Run Windows test suite
+        run: pnpm test --maxWorkers=4
+
   # The backend the app installs on another Linux machine, a WSL distro or an SSH host (docs/WSL.md,
   # docs/REMOTE.md), for each architecture a server may have. Compile on the supported baseline:
   # node-pty compiled against a newer glibc does not load on a machine with an older one.
@@ -150,7 +190,7 @@ jobs:
 
   build:
     name: Build Curia Windows x64 installer
-    needs: [verify, linux-backend]
+    needs: [verify, linux-backend, verify-windows]
     runs-on: windows-2025
     timeout-minutes: 35
     env:

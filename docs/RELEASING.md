@@ -22,7 +22,15 @@ pnpm test --maxWorkers=6
 pnpm dist:win
 ```
 
-`pnpm test` 还会运行 `scripts/vitest.config.mjs` 下的发布闸门测试（隐私检查与 Windows 打包/清单校验，`scripts/release-gates.test.mjs`）。其中 Windows 打包用例只在本机 Windows 上执行：Ubuntu 验证作业会跳过它们，Windows 构建作业在打包前再运行 `pnpm test:release-gates` 覆盖这些用例。
+`pnpm test` 还会运行 `scripts/vitest.config.mjs` 下的发布闸门测试（隐私检查与 Windows 打包/清单校验，`scripts/release-gates.test.mjs`）。其中 Windows 打包用例只在原生 Windows 上执行，Ubuntu 验证作业会跳过它们。
+
+发布工作流中 Windows 测试的职责：
+
+- `verify`（`ubuntu-latest`）：版本/隐私/修改清单检查、`pnpm typecheck` 和完整的跨平台测试；不运行真实 DSH CLI，也不执行只在 Windows 上运行的用例。
+- `verify-windows`（`windows-latest`）：与 `verify` 并行运行，并作为 `build` 的前置。安装 `--frozen-lockfile` 依赖后，先运行 `pnpm test:release-gates` 覆盖 Windows 打包/载荷校验，再用固定版本的真实 DSH CLI 运行运行时 smoke（`scripts/smoke-dsh-runtime.mjs`，使用独立临时 DSH home 和本地假服务商，不调用真实模型或账号），最后运行完整的 Windows 测试套件 `pnpm test --maxWorkers=4`，覆盖 Ubuntu 跳过的 Windows 专属用例（如进程树清理、本地化目录 ACL）以及 Windows 上实际执行的 PowerShell/`.cmd` 启动器、junction、命名管道、代理环境变量和终端换行处理。该作业不生成安装包、不上传、不发布任何资产；任一测试失败都会阻止 `build` 和 `publish`。
+- `build`（`windows-2025`）：在打包前仍会再运行一次 `pnpm test:release-gates`，确保构建工作区本身通过安装包载荷校验。
+
+Windows 验证作业从 npm 安装与 `packages/core/src/agents/dsh/dsh-adapter.ts` 中 `maintenance.checkedVersion` 相同版本的真实 DSH CLI（当前 `0.2.2-rc.5`）；升级已验证的 DSH 版本时两处需同步更新。完整的 Windows 测试套件比 Ubuntu 验证耗时更长，工作流为其设置了 40 分钟上限；如果后续明显拖慢发布，应先保留 `test:release-gates`、DSH smoke 与 Windows 专属用例，再考虑缩减跨平台重复部分。本机复现可在 Windows 工作区运行 `pnpm test:release-gates`、`pnpm test --maxWorkers=4`，并按 [DeepSeek Harness](DEEPSEEK.md) 的说明用真实 CLI 运行 `scripts/smoke-dsh-runtime.mjs`。
 
 `scripts/check-modifications.mjs` 会把 `MODIFICATIONS.md` 与固定上游 `v0.22.3`（`0e8f673`）的完整差异逐路径对比（自动浅克隆上游，或用 `--upstream <检出目录>` 复用本地快照）；不一致时非零退出，加 `--write` 可原地刷新索引。发布 tag 或手动发布运行时，CI 会在验证作业中执行该检查；日常 main 推送不强制，因此发版前应先运行 `node scripts/check-modifications.mjs --write`。
 
@@ -86,7 +94,7 @@ git tag v<desktop.version>
 git push origin v<desktop.version>
 ```
 
-将 `<desktop.version>` 替换为实际版本。GitHub Actions 会在推送 main 后运行源码验证及 Windows x64 构建，仅生成候选构建资产；推送发行标签或手动指定已有标签才会触发发行流程，发布与该 tag 对应的 Windows 安装资产。检查 Actions 的实际运行结果和 Release 资产；不得把成功推送等同于成功发布。既有公开发行不可覆写；有修复时使用新的版本和标签。
+将 `<desktop.version>` 替换为实际版本。GitHub Actions 会在推送 main 后运行源码验证（Ubuntu `verify`、Windows `verify-windows` 和 Linux 后端归档）及 Windows x64 构建，仅生成候选构建资产；推送发行标签或手动指定已有标签才会触发发行流程，发布与该 tag 对应的 Windows 安装资产。检查 Actions 的实际运行结果和 Release 资产；不得把成功推送等同于成功发布。既有公开发行不可覆写；有修复时使用新的版本和标签。
 
 ## 4. 发布后独立验收
 
