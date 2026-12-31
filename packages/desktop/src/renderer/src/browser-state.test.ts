@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type BrowserStatus, type BrowserTab, type RpcConnection } from '@antumi/protocol'
-import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, hostOrderForConversation, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, receiveWatchedBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
+import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, focusBrowserConversation, focusBrowserTab, hostOrderForConversation, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, receiveWatchedBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
 
 const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
 
@@ -57,6 +57,55 @@ describe('browser tab shortcuts', () => {
     expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
     runBrowserShortcut('previous-tab')
     expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('c')
+  })
+})
+
+describe('a tab still awaited while the user looks at another', () => {
+  beforeEach(() => {
+    useBrowserTabs.setState({}, true)
+    // A previous test may have left a focus waiting for a tab that never arrived.
+    selectBrowserTab(ALL_TABS, null)
+  })
+
+  it('keeps the user\'s choice when a conversation\'s first tab appears after they chose one', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    selectBrowserTab(ALL_TABS, 'u2')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('still brings a conversation\'s first tab forward when the user has not chosen another', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null })])
+    focusBrowserConversation('conv')
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u1')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+  })
+
+  it('keeps waiting through an empty first list and selects the tab when it arrives', () => {
+    focusBrowserConversation('conv')
+    receiveAllBrowserTabs([])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBeNull()
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+  })
+
+  it.each(['next-tab', 'previous-tab'] as const)('forgets a waiting conversation when the user cycles tabs with %s', (command) => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    runBrowserShortcut(command)
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('forgets a tab awaited by id once the user chooses another tab', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null })])
+    focusBrowserTab('later')
+    selectBrowserTab(ALL_TABS, 'u1')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('later', false, { conversationId: 'c' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u1')
   })
 })
 

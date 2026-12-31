@@ -184,16 +184,19 @@ export function receiveAllBrowserTabs(tabs: readonly BrowserTab[]): void {
   })
 }
 
-// scope: a conversation's id, or ALL_TABS for the browser panel.
-export function selectBrowserTab(scope: string, tabId: string | null): void {
-  useBrowserTabs.setState((s) => ({ [scope]: { tabs: s[scope]?.tabs ?? [], selectedId: tabId } }))
-}
-
 const NO_TABS: BrowserTabs = { tabs: [], selectedId: null }
 
 // What the panel should show once it knows the tabs: a conversation's own, or one tab by id,
 // asked for before the list has arrived (the panel just opened, or the tab is being made).
 let wanted: { conversationId: string } | { tabId: string } | null = null
+
+// scope: a conversation's id, or ALL_TABS for the browser panel.
+export function selectBrowserTab(scope: string, tabId: string | null): void {
+  // Choosing a tab is the user taking the wheel: a tab still awaited for a conversation must not
+  // take the view from them when it appears. Internal focusing clears `wanted` before calling.
+  wanted = null
+  useBrowserTabs.setState((s) => ({ [scope]: { tabs: s[scope]?.tabs ?? [], selectedId: tabId } }))
+}
 
 function wantedAmong(tabs: readonly BrowserTab[]): BrowserTab | undefined {
   if (!wanted) return undefined

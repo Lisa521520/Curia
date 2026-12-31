@@ -252,7 +252,12 @@ const PRESETS: ReadonlyArray<{ label: string; viewport: BrowserViewport; icon: R
   { label: t('BrowserPanel.wide19201080'), viewport: { width: 1920, height: 1080 }, icon: <MonitorIcon /> }
 ]))
 const FOLLOW = 'panel'
-const keyOf = (viewport: BrowserViewport | null) => (viewport ? `${viewport.width}x${viewport.height}` : FOLLOW)
+// A held page is keyed by its size, not by the viewport object a fresh tab list carries, so a
+// broadcast with the same size does not tear the native view down and take the keyboard from it.
+export function viewportKey(viewport: BrowserViewport | null): string {
+  return viewport ? `${viewport.width}x${viewport.height}` : ''
+}
+const keyOf = (viewport: BrowserViewport | null) => viewportKey(viewport) || FOLLOW
 
 function ViewportPicker({ tab }: { tab: BrowserTab }) {
   const current = keyOf(tab.viewport)
@@ -289,6 +294,7 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
   // While a popover or dialog takes the native view down, this is the page's frozen last frame.
   const frozen = useFrozenBrowserFrame()
   const held = tab.viewport
+  const heldKey = viewportKey(held)
   useLayoutEffect(() => {
     const element = stage.current
     if (!element || !canShowNativeBrowser()) return
@@ -349,7 +355,7 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
       for (const name of WAKE_EVENTS) window.removeEventListener(name, wake, { capture: true })
       showNativeBrowserTab(null)
     }
-  }, [tab.id, held])
+  }, [tab.id, heldKey])
   // Main places the view on whole CSS pixels; give the frozen frame the same origin, or it can
   // sit a device pixel off while the view is lifted.
   const box = stage.current?.getBoundingClientRect()
@@ -361,6 +367,34 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
       {held && frame && <div className="browser-stage-frame" style={{ width: frame.width, height: frame.height }} />}
     </div>
   )
+}
+
+// An address the user submitted from the bar, kept until the tab's own URL shows it.
+export type SubmittedAddress = { tabId: string; url: string }
+export type AddressBarState = { address: string; pending: SubmittedAddress | null }
+
+// A submitted address still waits only while its own tab is shown and has not reached that URL;
+// another tab, the address arriving, or the user typing over it ends the wait.
+export function pendingAddressFor(shownAddress: string, tabId: string | null, pending: SubmittedAddress | null): SubmittedAddress | null {
+  if (!pending || pending.tabId !== tabId || pending.url === shownAddress) return null
+  return pending
+}
+
+// What the bar shows: what the user is typing, else the address they submitted while the tab is
+// still catching up, else the tab's own (empty on a new tab's start page).
+export function shownAddressFor(shownAddress: string, editing: boolean, value: string, pending: SubmittedAddress | null): string {
+  return editing ? value : pending?.url ?? shownAddress
+}
+
+// The bar after the tab, its URL, or focus changes. Editing keeps the typed value, except that
+// typing over a submitted address ends its wait; leaving the bar settles on the tab or on the
+// submitted address still on its way.
+export function settleAddressBar(state: AddressBarState, shownAddress: string, tabId: string | null, editing: boolean): AddressBarState {
+  const waiting = pendingAddressFor(shownAddress, tabId, state.pending)
+  const edited = editing && waiting !== null && state.address !== waiting.url
+  const pending = edited ? null : waiting
+  if (editing && pending === state.pending) return state
+  return { address: shownAddressFor(shownAddress, editing, state.address, pending), pending }
 }
 
 // Every tab there is, the agents' and the user's own: the one chosen shown with the address and
@@ -376,19 +410,27 @@ export function BrowserPanel() {
   const startPage = tab ? isStartPageTab(tab) : false
   // A new tab's address waits empty, as a browser's new tab does, until something is loaded.
   const shownAddress = startPage ? '' : tab?.url ?? ''
-  const [address, setAddress] = useState('')
+  const [bar, setBar] = useState<AddressBarState>(() => ({ address: shownAddress, pending: null }))
   const [editing, setEditing] = useState(false)
   useEffect(() => {
-    if (!editing) setAddress(shownAddress)
-  }, [shownAddress, editing])
+    // A submitted address survives the new tab's about:blank and a failed navigation, so the bar
+    // keeps showing it until the tab catches up or the user edits or chooses another tab.
+    setBar((current) => {
+      const next = settleAddressBar(current, shownAddress, tab?.id ?? null, editing)
+      return next.address === current.address && next.pending === current.pending ? current : next
+    })
+  }, [shownAddress, editing, tab?.id])
   // What is typed in the address bar is a search or a page in the history; Esc puts the list away
   // until the next keystroke.
   const [picked, setPicked] = useState(-1)
   const [dismissed, setDismissed] = useState(false)
-  const query = address.trim()
-  const typed = editing && !dismissed && query !== '' && (startPage || address !== tab?.url)
+  const query = bar.address.trim()
+  const typed = editing && !dismissed && query !== '' && (startPage || bar.address !== tab?.url)
   const destination = typed ? browserDestination(query, engine) : null
-  const historyMatches = useBrowserHistory(query, ADDRESS_SUGGESTIONS, typed) ?? []
+  const historyState = useBrowserHistory(query, ADDRESS_SUGGESTIONS, typed)
+  // Suggestions use the current query's settled answer only: loading, failed, or an older
+  // query's pages are never offered as history rows.
+  const historyMatches = historyState.status === 'ready' ? historyState.entries : []
   const suggestions: AddressSuggestion[] = destination
     ? [
         ...(destination.search ? [{ kind: 'search' as const, url: destination.url, query, engine }] : []),
@@ -401,7 +443,7 @@ export function BrowserPanel() {
     if (!tab) return
     const tabId = tab.id
     setEditing(false)
-    setAddress(url)
+    setBar({ address: url, pending: url === shownAddress ? null : { tabId, url } })
     void perform((rpc) => rpc.call('browser.userNavigate', { tabId, to: { url } }))
     // Enter in the address bar hands the keyboard back to the page, as a browser does; a new tab's
     // page is shown (and focused) by its stage once the start page steps aside.
@@ -417,9 +459,9 @@ export function BrowserPanel() {
   const suggestionKeys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       // Esc puts back the page's address and leaves the bar, as a browser's does.
-      if (address !== shownAddress) {
+      if (bar.address !== shownAddress) {
         event.preventDefault()
-        setAddress(shownAddress)
+        setBar({ address: shownAddress, pending: null })
         setEditing(false)
         setDismissed(true)
         event.currentTarget.blur()
@@ -462,7 +504,7 @@ export function BrowserPanel() {
               <input
                 className="input browser-url mono"
                 disabled={tab.debugging}
-                value={address}
+                value={bar.address}
                 placeholder={t('BrowserSearch.placeholder')}
                 aria-label={t('BrowserPanel.address')}
                 aria-autocomplete="list"
@@ -481,7 +523,7 @@ export function BrowserPanel() {
                   setEditing(true)
                   setDismissed(false)
                   setPicked(-1)
-                  setAddress(event.target.value)
+                  setBar({ address: event.target.value, pending: null })
                 }}
               />
               <BookmarkStar tab={tab} />

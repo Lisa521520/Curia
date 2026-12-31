@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,7 +20,7 @@ vi.mock('zustand', async (original) => {
   return { ...zustand, create: <T>(initializer?: StateCreator<T>) => (initializer ? make(initializer) : make) }
 })
 
-const { BrowserPanel } = await import('./BrowserPanel')
+const { BrowserPanel, settleAddressBar, viewportKey } = await import('./BrowserPanel')
 const { useCore } = await import('../core-store')
 const { usePreferences } = await import('../preferences')
 const { receiveAllBrowserTabs, useBrowserTabs, useBrowserWatch } = await import('../browser-state')
@@ -95,6 +96,16 @@ describe('the first render of the browser panel', () => {
     expect(html).not.toContain('class="browser-empty"')
   })
 
+  it('puts the shown tab\'s URL in the address bar on the first render, never about:blank on a new tab', () => {
+    open(status('ready'))
+    receiveAllBrowserTabs([page])
+    expect(render()).toContain('value="https://example.com/doc"')
+    receiveAllBrowserTabs([{ ...page, url: 'about:blank', newTab: true }])
+    const fresh = render()
+    expect(fresh).toContain('browser-address')
+    expect(fresh).not.toContain('value="about:blank"')
+  })
+
   it('keeps the downloads entry on the start page while a failed read waits for a retry', async () => {
     const connection = { ...rpc(), features: ['browser', 'browser-file-transfers'], call: async () => { throw new Error('host down') } } as unknown as RpcConnection
     useCore.setState({ rpc: connection, connection: 'connected', browser: status('ready') })
@@ -110,5 +121,62 @@ describe('the first render of the browser panel', () => {
       stop()
       clearBrowserDownloads()
     }
+  })
+})
+
+describe('the address bar while a submitted address is on its way', () => {
+  const oldUrl = 'https://example.com/old'
+  const nextUrl = 'https://example.com/next'
+  const tabId = 'tab-1'
+  const submitted = { tabId, url: nextUrl }
+  const bar = { address: nextUrl, pending: submitted }
+
+  it('shows the tab\'s URL until the user edits, and keeps what they type', () => {
+    expect(settleAddressBar({ address: '', pending: null }, oldUrl, tabId, false)).toEqual({ address: oldUrl, pending: null })
+    // A tab URL changing under an edit never replaces the typed text.
+    expect(settleAddressBar({ address: 'https://typed.example/', pending: null }, 'https://other.example/', tabId, true).address).toBe('https://typed.example/')
+  })
+
+  it('keeps a submitted address while its tab still shows the old URL, about:blank, or an empty start page', () => {
+    for (const shown of [oldUrl, 'about:blank', '']) {
+      const next = settleAddressBar(bar, shown, tabId, false)
+      expect(next.address).toBe(nextUrl)
+      expect(next.pending).toBe(submitted)
+    }
+  })
+
+  it('lets go once the tab shows the submitted address', () => {
+    expect(settleAddressBar(bar, nextUrl, tabId, false)).toEqual({ address: nextUrl, pending: null })
+  })
+
+  it('drops the wait when another tab is shown, keeping what is typed there', () => {
+    expect(settleAddressBar(bar, 'https://user.example/', 'user-tab', false)).toEqual({ address: 'https://user.example/', pending: null })
+    expect(settleAddressBar({ address: 'https://typing.example/', pending: submitted }, 'https://user.example/', 'user-tab', true)).toEqual({ address: 'https://typing.example/', pending: null })
+  })
+
+  it('lets the user type over a submitted address after a failed navigation', () => {
+    const failed = settleAddressBar(bar, oldUrl, tabId, false)
+    expect(failed.address).toBe(nextUrl)
+    // Focusing alone keeps the submitted address; typing a different one ends its wait.
+    expect(settleAddressBar(failed, oldUrl, tabId, true)).toEqual(failed)
+    expect(settleAddressBar({ ...failed, address: 'https://typed.example/' }, oldUrl, tabId, true)).toEqual({ address: 'https://typed.example/', pending: null })
+  })
+})
+
+describe('the native page stage', () => {
+  it('keys a held tab by its size rather than by the object a tab list carries', () => {
+    const held = { width: 390, height: 844 }
+    const fromList = { width: held.width, height: held.height }
+    expect(fromList).not.toBe(held)
+    expect(viewportKey(fromList)).toBe(viewportKey(held))
+    expect(viewportKey({ width: 768, height: 1024 })).not.toBe(viewportKey(held))
+    expect(viewportKey(null)).toBe('')
+  })
+
+  it('depends on the viewport size, not the viewport object, when showing the native page', () => {
+    const source = readFileSync(new URL('./BrowserPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const heldKey = viewportKey(held)')
+    expect(source).toContain('}, [tab.id, heldKey])')
+    expect(source).not.toContain('}, [tab.id, held])')
   })
 })

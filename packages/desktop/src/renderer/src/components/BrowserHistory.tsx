@@ -1,12 +1,12 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import { useEffect, useState } from 'react'
-import type { BrowserHistoryEntry } from '@antumi/protocol'
+import { useCallback, useEffect, useState } from 'react'
+import type { BrowserHistoryEntry, RpcConnection } from '@antumi/protocol'
 import { perform, useBrowserHistorySupported, useCore } from '../core-store'
 import { focusBrowserTab, useConversationNames } from '../browser-state'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { BROWSER_SEARCH_NAMES, type BrowserSearchEngine } from '../browser-search'
-import { agoText } from '../labels'
+import { agoText, humanizeRpcError } from '../labels'
 import { GlobeIcon, SearchIcon } from './icons'
 import { setPreference, usePreferences } from '../preferences'
 
@@ -31,27 +31,83 @@ export function hostOf(url: string): string {
   return siteOf(url)?.host ?? url
 }
 
-// What the history holds for a query, asked again whenever core says it changed; null until the
-// first answer, and while not wanted. Agents' pages come too once the user asked for them.
-export function useBrowserHistory(query: string, limit: number, wanted = true, order: Order = 'recent'): BrowserHistoryEntry[] | null {
+// What the history holds for a query, asked again whenever core says it changed. A snapshot is
+// tagged with the request it answers: a query change shows loading at once, and a late reply or
+// failure for an older query can never pass for the current one. 'idle' means not offered, not
+// wanted, or not connected; agents' pages come too once the user asked for them.
+export type BrowserHistoryStatus = 'idle' | 'loading' | 'ready' | 'failed'
+export type BrowserHistorySnapshot = {
+  entries: BrowserHistoryEntry[]
+  status: BrowserHistoryStatus
+  error: string | null
+}
+export type BrowserHistoryAnswer = { request: string; snapshot: BrowserHistorySnapshot }
+export type BrowserHistoryResult = BrowserHistorySnapshot & { retry: () => void }
+export type BrowserHistoryQuery = { query: string; agents: boolean; order: Order; limit: number }
+
+const IDLE_HISTORY: BrowserHistorySnapshot = { entries: [], status: 'idle', error: null }
+
+function failureMessage(failure: unknown): string {
+  return failure instanceof Error ? failure.message : String(failure)
+}
+
+// The identity of one search: any change asks again and makes the previous answer stale.
+export function browserHistoryRequest(query: string, agents: boolean, order: Order, limit: number, version: number): string {
+  return JSON.stringify([query, agents, order, limit, version])
+}
+
+export function browserHistoryLoading(request: string): BrowserHistoryAnswer {
+  return { request, snapshot: { entries: [], status: 'loading', error: null } }
+}
+
+export function browserHistoryReady(request: string, entries: BrowserHistoryEntry[]): BrowserHistoryAnswer {
+  return { request, snapshot: { entries, status: 'ready', error: null } }
+}
+
+export function browserHistoryFailed(request: string, failure: unknown): BrowserHistoryAnswer {
+  return { request, snapshot: { entries: [], status: 'failed', error: failureMessage(failure) } }
+}
+
+// What the current request has: its own answer, else loading until it arrives. Only the current
+// request's entries are ever returned, so an answer to an earlier query is not shown under a new one.
+export function browserHistorySnapshot(answer: BrowserHistoryAnswer | null, request: string | null): BrowserHistorySnapshot {
+  if (request === null) return IDLE_HISTORY
+  return answer?.request === request ? answer.snapshot : browserHistoryLoading(request).snapshot
+}
+
+// Ask once for a query; only the live connection reports, so a late reply or failure can never
+// overwrite the query that replaced it. Returns the cleanup for the hook effect.
+export function connectBrowserHistory(rpc: RpcConnection, params: BrowserHistoryQuery, request: string, onAnswer: (answer: BrowserHistoryAnswer) => void): () => void {
+  let live = true
+  void rpc.call('browserHistory.search', params).then(
+    (found) => { if (live) onAnswer(browserHistoryReady(request, found)) },
+    (failure: unknown) => { if (live) onAnswer(browserHistoryFailed(request, failure)) }
+  )
+  return () => { live = false }
+}
+
+export function useBrowserHistory(query: string, limit: number, wanted = true, order: Order = 'recent'): BrowserHistoryResult {
   const supported = useBrowserHistorySupported()
   const agents = usePreferences((s) => s.browserHistoryAgents)
   const rpc = useCore((s) => s.rpc)
   const version = useCore((s) => s.browserHistoryVersion)
-  const [entries, setEntries] = useState<BrowserHistoryEntry[] | null>(null)
+  const [answer, setAnswer] = useState<BrowserHistoryAnswer | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const request = supported && rpc && wanted ? browserHistoryRequest(query, agents, order, limit, version) : null
+  const snapshot = browserHistorySnapshot(answer, request)
   useEffect(() => {
-    if (!supported || !rpc || !wanted) {
-      setEntries(null)
-      return
-    }
-    let current = true
-    // Quietly: a search failing as the user types is no news to show them.
-    rpc.call('browserHistory.search', { query, agents, order, limit }).then((found) => current && setEntries(found), () => {})
-    return () => {
-      current = false
-    }
-  }, [supported, rpc, version, query, agents, order, limit, wanted])
-  return entries
+    if (request === null || !rpc) return
+    // A new query, a history change, another connection or a retry starts from loading, never
+    // from the previous answer.
+    setAnswer(browserHistoryLoading(request))
+    return connectBrowserHistory(rpc, { query, agents, order, limit }, request, setAnswer)
+  }, [rpc, request, query, agents, order, limit, attempt])
+  const retry = useCallback(() => {
+    if (request === null) return
+    setAnswer(browserHistoryLoading(request))
+    setAttempt((next) => next + 1)
+  }, [request])
+  return { ...snapshot, retry }
 }
 
 async function openInNewTab(url: string): Promise<void> {
@@ -82,6 +138,58 @@ function Opener({ conversationId }: { conversationId: string | null }) {
   return opener ? <span className="browser-tab-owner" title={opener}>{opener}</span> : null
 }
 
+// Whether the section has anything to show: not offered before first use, nor a settled empty
+// history with nothing asked and no agents' pages; loading and failure are never hidden as empty.
+export function frequentPagesShown(history: BrowserHistorySnapshot, query: string, agents: boolean): boolean {
+  if (history.status === 'idle') return false
+  return !(history.status === 'ready' && history.entries.length === 0 && !query.trim() && !agents)
+}
+
+// Props only, so failed, loading and settled states render the same on the server.
+export function FrequentPagesResults({ history, query, onOpen, onRetry }: {
+  history: BrowserHistorySnapshot
+  query: string
+  onOpen: (url: string) => void
+  onRetry: () => void
+}) {
+  if (history.status === 'idle') return null
+  if (history.status === 'failed') {
+    return (
+      <p className="menu-note" role="alert">
+        {t('ChatMentionMenu.loadFailed')}{history.error ? ` (${humanizeRpcError(history.error)})` : ''}{' '}
+        <button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button>
+      </p>
+    )
+  }
+  if (history.status !== 'ready') return <p className="menu-note" role="status">{t('DashboardPanel.loading')}</p>
+  if (history.entries.length === 0) return <p className="menu-note">{query.trim() ? t('BrowserHistory.noMatchingPages') : t('BrowserHistory.noPagesYet')}</p>
+  return (
+    <ul className="browser-site-grid">
+      {history.entries.map((entry) => {
+        const title = entry.title || hostOf(entry.url)
+        return (
+          <li key={keyOf(entry)} className="browser-site">
+            <button type="button" className="browser-site-card" title={entry.url} onClick={() => onOpen(entry.url)}>
+              <span className="browser-site-head">
+                <SiteIcon url={entry.url} />
+                <span className="browser-site-host">{hostOf(entry.url)}</span>
+              </span>
+              <span className="browser-site-title">{title}</span>
+              <span className="browser-site-foot">
+                <Opener conversationId={entry.conversationId} />
+                <span>{t('BrowserHistory.visits', { count: entry.visits })} · {agoText(entry.visitedAt)}</span>
+              </span>
+            </button>
+            <button type="button" className="icon-button browser-site-forget" aria-label={t('BrowserHistory.deleteEntry', { title })} title={t('BrowserHistory.deleteEntry', { title })} onClick={() => forget(entry)}>
+              ×
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 // The pages visited most, as cards, for the panel with no tab open: one opens in a new tab of the
 // user's own, unless the start page sends it through its own tab instead. A search narrows them,
 // most visited still first.
@@ -89,11 +197,11 @@ export function FrequentPages({ onOpen }: { onOpen?: (url: string) => void } = {
   const [query, setQuery] = useState('')
   const [clearing, setClearing] = useState(false)
   const agents = usePreferences((s) => s.browserHistoryAgents)
-  const entries = useBrowserHistory(query.trim(), FREQUENT, true, 'frequent')
+  const history = useBrowserHistory(query.trim(), FREQUENT, true, 'frequent')
   const open = onOpen ?? ((url: string) => void openInNewTab(url))
   // Nothing to show before anything was visited, nor from a core that keeps no history; the
-  // switch stays once on, as the agents' pages may be all there is.
-  if (entries === null || (entries.length === 0 && !query.trim() && !agents)) return null
+  // switch stays once on, as the agents' pages may be all there is. A failed read is not empty.
+  if (!frequentPagesShown(history, query, agents)) return null
   return (
     <section className="browser-history" aria-label={t('BrowserHistory.frequentPages')}>
       <div className="browser-history-header">
@@ -116,41 +224,15 @@ export function FrequentPages({ onOpen }: { onOpen?: (url: string) => void } = {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing && entries[0]) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && history.status === 'ready' && history.entries[0]) {
             event.preventDefault()
-            open(entries[0].url)
+            open(history.entries[0].url)
           }
         }}
         aria-label={t('BrowserHistory.frequentPages')}
         placeholder={t('BrowserHistory.searchPages')}
       />
-      {entries.length > 0 ? (
-        <ul className="browser-site-grid">
-          {entries.map((entry) => {
-            const title = entry.title || hostOf(entry.url)
-            return (
-              <li key={keyOf(entry)} className="browser-site">
-                <button type="button" className="browser-site-card" title={entry.url} onClick={() => open(entry.url)}>
-                  <span className="browser-site-head">
-                    <SiteIcon url={entry.url} />
-                    <span className="browser-site-host">{hostOf(entry.url)}</span>
-                  </span>
-                  <span className="browser-site-title">{title}</span>
-                  <span className="browser-site-foot">
-                    <Opener conversationId={entry.conversationId} />
-                    <span>{t('BrowserHistory.visits', { count: entry.visits })} · {agoText(entry.visitedAt)}</span>
-                  </span>
-                </button>
-                <button type="button" className="icon-button browser-site-forget" aria-label={t('BrowserHistory.deleteEntry', { title })} title={t('BrowserHistory.deleteEntry', { title })} onClick={() => forget(entry)}>
-                  ×
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      ) : (
-        <p className="menu-note">{query.trim() ? t('BrowserHistory.noMatchingPages') : t('BrowserHistory.noPagesYet')}</p>
-      )}
+      <FrequentPagesResults history={history} query={query} onOpen={open} onRetry={history.retry} />
     </section>
   )
 }
