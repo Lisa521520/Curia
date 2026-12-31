@@ -21,6 +21,7 @@ import { usePreferences } from '../preferences'
 import { SlidingSegments } from './SlidingSegments'
 import { useNow } from '../usage-format'
 import { delegationQuotaText } from './AgentQuota'
+import { mentionChoice, mentionPhase, mentionRequestKey, mentionValue, requestMention, type MentionAnswer } from './chat-mention-menu'
 import './chat-mention-menu.css'
 
 // Long enough that a word typed at speed asks once.
@@ -34,7 +35,9 @@ type InputProps = Pick<HTMLAttributes<HTMLDivElement>, 'aria-autocomplete' | 'ar
 // `opens`: what Tab puts after the @ to look inside a folder, its path under its project.
 type MentionGroup = 'files' | 'projects' | 'profiles' | 'conversations' | 'squads'
 type MentionEntry = { key: string; group: MentionGroup; target: MentionTarget | null; name: string; detail: string; opens: string | null; icon: ReactNode; disabled?: boolean }
+type MentionTargets = { agents: readonly DelegationTarget[]; squads: readonly SquadCallTarget[]; agentsFailed: boolean; squadsFailed: boolean }
 const NO_FILES: readonly ProjectFileMatch[] = []
+const NO_PROJECTS: readonly string[] = []
 const NO_TARGETS: readonly DelegationTarget[] = []
 const NO_TEAMS: readonly SquadCallTarget[] = []
 
@@ -132,10 +135,29 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   const draftMode = draft?.permissionMode
   const draftBypass = draft?.allowBypass
   const targetKey = JSON.stringify([conversationId, draftProfileId, draftMode, draftBypass, conversation?.chatOptions?.permissionMode, conversation?.planOnly, conversation?.workspaceReadOnly])
-  const [targetResult, setTargetResult] = useState<{ key: string; profiles: typeof profiles; squadConfigs: typeof squadConfigs; agents: readonly DelegationTarget[]; squads: readonly SquadCallTarget[] } | null>(null)
-  const resolvedTargets = targetResult?.key === targetKey && targetResult.profiles === profiles && targetResult.squadConfigs === squadConfigs ? targetResult : null
-  const targets = resolvedTargets?.agents ?? NO_TARGETS
-  const teams = resolvedTargets?.squads ?? NO_TEAMS
+  const range = supported ? mentionQuery(text, Math.min(caret, text.length)) : null
+  const query = range?.query ?? null
+  const asking = query !== null
+  const rootsKey = roots.join('\0')
+  const [attempts, setAttempts] = useState({ targets: 0, files: 0, projects: 0 })
+  const retry = (source: keyof typeof attempts) => setAttempts((current) => ({ ...current, [source]: current[source] + 1 }))
+  const [targetAnswer, setTargetAnswer] = useState<MentionAnswer<MentionTargets> | null>(null)
+  const [fileAnswer, setFileAnswer] = useState<MentionAnswer<ProjectFileMatch[]> | null>(null)
+  const [projectsAnswer, setProjectsAnswer] = useState<MentionAnswer<string[]> | null>(null)
+  const targetsKey = asking && rpc && (conversationId || draftSupported) ? mentionRequestKey([rpc, targetKey, profiles, squadConfigs], attempts.targets) : null
+  const filesKey = query !== null && rpc && rootsKey && fileMentions ? mentionRequestKey([rpc, query, rootsKey], attempts.files) : null
+  const projectsKey = asking && rpc ? mentionRequestKey([rpc], attempts.projects) : null
+  const targetsPhase = mentionPhase(targetAnswer, targetsKey)
+  const targetValue = mentionValue(targetAnswer, targetsKey)
+  const targets = targetValue?.agents ?? NO_TARGETS
+  const teams = targetValue?.squads ?? NO_TEAMS
+  const agentsFailed = targetsPhase === 'failed' || Boolean(targetValue?.agentsFailed)
+  const squadsFailed = targetsPhase === 'failed' || Boolean(targetValue?.squadsFailed)
+  const targetsLoading = targetsPhase === 'loading'
+  const filesPhase = mentionPhase(fileAnswer, filesKey)
+  const files = mentionValue(fileAnswer, filesKey) ?? NO_FILES
+  const projectsPhase = mentionPhase(projectsAnswer, projectsKey)
+  const projects = mentionValue(projectsAnswer, projectsKey) ?? NO_PROJECTS
   const callerProfile = conversation?.profile ?? (draftProfileId ? profiles[draftProfileId] : null)
   const readOnly = conversation ? callerReadOnly(conversation) : draftMode === 'plan' || draftMode === 'readOnly' || callerProfile?.capability === 'readOnly'
   const disabledAgents = usePreferences((s) => s.disabledAgents)
@@ -149,13 +171,6 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   // Less those the user turned off and any a profile already goes by.
   const direct = targets.filter((entry) => entry.profileId === null && !disabledAgents.includes(entry.agent)
     && (entry.teamMember || !callable.some((profile) => profile.name.toLocaleLowerCase() === entry.name.toLocaleLowerCase())))
-  const range = supported ? mentionQuery(text, Math.min(caret, text.length)) : null
-  const query = range?.query ?? null
-  const rootsKey = roots.join('\0')
-  const [fileResult, setFileResult] = useState<{ query: string; roots: string; matches: ProjectFileMatch[] } | null>(null)
-  const files = fileResult?.query === query && fileResult.roots === rootsKey ? fileResult.matches : NO_FILES
-  const filesLoading = query !== null && fileMentions && Boolean(rpc && rootsKey) && (fileResult?.query !== query || fileResult.roots !== rootsKey)
-  const [projects, setProjects] = useState<string[] | null>(null)
   const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
 
   useLayoutEffect(() => {
@@ -166,40 +181,43 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
   }, [text])
 
   useEffect(() => {
-    if (query === null || !rpc || !rootsKey || !fileMentions) return
-    let current = true
-    const timer = setTimeout(() => {
-      // Not through perform: a failed search only offers nothing.
-      rpc.call('projects.searchFiles', { roots: rootsKey.split('\0'), query }).then(
-        (found) => current && setFileResult({ query, roots: rootsKey, matches: found }),
-        () => current && setFileResult({ query, roots: rootsKey, matches: [] })
-      )
-    }, SEARCH_DELAY_MS)
-    return () => {
-      current = false
-      clearTimeout(timer)
+    if (!rpc || query === null || !rootsKey || !fileMentions) return
+    return requestMention(filesKey, fileAnswer, () => rpc.call('projects.searchFiles', { roots: rootsKey.split('\0'), query }), setFileAnswer, SEARCH_DELAY_MS)
+  }, [rpc, query, rootsKey, fileMentions, filesKey, fileAnswer])
+
+  useEffect(() => {
+    if (!asking || !rpc) {
+      setProjectsAnswer(null)
+      return
     }
-  }, [query, rootsKey, rpc, fileMentions])
-
-  const asking = query !== null
-  useEffect(() => {
-    if (!asking || !rpc || projects !== null) return
-    let current = true
     // Managed workspaces of project-less chats are not projects to mention.
-    rpc.call('projects.recent', {}).then((found) => current && setProjects(found.filter((path) => !internalWorkspace(path))), () => current && setProjects([]))
-    return () => { current = false }
-  }, [asking, rpc, projects])
+    return requestMention(projectsKey, projectsAnswer, () => rpc.call('projects.recent', {}).then((found) => found.filter((path) => !internalWorkspace(path))), setProjectsAnswer)
+  }, [asking, rpc, projectsKey, projectsAnswer])
 
   useEffect(() => {
-    if (!asking || !rpc || (!conversationId && !draftSupported)) return
-    let current = true
-    const found = conversationId ? Promise.all([
-      directSupported ? rpc.call('agentCalls.targets', { id: conversationId, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) }).catch(() => NO_TARGETS) : Promise.resolve(NO_TARGETS),
-      teamsSupported ? rpc.call('squadCalls.targets', { id: conversationId }).catch(() => NO_TEAMS) : Promise.resolve(NO_TEAMS)
-    ]).then(([agents, squads]) => ({ agents, squads })) : rpc.call('conversations.mentionTargets', { profileId: draftProfileId, permissionMode: draftMode, allowBypass: draftBypass, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) })
-    found.then((result) => { if (current) setTargetResult({ key: targetKey, profiles, squadConfigs, ...result }) }, () => { if (current) setTargetResult({ key: targetKey, profiles, squadConfigs, agents: [], squads: [] }) })
-    return () => { current = false }
-  }, [asking, rpc, conversationId, directSupported, teamMembersSupported, teamsSupported, draftSupported, draftProfileId, draftMode, draftBypass, targetKey, profiles, squadConfigs])
+    if (!rpc || targetsKey === null) return
+    return requestMention(targetsKey, targetAnswer, (): Promise<MentionTargets> => {
+      if (!conversationId) {
+        return rpc.call('conversations.mentionTargets', { profileId: draftProfileId, permissionMode: draftMode, allowBypass: draftBypass, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) })
+          .then((result) => ({ agents: result.agents, squads: result.squads, agentsFailed: false, squadsFailed: false }))
+      }
+      const agentTargets = directSupported
+        ? rpc.call('agentCalls.targets', { id: conversationId, ...(teamMembersSupported ? { includeTeamMembers: true } : {}) }).then(
+            (agents) => ({ agents, failed: false }),
+            () => ({ agents: NO_TARGETS, failed: true })
+          )
+        : Promise.resolve({ agents: NO_TARGETS, failed: false })
+      const teamTargets = teamsSupported
+        ? rpc.call('squadCalls.targets', { id: conversationId }).then(
+            (squads) => ({ squads, failed: false }),
+            () => ({ squads: NO_TEAMS, failed: true })
+          )
+        : Promise.resolve({ squads: NO_TEAMS, failed: false })
+      return Promise.all([agentTargets, teamTargets]).then(([agents, squads]) => ({
+        agents: agents.agents, squads: squads.squads, agentsFailed: agents.failed, squadsFailed: squads.failed
+      }))
+    }, setTargetAnswer)
+  }, [rpc, targetsKey, targetAnswer, conversationId, directSupported, teamMembersSupported, teamsSupported, draftProfileId, draftMode, draftBypass])
 
   const entries = useMemo(() => {
     if (query === null) return { profiles: [], files: [], projects: [], conversations: [], squads: [] }
@@ -240,20 +258,28 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     }) : []
     return { profiles: [...profileRows, ...directRows], files: fileRows, projects: projectRows, conversations: conversationRows, squads: squadRows }
   }, [teams, teamsSupported, teamMembersSupported, readOnly, query, files, projects, cwd, rootsKey, roots.length, profiles, conversation, delegates, directSupported, draftSupported, callerProfile, targets, disabledAgents, display, now, conversations, conversationId, references, dark, getLocale()])
-  const targetsLoading = asking && !resolvedTargets
-  const tabs: { id: MentionGroup; label: string; loading: boolean }[] = [
-    ...(delegates ? [{ id: 'profiles' as const, label: t('AgentProfiles.title'), loading: targetsLoading && (directSupported || draftSupported) }] : []),
-    ...(teamsSupported ? [{ id: 'squads' as const, label: t('TeamCalls.title'), loading: targetsLoading }] : []),
-    { id: 'files', label: t('ChatMentionMenu.files'), loading: filesLoading },
-    { id: 'projects', label: t('ChatMentionMenu.projects'), loading: projects === null },
-    ...(references ? [{ id: 'conversations' as const, label: t('ChatMentionMenu.conversations'), loading: false }] : [])
+  const tabs: { id: MentionGroup; label: string; loading: boolean; failed: boolean }[] = [
+    ...(delegates ? [{ id: 'profiles' as const, label: t('AgentProfiles.title'), loading: targetsLoading && (directSupported || draftSupported), failed: agentsFailed }] : []),
+    ...(teamsSupported ? [{ id: 'squads' as const, label: t('TeamCalls.title'), loading: targetsLoading, failed: squadsFailed }] : []),
+    { id: 'files', label: t('ChatMentionMenu.files'), loading: filesPhase === 'loading', failed: filesPhase === 'failed' },
+    { id: 'projects', label: t('ChatMentionMenu.projects'), loading: projectsPhase === 'loading', failed: projectsPhase === 'failed' },
+    ...(references ? [{ id: 'conversations' as const, label: t('ChatMentionMenu.conversations'), loading: false, failed: false }] : [])
   ]
-  const preferred: MentionGroup = delegates && (callable.length || direct.length || targetsLoading) ? 'profiles' : rootsKey ? 'files' : 'projects'
-  // Until the user picks a category, one with something for what they typed rather than an empty one.
-  const fallback = !query || entries[preferred].length > 0 ? preferred : tabs.find((tab) => entries[tab.id].length > 0)?.id ?? preferred
+  const preferred: MentionGroup = delegates && (callable.length || direct.length || targetsLoading || (agentsFailed && !query)) ? 'profiles' : rootsKey ? 'files' : 'projects'
+  // Until the user picks a category, one with something for what they typed rather than an empty one;
+  // when nothing matched, a failed source is what there is to show, with its error and retry.
+  const fallback = !query || entries[preferred].length > 0 ? preferred : tabs.find((tab) => entries[tab.id].length > 0)?.id ?? tabs.find((tab) => tab.failed)?.id ?? preferred
   const selectedGroup = tabs.some((tab) => tab.id === group) && group !== null ? group : fallback
   const shown = entries[selectedGroup]
-  const loading = tabs.find((tab) => tab.id === selectedGroup)?.loading ?? false
+  const selectedTab = tabs.find((tab) => tab.id === selectedGroup)
+  const loading = selectedTab?.loading ?? false
+  const failed = selectedTab?.failed ?? false
+  const retrySelected = () => {
+    if (selectedGroup === 'projects') retry('projects')
+    else if (selectedGroup === 'files') retry('files')
+    else if (selectedGroup === 'profiles' || selectedGroup === 'squads') retry('targets')
+  }
+  const failure = selectedGroup === 'projects' ? t('SearchPalette.projectError') : selectedGroup === 'files' ? t('SearchPalette.filesFailed') : t('ChatMentionMenu.loadFailed')
   const open = range !== null && text !== closedAt
   const active = Math.min(highlight, Math.max(0, shown.length - 1))
   useEffect(() => setHighlight(0), [query])
@@ -263,8 +289,8 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     setClosedAt(null)
   }, [query])
 
-  const pick = (entry: MentionEntry, tab: boolean) => {
-    if (!range || entry.disabled) return
+  const pick = (entry: MentionEntry, tab: boolean): boolean => {
+    if (!range || entry.disabled) return false
     if (!entry.target) {
       const next = insertMention(text, range, `@${entry.name}`, true)
       placed.current = next.caret
@@ -279,11 +305,11 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
       placed.current = next.caret
       setValue(next.value)
     }
+    return true
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (!open || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return false
-    const entry = shown[active]
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       const step = event.key === 'ArrowDown' ? 1 : -1
       if (shown.length) setHighlight((active + step + shown.length) % shown.length)
@@ -295,12 +321,17 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
     } else if (event.key === 'Escape') {
       setClosedAt(text)
     } else if ((event.key === 'Enter' && !event.shiftKey) || (event.key === 'Tab' && !event.shiftKey)) {
-      // An empty result list has nothing to pick: let Enter send or Tab move focus on.
-      if (!entry) {
-        if (event.key === 'Tab') setClosedAt(text)
+      // An empty list, or a disabled row, has nothing to pick: let Enter send or Tab move focus on.
+      const choice = mentionChoice(event.key === 'Enter' ? 'Enter' : 'Tab', shown, active)
+      if (choice.action !== 'pick') {
+        if (choice.action === 'close-and-pass') setClosedAt(text)
         return false
       }
-      pick(entry, event.key === 'Tab')
+      if (!pick(choice.entry, choice.tab)) {
+        // `pick` refuses the rows `mentionChoice` lets through only if the mention range just went away.
+        if (choice.tab) setClosedAt(text)
+        return false
+      }
     } else {
       return false
     }
@@ -353,7 +384,13 @@ export function useChatMentionMenu({ value, setText, setValue, roots, cwd, agent
         <ul id={listId} role="listbox" aria-labelledby={tabId(selectedGroup)} aria-busy={loading} className="menu-list chat-mention-results">
           {shown.map((entry, index) => <MentionOption key={entry.key} entry={entry} id={optionId(index)} active={index === active} onHover={() => setHighlight(index)} onPick={() => pick(entry, false)} />)}
         </ul>
-        {shown.length === 0 && <p className="chat-mention-empty" role="status">{loading ? t('ChatMentionMenu.searching') : selectedGroup === 'files' && !rootsKey ? t('ChatMentionMenu.noProject') : selectedGroup === 'profiles' && !query ? t('AgentProfiles.noAvailable') : t('ChatMentionMenu.noMatches')}</p>}
+        {shown.length === 0 && !failed && <p className="chat-mention-empty" role="status">{loading ? t('ChatMentionMenu.searching') : selectedGroup === 'files' && !rootsKey ? t('ChatMentionMenu.noProject') : selectedGroup === 'profiles' && !query ? t('AgentProfiles.noAvailable') : t('ChatMentionMenu.noMatches')}</p>}
+        {failed && (
+          <p className="chat-mention-empty" role="alert">
+            {failure}{' '}
+            <button type="button" className="link-button" onMouseDown={(event) => event.preventDefault()} onClick={() => { retrySelected(); input.current?.focus() }}>{t('Common.retry')}</button>
+          </p>
+        )}
       </div>
       <div className="chat-mention-keys" aria-hidden="true">{tr('ChatMentionMenu.navigateReferenceOpenFolderClose', { value1: <kbd>↑↓</kbd>, value2: <kbd>Enter</kbd>, value3: <kbd>Tab</kbd>, value4: <kbd>Esc</kbd>, value5: <kbd>←→</kbd> })}</div>
     </div>
