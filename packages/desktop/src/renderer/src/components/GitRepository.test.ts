@@ -32,3 +32,14 @@ describe('the remembered update after a rejected push', () => {
     expect(updateAndPush).toContain("else if (outcome.step === 'push') await pushTo(remote, name)")
   })
 })
+
+describe('a branch whose remote branch is gone', () => {
+  it('says a push publishes it again instead of reading as up to date', () => {
+    expect(source).toContain("role=\"status\" data-upstream-gone>{t('GitPush.creates'")
+    expect(source).toContain("status.upstreamGone ? t('GitPush.creates'")
+  })
+
+  it('does not call a gone upstream already pushed when amending', () => {
+    expect(source).toContain('const pushed = Boolean(status.upstream) && !status.upstreamGone && status.ahead === 0')
+  })
+})

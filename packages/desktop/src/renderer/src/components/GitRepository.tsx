@@ -248,8 +248,10 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
     {!status ? <p className="git-message muted">{t('GitInspector.loadingGit')}</p> : !status.git ? <p className="git-message muted">{t('GitInspector.thisProjectIsNotInAGitRepository')}</p> : <>
       <div className="git-summary">
         <BranchIcon /><span className={status.branch ? 'mono' : undefined} title={status.branch ?? status.head ?? ''}>{status.branch ?? (status.head ? t('BranchStatus.detachedHead', { value1: status.head.slice(0, 8) }) : t('GitInspector.noCommitsYet'))}</span>
-        <span className="muted">{status.changes ? t('BranchStatus.changes', { value1: status.changes }) : t('BranchStatus.clean')} · ↑{status.ahead} ↓{status.behind}</span>
-        <span className={status.upstream ? 'muted mono' : 'muted'} title={status.upstream ?? ''}>{status.upstream ?? t('GitInspector.noUpstream')}</span>
+        <span className="muted">{status.changes ? t('BranchStatus.changes', { value1: status.changes }) : t('BranchStatus.clean')}{!status.upstreamGone && <> · ↑{status.ahead} ↓{status.behind}</>}</span>
+        {status.upstreamGone
+          ? <span className="muted" role="status" data-upstream-gone>{t('GitPush.creates', { name: status.upstream ?? status.branch ?? '' })}</span>
+          : <span className={status.upstream ? 'muted mono' : 'muted'} title={status.upstream ?? ''}>{status.upstream ?? t('GitInspector.noUpstream')}</span>}
       </div>
       <div className="git-toolbar">
         <button className="button" disabled={!can({ kind: 'create', ref: 'HEAD', name: 'new', checkout: false }) || !status.head} data-tooltip={!status.head ? t('GitInspector.noCommitsYet') : hint({ kind: 'create', ref: 'HEAD', name: 'new', checkout: false }) ?? undefined} onClick={() => setDialog({ kind: 'create', branch })}><PlusIcon />{t('ConversationChat.new')}</button>
@@ -257,7 +259,7 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
         {updateSupported
           ? <button className="button" disabled={!currentBranch?.upstream || !can({ kind: 'update', ref: currentBranch.ref })} data-tooltip={!currentBranch?.upstream ? t('BranchStatus.noUpstreamBranch') : hint({ kind: 'update', ref: currentBranch.ref }) ?? undefined} onClick={() => { if (currentBranch) update(currentBranch) }}><UpdateIcon />{t('GitInspector.update')}</button>
           : <button className="button" disabled={!can({ kind: 'pull' }) || !status.branch || !status.upstream || status.changes > 0} data-tooltip={!status.branch ? t('GitPage.noBranch') : !status.upstream ? t('BranchStatus.noUpstreamBranch') : status.changes > 0 ? t('GitPage.pullNeedsCleanTree') : hint({ kind: 'pull' }) ?? undefined} onClick={() => void run({ kind: 'pull' })}><UpdateIcon />{t('GitInspector.pull')}</button>}
-        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} data-tooltip={!status.branch ? t('GitPage.noBranch') : !status.remotes.length ? t('GitPage.noRemote') : hint({ kind: 'push' }) ?? undefined} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />{t('GitInspector.push')}</button>
+        <button className="button" disabled={!can({ kind: 'push' }) || !status.branch || !status.remotes.length} data-tooltip={!status.branch ? t('GitPage.noBranch') : !status.remotes.length ? t('GitPage.noRemote') : hint({ kind: 'push' }) ?? (status.upstreamGone ? t('GitPush.creates', { name: status.upstream ?? status.branch ?? '' }) : undefined)} onClick={() => (pushTargetSupported ? openPush() : setDialog({ kind: 'push' }))}><PushIcon />{t('GitInspector.push')}</button>
         {target.kind !== 'project' && rpc?.features.includes('git-projects') && <button className="button ghost" onClick={() => openGit(status.directory)}>{t('GitPage.openInGit')}</button>}
         <button className="button" disabled={!can({ kind: 'commit', message: 'commit', push: false }) || !status.branch || (!status.changes && !(amendSupported && status.head))} data-tooltip={!status.branch ? t('GitPage.noBranch') : !status.changes && !(amendSupported && status.head) ? t('ConversationBranches.noChangesToCommit') : hint({ kind: 'commit', message: 'commit', push: false }) ?? undefined} onClick={() => setDialog({ kind: 'commit' })}><CommitIcon />{t('GitInspector.commit')}</button>
         {status.readOnly && <span className="git-toolbar-note muted" role="status">{t('GitPage.planningReadOnly')}</span>}
@@ -505,7 +507,7 @@ function ActionDialog({ choice, target, status, busy, run, commitWritten, close 
     return () => { current = false }
   }, [amend])
   // Its commit already upstream: amending rewrites what others may have.
-  const pushed = Boolean(status.upstream) && status.ahead === 0
+  const pushed = Boolean(status.upstream) && !status.upstreamGone && status.ahead === 0
   const [confirm, setConfirm] = useState('')
   const [method, setMethod] = useState<'merge' | 'rebase'>('merge')
   useEffect(() => {

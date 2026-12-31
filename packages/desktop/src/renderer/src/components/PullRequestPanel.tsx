@@ -6,6 +6,7 @@ import { timeAgo } from '../conversation-state'
 import { perform, useCore } from '../core-store'
 import { t } from '../i18n'
 import { pullRequestProblemText } from '../labels'
+import { pullRequestPush, type PullRequestPush } from '../pull-request-push'
 import { checksSummary, openPullRequest, pullRequestState, refreshPullRequests, usePullRequests } from '../pull-requests'
 import { projectName } from './ProjectPicker'
 import { PullRequestChip } from './PullRequestChip'
@@ -123,32 +124,37 @@ function LinkSection({ task, link, named }: { task: Task; link: PullRequestLink;
 }
 
 // The branch has commits its pull request does not, as after the agent fixed what was handed to
-// it: pushing them is what updates the pull request, so the step is offered here.
+// it, or its remote branch is gone and a push has to publish it again: pushing is what updates the
+// pull request, so the step is offered here.
 function PushRow({ task, link }: { task: Task; link: PullRequestLink }) {
   const rpc = useCore((state) => state.rpc)
   const gitRevision = useCore((state) => state.gitRevision)
-  const [ahead, setAhead] = useState<{ count: number; branch: string } | null>(null)
+  const [push, setPush] = useState<PullRequestPush | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     if (!rpc) return
     let live = true
     void rpc.call('git.status', { kind: 'task', id: task.id, project: link.repoPath }).then(
-      (status) => { if (live) setAhead(status.branch === link.headBranch && status.upstream && status.ahead > 0 ? { count: status.ahead, branch: status.branch } : null) },
-      () => { if (live) setAhead(null) }
+      (status) => { if (live) setPush(pullRequestPush(status, link.headBranch)) },
+      () => { if (live) setPush(null) }
     )
     return () => { live = false }
   }, [rpc, task.id, task.updatedAt, link.repoPath, link.headBranch, link.status?.headSha, gitRevision])
-  if (!ahead) return null
-  const push = async () => {
+  if (!push) return null
+  const run = async () => {
     setBusy(true)
-    const done = await perform((rpc) => rpc.call('git.execute', { kind: 'task', id: task.id, project: link.repoPath, action: { kind: 'push', from: ahead.branch } }))
+    const done = await perform((rpc) => rpc.call('git.execute', { kind: 'task', id: task.id, project: link.repoPath, action: { kind: 'push', from: push.branch } }))
     setBusy(false)
     if (done) await refreshPullRequests(task.id)
   }
+  return <PushRowView push={push} busy={busy} onPush={() => void run()} />
+}
+
+export function PushRowView({ push, busy, onPush }: { push: PullRequestPush; busy: boolean; onPush: () => void }) {
   return (
     <div className="pr-push-row">
-      <span className="pr-push-note">{t('PullRequest.unpushed', { count: ahead.count })}</span>
-      <button type="button" className="button" disabled={busy} onClick={() => void push()}>{busy ? t('PullRequest.pushing') : t('PullRequest.push')}</button>
+      <span className="pr-push-note">{push.kind === 'gone' ? t('GitPush.creates', { name: push.name }) : t('PullRequest.unpushed', { count: push.count })}</span>
+      <button type="button" className="button" disabled={busy} onClick={onPush}>{busy ? t('PullRequest.pushing') : t('PullRequest.push')}</button>
     </div>
   )
 }

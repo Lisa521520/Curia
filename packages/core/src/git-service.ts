@@ -198,7 +198,7 @@ export class GitService {
   async status(target: GitTarget): Promise<GitStatus> {
     const dir = this.directory(target)
     const key = await repositoryKey(dir)
-    const empty: GitStatus = { git: false, directory: dir, branch: null, head: null, upstream: null, ahead: 0, behind: 0, changes: 0, branches: [], remotes: [], blocker: null, operation: null, conflicts: [] }
+    const empty: GitStatus = { git: false, directory: dir, branch: null, head: null, upstream: null, upstreamGone: false, ahead: 0, behind: 0, changes: 0, branches: [], remotes: [], blocker: null, operation: null, conflicts: [] }
     if (!key) return empty
     const favorites = this.favorites.list(key)
     const [head, sha, listing, worktrees, remotes, protectedRefs, busy, operation, conflicts, tags, reflog, binding] = await Promise.all([
@@ -219,7 +219,7 @@ export class GitService {
     const localRefs = new Set(listing.split('\n').map((line) => line.split('\0')[0]).filter((ref) => ref?.startsWith('refs/heads/')))
     return {
       ...empty, git: true, directory, branch: head.detached ? null : head.branch, head: sha,
-      upstream: head.upstream ?? null, ahead: head.ahead ?? 0, behind: head.behind ?? 0, changes: head.changes ?? 0,
+      upstream: head.upstream ?? null, upstreamGone: head.upstreamGone, ahead: head.ahead ?? 0, behind: head.behind ?? 0, changes: head.changes ?? 0,
       remotes: remotes.trim().split('\n').filter(Boolean), operation, conflicts, rebase: operation === 'other' && await rebasing(dir), picking: operation === 'other' ? await picking(dir) : undefined,
       blocker: busy ? 'Agent 正在处理、等待批准或启动，请等这一轮结束。' : this.locked.has(key) ? 'Git 操作进行中。' : null,
       taskId: binding?.task.id, readOnly: directory.split(/[\\/]/).includes('.planning'),

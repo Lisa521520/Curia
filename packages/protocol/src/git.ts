@@ -31,6 +31,9 @@ export type GitHistory = z.infer<typeof GitHistory>
 export const GitStatus = z.object({
   git: z.boolean(), directory: z.string(), branch: z.string().nullable(), head: z.string().nullable(),
   upstream: z.string().nullable(), ahead: z.number().int(), behind: z.number().int(), changes: z.number().int(),
+  // A configured upstream whose remote-tracking branch is gone (deleted on the remote and pruned):
+  // ahead and behind count nothing against it, so the branch must be pushed again. Older cores omit it.
+  upstreamGone: z.boolean().optional(),
   branches: z.array(GitBranch), remotes: z.array(z.string()), blocker: z.string().nullable(),
   operation: z.enum(['merge', 'other']).nullable(), conflicts: z.array(z.string()),
   // The 'other' operation is a rebase, which a core with git-update carries on like a merge.

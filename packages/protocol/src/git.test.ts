@@ -55,4 +55,11 @@ describe('Git operation policy', () => {
     status.conflicts = []
     expect(checkGitOperation('project', push, false, status)).toBeNull()
   })
+
+  it('accepts a gone upstream from newer cores and leaves it unset for older ones', () => {
+    const base = { git: true, directory: '/repo', branch: 'feature', head: 'abc', upstream: 'origin/feature', ahead: 0, behind: 0, changes: 0, branches: [], remotes: ['origin'], blocker: null, operation: null, conflicts: [] }
+    expect(GitStatus.parse(base).upstreamGone).toBeUndefined()
+    expect(GitStatus.parse({ ...base, upstreamGone: true })).toMatchObject({ upstream: 'origin/feature', upstreamGone: true, ahead: 0, behind: 0 })
+    expect(GitStatus.parse({ ...base, upstreamGone: false }).upstreamGone).toBe(false)
+  })
 })

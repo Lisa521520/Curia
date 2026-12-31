@@ -314,6 +314,19 @@ describe('Git management', () => {
     await expect(service.execute(target, { kind: 'rename', ref: 'refs/heads/antumi/task', name: 'new' })).rejects.toMatchObject({ reason: 'git-protected' })
   })
 
+  it('passes a deleted and pruned upstream through git.status as upstreamGone', async () => {
+    git(repo, 'switch', '-q', '-c', 'feature')
+    git(repo, 'push', '-q', '-u', 'origin', 'feature')
+    expect(await service.status(target)).toMatchObject({ branch: 'feature', upstream: 'origin/feature', upstreamGone: false, ahead: 0, behind: 0 })
+    git(remote, 'branch', '-D', 'feature')
+    git(repo, 'fetch', '-q', '--prune')
+    // The upstream config stays, but the tracking ref is gone: ahead/behind count nothing, so the
+    // status itself has to say the branch needs pushing again.
+    const status = await service.status(target)
+    expect(status).toMatchObject({ branch: 'feature', upstream: 'origin/feature', upstreamGone: true, ahead: 0, behind: 0, changes: 0 })
+    expect(status.branches.find((branch) => branch.ref === 'refs/heads/feature')).toMatchObject({ upstream: 'refs/remotes/origin/feature' })
+  })
+
   it('rejects foreign directories, busy or starting agents and task checkouts', async () => {
     await expect(service.status({ ...target, project: root })).rejects.toMatchObject({ reason: 'repo-not-found' })
     for (const turn of ['running', 'awaiting'] as const) {
