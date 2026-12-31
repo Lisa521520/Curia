@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { useCallback, useState, type ReactNode } from 'react'
 import type { ResolvedFile } from '@antumi/protocol'
-import { canOpenFile, canRevealFile } from '../desktop-bridge'
+import { canOpenFile, canRevealFile, filesHere } from '../desktop-bridge'
 import { copyFileText, FILE_MANAGER, openChatFolder, openResolvedFile, revealResolvedFile, showResolvedFile } from '../file-actions'
 import { parentFolder } from '../file-links'
 import type { FileScope } from '../file-tabs'
@@ -24,7 +24,7 @@ export function FileMenuItems({ scope, file, line = null, inPanel = false, onClo
     <MenuItem label={t('FileMenu.copyAbsolutePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.path))} />
     {file.relative !== null && <MenuItem label={t('FileMenu.copyProjectRelativePath')} icon={<CopyIcon />} onSelect={() => act(() => copyFileText(file.relative ?? file.path))} />}
     {canRevealFile() && <MenuItem label={t('FileMenu.showIn', { FILE_MANAGER: FILE_MANAGER() })} icon={<FolderIcon />} onSelect={() => act(() => revealResolvedFile(file))} />}
-    {canOpenFile() && <MenuItem label={t('FileMenu.openWithSystemDefaultApp')} icon={<ExternalIcon />} onSelect={() => act(() => openResolvedFile(file, scope))} />}
+    {canOpenFile() && <MenuItem label={t(filesHere() ? 'FileMenu.openWithSystemDefaultApp' : 'FileMenu.saveCopyAndOpen')} icon={<ExternalIcon />} onSelect={() => act(() => openResolvedFile(file, scope))} />}
   </>
 }
 

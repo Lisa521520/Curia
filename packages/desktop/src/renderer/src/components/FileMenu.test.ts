@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { ResolvedFile } from '@antumi/protocol'
+import { backendAccess } from '../desktop-bridge'
 import { FileMenuItems } from './FileMenu'
 
 vi.hoisted(() => {
@@ -43,5 +44,18 @@ describe('FileMenuItems', () => {
   it('does not offer to send a file when no conversation is available', () => {
     const html = renderToStaticMarkup(createElement(FileMenuItems, { scope: { conversationId: null, roots: ['/repo'] }, file, inPanel: true, onClose: () => {} }))
     expect(html).not.toContain('将文件加入会话')
+  })
+
+  it('offers to save a local copy for a file on a remote backend', async () => {
+    Reflect.set(window, 'antumi', { backendAccess: async () => ({ where: null, filesHere: false }), openFile: async () => '' })
+    try {
+      await backendAccess()
+      const html = renderToStaticMarkup(createElement(FileMenuItems, { scope, file, inPanel: true, onClose: () => {} }))
+      expect(html).toContain('保存副本并打开')
+      expect(html).not.toContain('用系统默认应用打开')
+    } finally {
+      Reflect.set(window, 'antumi', undefined)
+      await backendAccess()
+    }
   })
 })

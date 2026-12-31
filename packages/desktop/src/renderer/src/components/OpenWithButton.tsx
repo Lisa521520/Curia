@@ -2,7 +2,7 @@
 import { t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import type { ResolvedFile } from '@antumi/protocol'
-import { canOpenFile, canRevealFile, installedOpenWithApps, type OpenWithApp } from '../desktop-bridge'
+import { canOpenFile, canRevealFile, filesHere, installedOpenWithApps, type OpenWithApp } from '../desktop-bridge'
 import { FILE_MANAGER, revealResolvedFile } from '../file-actions'
 import { usePreferences } from '../preferences'
 import { fileOpenWithApps, openWithType, rememberOpenWith } from '../file-open-preference'
@@ -30,23 +30,25 @@ export function OpenWithButton({ file }: { file: ResolvedFile }) {
   const chosen = available.find((app) => app.id === picked) ?? null
   const open = (app: OpenWithApp | null) => rememberOpenWith(file, app)
   const close = () => setMenu(null)
-  const label = chosen ? t('OpenWithButton.openWith', { value1: chosen.id === 'terminal' ? t('SettingsPage.terminal') : chosen.name }) : t('OpenWithButton.openWithDefaultApp')
+  const remote = !filesHere()
+  const defaultLabel = t(remote ? 'FileMenu.saveCopyAndOpen' : 'OpenWithButton.openWithDefaultApp')
+  const label = chosen ? t('OpenWithButton.openWith', { value1: chosen.id === 'terminal' ? t('SettingsPage.terminal') : chosen.name }) : defaultLabel
   return <span className="open-with">
     <button type="button" className="tool-button open-with-main" aria-label={label} title={label} disabled={!chosen && !canOpenFile()}
       onClick={() => void open(chosen)}>
       {chosen ? <AppIcon app={chosen} /> : <ExternalIcon />}
     </button>
-    <button type="button" className="tool-button open-with-more" ref={more} aria-label={t('OpenWithButton.openWithAnotherApp')} title={t('OpenWithButton.openWithAnotherApp')} aria-haspopup="menu" aria-expanded={menu !== null}
+    {!(remote && available.length === 0) && <button type="button" className="tool-button open-with-more" ref={more} aria-label={t('OpenWithButton.openWithAnotherApp')} title={t('OpenWithButton.openWithAnotherApp')} aria-haspopup="menu" aria-expanded={menu !== null}
       onClick={(event) => {
         const bounds = event.currentTarget.getBoundingClientRect()
         setMenu((menu) => menu ? null : { x: bounds.right, y: bounds.bottom + 4 })
       }}>
       <ChevronDownIcon />
-    </button>
+    </button>}
     {menu && <ContextMenu at={menu} align="end" trigger={more.current} label={t('OpenWithButton.openWithAnotherApp')} onClose={close}>
       {available.map((app) => <MenuItem key={app.id} label={app.id === 'terminal' ? t('SettingsPage.terminal') : app.name} icon={<AppIcon app={app} />} onSelect={() => { close(); void open(app) }} />)}
       {available.length > 0 && <div className="menu-separator" role="separator" />}
-      {canOpenFile() && <MenuItem label={t('OpenWithButton.openWithDefaultApp')} icon={<ExternalIcon />} onSelect={() => { close(); void open(null) }} />}
+      {canOpenFile() && <MenuItem label={defaultLabel} icon={<ExternalIcon />} onSelect={() => { close(); void open(null) }} />}
       {canRevealFile() && <MenuItem label={t('FileMenu.showIn', { FILE_MANAGER: FILE_MANAGER() })} icon={<FolderIcon />} onSelect={() => { close(); void revealResolvedFile(file) }} />}
     </ContextMenu>}
   </span>
