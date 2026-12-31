@@ -51,6 +51,31 @@ export function commandSelection(entry: CommandEntry, complete: boolean): { text
     : { text: `/${entry.name}`, send: true }
 }
 
+// What picking an entry in the command menu does: completes its name, replaces the input with the
+// user's expanded command, or sends an agent command as it stands. An agent command is flagged so
+// the composer can tell it from the same name typed or picked among the user's own.
+export type CommandPick =
+  | { kind: 'replace'; text: string }
+  | { kind: 'send'; text: string; fromAgentMenu: boolean }
+
+export function commandPick(entry: CommandEntry, complete: boolean, completeOnly = false): CommandPick {
+  const selected = commandSelection(entry, complete || (completeOnly && entry.source === 'agent'))
+  return selected.send
+    ? { kind: 'send', text: selected.text, fromAgentMenu: entry.source === 'agent' }
+    : { kind: 'replace', text: selected.text }
+}
+
+// The prompt a message being sent expands into, or null when it is not the user's own command.
+// A command picked from the agent's menu goes as it stands, even when the user has one of the
+// same name: typing `/compact` still expands the user's macro, picking the agent's does not.
+export function commandExpansion(text: string, entries: readonly CommandEntry[], fromAgentMenu = false): string | null {
+  if (fromAgentMenu) return null
+  const typed = typedAntumiCommand(text, entries)
+  if (!typed) return null
+  const expanded = expandPrompt(typed.command.prompt, typed.args)
+  return expanded === text.trim() ? null : expanded
+}
+
 export function takesArguments(command: Pick<SavedChatCommand, 'prompt'>): boolean {
   return command.prompt.includes(CHAT_COMMAND_ARGUMENTS)
 }

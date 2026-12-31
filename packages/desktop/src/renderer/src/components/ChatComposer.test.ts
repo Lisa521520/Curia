@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement, type KeyboardEvent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
@@ -199,4 +200,16 @@ it('exposes the delegation picker entry even without file attachments, but not w
   expect(render(conversation)).toContain('chat-add-button')
   expect(render({ ...conversation, discussionId: 'discussion' })).not.toContain('chat-add-button')
   expect(render({ ...conversation, squadRunId: 'team' })).not.toContain('chat-add-button')
+})
+
+it('sends an agent command picked from the menu without expanding a same-name user command', () => {
+  const menu = readFileSync(new URL('./ChatCommandMenu.tsx', import.meta.url), 'utf8')
+  const composer = readFileSync(new URL('./ChatComposer.tsx', import.meta.url), 'utf8')
+  // The menu tells sendCommand whether the picked entry was the agent's command; the composer
+  // carries that flag into the expansion decision instead of expanding the user's macro.
+  expect(menu).toContain('const selected = commandPick(entry, complete, completeOnly)')
+  expect(menu).toContain('sendCommand(selected.text, selected.fromAgentMenu)')
+  expect(menu).toContain('commandExpansion(value, entries, fromAgentMenu)')
+  expect(composer).toContain('sendCommand: (command, fromAgentMenu) => void send(false, command, false, fromAgentMenu)')
+  expect(composer).toContain('commandMenu.expand(message, fromAgentMenu)')
 })

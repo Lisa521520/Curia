@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedChatCommand } from '@antumi/protocol'
-import { agentEntries, commandQuery, commandSelection, expandPrompt, antumiEntries, isAgentCommand, matchCommands, pinnedCommands, typedAntumiCommand } from './chat-commands'
+import { agentEntries, commandExpansion, commandPick, commandQuery, commandSelection, expandPrompt, antumiEntries, isAgentCommand, matchCommands, pinnedCommands, typedAntumiCommand } from './chat-commands'
 
 const saved = (name: string, prompt: string, projectPath: string | null = null): SavedChatCommand => ({
   id: `00000000-0000-4000-8000-${name.padStart(12, '0').slice(-12)}`,
@@ -130,5 +130,43 @@ describe('typedAntumiCommand', () => {
   it('leaves the agent\'s commands and plain messages alone', () => {
     expect(typedAntumiCommand('/compact', entries)).toBeNull()
     expect(typedAntumiCommand('please /fix', entries)).toBeNull()
+  })
+})
+
+describe('a user command and an agent command sharing a name', () => {
+  const entries = [
+    ...antumiEntries([saved('compact', '我的宏')], []),
+    ...agentEntries([
+      { name: 'compact', description: 'Free up context', argumentHint: null },
+      { name: 'init', description: 'Write CLAUDE.md', argumentHint: null }
+    ])
+  ]
+  const entry = (source: 'antumi' | 'agent', name: string) => entries.find((each) => each.source === source && each.name === name)!
+
+  it('sends the agent command picked from the menu instead of expanding the user macro', () => {
+    const picked = commandPick(entry('agent', 'compact'), false)
+    expect(picked).toEqual({ kind: 'send', text: '/compact', fromAgentMenu: true })
+    if (picked.kind !== 'send') throw new Error('expected the agent command to be sent')
+    // The composer passes this flag on; the same name must not expand the user's macro in its place.
+    expect(commandExpansion(picked.text, entries, picked.fromAgentMenu)).toBeNull()
+  })
+
+  it('still expands the user macro when picked from the user group or typed by hand', () => {
+    expect(commandPick(entry('antumi', 'compact'), false)).toEqual({ kind: 'replace', text: '我的宏' })
+    expect(commandExpansion('/compact', entries)).toBe('我的宏')
+    expect(commandExpansion('/compact 额外参数', entries)).toBe('我的宏\n\n额外参数')
+    // Tab completes the user's command name as before.
+    expect(commandPick(entry('antumi', 'compact'), true)).toEqual({ kind: 'replace', text: '/compact ' })
+  })
+
+  it('leaves an agent command with no user namesake alone whether typed or picked', () => {
+    expect(commandPick(entry('agent', 'init'), false)).toEqual({ kind: 'send', text: '/init', fromAgentMenu: true })
+    expect(commandExpansion('/init', entries)).toBeNull()
+    expect(commandExpansion('/init', entries, true)).toBeNull()
+  })
+
+  it('keeps completing an agent command name on Tab, as the menu already did', () => {
+    expect(commandPick(entry('agent', 'compact'), true)).toEqual({ kind: 'replace', text: '/compact ' })
+    expect(commandPick(entry('agent', 'compact'), false, true)).toEqual({ kind: 'replace', text: '/compact ' })
   })
 })

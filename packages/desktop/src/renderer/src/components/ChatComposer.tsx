@@ -485,7 +485,7 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
     agentLabel: agentLabel(conversation.agent),
     input: mentionMenu.inputProps.input,
     loading: discoveredCommands.loading,
-    sendCommand: (command) => void send(false, command)
+    sendCommand: (command, fromAgentMenu) => void send(false, command, false, fromAgentMenu)
   })
   const prediction = useComposerPrediction({ route: { id },
     routeRevision: [conversation.agent, conversation.sessionId, conversation.modelProvider, conversation.chatOptions?.account,
@@ -498,11 +498,12 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
     quotes.length > 0 && (startsWithReference || !isAgentCommand(message, entries))
   // steer: into the running turn now; interrupting: the turn is stopped first and the message goes
   // as the next once it has ended; otherwise a message while the agent works waits its turn.
-  // The user's own command expands into the input to be read over, rather than going.
-  const send = (steer = false, command?: string, interrupting = false) => withPastes(canTake, async (writtenMessage) => {
+  // The user's own command expands into the input to be read over, rather than going. An agent
+  // command picked from the menu goes as it stands, even when the user has one of the same name.
+  const send = (steer = false, command?: string, interrupting = false, fromAgentMenu = false) => withPastes(canTake, async (writtenMessage) => {
     const message = command ?? writtenMessage.text
     const startsWithReference = command === undefined && hasLeadingChatReference(message, writtenMessage.references)
-    const expanded = startsWithReference ? null : commandMenu.expand(message)
+    const expanded = startsWithReference ? null : commandMenu.expand(message, fromAgentMenu)
     if (expanded !== null) {
       setText(expanded)
       return

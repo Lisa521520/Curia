@@ -2,7 +2,7 @@ import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react'
 import type { EditorView } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
-import { commandQuery, commandSelection, expandPrompt, matchCommands, typedAntumiCommand, type CommandEntry } from '../chat-commands'
+import { commandExpansion, commandPick, commandQuery, matchCommands, type CommandEntry } from '../chat-commands'
 
 const ANTUMI_LABEL = () => t('ChatCommandMenu.myCommands')
 
@@ -67,7 +67,7 @@ export function useChatCommandMenu({ text, entries, agentLabel, input, sendComma
   entries: readonly CommandEntry[]
   agentLabel: string
   input: RefObject<EditorView | null>
-  sendCommand: (text: string) => void
+  sendCommand: (text: string, fromAgentMenu: boolean) => void
   completeOnly?: boolean
   loading?: boolean
 }): {
@@ -75,7 +75,7 @@ export function useChatCommandMenu({ text, entries, agentLabel, input, sendComma
   inputProps: InputProps
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean
   onPaste: (text: string) => void
-  expand: (text: string) => string | null
+  expand: (text: string, fromAgentMenu?: boolean) => string | null
 } {
   const listId = useId()
   const [highlight, setHighlight] = useState(0)
@@ -98,10 +98,10 @@ export function useChatCommandMenu({ text, entries, agentLabel, input, sendComma
     view.focus()
   }
   const pick = (entry: CommandEntry, complete: boolean) => {
-    const selected = commandSelection(entry, complete || (completeOnly && entry.source === 'agent'))
-    if (selected.send) {
+    const selected = commandPick(entry, complete, completeOnly)
+    if (selected.kind === 'send') {
       setClosedAt(selected.text)
-      sendCommand(selected.text)
+      sendCommand(selected.text, selected.fromAgentMenu)
     } else {
       replace(selected.text)
     }
@@ -138,12 +138,7 @@ export function useChatCommandMenu({ text, entries, agentLabel, input, sendComma
   }
 
   // Before a message goes, the user's own command it names expands into the input instead.
-  const expand = (value: string): string | null => {
-    const typed = typedAntumiCommand(value, entries)
-    if (!typed) return null
-    const expanded = expandPrompt(typed.command.prompt, typed.args)
-    return expanded === value.trim() ? null : expanded
-  }
+  const expand = (value: string, fromAgentMenu = false): string | null => commandExpansion(value, entries, fromAgentMenu)
 
   const optionId = (index: number) => `${listId}-${index}`
   const group = (id: string, label: string, accept: (entry: CommandEntry) => boolean) => {
