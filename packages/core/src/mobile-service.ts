@@ -119,11 +119,14 @@ export class MobileService {
   // Launches run one after another; a stop or shutdown bumps the generation to cancel one mid-key-load.
   private launching: Promise<void> = Promise.resolve()
   private generation = 0
+  // Each launched gateway gets a token; messages and exits from any other are ignored.
+  private gatewaySeq = 0
   private stopping = false
   private attempts = 0
   private restartTimer: NodeJS.Timeout | null = null
   private key: NoiseKeyPair | null = null
   private vapid: VapidKey | null = null
+  private vapidLoading: Promise<VapidKey> | null = null
   private pairing: OpenPairing | null = null
   private coreUrl: string | null = null
   private known: string[] = []
@@ -159,6 +162,8 @@ export class MobileService {
 
   // Every gateway this service forked goes, not only the last: a launch that raced must leave none.
   private stopLinks(): void {
+    // Old children may still deliver IPC that was queued before they were stopped.
+    this.gatewaySeq += 1
     for (const link of this.links) link.stop()
     this.links.clear()
     this.link = null
@@ -524,6 +529,13 @@ export class MobileService {
 
   private async loadVapid(): Promise<VapidKey> {
     if (this.vapid) return this.vapid
+    // One load for every caller: two concurrent first pushes must agree on the key the phone
+    // registered, not each make their own and let the later write win.
+    this.vapidLoading ??= this.loadOrCreateVapid().finally(() => { this.vapidLoading = null })
+    return this.vapidLoading
+  }
+
+  private async loadOrCreateVapid(): Promise<VapidKey> {
     await mkdir(this.options.dir, { recursive: true, mode: 0o700 })
     const file = path.join(this.options.dir, 'vapid.json')
     try {
@@ -535,9 +547,10 @@ export class MobileService {
     const jwk = generateVapidKey()
     await writeFile(file, JSON.stringify(jwk), { mode: 0o600 })
     await chmod(file, 0o600)
-    this.vapid = vapidKeyFromJwk(jwk)
-    if (!this.vapid) throw new Error('could not make a VAPID key')
-    return this.vapid
+    const made = vapidKeyFromJwk(jwk)
+    if (!made) throw new Error('could not make a VAPID key')
+    this.vapid = made
+    return made
   }
 
   private save(settings: MobileSettings): void {
@@ -611,13 +624,20 @@ export class MobileService {
     if (generation !== this.generation || this.stopping || !this.settings.enabled || this.link || !this.coreUrl) return
     this.state = 'starting'
     this.error = null
+    // A stopped or replaced gateway can still deliver IPC it queued; only this launch may act on it.
+    const token = ++this.gatewaySeq
     const launcher = this.options.launch ?? forkGateway
-    const link: GatewayLink = launcher((message) => this.onGateway(message), () => {
-      if (this.link !== link) return
+    const link: GatewayLink = launcher((message) => {
+      if (this.link !== link || this.gatewaySeq !== token) return
+      this.onGateway(message)
+    }, () => {
+      if (this.link !== link || this.gatewaySeq !== token) return
+      this.gatewaySeq += 1
       this.links.delete(link)
       this.link = null
       this.relay.stop()
       this.closePairing('shutdown')
+      this.resetBridge()
       if (this.stopping || !this.settings.enabled) {
         this.state = 'off'
       } else if (this.state !== 'failed' || this.error !== 'port-in-use') {
@@ -659,6 +679,8 @@ export class MobileService {
       this.relay.start(this.settings.port)
     } else if (message.type === 'failed') {
       this.relay.stop()
+      // The gateway never reached the bridge: it is not still connecting.
+      this.resetBridge()
       this.state = 'failed'
       this.error = message.reason === 'port-in-use' ? 'port-in-use' : message.message
     } else if (message.type === 'bridge') {
@@ -668,6 +690,11 @@ export class MobileService {
       return
     }
     this.notify()
+  }
+
+  // A bridge no gateway carries: off rather than the connecting state set before the launch.
+  private resetBridge(): void {
+    if (this.bridge.gatewayConfig()) this.bridge.setState('off', null)
   }
 
   // A phone completed the handshake with the open pairing's code: the user confirms on this

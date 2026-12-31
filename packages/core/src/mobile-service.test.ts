@@ -1,17 +1,18 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { createHash, createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { base64Url, decodeChatLink, decodePairingCode, type Conversation, type MobileWebPushSubscription } from '@antumi/protocol'
-import type { CoreToGateway } from './gateway-ipc'
+import type { CoreToGateway, GatewayToCore } from './gateway-ipc'
 import { MobileService, type GatewayLauncher } from './mobile-service'
 import type { HarmonyNotice } from './harmony-push'
 import { MobileStore } from './mobile-store'
 import type { Connection } from './rpc-server'
 import { TaskStore } from './task-store'
 import { until } from './fake-connection'
+import { vapidKeyFromJwk } from './web-push'
 import { WireproxyUnavailable } from './wireproxy'
 
 const conversation = (chat: Conversation['chat'], extra: Partial<Conversation> = {}): Conversation => ({
@@ -61,6 +62,8 @@ describe('MobileService', () => {
   let sent: CoreToGateway[]
   let service: MobileService
   let gatewayFailure: 'error' | 'port-in-use' | null
+  let gateways: ((message: GatewayToCore) => void)[]
+  let exits: (() => void)[]
   let relayUnavailable: boolean
   let relayLaunches: number
 
@@ -77,10 +80,14 @@ describe('MobileService', () => {
     launches = 0
     sent = []
     gatewayFailure = null
+    gateways = []
+    exits = []
     relayUnavailable = false
     relayLaunches = 0
-    const launch: GatewayLauncher = (onMessage) => {
+    const launch: GatewayLauncher = (onMessage, onExit) => {
       launches += 1
+      gateways.push(onMessage)
+      exits.push(onExit)
       const failure = gatewayFailure
       setImmediate(() => (failure === null
         ? onMessage({ type: 'listening', port: 7820 })
@@ -188,6 +195,35 @@ describe('MobileService', () => {
     expect(service.status().bridge).toBeNull()
   })
 
+  it('turns the bridge off when the gateway fails to start instead of leaving it connecting', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setBridge('8.159.153.95')
+    gatewayFailure = 'port-in-use'
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'failed' ? true : undefined))
+    expect(service.status().bridge).toMatchObject({ address: '8.159.153.95', state: 'off' })
+  })
+
+  it('still shows the bridge connected once a running gateway reports it', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setBridge('8.159.153.95')
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    expect(service.status().bridge?.state).toBe('connecting')
+    gateways[0]!({ type: 'bridge', state: 'connected', error: null })
+    expect(service.status().bridge).toMatchObject({ address: '8.159.153.95', state: 'connected', error: null })
+  })
+
+  it('turns the bridge off when the gateway carrying it exits', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setBridge('8.159.153.95')
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    gateways[0]!({ type: 'bridge', state: 'connected', error: null })
+    exits[0]!()
+    expect(service.status()).toMatchObject({ state: 'starting', bridge: { address: '8.159.153.95', state: 'off' } })
+  })
+
   it('honors the device identity of an already authorized connection', () => {
     const connection = phone('d1')
     expect(() => service.authorize(connection, 'd1')).not.toThrow()
@@ -262,6 +298,55 @@ describe('MobileService', () => {
     service.conversationChanged(conversation({ turn: 'awaiting', request: { requestId: 'r9', kind: 'question', tool: null, title: 'Which?', decisions: [], open: 1 } }), () => false)
     await vi.waitFor(() => expect(service.status().devices).toMatchObject([{ id: 'd1', push: false }]))
     expect(store.settings().subscriptions).toEqual({})
+  })
+
+  it('makes one VAPID key for concurrent first pushes and signs later pushes with it', async () => {
+    const pushed: { endpoint: string; headers: Record<string, string>; body: Uint8Array }[] = []
+    const local = new MobileService(store, {
+      dir: path.join(dir, 'vapid-race'), connections: () => [], changed() {},
+      launch: (onMessage) => {
+        setImmediate(() => onMessage({ type: 'listening', port: 7820 }))
+        return { send() {}, stop() {} }
+      },
+      addresses: async () => ['192.168.1.2'],
+      webPush: async (endpoint, headers, body) => { pushed.push({ endpoint, headers, body }); return 201 }
+    })
+    try {
+      await local.start('ws://127.0.0.1:1/?token=t')
+      await local.setEnabled(true)
+      await until(() => (local.status().state === 'running' ? true : undefined))
+      const [first, second] = await Promise.all([local.pushKey(phone('d1')), local.pushKey(phone('d2'))])
+      const stored = vapidKeyFromJwk(JSON.parse(readFileSync(path.join(dir, 'vapid-race', 'vapid.json'), 'utf8')))
+      expect(stored).not.toBeNull()
+      expect(first).toEqual({ key: stored!.publicKey })
+      expect(second).toEqual(first)
+      store.add({ id: 'd1', name: 'Pixel', platform: 'android', publicKey: 'pk1', access: 'view', pairedAt: 1 })
+      const receiver = pushReceiver('https://push.example/vapid-race')
+      local.setPush(phone('d1'), receiver.subscription)
+      local.conversationChanged(conversation({ turn: 'running' }), () => false)
+      local.conversationChanged(conversation({ turn: 'idle' }), () => false)
+      await vi.waitFor(() => expect(pushed).toHaveLength(1))
+      expect(pushed[0]!.headers.Authorization).toContain(`k=${stored!.publicKey}`)
+      expect(receiver.read(pushed[0]!.body)).toMatchObject({ alert: 'finished' })
+    } finally {
+      local.stop()
+    }
+  })
+
+  it('retries VAPID key creation after a failed attempt', async () => {
+    const blocked = path.join(dir, 'vapid-blocked')
+    writeFileSync(blocked, 'not a directory')
+    const local = new MobileService(store, {
+      dir: blocked, connections: () => [], changed() {}, launch: () => ({ send() {}, stop() {} }), addresses: async () => []
+    })
+    await expect(local.pushKey(phone('d1'))).rejects.toThrow()
+    rmSync(blocked)
+    const first = await local.pushKey(phone('d1'))
+    const second = await local.pushKey(phone('d2'))
+    const stored = vapidKeyFromJwk(JSON.parse(readFileSync(path.join(blocked, 'vapid.json'), 'utf8')))
+    expect(stored).not.toBeNull()
+    expect(first).toEqual({ key: stored!.publicKey })
+    expect(second).toEqual(first)
   })
 
   it('sends offline review only to opted-in paired receivers and deduplicates each delivery', async () => {
@@ -505,6 +590,37 @@ describe('MobileService', () => {
     service.setPushUrl('https://ntfy.sh/antumi-test')
     service.seed([conversation({ turn: 'awaiting', request: { requestId: 'r2', kind: 'question', tool: null, title: 'Which?', decisions: [], open: 1 } }), conversation({ turn: 'idle' }, { id: '22222222-2222-4222-8222-222222222222' })])
     expect(posts.map((post) => post.body)).toEqual(['有会话在等你确认或回答'])
+  })
+
+  it('ignores a failed message from a gateway replaced by a port change', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setRelay('8.159.153.95', 51820)
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    await until(() => (relayLaunches === 1 ? true : undefined))
+    const old = gateways[0]!
+    await service.setPort(7900)
+    await until(() => (gateways.length === 2 && service.status().state === 'running' ? true : undefined))
+    await until(() => (relayLaunches === 2 ? true : undefined))
+    old({ type: 'failed', reason: 'port-in-use', message: 'bind failed' })
+    expect(service.status()).toMatchObject({ state: 'running', error: null })
+    expect(service.status().relay?.state).not.toBe('off')
+    expect(relayLaunches).toBe(2)
+  })
+
+  it('ignores a listening message from a stopped gateway after phone access is turned off', async () => {
+    await service.start('ws://127.0.0.1:1/?token=t')
+    await service.setRelay('8.159.153.95', 51820)
+    await service.setEnabled(true)
+    await until(() => (service.status().state === 'running' ? true : undefined))
+    await until(() => (relayLaunches === 1 ? true : undefined))
+    const old = gateways[0]!
+    await service.setEnabled(false)
+    const launchesBefore = relayLaunches
+    old({ type: 'listening', port: 7820 })
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(service.status()).toMatchObject({ state: 'off', error: null, relay: { state: 'off' } })
+    expect(relayLaunches).toBe(launchesBefore)
   })
 
   // A gateway launcher whose links record every stop, so a test can see each forked child stopped.

@@ -348,18 +348,32 @@ function RelayForm({ relay, onStatus, onDone }: { relay: MobileRelay | null; onS
   )
 }
 
+// The server script is built from the relay's server, port and bandwidth. Saving only the bandwidth
+// leaves server and port as they were, so the key has to include it for the panel to read the script again.
+export function relaySetupKey(relay: Pick<MobileRelay, 'server' | 'port' | 'bandwidth'> | null): string | null {
+  return relay ? JSON.stringify([relay.server, relay.port, relay.bandwidth ?? null]) : null
+}
+
+// Applies the setup only while `current` still names the relay that asked for it, so a slow answer
+// for an older server, port or bandwidth never replaces the newer script.
+export async function loadRelaySetup(rpc: RpcConnection, current: () => string | null, apply: (setup: MobileRelaySetup) => void): Promise<void> {
+  const key = current()
+  if (!key) return
+  const setup = await rpc.call('mobile.relaySetup', {})
+  if (current() === key) apply(setup)
+}
+
 function RelayPanel({ relay, onStatus }: { relay: MobileRelay | null; onStatus: (status: MobileStatus | null) => void }) {
   const [editing, setEditing] = useState(false)
   const [setup, setSetup] = useState<MobileRelaySetup | null>(null)
   const [showConfig, setShowConfig] = useState(false)
-  const server = relay?.server
-  const port = relay?.port
+  const setupKey = relaySetupKey(relay)
   useEffect(() => {
-    if (!server) return
+    if (!setupKey) return
     let live = true
-    void perform((rpc) => rpc.call('mobile.relaySetup', {})).then((next) => { if (live) setSetup(next) })
+    void perform((rpc) => loadRelaySetup(rpc, () => (live ? setupKey : null), setSetup))
     return () => { live = false }
-  }, [server, port])
+  }, [setupKey])
   if (!relay || editing) return <div className="mobile-relay"><RelayForm relay={relay} onStatus={onStatus} onDone={() => setEditing(false)} /></div>
   const stop = async () => {
     const confirmed = await askConfirm({ message: t('MobileSettings.relayRemoveConfirm'), confirm: t('MobileSettings.relayRemove'), danger: true })

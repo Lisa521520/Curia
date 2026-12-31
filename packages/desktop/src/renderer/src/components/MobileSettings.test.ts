@@ -2,10 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { createRpcClient, type MobilePairing, type MobileStatus, type RpcConnection } from '@antumi/protocol'
+import { createRpcClient, type MobilePairing, type MobileRelay, type MobileRelaySetup, type MobileStatus, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
-import { createPairingActions, followMobileStatus, MobilePairingView, MobileSettings, MobileSettingsView, readMobileStatus, type MobileStatusState } from './MobileSettings'
+import { createPairingActions, followMobileStatus, loadRelaySetup, MobilePairingView, MobileSettings, MobileSettingsView, readMobileStatus, relaySetupKey, type MobileStatusState } from './MobileSettings'
 
 // Read the live store when rendering on the server, as the other component tests do.
 vi.mock('zustand', async (original) => {
@@ -30,7 +30,7 @@ const status: MobileStatus = {
   bridge: null
 }
 
-type Answer = { result: MobileStatus } | { error: string }
+type Answer<T = MobileStatus> = { result: T } | { error: string }
 
 function mobileRpc(answer: () => Answer): RpcConnection {
   const client = createRpcClient((raw) => {
@@ -45,14 +45,14 @@ function mobileRpc(answer: () => Answer): RpcConnection {
 type RpcCall = { id: number; method: string; params: unknown }
 
 // Replies stay pending until the test answers them, like a slow core.
-function pendingMobileRpc() {
+function pendingMobileRpc<T = MobileStatus>() {
   const calls: RpcCall[] = []
   const client = createRpcClient((raw) => {
     const call: RpcCall = JSON.parse(raw)
     calls.push(call)
   })
   const rpc: RpcConnection = { ...client, features: ['mobile'], close() {}, closed: Promise.resolve() }
-  const respond = (index: number, reply: Answer) => {
+  const respond = (index: number, reply: Answer<T>) => {
     const call = calls[index]
     if (!call) throw new Error(`no RPC at index ${index}`)
     if ('error' in reply) client.receive(JSON.stringify({ jsonrpc: '2.0', id: call.id, error: { code: -32000, message: reply.error } }))
@@ -263,5 +263,63 @@ describe('phone pairing confirmation', () => {
     respond(1, { result: status })
     await retry
     expect(actions.busy()).toBe(false)
+  })
+})
+
+const relay = (bandwidth: number | null): MobileRelay => ({
+  server: '8.159.153.95', port: 51820, address: '10.77.0.2', state: 'connected', error: null, handshakeAt: null, bandwidth
+})
+
+// Stands for what core builds in relay-config.ts: the tc shaping appears only with a bandwidth.
+const relaySetup = (bandwidth: number | null): MobileRelaySetup => ({
+  serverScript: bandwidth === null
+    ? 'cat > /etc/wireguard/wg-antumi.conf <<\'EOF\'\n[Interface]\nEOF'
+    : `cat > /etc/wireguard/wg-antumi.conf <<'EOF'\n# tc qdisc replace dev %i root handle 1: htb rate ${bandwidth * 930}kbit\nEOF`,
+  phoneConfig: '[Interface]\nAddress = 10.77.0.1/32'
+})
+
+describe('relay server script refresh', () => {
+  it('reads the script again when only the bandwidth changes, and shows the new one', async () => {
+    const before = relay(null)
+    const after = relay(20)
+    // What the form saves when only the bandwidth was edited: server and port stay the same.
+    expect(after.server).toBe(before.server)
+    expect(after.port).toBe(before.port)
+    expect(relaySetupKey(after)).not.toBe(relaySetupKey(before))
+    // A status update that changes nothing the script is built from must not ask again.
+    const statusOnly = { ...after, state: 'failed', error: 'exited', handshakeAt: 5 }
+    expect(relaySetupKey(statusOnly)).toBe(relaySetupKey(after))
+
+    const { rpc, calls, respond } = pendingMobileRpc<MobileRelaySetup>()
+    const shown: MobileRelaySetup[] = []
+    const firstKey = relaySetupKey(before)
+    void loadRelaySetup(rpc, () => firstKey, (setup) => shown.push(setup))
+    expect(calls.map((call) => call.method)).toEqual(['mobile.relaySetup'])
+    respond(0, { result: relaySetup(null) })
+    await vi.waitFor(() => expect(shown).toHaveLength(1))
+    expect(shown[0]!.serverScript).not.toContain('tc qdisc')
+
+    const nextKey = relaySetupKey(after)
+    void loadRelaySetup(rpc, () => nextKey, (setup) => shown.push(setup))
+    expect(calls.map((call) => call.method)).toEqual(['mobile.relaySetup', 'mobile.relaySetup'])
+    respond(1, { result: relaySetup(20) })
+    await vi.waitFor(() => expect(shown).toHaveLength(2))
+    expect(shown[1]!.serverScript).toContain('tc qdisc')
+    expect(shown[1]!.serverScript).toContain('18600kbit')
+  })
+
+  it('drops a slow answer for a relay setting that has since changed', async () => {
+    const { rpc, calls, respond } = pendingMobileRpc<MobileRelaySetup>()
+    const shown: MobileRelaySetup[] = []
+    let current = relaySetupKey(relay(null))
+    // The first script is still on its way when the user saves a bandwidth.
+    const first = loadRelaySetup(rpc, () => current, (setup) => shown.push(setup))
+    current = relaySetupKey(relay(20))
+    const second = loadRelaySetup(rpc, () => current, (setup) => shown.push(setup))
+    expect(calls).toHaveLength(2)
+    respond(0, { result: relaySetup(null) })
+    respond(1, { result: relaySetup(20) })
+    await Promise.all([first, second])
+    expect(shown).toEqual([relaySetup(20)])
   })
 })
