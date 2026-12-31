@@ -198,6 +198,28 @@ describe('reusable agent roles and delegated work', () => {
     })
   })
 
+  it('refuses to save a profile whose skills share a name, and keeps every valid pick', () => {
+    const before = profiles.list()
+    const conflict = expect.objectContaining({ reason: 'skills-name-conflict' })
+    // A bundle names each skill by its own name: the save fails where the user can fix it, not at
+    // every start with the profile's whole skill set dropped.
+    expect(() => profiles.save({ name: 'Notes reader', agent: 'claude', capability: 'develop',
+      skills: [{ repo: 'a', skill: 'notes' }, { repo: 'b', skill: 'notes' }] })).toThrow(conflict)
+    expect(() => profiles.save({ name: 'Notes reader', agent: 'claude', capability: 'develop',
+      skills: [{ repo: 'a', skill: 'notes' }, { repo: 'a', skill: 'notes' }] })).toThrow(conflict)
+    expect(() => profiles.save({ ...reviewer, skills: [{ repo: 'a', skill: 'notes' }, { repo: 'b', skill: 'notes' }] }, reviewer.id)).toThrow(conflict)
+    expect(profiles.list()).toEqual(before)
+    expect(profiles.saved(reviewer.id)?.skills).toBeNull()
+    // Different names within one profile — even from the same repository — and the same name on
+    // separate profiles are both fine.
+    const saved = profiles.save({ name: 'Notes reader', agent: 'claude', capability: 'develop',
+      skills: [{ repo: 'a', skill: 'notes' }, { repo: 'a', skill: 'review' }] })
+    expect(saved.skills).toEqual([{ repo: 'a', skill: 'notes' }, { repo: 'a', skill: 'review' }])
+    const other = profiles.save({ name: 'Other reader', agent: 'claude', capability: 'develop', skills: [{ repo: 'b', skill: 'notes' }] })
+    expect(other.skills).toEqual([{ repo: 'b', skill: 'notes' }])
+    expect(profiles.save({ ...saved, skills: [{ repo: 'b', skill: 'review' }] }, saved.id).skills).toEqual([{ repo: 'b', skill: 'review' }])
+  })
+
   it('freezes role configuration, isolates history, hides the child and returns the result once', async () => {
     await chats.send(parentId, 'Implement a feature')
     const call = await profiles.dispatch(parentId, reviewer.id, 'Review the changed files', 'review-1')

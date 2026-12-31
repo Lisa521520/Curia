@@ -105,6 +105,11 @@ export class AgentProfileService {
   }
   save(fields: AgentProfileFields, id?: string): AgentProfile {
     if (this.list().some((profile) => profile.id !== id && profile.name.toLocaleLowerCase() === fields.name.trim().toLocaleLowerCase())) throw new Rejection('profile-name-taken', '已有同名智能体')
+    // A bundle holds a skill under its own name, so two skills of one name would make every start
+    // drop the profile's whole skill set; refuse the save where the user can still fix the picks.
+    const skills = fields.skills ?? []
+    const repeated = [...new Set(skills.map((ref) => ref.skill))].filter((name) => skills.filter((ref) => ref.skill === name).length > 1)
+    if (repeated.length) throw new Rejection('skills-name-conflict', repeated.map((name) => `${name}（${[...new Set(skills.filter((ref) => ref.skill === name).map((ref) => ref.repo))].join('、')}）`).join('；'))
     for (const target of fields.callableProfiles ?? []) {
       if (target === id) throw new Rejection('profile-self-call', '不能调用自己')
       this.get(target)
