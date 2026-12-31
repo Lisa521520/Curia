@@ -91,7 +91,9 @@ export function TaskBoard() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const closeFilters = useCallback(() => setFiltersOpen(false), [])
   const menuTask = menu ? tasks[menu.id] : undefined
-  const narrowed = filter.query.trim() !== '' || filter.project !== null || filter.agent !== null
+  // A status picked in the nav narrows the view as well: an empty list for one status asks for
+  // another status, while an empty "all" still means there are no tasks.
+  const narrowed = filter.query.trim() !== '' || filter.project !== null || filter.agent !== null || category !== 'all'
   const waiting = connection === 'connecting' || connection === 'waiting-for-core'
   const emptyMessage = t(boardEmptyMessage(connection, narrowed))
   const waitingEmpty = waiting && shownTotal === 0
@@ -214,7 +216,7 @@ export function TaskBoard() {
             <TaskDependencies columns={shownColumns}>
               <div className="task-board-columns" data-single={shownColumns.length === 1 || undefined}>
                 {shownColumns.map((column) => (
-                  <Column key={column.status} column={column} narrowed={narrowed || category !== 'all'}>
+                  <Column key={column.status} column={column} narrowed={narrowed}>
                     {column.tasks.map((task) => renderTask(task, 'card'))}
                   </Column>
                 ))}

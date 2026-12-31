@@ -9,16 +9,58 @@ import { discussionDraftKey, discussionDrafts, type DiscussionMentionPick } from
 import { discussionModelId } from './discussion-model-identity'
 
 // Each open group chat's posts, by discussion id: fetched when its page opens, kept up by
-// discussions.posts after. A discussion not fetched yet has no entry, so a post or two arriving
+// discussions.posts after. A chat nobody has opened yet has no entry, so a post or two arriving
 // for it is not mistaken for all of them.
 export const useDiscussionPosts = create<Record<string, DiscussionPost[]>>()(() => ({}))
 
+// How the first read of a group chat's posts is going, by discussion id; no entry means it has
+// not been asked for yet. A read keeps its attempt so an answer for a superseded read is ignored.
+export type DiscussionPostsLoad = 'loading' | 'failed' | 'loaded'
+export type DiscussionPostLoad = { status: DiscussionPostsLoad; attempt: number }
+export type DiscussionPostLoads = Readonly<Record<string, DiscussionPostLoad>>
+export const useDiscussionPostLoads = create<DiscussionPostLoads>()(() => ({}))
+
+type DiscussionPostLoadAction =
+  | { kind: 'start'; id: string; attempt: number }
+  | { kind: 'settled'; id: string; attempt: number; loaded: boolean }
+  | { kind: 'received'; id: string }
+  | { kind: 'forget'; id: string }
+
+// Only the newest read may settle a chat. A push that arrives while its read is loading or after
+// that read failed ends the wait; the read's own answer still merges in if it lands afterwards.
+export function discussionPostLoads(state: DiscussionPostLoads, action: DiscussionPostLoadAction): DiscussionPostLoads {
+  const current = state[action.id]
+  if (action.kind === 'forget') {
+    if (!current) return state
+    const { [action.id]: _gone, ...rest } = state
+    return rest
+  }
+  if (action.kind === 'start') return { ...state, [action.id]: { status: 'loading', attempt: action.attempt } }
+  if (action.kind === 'received') {
+    if (!current || current.status === 'loaded') return state
+    return { ...state, [action.id]: { status: 'loaded', attempt: current.attempt } }
+  }
+  if (!current || current.attempt !== action.attempt || current.status !== 'loading') return state
+  return { ...state, [action.id]: { status: action.loaded ? 'loaded' : 'failed', attempt: action.attempt } }
+}
+
+// What the transcript shows: posts once there are any, a readable failure when the read failed,
+// and loading until then.
+export function discussionPostsBody(posts: readonly DiscussionPost[] | undefined, load: DiscussionPostLoad | undefined): 'posts' | 'loading' | 'failed' {
+  if (posts !== undefined) return 'posts'
+  return load?.status === 'failed' ? 'failed' : 'loading'
+}
+
 export function receiveDiscussionPosts(discussionId: string, posts: readonly DiscussionPost[]): void {
-  useDiscussionPosts.setState((all) => {
-    const known = all[discussionId]
-    if (!known) return all
-    return { ...all, [discussionId]: mergePosts(known, posts) }
-  })
+  const known = useDiscussionPosts.getState()[discussionId]
+  const load = useDiscussionPostLoads.getState()[discussionId]
+  // A push for a chat nobody has opened is not its whole history; a read that failed or is still
+  // loading has no entry to merge into yet, so its push must not be dropped.
+  if (!known && !load) return
+  useDiscussionPosts.setState((all) => ({ ...all, [discussionId]: mergePosts(all[discussionId] ?? [], posts) }))
+  if (load && load.status !== 'loaded') {
+    useDiscussionPostLoads.setState((state) => discussionPostLoads(state, { kind: 'received', id: discussionId }))
+  }
 }
 
 // Newer revisions replace older ones by id; the list stays in sequence order.
@@ -36,12 +78,26 @@ export function forgetDiscussionPosts(discussionId: string): void {
     const { [discussionId]: _gone, ...rest } = all
     return rest
   }, true)
+  useDiscussionPostLoads.setState((state) => discussionPostLoads(state, { kind: 'forget', id: discussionId }), true)
 }
 
+let postLoadAttempt = 0
+
 export async function loadDiscussionPosts(discussionId: string): Promise<void> {
+  if (useDiscussionPostLoads.getState()[discussionId]?.status === 'loading') return
+  const attempt = ++postLoadAttempt
+  useDiscussionPostLoads.setState((state) => discussionPostLoads(state, { kind: 'start', id: discussionId, attempt }))
   const posts = await perform((rpc) => rpc.call('discussions.posts', { id: discussionId }))
+  // An answer for a superseded read, or for a chat forgotten while asking, changes nothing.
+  const current = useDiscussionPostLoads.getState()[discussionId]
+  if (current?.attempt !== attempt) return
+  if (!posts) {
+    useDiscussionPostLoads.setState((state) => discussionPostLoads(state, { kind: 'settled', id: discussionId, attempt, loaded: false }))
+    return
+  }
   // What arrived while asking is newer than the answer, or the same.
-  if (posts) useDiscussionPosts.setState((all) => ({ ...all, [discussionId]: mergePosts(posts, all[discussionId] ?? []) }))
+  useDiscussionPosts.setState((all) => ({ ...all, [discussionId]: mergePosts(posts, all[discussionId] ?? []) }))
+  useDiscussionPostLoads.setState((state) => discussionPostLoads(state, { kind: 'settled', id: discussionId, attempt, loaded: true }))
 }
 
 export function createDiscussion(fields: DiscussionCreate): Promise<Discussion | null> {

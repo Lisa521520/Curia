@@ -141,3 +141,36 @@ describe('connection-aware board states', () => {
     expect(html).not.toContain('aria-busy')
   })
 })
+
+describe('list empty state for a picked status', () => {
+  it('asks for another status when the picked one has no tasks, instead of saying there are none', () => {
+    useCore.setState({
+      connection: 'connected', rpc: rpcWith(),
+      tasks: { [cachedTask.id]: cachedTask }, conversations: { [cachedTaskChat.id]: cachedTaskChat }
+    })
+    useBoardFilter.setState({ category: 'pending', view: 'list' })
+    const html = renderBoard()
+    expect(html).toContain(t('DependencyPicker.noMatchingTasks'))
+    expect(html).not.toContain(t('TaskBoard.noTasks'))
+    expect(html).not.toContain(cachedTask.title)
+  })
+
+  it('keeps the no-tasks message when all statuses are shown and there are none', () => {
+    useCore.setState({ connection: 'connected', rpc: rpcWith(), tasks: {}, conversations: {} })
+    useBoardFilter.setState({ category: 'all', view: 'list' })
+    const html = renderBoard()
+    expect(html).toContain(t('TaskBoard.noTasks'))
+    expect(html).not.toContain(t('DependencyPicker.noMatchingTasks'))
+  })
+
+  it('keeps the picked column empty message in the board view', () => {
+    useCore.setState({
+      connection: 'connected', rpc: rpcWith(),
+      tasks: { [cachedTask.id]: cachedTask }, conversations: { [cachedTaskChat.id]: cachedTaskChat }
+    })
+    useBoardFilter.setState({ category: 'pending', view: 'board' })
+    const html = renderBoard()
+    expect(html).toContain(t('DependencyPicker.noMatchingTasks'))
+    expect(html).not.toContain(t('TaskBoard.noTasks'))
+  })
+})

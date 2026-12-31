@@ -15,7 +15,7 @@ import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPermissionMode, type DiscussionPost } from '@antumi/protocol'
 import { openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
-import { archiveDiscussion, confirmDiscussionAccess, controlDiscussion, discussionMentionParts, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, setDiscussionPermission, useDiscussionPosts } from '../discussions'
+import { archiveDiscussion, confirmDiscussionAccess, controlDiscussion, discussionMentionParts, discussionPostsBody, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, setDiscussionPermission, useDiscussionPostLoads, useDiscussionPosts } from '../discussions'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { ChatMarkdown } from './ChatMarkdown'
@@ -503,6 +503,7 @@ export function DiscussionView({ id }: { id: string }) {
   const [switchingPermission, setSwitchingPermission] = useState(false)
   const switching = useRef(false)
   const posts = useDiscussionPosts((all) => all[id])
+  const postLoad = useDiscussionPostLoads((all) => all[id])
   // The pending post is just a typing indicator; only the answer itself is new content.
   const fresh = useFreshEntries(id, (posts ?? []).filter((post) => post.state !== 'pending').map((post) => post.id), posts !== undefined)
   const width = usePreferences((s) => s.chatWidth)
@@ -545,7 +546,8 @@ export function DiscussionView({ id }: { id: string }) {
   const find = useChatFindState(id)
   const findOpened = useCallback(() => { follow.current.pause() }, [])
 
-  useEffect(() => { if (!posts) void loadDiscussionPosts(id) }, [id, posts])
+  // A failed read waits for the retry button or a push instead of asking again on every render.
+  useEffect(() => { if (posts === undefined && postLoad === undefined) void loadDiscussionPosts(id) }, [id, posts, postLoad])
   // Follows new posts while the user is at the bottom; leaves them be once they scroll up.
   useLayoutEffect(() => {
     const element = list.current
@@ -555,6 +557,7 @@ export function DiscussionView({ id }: { id: string }) {
   }, [posts, find.open])
 
   if (!discussion) return null
+  const postsBody = discussionPostsBody(posts, postLoad)
   const { ids: mentions, ambiguous } = discussionRecipients(asTopic ? '' : text, discussion.members, mentionPicks)
   const busyNamed = discussion.members.filter((member) => mentions.includes(member.id) && member.status !== 'idle')
   const topicBlocked = checkNewDiscussionTopic(discussion) !== null
@@ -664,7 +667,16 @@ export function DiscussionView({ id }: { id: string }) {
             onScroll={(event) => follow.current.observe(event.currentTarget, find.open)}
           >
             <UserPost text={discussion.topic} markdown images={discussion.images} files={discussion.files} />
-            {posts ? review ? <ReviewRounds discussion={discussion} posts={posts} fresh={fresh} /> : research ? <ResearchRounds discussion={discussion} posts={posts} fresh={fresh} /> : <Rounds discussion={discussion} posts={posts} fresh={fresh} /> : <p className="muted">{tr('DiscussionView.loadingPosts', { value1: <Spinner /> })}</p>}
+            {postsBody === 'posts' && posts ? (
+              review ? <ReviewRounds discussion={discussion} posts={posts} fresh={fresh} /> : research ? <ResearchRounds discussion={discussion} posts={posts} fresh={fresh} /> : <Rounds discussion={discussion} posts={posts} fresh={fresh} />
+            ) : postsBody === 'failed' ? (
+              <div className="chat-notice chat-initial-error" data-level="error" role="alert">
+                <span>{t('ConversationChat.chatHistoryLoadFailed')}</span>
+                <button type="button" className="button ghost" onClick={() => void loadDiscussionPosts(id)}>{t('Common.retry')}</button>
+              </div>
+            ) : (
+              <p className="muted">{tr('DiscussionView.loadingPosts', { value1: <Spinner /> })}</p>
+            )}
           </div>
           <div className="chat-dock">
             {!archived && <DiscussionRequests discussion={discussion} />}
