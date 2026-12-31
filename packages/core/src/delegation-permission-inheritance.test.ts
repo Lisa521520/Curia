@@ -95,6 +95,9 @@ describe('delegation inherits the calling conversation\'s permission mode', () =
   let ready: ReadyAgent[]
   let parentId: string
   const waitFor = async (check: () => boolean) => { await expect.poll(check, { timeout: process.platform === 'win32' ? 15_000 : 5000 }).toBe(true) }
+  // The setup builds several stores and a fresh database; a hosted Windows runner can be slow
+  // enough that the default 30s hook timeout trips even though the tests themselves finish in
+  // seconds. Give this one heavy hook room without changing the test behavior.
   beforeEach(async () => {
     root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'antumi-inherit-')))
     const db = path.join(root, 'antumi.db')
@@ -125,7 +128,7 @@ describe('delegation inherits the calling conversation\'s permission mode', () =
     }
     const repo = path.join(root, 'project'); mkdirSync(repo)
     parentId = (await chats.create('claude', [repo], true, { permissionMode: 'ask' })).id
-  })
+  }, 90_000)
   afterEach(async () => {
     await delivery.close(); await profiles.close(); turns.close(); projects.close(); conversations.close(); tasks.close()
     rmSync(root, { recursive: true, force: true })
