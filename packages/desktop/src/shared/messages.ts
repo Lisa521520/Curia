@@ -10774,4 +10774,5 @@ export const MESSAGES = {
   "SettingsPage.closeBehaviorSaveFailed": {"zh": "修改关闭窗口时的行为失败，请重试。", "en": "Could not change what happens when the window closes. Try again."},
   "ChatImages.imageUnavailable": {"zh": "图片不可用", "en": "Image unavailable"},
   "FileEditor.fileChangedOnDiskKeepingYourText": {"zh": "文件已在磁盘上更改，仍显示你之前的文本。", "en": "The file changed on disk. Showing your previous text."},
+  "BrowserDownloads.syncing": {"zh": "正在同步", "en": "Syncing"},
 } as const

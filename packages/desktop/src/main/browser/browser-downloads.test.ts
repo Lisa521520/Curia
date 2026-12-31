@@ -46,9 +46,12 @@ describe('browser downloads', () => {
     const id = downloads.list()[0]!.id
     item.received = 40; item.emit('updated', {}, 'progressing')
     expect(downloads.list()[0]).toMatchObject({ receivedBytes: 40, totalBytes: 100, state: 'progressing', finishedAt: null })
+    expect(downloads.list()[0]?.syncing).toBeUndefined()
     await expect(downloads.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-incomplete' })
     item.received = 100; writeFileSync(item.savePath, 'downloaded'); item.emit('done', {}, 'completed')
     expect(events.at(-1)?.[0]).toMatchObject({ state: 'completed', receivedBytes: 100 })
+    // No mirror: a completed download is finished at once, with nothing to sync.
+    expect(downloads.list()[0]?.syncing).toBeUndefined()
     expect(existsSync(item.savePath)).toBe(true)
     expect(await downloads.completedPath(id)).toBe(item.savePath)
     rmSync(item.savePath)
@@ -68,20 +71,44 @@ describe('browser downloads', () => {
     const id = remote.list()[0]!.id
     item.received = 100; writeFileSync(item.savePath, 'downloaded'); item.emit('done', {}, 'completed')
     expect(mirrored).toEqual([item.savePath])
-    expect(remote.list()[0]).toMatchObject({ state: 'progressing', finishedAt: null })
+    expect(remote.list()[0]).toMatchObject({ state: 'progressing', finishedAt: null, syncing: true })
+    expect(events.at(-1)?.[0]).toMatchObject({ state: 'progressing', finishedAt: null, syncing: true })
+    // Nothing is left to cancel while the copy runs, and the file is not openable until it lands.
+    const refusal = (() => { try { remote.cancel(id); return null } catch (error) { return error } })()
+    expect(refusal).toMatchObject({ name: 'HostError', reason: 'browser-download-syncing', message: '文件已下载完成，正在同步到电脑' })
+    await expect(remote.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-incomplete' })
     release('/home/dev/.antumi/downloads/x/report.csv')
     await vi.waitFor(() => expect(remote.list()[0]).toMatchObject({ state: 'completed', path: '/home/dev/.antumi/downloads/x/report.csv' }))
+    expect(remote.list()[0]?.syncing).toBeUndefined()
+    expect(() => remote.cancel(id)).toThrow('下载已经结束')
     // Opened here from the copy here.
     expect(await remote.completedPath(id)).toBe(item.savePath)
 
     const failed = new Download()
     remote.start(failed, tab)
     failed.received = 100; writeFileSync(failed.savePath, 'x'); failed.emit('done', {}, 'completed')
+    expect(remote.list()[0]).toMatchObject({ state: 'progressing', finishedAt: null, syncing: true })
     release(null)
     await vi.waitFor(() => expect(remote.list()[0]).toMatchObject({ state: 'interrupted' }))
+    expect(remote.list()[0]?.syncing).toBeUndefined()
+    expect(remote.list()[0]?.finishedAt).not.toBeNull()
     // The complete file stays here even though it could not be put where core reads it.
     expect(existsSync(failed.savePath)).toBe(true)
     expect(readFileSync(failed.savePath, 'utf8')).toBe('x')
+    remote.dispose()
+  })
+
+  it('clears syncing and interrupts when the copy to the server fails', async () => {
+    const remote = new BrowserDownloads(directory, (records) => events.push(records), () => Promise.reject(new Error('offline')))
+    const item = new Download()
+    remote.start(item, tab)
+    item.received = 100; writeFileSync(item.savePath, 'downloaded'); item.emit('done', {}, 'completed')
+    expect(remote.list()[0]).toMatchObject({ state: 'progressing', finishedAt: null, syncing: true })
+    await vi.waitFor(() => expect(remote.list()[0]).toMatchObject({ state: 'interrupted' }))
+    expect(remote.list()[0]?.syncing).toBeUndefined()
+    expect(remote.list()[0]?.finishedAt).not.toBeNull()
+    // The complete file stays here even though it could not be put where core reads it.
+    expect(existsSync(item.savePath)).toBe(true)
     remote.dispose()
   })
 

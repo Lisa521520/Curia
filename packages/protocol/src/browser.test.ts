@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
-import { browserHostOf, describeBrowserPage, describeClosedTab, isLocalHost, normalizeBrowserUrl, parseBrowserPage, parseClosedTab } from './browser'
+import { BrowserDownload, browserHostOf, describeBrowserPage, describeClosedTab, isLocalHost, normalizeBrowserUrl, parseBrowserPage, parseClosedTab } from './browser'
 import { browserToolKind, imageMarker, isAntumiRequest, isBrowserTool, isPreviewImage, isPreviewTool, antumiToolName, takeImageMarkers, toolImagePath } from './chat'
 import { McpServerName } from './mcp'
 import { isTerminalRunTool } from './terminal'
@@ -114,5 +114,23 @@ describe('browser page text', () => {
   it('reads a closed tab back, and nothing else as one', () => {
     expect(parseClosedTab(describeClosedTab(tab.id))).toBe(tab.id)
     expect(parseClosedTab(describeBrowserPage(tab, null))).toBeNull()
+  })
+})
+
+describe('browser downloads', () => {
+  const record = {
+    id: '8a0b5f7c-5b0e-4e8d-9d1e-0c1c2b3a4d5e', tabId: '8a0b5f7c-5b0e-4e8d-9d1e-0c1c2b3a4d5e', conversationId: null,
+    url: 'https://example.com/report.csv', filename: 'report.csv', path: '/downloads/report.csv',
+    receivedBytes: 100, totalBytes: 100, state: 'progressing' as const, paused: false, startedAt: 1, finishedAt: null
+  }
+
+  it('carries the optional syncing flag while a finished download is copied to the server, and accepts records without it', () => {
+    // An older app or a local download sends no flag: it reads as not syncing.
+    expect(BrowserDownload.parse(record).syncing).toBeUndefined()
+    expect(BrowserDownload.parse({ ...record, syncing: false }).syncing).toBe(false)
+    const syncing = { ...record, syncing: true }
+    expect(BrowserDownload.parse(syncing)).toMatchObject({ syncing: true, state: 'progressing', finishedAt: null })
+    // The flag survives the JSON wire an app and core talk over.
+    expect(BrowserDownload.parse(JSON.parse(JSON.stringify(syncing)))).toMatchObject({ syncing: true, state: 'progressing', finishedAt: null })
   })
 })

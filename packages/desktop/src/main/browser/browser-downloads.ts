@@ -75,12 +75,16 @@ export class BrowserDownloads {
       // or partial file that would look whole under its final name.
       if (state !== 'completed') void rm(record.path, { force: true }).catch(() => {})
       const finish = (final: BrowserDownload['state']) => {
+        delete record.syncing
         record.state = final; record.finishedAt = Date.now()
         this.publish()
       }
       if (state !== 'completed' || !this.mirror) return finish(state)
       // Completed only once it is where core reads it: an agent told so reads it at once.
       const local = record.path
+      // The bytes are here; the record says what the wait is for until the copy lands.
+      record.syncing = true
+      this.publish()
       void this.mirror(local).catch(() => null).then((there) => {
         if (there) {
           this.localPaths.set(record.id, local)
@@ -95,6 +99,9 @@ export class BrowserDownloads {
   cancel(id: string): void {
     const record = this.get(id)
     const item = this.items.get(id)
+    // The bytes are already here and the item is gone: while the copy runs there is nothing left
+    // to cancel, so say what is happening rather than that the download has ended.
+    if (record.syncing) throw new HostError('browser-download-syncing', '文件已下载完成，正在同步到电脑')
     if (record.finishedAt !== null || !item) throw new HostError('browser-download-finished', '下载已经结束')
     item.cancel()
   }

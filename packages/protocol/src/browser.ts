@@ -50,7 +50,10 @@ export const BrowserDownload = z.object({
   url: z.string(), filename: z.string(), path: z.string(),
   receivedBytes: z.number().nonnegative(), totalBytes: z.number().nonnegative(),
   state: z.enum(['progressing', 'completed', 'cancelled', 'interrupted']), paused: z.boolean(),
-  startedAt: z.number(), finishedAt: z.number().nullable()
+  startedAt: z.number(), finishedAt: z.number().nullable(),
+  // All bytes are here but the file is still being copied where core reads it (a remote backend),
+  // so the record stays progressing with no finishedAt until that copy lands. Absent otherwise.
+  syncing: z.boolean().optional()
 })
 export type BrowserDownload = z.infer<typeof BrowserDownload>
 export const BrowserDownloadAction = z.enum(['cancel', 'open', 'reveal'])

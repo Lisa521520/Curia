@@ -114,6 +114,58 @@ describe('what the downloads panel shows', () => {
   })
 })
 
+describe('download states in the panel', () => {
+  const renderList = (...downloads: BrowserDownload[]) => renderPanel({ downloads, status: 'ready', error: null })
+
+  it('shows a finished download that is syncing as syncing, without cancel, progress or finished-file actions', () => {
+    const html = renderList(download({ state: 'progressing', finishedAt: null, syncing: true, receivedBytes: 20, totalBytes: 20 }))
+    expect(html).toContain(t('BrowserDownloads.syncing'))
+    expect(html).not.toContain(t('BrowserDownloads.downloading'))
+    expect(html).not.toContain(t('Common.cancel'))
+    expect(html).not.toContain('<progress')
+    expect(html).not.toContain('100%')
+    expect(html).not.toContain(t('ChatBrowserCard.open'))
+    expect(html).not.toContain(t('BrowserDownloads.reveal'))
+  })
+
+  it('keeps a running download as downloading with cancel and progress, and takes an absent or false flag as not syncing', () => {
+    for (const entry of [download(), download({ syncing: false })]) {
+      const html = renderList(entry)
+      expect(html).toContain(t('BrowserDownloads.downloading'))
+      expect(html).toContain(t('Common.cancel'))
+      expect(html).toContain('<progress')
+      expect(html).toContain('50%')
+      expect(html).not.toContain(t('BrowserDownloads.syncing'))
+    }
+  })
+
+  it('keeps completed, cancelled, interrupted and paused rows as they were', () => {
+    const completed = renderList(download({ state: 'completed', finishedAt: 2, receivedBytes: 20 }))
+    expect(completed).toContain(t('BrowserDownloads.completed'))
+    expect(completed).toContain(t('ChatBrowserCard.open'))
+    expect(completed).toContain(t('BrowserDownloads.reveal'))
+    expect(completed).not.toContain(t('Common.cancel'))
+    expect(completed).not.toContain('<progress')
+
+    // “已取消” contains the cancel button's text, so the settled rows are checked for buttons at all.
+    const cancelled = renderList(download({ state: 'cancelled', finishedAt: 2 }))
+    expect(cancelled).toContain(t('BrowserDownloads.cancelled'))
+    expect(cancelled).not.toContain('<button')
+    expect(cancelled).not.toContain('<progress')
+
+    const interrupted = renderList(download({ state: 'interrupted', finishedAt: 2 }))
+    expect(interrupted).toContain(t('BrowserDownloads.interrupted'))
+    expect(interrupted).not.toContain('<button')
+    expect(interrupted).not.toContain('<progress')
+
+    const paused = renderList(download({ paused: true }))
+    expect(paused).toContain(t('BrowserDownloads.paused'))
+    expect(paused).not.toContain(t('BrowserDownloads.downloading'))
+    expect(paused).toContain(t('Common.cancel'))
+    expect(paused).toContain('<progress')
+  })
+})
+
 describe('reading downloads over RPC', () => {
   it('records a failed first read, shows error and retry, then lists downloads after retry', async () => {
     const backend = fakeRpc()
@@ -223,6 +275,28 @@ describe('reading downloads over RPC', () => {
     backend.answer(1, [fresh])
     await vi.waitFor(() => expect(browserDownloadsSnapshot().status).toBe('ready'))
     expect(browserDownloadsSnapshot().downloads).toEqual([fresh])
+    stop()
+  })
+
+  it('keeps the syncing flag from a downloadsChanged event and shows the finished state once it clears', () => {
+    const backend = fakeRpc()
+    const stop = connectBrowserDownloads(backend.rpc)
+    backend.changed([download({ syncing: true, receivedBytes: 20, totalBytes: 20 })])
+    expect(browserDownloadsSnapshot().downloads[0]?.syncing).toBe(true)
+    const syncing = renderPanel()
+    expect(syncing).toContain(t('BrowserDownloads.syncing'))
+    expect(syncing).not.toContain(t('Common.cancel'))
+    expect(syncing).not.toContain('<progress')
+
+    backend.changed([download({ state: 'completed', finishedAt: 2, receivedBytes: 20, totalBytes: 20 })])
+    const completed = renderPanel()
+    expect(completed).toContain(t('BrowserDownloads.completed'))
+    expect(completed).toContain(t('ChatBrowserCard.open'))
+
+    backend.changed([download({ state: 'interrupted', finishedAt: 2, receivedBytes: 20, totalBytes: 20 })])
+    const interrupted = renderPanel()
+    expect(interrupted).toContain(t('BrowserDownloads.interrupted'))
+    expect(interrupted).not.toContain(t('BrowserDownloads.syncing'))
     stop()
   })
 })

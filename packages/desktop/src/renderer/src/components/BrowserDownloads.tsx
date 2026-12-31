@@ -130,14 +130,16 @@ export function browserDownloadsBody(state: BrowserDownloadsSnapshot): BrowserDo
 
 function DownloadRow({ download }: { download: BrowserDownload }) {
   const [busy, setBusy] = useState(false)
-  const active = download.finishedAt === null
+  const syncing = download.syncing === true
+  // A syncing download has all its bytes here and nothing left to cancel, so it is no longer active.
+  const active = download.finishedAt === null && !syncing
   const percentage = download.totalBytes > 0 ? Math.min(100, Math.floor(download.receivedBytes / download.totalBytes * 100)) : null
   const action = async (action: 'open' | 'reveal' | 'cancel') => {
     setBusy(true)
     try { await perform((rpc) => rpc.call('browser.downloadAction', { id: download.id, action })) }
     finally { setBusy(false) }
   }
-  const state = download.paused ? t('BrowserDownloads.paused') : download.state === 'completed' ? t('BrowserDownloads.completed') : download.state === 'cancelled' ? t('BrowserDownloads.cancelled') : download.state === 'interrupted' ? t('BrowserDownloads.interrupted') : t('BrowserDownloads.downloading')
+  const state = syncing ? t('BrowserDownloads.syncing') : download.paused ? t('BrowserDownloads.paused') : download.state === 'completed' ? t('BrowserDownloads.completed') : download.state === 'cancelled' ? t('BrowserDownloads.cancelled') : download.state === 'interrupted' ? t('BrowserDownloads.interrupted') : t('BrowserDownloads.downloading')
   return <li className="browser-download-row">
     <div className="browser-download-heading"><span className="browser-download-name" title={download.path || download.filename}>{download.filename}</span><span className="muted">{state}</span></div>
     <div className="browser-download-meta"><span>{downloadSize(download.receivedBytes)}{download.totalBytes > 0 ? ` / ${downloadSize(download.totalBytes)}` : ''}{active && percentage !== null ? ` · ${percentage}%` : ''}</span>
