@@ -46,6 +46,27 @@ function progressOf(index: number, focus: number | null): number {
   return distance === 0 ? 1 : distance === 1 ? 0.7 : distance === 2 ? 0.4 : distance === 3 ? 0.2 : 0
 }
 
+// One tick is in the tab order at a time: the last focused turn, else the first one in view.
+export function railTabStop(tabStop: number | null, active: ReadonlySet<number>, count: number): number {
+  if (count <= 0) return 0
+  const last = count - 1
+  if (tabStop !== null) return Math.min(Math.max(tabStop, 0), last)
+  let first = last
+  for (const index of active) if (index >= 0 && index < count && index < first) first = index
+  return first
+}
+
+// Arrow keys walk the rail; Home and End reach its ends. Other keys stay with the browser.
+export function railTickTarget(key: string, index: number, count: number): number | null {
+  if (count <= 0) return null
+  const last = count - 1
+  if (key === 'ArrowDown') return Math.min(last, index + 1)
+  if (key === 'ArrowUp') return Math.max(0, index - 1)
+  if (key === 'Home') return 0
+  if (key === 'End') return last
+  return null
+}
+
 function loadBookmarks(conversationId: string): Set<string> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(BOOKMARKS_KEY + conversationId) ?? '[]')
@@ -79,15 +100,18 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
   const [railScrollTop, setRailScrollTop] = useState(0)
   const [cardHeight, setCardHeight] = useState(DEFAULT_CARD_HEIGHT)
   const [bookmarks, setBookmarks] = useState<Set<string>>(() => loadBookmarks(conversationId))
+  const [tabStop, setTabStop] = useState<number | null>(null)
   const root = useRef<HTMLElement>(null)
   const railList = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
+  const ticks = useRef<Array<HTMLButtonElement | null>>([])
   const scrub = useRef<Scrub | null>(null)
   const suppressClick = useRef(false)
 
   useEffect(() => {
     setBookmarks(loadBookmarks(conversationId))
     setRailScrollTop(0)
+    setTabStop(null)
   }, [conversationId])
 
   const readActive = useCallback(() => {
@@ -253,6 +277,7 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
 
   const focus = hovered
   const hoveredTurn = focus === null ? null : turns[focus] ?? null
+  const stop = railTabStop(tabStop, activeSet, turns.length)
   const tickScreenY = (index: number) => frame.top + index * PITCH + PITCH / 2 - railScrollTop
   const cardTop = focus === null ? 0 : Math.min(
     Math.max(4, tickScreenY(focus) - cardHeight / 2),
@@ -287,17 +312,27 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
           return (
             <button
               key={turn.key}
+              ref={(node) => { ticks.current[index] = node }}
               type="button"
               className="chat-rail-tick"
               aria-label={t('ConversationRail.jump', { value1: title })}
               aria-current={current ? 'true' : undefined}
               data-focus={focused ? 'true' : undefined}
               data-bookmarked={bookmarked ? 'true' : undefined}
+              tabIndex={index === stop ? 0 : -1}
               style={{ top: index * PITCH }}
               onPointerDown={(event) => beginScrub(event, index)}
-              onFocus={() => setHovered(index)}
+              onFocus={() => { setTabStop(index); setHovered(index) }}
               onBlur={(event) => {
                 if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) setHovered(null)
+              }}
+              onKeyDown={(event) => {
+                const target = railTickTarget(event.key, index, turns.length)
+                if (target === null) return
+                event.preventDefault()
+                setTabStop(target)
+                setHovered(target)
+                ticks.current[target]?.focus()
               }}
               onClick={() => {
                 if (suppressClick.current) {
@@ -323,6 +358,9 @@ export function ConversationRail({ conversationId, list, turns, onJump, hidden =
               className="chat-rail-bookmark"
               aria-label={bookmarks.has(hoveredTurn.key) ? t('ConversationRail.unbookmark') : t('ConversationRail.bookmark')}
               aria-pressed={bookmarks.has(hoveredTurn.key)}
+              onBlur={(event) => {
+                if (!(event.relatedTarget instanceof Node) || !root.current?.contains(event.relatedTarget)) setHovered(null)
+              }}
               onClick={(event) => { event.stopPropagation(); toggleBookmark(hoveredTurn.key) }}
             >
               <BookmarkIcon />
