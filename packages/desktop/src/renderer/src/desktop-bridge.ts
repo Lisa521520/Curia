@@ -291,8 +291,14 @@ export function canNotify(): boolean {
   return window.antumi?.notify !== undefined && window.antumi.setBadge !== undefined && window.antumi.onNotificationClick !== undefined
 }
 
-export function notify(notice: Notice): void {
-  void window.antumi?.notify?.(notice).catch(() => {})
+// True only when main reports the system notification was shown. A missing bridge, an IPC failure
+// or a notification main reports as failed all read as not delivered, so callers can retry.
+export async function notify(notice: Notice): Promise<boolean> {
+  try {
+    return (await window.antumi?.notify?.(notice)) === true
+  } catch {
+    return false
+  }
 }
 
 // A critical error goes to main's renderer.log; absent bridge (a plain browser), it is dropped.

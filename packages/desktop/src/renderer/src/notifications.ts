@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
-import { attentionCount, noticesBetween, unseenConversations } from './attention'
+import { attentionCount, noticesBetween, unseenConversations, type Notice } from './attention'
 import { openConversationTarget, openUsageCard, selectTask, setInspectorOpen, setTaskInspectorTab, useCore } from './core-store'
 import { prNoticesBetween } from './pr-notices'
 import { canNotify, canShowIsland, canShowRequestPopup, notify, onNotificationClick, setBadge, setRequestPopupMode, tellRequestPopupAttention, wantRequestPopup } from './desktop-bridge'
@@ -23,6 +23,11 @@ export function startNotifications(): void {
   const toldFailures = new Set<string>()
   let prev = useCore.getState()
   let badge = -1
+  // A notice counts as told only once main confirms it was shown. On failure, forget the told
+  // marker so a later change can try again; unread and away state stay as they are.
+  const tell = (notice: Notice, retry?: () => void) => {
+    void notify(notice).then((shown) => { if (!shown) retry?.() })
+  }
   useCore.subscribe((next) => {
     if (next.conversations !== prev.conversations || next.tasks !== prev.tasks || next.unseen !== prev.unseen) {
       const count = attentionCount(next)
@@ -40,18 +45,19 @@ export function startNotifications(): void {
         const label = t(failure.kind === 'member' ? 'attention.teamMemberFailed' : 'attention.turnFailed')
         const reason = failure.reason === 'model-unavailable' ? t('attention.modelUnavailable')
           : failure.reason === 'credentials-invalid' ? t('attention.credentialsInvalid') : ''
-        notify({ title: packageJson.productName, body: reason ? `${label} · ${reason}` : label,
-          target: { kind: 'conversation', id: failure.conversationId } })
+        tell({ title: packageJson.productName, body: reason ? `${label} · ${reason}` : label,
+          target: { kind: 'conversation', id: failure.conversationId } }, () => { toldFailures.delete(failure.id) })
       }
     }
     if ((next.conversations !== prev.conversations || next.tasks !== prev.tasks) && away) {
       for (const notice of noticesBetween(prev, next, !popupOn(), !islandUp(), (conversation, alert) => sessionBellOwns(conversation) && alert !== 'crashed' && (alert !== 'waiting' || Boolean(conversation.chat?.request)))) {
-        if (notice.turnKey) {
-          if (toldTurns.has(notice.turnKey)) continue
-          toldTurns.add(notice.turnKey)
+        const turnKey = notice.turnKey
+        if (turnKey) {
+          if (toldTurns.has(turnKey)) continue
+          toldTurns.add(turnKey)
           if (toldTurns.size > 500) toldTurns.delete(toldTurns.values().next().value!)
         }
-        notify(notice)
+        tell(notice, turnKey ? () => { toldTurns.delete(turnKey) } : undefined)
       }
     }
     const bell = useSessionBell.getState()
@@ -62,22 +68,35 @@ export function startNotifications(): void {
         const assistant = items.slice(user + 1).findLast(item => item.kind === 'assistant' && item.text.trim())
         return assistant?.kind === 'assistant' ? assistant.text : ''
       })) {
-        if (notice.turnKey) {
-          if (toldTurns.has(notice.turnKey)) continue
-          toldTurns.add(notice.turnKey)
+        const turnKey = notice.turnKey
+        if (turnKey) {
+          if (toldTurns.has(turnKey)) continue
+          toldTurns.add(turnKey)
           if (toldTurns.size > 500) toldTurns.delete(toldTurns.values().next().value!)
         }
-        notify(notice)
+        tell(notice, turnKey ? () => { toldTurns.delete(turnKey) } : undefined)
       }
     }
     if (next.pullRequests !== prev.pullRequests && away) {
-      prNoticesBetween(prev.pullRequests, next.pullRequests, next.tasks).forEach(notify)
+      for (const notice of prNoticesBetween(prev.pullRequests, next.pullRequests, next.tasks)) tell(notice)
     }
     // Advice seen while the window is in front counts as told: the usage bar shows it there.
     if (next.usage !== prev.usage && usePreferences.getState().quotaAdvice) {
+      const before = new Set(sentAdvice)
       const notices = quotaNoticesBetween(prev.usage, next.usage, Date.now(), sentAdvice, currentInstalledAgents())
+      const added = [...sentAdvice].filter((key) => !before.has(key))
       saveSentAdvice()
-      if (away) notices.forEach(notify)
+      if (away) {
+        for (const notice of notices) {
+          // Advice is remembered per agent; a failed notice drops what this reading remembered for
+          // that agent so the next usage reading can tell it again.
+          const agent = notice.target?.kind === 'usage' ? notice.target.agent : null
+          tell(notice, () => {
+            if (agent !== null) for (const key of added) if (key.startsWith(`${agent}:`)) sentAdvice.delete(key)
+            saveSentAdvice()
+          })
+        }
+      }
     }
     prev = next
   })

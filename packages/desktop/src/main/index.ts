@@ -17,7 +17,6 @@ import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-
 import { appWindowWebPreferences } from './app-window-options'
 import { applyNativeWindowGlass, controlNativeWindow } from './native-window-glass'
 import type { BackendFileRead } from './linux-backend/backend-elsewhere'
-import { quitAfterBrowserShutdown } from './app-quit'
 import { ShortcutAction, ShortcutSettings } from '../shared/keyboard-shortcuts'
 import { AppBackend } from './app-backend'
 import { localWindowsFolderStart } from './wsl/wsl-folder-picker'
@@ -29,7 +28,10 @@ import { defaultIslandMode, islandDisplay } from './popup-placement'
 import { PanelWindows, parseDockPayload, parseHandoff, parsePanelCommands, parsePanelKind } from './panel-windows'
 import { panelWindowBounds, panelWindowHash, type PanelKind } from '../shared/panel-window'
 import { PanelBrowserContext, PanelQuote, PanelReceipt } from '../shared/panel-window'
-import { startBrowserHost, type BrowserHost } from './browser/browser-host'
+import { startBrowserHost, type BrowserHost, type BrowserServer } from './browser/browser-host'
+import { BrowserHostLifecycle } from './browser-host-lifecycle'
+import { runPanelShortcut, type ForwardedPanelShortcut } from './panel-shortcut-target'
+import { createSystemNotifications } from './system-notifications'
 import { WindowSlot } from './browser/window-slot'
 import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPlaces } from './browser/bookmark-import'
 import { defaultBrowserHomepage } from './browser/browser-homepage'
@@ -672,10 +674,30 @@ ipcMain.handle('antumi:panel-browser-context', (event, payload: unknown) => {
   revealMainWindow()
   return panelWindows.deliver({ type: 'browser-context', ...parsed.data })
 })
+// The main window's renderer applies a forwarded shortcut to its own store. A page that is still
+// loading (a window opened for this shortcut) has not subscribed yet, so wait for it to load.
+function sendPanelShortcutToMain(shortcut: ForwardedPanelShortcut): void {
+  const win = mainWindow
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return
+  const send = () => {
+    if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('antumi:panel-shortcut', shortcut)
+  }
+  if (!mainRendererReady || win.webContents.isLoading()) win.webContents.once('did-finish-load', send)
+  else send()
+}
+
 ipcMain.on('antumi:panel-shortcut', (event, payload: unknown) => {
-  if (!panelWindows.owns(event.sender)) return
+  const windowKind = panelWindows.owns(event.sender)
+  if (!windowKind) return
   const parsed = PanelShortcut.safeParse(payload)
-  if (parsed.success) mainWindow?.webContents.send('antumi:panel-shortcut', parsed.data)
+  if (!parsed.success) return
+  runPanelShortcut(parsed.data, windowKind, panelWindows.kinds(), {
+    revealMain: () => revealMainWindow(),
+    sendToMain: sendPanelShortcutToMain,
+    sendToPanel: (kind, command) => panelWindows.send(kind, command),
+    focusPanel: (kind) => panelWindows.focus(kind),
+    closePanel: (kind) => panelWindows.dismiss(kind)
+  })
 })
 
 // The version that runs, which a build may set apart from the source's package.json (a beta).
@@ -1045,14 +1067,26 @@ const Notice = z.object({ title: z.string().max(200), body: z.string().max(1000)
 // A system notification from the renderer, which decides what is worth one; clicking it brings
 // the window up and tells the renderer where to go. Main only relays: what is said is the
 // renderer's, so an older or newer renderer changes nothing here.
+const systemNotifications = createSystemNotifications({
+  supported: () => Notification.isSupported(),
+  create: (options) => new Notification(options),
+  reveal: (target) => revealMainWindow(target),
+  platform: process.platform,
+  // Windows clicks on notifications whose object is no longer in memory (a restart, or a toast
+  // left in the Action Center) only reach the app through this callback.
+  handleActivation: process.platform === 'win32' && typeof Notification.handleActivation === 'function'
+    ? (listener) => Notification.handleActivation(listener)
+    : undefined,
+  log: (message, error) => {
+    if (error === undefined) console.error(message)
+    else console.error(message, error)
+  }
+})
+
 ipcMain.handle('antumi:notify', (_event, notice: unknown) => {
   const parsed = Notice.safeParse(notice)
-  if (!Notification.isSupported() || !parsed.success) return false
-  const { title, body, target } = parsed.data
-  const notification = new Notification({ title, body })
-  notification.on('click', () => revealMainWindow(target))
-  notification.show()
-  return true
+  if (!parsed.success) return false
+  return systemNotifications.notify(parsed.data)
 })
 
 // A critical renderer error or crash, kept on disk beside the backend logs for diagnosis.
@@ -1138,6 +1172,32 @@ app.on('activate', () => {
   revealMainWindow()
 })
 
+// After the backend: ensureBackend may move the home, and the host file belongs in the one core reads.
+// Elsewhere, tabs go out through the backend's machine where it can, and downloads are put where
+// the agent reads them where this machine has no path to its files.
+const browserHostLifecycle = new BrowserHostLifecycle<BrowserHost>({
+  start: async () => {
+    let remote: BrowserServer | null = null
+    try {
+      await backend.start()
+      const files = backend.files()
+      remote = {
+        proxy: await backend.browserProxy(),
+        mirror: files ? async (local: string) => { const put = await files.put(local, 'downloads'); return put.kind === 'ok' ? put.path : null } : null
+      }
+    } catch {
+      // No backend machine: the browser still runs on this machine, without its tabs going out there.
+    }
+    return startBrowserHost(slot, backend.browserHostFile(), confirmLeavePage, remote, () => uiLocale)
+  },
+  onStarted: (host) => {
+    browserHost = host
+    backend.browserHostStarted(host.server)
+  },
+  quit: () => app.quit(),
+  exit: (code) => app.exit(code)
+})
+
 void app.whenReady().then(async () => {
   if (!primary) return
   protocol.handle(PREVIEW_SCHEME, servePreview)
@@ -1156,6 +1216,8 @@ void app.whenReady().then(async () => {
   protocol.handle(WALLPAPER_SCHEME, (request) => wallpaperStore.serve(request))
   // Windows names a notification's sender by this id, the installer's shortcut carries the same.
   if (process.platform === 'win32') app.setAppUserModelId('dev.antumi.lite')
+  // Register before any window exists: a click that launched the app is held for this handler.
+  systemNotifications.listen()
   uiLocale = resolveUiLocale('system', app.getPreferredSystemLanguages())
   Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
   closeBehavior = await readCloseBehavior(closeBehaviorFile)
@@ -1165,23 +1227,7 @@ void app.whenReady().then(async () => {
   createSystemTray()
   mainWindowInitialized = true
   createWindow()
-  // After the backend: ensureBackend may move the home, and the host file belongs in the one core reads.
-  // Elsewhere, tabs go out through the backend's machine where it can, and downloads are put where
-  // the agent reads them where this machine has no path to its files.
-  const browserServer = async () => {
-    const files = backend.files()
-    return {
-      proxy: await backend.browserProxy(),
-      mirror: files ? async (local: string) => { const put = await files.put(local, 'downloads'); return put.kind === 'ok' ? put.path : null } : null
-    }
-  }
-  void backend.start().then(browserServer).catch(() => null).then((remote) => startBrowserHost(slot, backend.browserHostFile(), confirmLeavePage, remote, () => uiLocale).then(
-    (host) => {
-      browserHost = host
-      backend.browserHostStarted(host.server)
-    },
-    (error: unknown) => console.error('[antumi] the browser host did not start', error)
-  ))
+  void browserHostLifecycle.start()
   // A failed check is only logged: the next tick tries again.
   setInterval(
     () => void backend.replaceOldDaemon().catch((error: unknown) => console.error('[antumi] the old daemon was not replaced', error)),
@@ -1189,9 +1235,6 @@ void app.whenReady().then(async () => {
   ).unref()
 })
 
-// The tabs go with the app, and the host file with them, so core sees the browser as closed
-// rather than finding a port nothing answers on.
-let browserShuttingDown = false
 app.on('before-quit', (event) => {
   appQuitting = true
   closeController.cancelPrompt()
@@ -1200,15 +1243,9 @@ app.on('before-quit', (event) => {
   session.defaultSession.flushStorageData()
   panelWindows.beginQuit()
   backend.stop()
-  if (browserShuttingDown || !browserHost) return
-  event.preventDefault()
-  browserShuttingDown = true
-  const host = browserHost
-  void quitAfterBrowserShutdown({
-    shutdown: () => host.shutdown(),
-    quit: () => app.quit(),
-    exit: (code) => app.exit(code)
-  })
+  // The tabs go with the app, and the host file with them, so core sees the browser as closed
+  // rather than finding a port nothing answers on. A host still starting is waited for, then closed.
+  if (browserHostLifecycle.beforeQuit()) event.preventDefault()
 })
 
 app.on('window-all-closed', () => {
