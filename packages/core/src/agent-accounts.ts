@@ -354,7 +354,8 @@ export class AgentAccountStore {
     return this.list()
   }
 
-  // Takes effect at once, for whatever starts next; the file follows.
+  // Takes effect at once, for whatever starts next; the file follows. Its write announces the new
+  // active account to every client, so a manual or automatic switch needs no broadcast of its own.
   private setActive(agent: AgentKind, id: string): Promise<void> {
     if (this.activeOf(agent) === id) return Promise.resolve()
     this.active = { ...this.active, [agent]: id }

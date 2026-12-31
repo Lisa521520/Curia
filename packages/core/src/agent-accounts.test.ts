@@ -334,6 +334,26 @@ describe('AgentAccountStore', () => {
     await expect(again.activate('claude', 'nope')).rejects.toMatchObject({ reason: 'account-unknown' })
   })
 
+  it('announces a newly activated account once, and says nothing when it is already active', async () => {
+    const accounts = store()
+    await accounts.load()
+    await accounts.add('claude', 'Work')
+    await accounts.add('claude', 'Spare')
+    const before = changes.length
+    // Other windows learn of a manual switch from the list the store announces, the same list the
+    // RPC answer carries; it is announced once, already with the new active account.
+    const picked = await accounts.activate('claude', 'work')
+    expect(picked.active.claude).toBe('work')
+    expect(changes.slice(before)).toEqual([picked])
+    // Activating the account already active writes nothing and announces nothing.
+    await accounts.activate('claude', 'work')
+    expect(changes).toHaveLength(before + 1)
+    // Switching to another account announces once more, with that account active.
+    const moved = await accounts.activate('claude', 'spare')
+    expect(moved.active.claude).toBe('spare')
+    expect(changes.slice(before)).toEqual([picked, moved])
+  })
+
   it('moves an agent off a spent account to the one with the most room, and only once', async () => {
     const accounts = store()
     await accounts.load()
@@ -380,6 +400,74 @@ describe('AgentAccountStore', () => {
     expect(accounts.switchFrom('claude', 'default', [usage('default', 100), usage('work', 30)], NOW)).toBe('work')
     expect(touched).toEqual([['claude', 'work', false]])
     await settled(accounts)
+  })
+
+  it('announces an auto-switch once with the account it moved to, and nothing when the agent stays', async () => {
+    const accounts = store()
+    await accounts.load()
+    await accounts.add('claude', null)
+    await accounts.add('claude', null)
+    for (const id of ['work', 'spare']) writeFileSync(path.join(root, 'agent-accounts', 'claude', id, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }))
+    exits.splice(0).forEach((exit) => exit())
+    await vi.waitFor(() => expect(touched).toHaveLength(2))
+    const readings = [usage('default', 100), usage('work', 70), usage('spare', 20)]
+    // Auto-switch off: the spent account is left where it is and nothing is announced.
+    await accounts.setAutoSwitch(false)
+    const off = changes.length
+    expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBeNull()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(changes).toHaveLength(off)
+    await accounts.setAutoSwitch(true)
+    const before = changes.length
+    expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBe('spare')
+    await vi.waitFor(() => expect(changes).toHaveLength(before + 1))
+    expect(changes.at(-1)).toMatchObject({ active: { claude: 'spare' } })
+    expect(changes.at(-1)!.accounts.find((account) => account.agent === 'claude' && account.id === 'spare')?.signedIn).toBe(true)
+    // Another conversation's reading finds the agent moved already: nothing is announced.
+    expect(accounts.switchFrom('claude', 'default', readings, NOW)).toBe('spare')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(changes).toHaveLength(before + 1)
+    // Nowhere to go: every other account has run out too, so the agent stays and nothing is announced.
+    const stuck = changes.length
+    expect(accounts.switchFrom('claude', 'spare', [usage('default', 100), usage('work', 100), usage('spare', 100)], NOW)).toBeNull()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(changes).toHaveLength(stuck)
+    // With auto-switch off the spent account is left in place and nothing is announced.
+    await accounts.setAutoSwitch(false)
+    const offAgain = changes.length
+    expect(accounts.switchFrom('claude', 'spare', [usage('default', 100), usage('spare', 100)], NOW)).toBeNull()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(changes).toHaveLength(offAgain)
+    await settled(accounts)
+  })
+
+  it('keeps sign-in, auto-switch and removal announcements to one each', async () => {
+    const accounts = store()
+    await accounts.load()
+    const start = changes.length
+    // Adding by sign-in announces the account once; finishing its sign-in announces it signed in once.
+    await accounts.add('claude', 'Work')
+    expect(changes).toHaveLength(start + 1)
+    claudeSignedIn('work')
+    exits.shift()?.()
+    await vi.waitFor(() => expect(touched).toEqual([['claude', 'work', false]]))
+    expect(changes).toHaveLength(start + 2)
+    expect(changes.at(-1)!.accounts.find((account) => account.agent === 'claude' && account.id === 'work')?.signedIn).toBe(true)
+    // The second sign-in does the same.
+    await accounts.add('claude', 'Spare')
+    claudeSignedIn('spare')
+    exits.shift()?.()
+    await vi.waitFor(() => expect(touched).toHaveLength(2))
+    expect(changes).toHaveLength(start + 4)
+    // The auto-switch announces the moved-to account once, with no second announcement for it.
+    expect(accounts.switchFrom('claude', 'default', [usage('default', 100), usage('work', 70), usage('spare', 20)], NOW)).toBe('spare')
+    await vi.waitFor(() => expect(changes).toHaveLength(start + 5))
+    expect(changes.at(-1)).toMatchObject({ active: { claude: 'spare' } })
+    // Removing the active account falls back to the user's own and announces the list once.
+    await accounts.remove('claude', 'spare')
+    expect(changes).toHaveLength(start + 6)
+    expect(changes.at(-1)).toMatchObject({ active: { claude: 'default' } })
+    expect(changes.at(-1)!.accounts.map((account) => [account.agent, account.id])).not.toContainEqual(['claude', 'spare'])
   })
 
   it('refreshes the account it auto-switched to once, and a reading of that account does not switch again', async () => {
