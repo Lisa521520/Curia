@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ProjectFileMatch } from '@antumi/protocol'
-import { closeSearch, openConversationDraft, openDiscussionDraft, selectConversation, selectDiscussion, selectTask, setNewTaskOpen, useCore, useDiscussionsSupported, useFilesScope, useTaskRowsSupported } from '../core-store'
+import { closeSearch, openConversationDraft, openDiscussionDraft, selectConversation, selectDiscussion, selectTask, setNewTaskOpen, useCore, useDiscussionsSupported, useFilesScope, useTaskRowsSupported, type ConnectionState } from '../core-store'
 import { maskedCredentialText, maskedCredentialTitle } from '../credential-display'
 import { useMessageSearch, useSearchResult } from '../search-requests'
 import { openRecentFile, revealFilesFolder, showResolvedFile } from '../file-actions'
@@ -41,6 +41,13 @@ const FILE_DELAY_MS = 120
 const NO_FILES: readonly ProjectFileMatch[] = []
 const NO_SNIPPETS: ReadonlyMap<string, string> = new Map()
 
+// The history view is drawn from the connection's lists; while the connection is still being made,
+// an empty history is not confirmed yet, so say where it stands instead of calling it empty.
+export function historyEmptyState(connection: ConnectionState | undefined, historyOnly: boolean, needle: string): 'connecting' | 'waiting-for-core' | null {
+  if (!historyOnly || needle) return null
+  return connection === 'connecting' || connection === 'waiting-for-core' ? connection : null
+}
+
 const CATEGORY_LABEL = {
   all: 'SearchPalette.all', conversations: 'SearchPalette.chats', tasks: 'SearchPalette.tasks', agents: 'SearchPalette.agents',
   files: 'SearchPalette.files', actions: 'SearchPalette.actions', projects: 'SearchPalette.projects', text: 'SearchPalette.text'
@@ -75,6 +82,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
   const [includeArchived, setIncludeArchived] = useState(true)
   const list = useRef<HTMLDivElement>(null)
   const rpc = useCore((s) => s.rpc)
+  const connection = useCore((s) => s.connection)
   const conversations = useCore((s) => s.conversations)
   const discussions = useCore((s) => s.discussions)
   const tasks = useCore((s) => s.tasks)
@@ -87,6 +95,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
   const taskKey = useShortcutLabel('new-task')
   const rootsKey = scope?.roots.join('\0') ?? ''
   const { category, needle, prefixed } = paletteQuery(tab, query)
+  const historyWaiting = historyEmptyState(connection, historyOnly, needle)
   const groups = useDiscussionsSupported()
   const actions = useMemo(() => paletteActions(groups, canOpen), [groups, canOpen])
   const recent = !needle && category === 'all'
@@ -247,7 +256,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     return entry.id === 'new chat' ? newChatKey : entry.id === 'open folder' ? folderKey : entry.id === 'new task' ? taskKey : null
   }
   const now = Date.now()
-  const empty = !rows.length && !failures.length && !disconnected && (!textOnly || !!needle)
+  const empty = !rows.length && !failures.length && !disconnected && !historyWaiting && (!textOnly || !!needle)
   const archiveApplicable = historyOnly || category === 'conversations' || category === 'tasks' || (needle && (textOnly || category === 'all'))
   const archiveLabel = category === 'tasks' ? 'SearchPalette.includeClosedTasks' : category === 'conversations' ? 'SearchPalette.includeArchived' : 'SearchPalette.includeArchivedItems'
   let index = -1
@@ -307,6 +316,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     </label>
     {external.importing && <p role="status" className="search-palette-notice">{t('ResumableSessions.resuming')}</p>}
     {external.importFailed && <p role="alert" className="search-palette-notice">{t('SearchPalette.importFailed')}</p>}
+    {historyWaiting && <p className="search-palette-notice" role="status">{t(historyWaiting === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>}
     {disconnected && <p className="search-palette-notice" role="status">{t('coreStore.notConnectedToAntumiCore')}</p>}
     {failures.map(({ label, retry }) => <p className="search-palette-notice" role="status" key={label}>
       <span id={label}>{t(label)}</span>

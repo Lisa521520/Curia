@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { create } from 'zustand'
 import { AGENT_KINDS, type AgentKind, type Task, type TaskStatus } from '@antumi/protocol'
 import { timeAgo } from '../conversation-state'
-import { selectTask, setNewTaskOpen, useCore } from '../core-store'
+import { selectTask, setNewTaskOpen, useCore, type ConnectionState } from '../core-store'
 import { agentLabel, STATUS_LABEL } from '../labels'
 import { setPreference, TASK_SORTS, usePreferences } from '../preferences'
 import { isShortcut, recordingShortcut, useShortcutLabel } from '../keyboard-shortcuts'
@@ -44,7 +44,7 @@ const SORT_LABEL: Record<TaskSort, string> = localized(() => ({ recent: t('TaskB
 // Kept while a task is open, so going back finds the board as it was left.
 type TaskCategory = 'all' | TaskStatus
 type TaskView = 'list' | 'board'
-const useBoardFilter = create<BoardFilter & { allDone: boolean; category: TaskCategory; view: TaskView }>(() => ({
+export const useBoardFilter = create<BoardFilter & { allDone: boolean; category: TaskCategory; view: TaskView }>(() => ({
   query: '', project: null, agent: null, allDone: false, category: 'all', view: 'list'
 }))
 
@@ -55,11 +55,21 @@ function listTasks(columns: readonly BoardColumn[], sort: TaskSort) {
       ? b.createdAt - a.createdAt : a.title.localeCompare(b.title, getLocale()))
 }
 
+// An empty board is only an answer once core has answered; while the connection is being made,
+// the cache is all there is to show and no rows does not mean no tasks.
+export function boardEmptyMessage(connection: ConnectionState | undefined, narrowed: boolean):
+  'SettingsPage.connecting' | 'SettingsPage.waitingForCoreToStart' | 'DependencyPicker.noMatchingTasks' | 'TaskBoard.noTasks' {
+  if (connection === 'connecting') return 'SettingsPage.connecting'
+  if (connection === 'waiting-for-core') return 'SettingsPage.waitingForCoreToStart'
+  return narrowed ? 'DependencyPicker.noMatchingTasks' : 'TaskBoard.noTasks'
+}
+
 // The tasks, one column per status. Each card offers the step that moves its task on; the rest is
 // in the task itself, which a click opens.
 export function TaskBoard() {
   const newTaskKey = useShortcutLabel('new-task')
   const tasks = useCore((s) => s.tasks)
+  const connection = useCore((s) => s.connection)
   const filter = useBoardFilter()
   const sort = usePreferences((p) => p.taskSort)
   const abandoned = usePreferences((p) => p.showAbandonedTasks)
@@ -82,6 +92,9 @@ export function TaskBoard() {
   const closeFilters = useCallback(() => setFiltersOpen(false), [])
   const menuTask = menu ? tasks[menu.id] : undefined
   const narrowed = filter.query.trim() !== '' || filter.project !== null || filter.agent !== null
+  const waiting = connection === 'connecting' || connection === 'waiting-for-core'
+  const emptyMessage = t(boardEmptyMessage(connection, narrowed))
+  const waitingEmpty = waiting && shownTotal === 0
   const now = Date.now()
 
   // N and the header button open the same task form.
@@ -188,10 +201,14 @@ export function TaskBoard() {
             </div>
           </header>
           {filter.view === 'list' ? (
-            <div className="task-workspace-list" aria-label={heading}>
-              {shownTasks.length === 0 ? <p className="task-workspace-empty">{narrowed ? t('DependencyPicker.noMatchingTasks') : t('TaskBoard.noTasks')}</p>
+            <div className="task-workspace-list" aria-label={heading} aria-busy={waitingEmpty || undefined}>
+              {shownTasks.length === 0 ? <p className="task-workspace-empty" role={waiting ? 'status' : undefined}>{emptyMessage}</p>
                 : shownTasks.map((task) => renderTask(task, 'row'))}
               {earlier > 0 && <button type="button" className="task-board-more task-workspace-more" onClick={() => useBoardFilter.setState({ allDone: true })}>{tr('TaskBoard.showEarlier', { hidden: earlier })}</button>}
+            </div>
+          ) : waitingEmpty ? (
+            <div className="task-workspace-list" aria-busy="true">
+              <p className="task-workspace-empty" role="status">{emptyMessage}</p>
             </div>
           ) : (
             <TaskDependencies columns={shownColumns}>

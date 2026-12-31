@@ -5,8 +5,8 @@ import { PullRequestChip } from './PullRequestChip'
 import { livePullRequests, usePullRequests } from '../pull-requests'
 import { t } from '../i18n'
 import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { sourceLabel, type Conversation, type Discussion, type Task } from '@antumi/protocol'
-import { openBeside, openSearch, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes } from '../core-store'
+import { sourceLabel, type Conversation, type Discussion, type RpcConnection, type Task } from '@antumi/protocol'
+import { openBeside, openSearch, selectConversation, selectDiscussion, selectTask, useCore, useDiscussionsSupported, useProjectConfigEditSupported, useSplitPanes, type ConnectionState } from '../core-store'
 import { arrangeItems, conversationItem, discussionItem, itemArchived, taskItem, type ItemGroup, type ListItem } from '../conversation-list-items'
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { isListedConversation } from '../search-palette'
@@ -56,6 +56,17 @@ export function rowStatusText(conversation: Conversation, unseen: boolean): stri
   return conversationGlyph(conversation, unseen) === 'unseen'
     ? t('ConversationStatus.newActivity')
     : conversationState(conversation).label
+}
+
+// Waiting for the first answer: until then, an empty cache is not a confirmed empty list.
+export function waitsForConnection(connection: ConnectionState | undefined): boolean {
+  return connection === 'connecting' || connection === 'waiting-for-core'
+}
+
+// A task's chat is listed as its task's row only on a core that lists task summaries. Before the
+// connection answers, the cached tasks and their chats are still the best account of what was there.
+export function listsTaskRows(rpc: Pick<RpcConnection, 'features'> | null, connection: ConnectionState | undefined): boolean {
+  return rpc ? attentionSummaryMode(rpc) === 'complete' : waitsForConnection(connection)
 }
 
 // A saved agent's name stays beside the topic, including when a source mark leads the row.
@@ -156,7 +167,8 @@ export function ConversationList() {
   const searchHint = useShortcutHint('search', t('SearchPalette.label'))
   const newChatHint = useShortcutHint('new-chat', t('ConversationList.newConversation'))
   const backend = useBackendLocation((s) => s.state)
-  const connected = useCore((s) => s.connection === 'connected')
+  const connection = useCore((s) => s.connection)
+  const connected = connection === 'connected'
   const now = useMinute()
   const conversations = useCore((s) => s.conversations)
   const discussions = useCore((s) => s.discussions)
@@ -175,7 +187,7 @@ export function ConversationList() {
   }
   const section = useCore((s) => s.section)
   const discussionsSupported = useDiscussionsSupported()
-  const tasksListed = useCore((s) => (s.rpc ? attentionSummaryMode(s.rpc) === 'complete' : false))
+  const tasksListed = useCore((s) => listsTaskRows(s.rpc, s.connection))
   const free = [
     ...Object.values(conversations).filter(isListedConversation).map(conversationItem),
     ...(discussionsSupported ? Object.values(discussions).map(discussionItem) : []),
@@ -372,6 +384,8 @@ export function ConversationList() {
     }
   }
 
+  const awaitingConnection = waitsForConnection(connection)
+
   return (
     <nav className="conversation-list" data-icon-list={listHidden || undefined} aria-label={t('ConversationList.conversations')}>
       <header className="task-list-header conversation-list-toolbar">
@@ -386,7 +400,7 @@ export function ConversationList() {
             aria-label={t('ConversationList.newConversation')} data-tooltip={newChatHint} onClick={() => newConversation()}><PlusIcon /></button>
         </div>}
       </header>
-      <div id="sidebar-conversations" className="sidebar-section-content" onKeyDown={(event) => {
+      <div id="sidebar-conversations" className="sidebar-section-content" aria-busy={free.length === 0 && awaitingConnection ? true : undefined} onKeyDown={(event) => {
         // Rows are separate buttons; arrows move focus without opening anything, Enter still does.
         if (!(event.target instanceof HTMLButtonElement) || !event.target.matches('.conversation-row')) return
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
@@ -397,7 +411,9 @@ export function ConversationList() {
         const next = event.key === 'Home' ? rows[0] : event.key === 'End' ? rows.at(-1) : rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]
         next?.focus()
       }}>
-      {free.length === 0 && <p className="task-list-empty">{t('ConversationList.noConversationsYetClickAtTheTopRight')}</p>}
+      {free.length === 0 && (awaitingConnection
+        ? <p className="task-list-empty" role="status">{t(connection === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>
+        : <p className="task-list-empty">{t('ConversationList.noConversationsYetClickAtTheTopRight')}</p>)}
       {groups.map((group) => {
           const place = group.project ? projectPlace(group.project, backend) : null
     const placeText = place ? place.kind === 'wsl' ? t('ProjectPlace.wsl', { distro: place.distro }) : t('ProjectPlace.ssh', { host: place.host }) : null
