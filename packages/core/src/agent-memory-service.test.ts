@@ -217,6 +217,19 @@ describe('a saved agent\'s memory', () => {
       expect((await failing.remember(id, { text: '结论先行', scope: 'everywhere' })).memory.project).toBeNull()
       expect(await failing.remember(id, { text: '这个项目用 pnpm 9', replaces: kept.id })).toMatchObject({ outcome: 'replaced', memory: { id: kept.id, project } })
       expect((await failing.save(reviewer.id, '用户写的', null)).project).toBeNull()
+      // Rewriting the words of the entry the user already filed under the project needs no readable
+      // git there, unlike a new entry or moving one to another project.
+      const edited = await failing.save(reviewer.id, '这个项目用 pnpm 10', project, kept.id)
+      expect(edited).toMatchObject({ id: kept.id, text: '这个项目用 pnpm 10', project, origin: 'user', status: 'active' })
+      expect(store.get(kept.id)).toMatchObject({ id: kept.id, text: '这个项目用 pnpm 10', project })
+      await expect(failing.save(reviewer.id, '新条目', project)).rejects.toMatchObject(refused)
+      await expect(failing.save(reviewer.id, '换个项目', path.join(root, 'elsewhere'), kept.id)).rejects.toMatchObject(refused)
+      expect(store.get(kept.id)).toMatchObject({ text: '这个项目用 pnpm 10', project })
+      // A missing entry, or another agent's, is reported as gone without reading any project.
+      await expect(failing.save(reviewer.id, '没有的', project, 'abcd1234')).rejects.toMatchObject({ reason: 'memory-not-found' })
+      const planner = profiles.save({ name: 'Planner', agent: 'claude', capability: 'readOnly' })
+      await expect(failing.save(planner.id, '别人的', project, kept.id)).rejects.toMatchObject({ reason: 'memory-not-found' })
+      expect(texts()).toEqual(['active:这个项目用 pnpm 10', 'active:回复用中文', 'active:结论先行', 'active:用户写的'])
     })
   })
 

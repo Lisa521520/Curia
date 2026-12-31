@@ -159,10 +159,13 @@ export class AgentMemoryService {
   // it first came from.
   async save(profileId: string, text: string, project: string | null, id?: string): Promise<AgentMemory> {
     this.profile(profileId)
-    const clean = this.clean(text)
-    const scope = project === null ? null : await this.projectKey(project)
     const existing = id === undefined ? null : this.store.get(id)
     if (existing && existing.profileId !== profileId) throw new Rejection('memory-not-found', '这条记忆已经不在了')
+    const clean = this.clean(text)
+    // Rewriting an entry in the project it is already filed under keeps that project: the user need
+    // not be able to read git there now to change only its words. A new entry, or a moved one, is
+    // still checked.
+    const scope = project === null ? null : existing && existing.project === project ? project : await this.projectKey(project)
     return this.write(profileId, { text: clean, project: scope, origin: 'user', status: 'active', source: existing?.source ?? null, quote: null }, existing).memory
   }
 
