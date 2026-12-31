@@ -1,14 +1,16 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, initialAgentCliStatus, ModelProvider, type AgentCliStatus, type AgentKind, type Environment, type RpcConnection } from '@antumi/protocol'
+import { cachedChatCatalog, invalidateChatCatalog } from '../agent-models'
 import { useCore } from '../core-store'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { isEnvironmentInstruction } from '../environment-text'
-import { copyCommandAndOpenTerminal, InstalledAgentsSettings } from './InstalledAgentsSettings'
+import { copyCommandAndOpenTerminal, InstalledAgentsSettings, verifyNativeModels } from './InstalledAgentsSettings'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -31,6 +33,7 @@ const send = vi.fn()
 const connection = (features: readonly string[]): RpcConnection => ({ ...createRpcClient(send), features, close() {}, closed: Promise.resolve() })
 
 beforeEach(() => {
+  invalidateChatCatalog()
   send.mockClear()
   const rpc = connection(['chat-catalog-refresh'])
   useCore.setState({ ...useCore.getInitialState(), connection: 'connected', environment: check('dsh'), rpc }, true)
@@ -158,6 +161,51 @@ describe('InstalledAgentsSettings', () => {
     expect(isEnvironmentInstruction('irm https://trae.cn/trae-cli/install_v2.ps1 | iex')).toBe(false)
     expect(isEnvironmentInstruction('$d = \'C:\\\\temp\'; Invoke-WebRequest $d')).toBe(false)
     expect(isEnvironmentInstruction('xcode-select --install')).toBe(false)
+  })
+})
+
+describe('native model verification', () => {
+  const catalog = { models: [{ id: 'm1', label: 'Model 1', description: null, efforts: [], isDefault: true }] }
+  function replies() {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: ['chat-catalog-refresh', 'chat-catalog-problem'], close() {}, closed: new Promise(() => {}) }
+    return { rpc, client, sent }
+  }
+
+  it('writes a refreshed native catalog into the shared cache', async () => {
+    const { rpc, client, sent } = replies()
+    const checking = verifyNativeModels(rpc, 'dsh')
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ method: 'conversations.chatCatalog', params: { agent: 'dsh', refresh: true } })
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, result: catalog }))
+    await expect(checking).resolves.toEqual({ state: 'listed', count: 1 })
+    expect(cachedChatCatalog(rpc, 'dsh')).toEqual(catalog)
+  })
+
+  it('does not pin a catalog a refresh found unavailable, and asks again', async () => {
+    const { rpc, client, sent } = replies()
+    const first = verifyNativeModels(rpc, 'dsh')
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, result: null }))
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toMatchObject({ method: 'conversations.chatCatalogProblem', params: { agent: 'dsh' } })
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]?.id, result: null }))
+    await expect(first).resolves.toEqual({ state: 'unavailable', detail: undefined })
+    expect(cachedChatCatalog(rpc, 'dsh')).toBeNull()
+
+    const second = verifyNativeModels(rpc, 'dsh')
+    await vi.waitFor(() => expect(sent).toHaveLength(3))
+    expect(sent[2]).toMatchObject({ method: 'conversations.chatCatalog', params: { agent: 'dsh', refresh: true } })
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[2]?.id, result: catalog }))
+    await expect(second).resolves.toEqual({ state: 'listed', count: 1 })
+    expect(cachedChatCatalog(rpc, 'dsh')).toEqual(catalog)
+  })
+
+  it('routes the row’s native check through the shared refresh helper', () => {
+    const source = readFileSync(new URL('./InstalledAgentsSettings.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('await verifyNativeModels(rpc, kind)')
+    expect(source).not.toContain("rpc.call('conversations.chatCatalog', { agent: kind, refresh: true })")
   })
 })
 

@@ -2,7 +2,8 @@
 import { SupportActions } from './ContactAuthor'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { AGENT_KINDS, AUTO_BACKEND, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type DetectedAgent, type EnvironmentCheck } from '@antumi/protocol'
+import { AGENT_KINDS, AUTO_BACKEND, agentDescriptor, agentReadiness, backendChoice, backendChoices, type AgentCliInstallation, type AgentKind, type DetectedAgent, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
+import { refreshChatCatalog } from '../agent-models'
 import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, showTerminal, setChatSettings, useCore, openTerminal, setSettingsOpen, signInAccount } from '../core-store'
 import { cliStatusText, cliErrorText, cliBackendOutdated, cliChannelText, cliCompatibilityText } from '../agent-cli-text'
 import { checkStatusText, isEnvironmentInstruction } from '../environment-text'
@@ -209,6 +210,19 @@ function nativeModelsBadge(check: NativeModelsCheck): { text: string; level?: 'o
   return { text: t(check.state === 'checking' ? 'InstalledAgentsSettings.nativeModelsChecking' : 'InstalledAgentsSettings.nativeModelsUnchecked') }
 }
 
+// Asks core to probe the agent's own models afresh and shares the answer with every picker; core's
+// answer may be stale, so it must not be the one this page only keeps locally.
+export async function verifyNativeModels(rpc: RpcConnection, kind: AgentKind): Promise<NativeModelsCheck> {
+  try {
+    const catalog = await refreshChatCatalog(rpc, kind, kind, null)
+    if (catalog?.models.length) return { state: 'listed', count: catalog.models.length }
+    const problem = await rpc.call('conversations.chatCatalogProblem', { agent: kind })
+    return { state: 'unavailable', detail: problem ? reasonText(problem.reason, problem.message) : undefined }
+  } catch {
+    return { state: 'unavailable' }
+  }
+}
+
 function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: EnvironmentCheck; enabled: boolean; last: boolean }) {
   const labelId = useId()
   const environment = useCore((s) => s.environment)
@@ -241,17 +255,7 @@ function AgentRow({ kind, check, enabled, last }: { kind: AgentKind; check: Envi
   const verifyNative = async () => {
     if (!rpc || !canVerifyNative || nativeModels.state === 'checking') return
     setNativeModels({ state: 'checking' })
-    try {
-      const catalog = await rpc.call('conversations.chatCatalog', { agent: kind, refresh: true })
-      if (catalog?.models.length) {
-        setNativeModels({ state: 'listed', count: catalog.models.length })
-        return
-      }
-      const problem = await rpc.call('conversations.chatCatalogProblem', { agent: kind })
-      setNativeModels({ state: 'unavailable', detail: problem ? reasonText(problem.reason, problem.message) : undefined })
-    } catch {
-      setNativeModels({ state: 'unavailable' })
-    }
+    setNativeModels(await verifyNativeModels(rpc, kind))
   }
   const currentVersion = useCore((s) => {
     const cli = s.agentCli[kind]

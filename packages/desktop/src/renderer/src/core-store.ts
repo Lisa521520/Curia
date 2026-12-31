@@ -7,7 +7,7 @@ import type { AgentProfile, AutoInvestigationRun, CoreEndpoint, WorkFailureNotic
 import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLocale, t } from './i18n'
-import { accountsSupported, activeAccount, forChannels, isHelper, usageAccount, type AccountKey, type AgentAccounts } from '@antumi/protocol'
+import { AGENT_KINDS, accountsSupported, activeAccount, forChannels, isHelper, usageAccount, type AccountKey, type AgentAccounts } from '@antumi/protocol'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import {
@@ -85,6 +85,7 @@ import type { PanelKind } from '../../shared/panel-window'
 import { exclusivePanels } from './side-panels'
 import { actionableItems, type ActionableItem } from './attention'
 import { attentionSummaryMode, fetchAttentionSummaries, replaySummaryChanges, type AttentionSummaryMode } from './attention-summaries'
+import { invalidateChatCatalog } from './agent-models'
 
 export type ConnectionState = 'waiting-for-core' | 'connecting' | 'connected'
 
@@ -1472,7 +1473,11 @@ export async function removeAccount(agent: AgentKind, id: string): Promise<void>
 
 export async function activateAccount(agent: AgentKind, id: string): Promise<void> {
   const accounts = await perform((rpc) => rpc.call('accounts.activate', { agent, id }))
-  if (accounts) useCore.setState((s) => ({ accounts, ...withUsage(s.accountUsage, accounts) }))
+  if (accounts) {
+    useCore.setState((s) => ({ accounts, ...withUsage(s.accountUsage, accounts) }))
+    // Core drops its own catalog for the agent; the models a new account offers must not stay cached here.
+    invalidateChatCatalog(agent)
+  }
 }
 
 export async function setAccountAutoSwitch(autoSwitch: boolean): Promise<void> {
@@ -2070,18 +2075,38 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         listen('browser.changed', ({ status }) => useCore.setState({ browser: status }))
         listen('browser.showTab', ({ tabId }) => showBrowserTab(tabId))
         listen('system.awakeChanged', ({ status }) => useCore.setState({ awake: status, awakeSettled: true }))
-        listen('system.chatSettingsChanged', ({ settings }) => useCore.setState({ chatSettings: settings }))
-        listen('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
-        listen('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
+        listen('system.chatSettingsChanged', ({ settings }) => {
+          const previous = useCore.getState().chatSettings
+          useCore.setState({ chatSettings: settings })
+          if (!previous) return
+          // Agent proxies and backends change what core lists; drop the matching catalogs with core.
+          if (JSON.stringify(previous.agentProxy) !== JSON.stringify(settings.agentProxy)) invalidateChatCatalog()
+          for (const agent of AGENT_KINDS) {
+            if ((previous.agentBackends?.[agent] ?? null) !== (settings.agentBackends?.[agent] ?? null)) invalidateChatCatalog(agent)
+          }
+        })
+        listen('system.agentCliChanged', ({ status }) => {
+          useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) }))
+          invalidateChatCatalog(status.agent)
+        })
+        listen('system.environmentChanged', ({ environment }) => {
+          useCore.setState({ environment })
+          // Installs, sign-ins and account changes reach the client as a changed environment.
+          invalidateChatCatalog()
+        })
         listen('browser.tabsChanged', ({ conversationId, tabs, all }) => receiveBrowserTabs(conversationId, tabs, all))
         listen('usage.changed', ({ usage }) =>
           useCore.setState((s) => withUsage([...s.accountUsage.filter((entry) => entry.agent !== usage.agent || usageAccount(entry) !== usageAccount(usage)), usage], s.accounts))
         )
-        listen('accounts.changed', ({ accounts }) => useCore.setState((s) => ({
-          accounts,
-          // A reading of an account removed goes with it.
-          ...withUsage(s.accountUsage.filter((entry) => !accountsSupported(entry.agent) || accounts.accounts.some((each) => each.agent === entry.agent && each.id === usageAccount(entry))), accounts)
-        })))
+        listen('accounts.changed', ({ accounts }) => {
+          useCore.setState((s) => ({
+            accounts,
+            // A reading of an account removed goes with it.
+            ...withUsage(s.accountUsage.filter((entry) => !accountsSupported(entry.agent) || accounts.accounts.some((each) => each.agent === entry.agent && each.id === usageAccount(entry))), accounts)
+          }))
+          // The account a catalog was probed under can have changed or gone.
+          invalidateChatCatalog()
+        })
         // A sign-in meant to add an account signed in as one already there and was dropped: say why, by the
         // other account's name, since the new one is gone from the list before anyone could read a mark on it.
         listen('accounts.notice', ({ agent, same }) => {

@@ -1,11 +1,13 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, Discussion, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
+import { cachedChatCatalog, invalidateChatCatalog, prefetchChatCatalog } from './agent-models'
 import { actionableItems } from './attention'
 import {
   conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, hideUtilityPanel, restoreUtilityPanels, showFilesPanel, showTerminal, filesContext,
   openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore, loadConversation,
-  clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab
+  clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab, activateAccount
 } from './core-store'
 import { conversationSurface } from './components/chat-surface'
 import { PluginInfo } from '@antumi/protocol'
@@ -754,5 +756,57 @@ describe('conversation loading', () => {
   it('reports a read attempted without a connection as not loaded', async () => {
     await expect(loadConversation(chat.id)).resolves.toBe(false)
     expect(useCore.getState().error).toBeTruthy()
+  })
+})
+
+describe('chat catalog invalidation', () => {
+  it('drops that agent\'s cached models when another account becomes active', async () => {
+    const catalog = { models: [{ id: 'm1', label: 'Model 1', description: null, efforts: [], isDefault: true }] }
+    const rpc = {
+      features: [],
+      async call(method: string) {
+        if (method === 'conversations.chatCatalog') return catalog
+        if (method === 'accounts.activate') {
+          return {
+            accounts: [{ id: 'second', agent: 'claude', label: null, email: null, plan: null, signedIn: true, createdAt: 0 }],
+            active: { claude: 'second' }, autoSwitch: true
+          }
+        }
+        return null
+      },
+      close() {},
+      closed: new Promise(() => {})
+    } as unknown as RpcConnection
+    invalidateChatCatalog()
+    useCore.setState({ rpc })
+    prefetchChatCatalog(rpc, 'claude', 'claude', null)
+    prefetchChatCatalog(rpc, 'codex', 'codex', null)
+    await vi.waitFor(() => expect(cachedChatCatalog(rpc, 'claude')).toEqual(catalog))
+    await vi.waitFor(() => expect(cachedChatCatalog(rpc, 'codex')).toEqual(catalog))
+
+    await activateAccount('claude', 'second')
+    expect(cachedChatCatalog(rpc, 'claude')).toBeUndefined()
+    expect(cachedChatCatalog(rpc, 'codex')).toEqual(catalog)
+  })
+
+  // The event listeners live inside startCoreConnection, which opens a real RPC socket; without a
+  // DOM mount the wiring is guarded at the source instead.
+  it('invalidates cached catalogs from the core events that change what agents offer', () => {
+    const source = readFileSync(new URL('./core-store.ts', import.meta.url), 'utf8')
+    const listeners = (name: string): string => {
+      const start = source.indexOf(`listen('${name}'`)
+      expect(start, name).toBeGreaterThanOrEqual(0)
+      const end = source.indexOf('\n        listen(', start + 1)
+      return source.slice(start, end === -1 ? undefined : end)
+    }
+    expect(source).toContain("import { invalidateChatCatalog } from './agent-models'")
+    expect(listeners('system.agentCliChanged')).toContain('invalidateChatCatalog(status.agent)')
+    expect(listeners('system.environmentChanged')).toContain('invalidateChatCatalog()')
+    expect(listeners('accounts.changed')).toContain('invalidateChatCatalog()')
+    const settings = listeners('system.chatSettingsChanged')
+    expect(settings).toContain('agentProxy')
+    expect(settings).toContain('invalidateChatCatalog()')
+    expect(settings).toContain('agentBackends')
+    expect(settings).toContain('invalidateChatCatalog(agent)')
   })
 })
