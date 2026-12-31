@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -196,5 +197,49 @@ describe('a file read request', () => {
     calls[0]!.reject(new Error('connection closed'))
     await flush()
     expect(outcomes).toEqual([{ kind: 'read', read: { kind: 'text', text: 'fresh', mtimeMs: 2 } }])
+  })
+})
+
+// No jsdom/happy-dom here: the handlers only run in Electron. These read the components to keep
+// the key routing and the kept-disk guard wired to the pure helpers the tests above cover.
+describe('file editor save key and disk notice wiring', () => {
+  const editorSource = readFileSync(new URL('./FileEditor.tsx', import.meta.url), 'utf8')
+  const sourceSource = readFileSync(new URL('./FileSource.tsx', import.meta.url), 'utf8')
+
+  it('asks the shortcut helper with the event\'s prevented state before saving or searching', () => {
+    expect(editorSource).toContain("import { fileEditorShortcut } from '../file-editor-keys'")
+    expect(editorSource).toContain('defaultPrevented: event.defaultPrevented')
+    expect(editorSource).toContain('if (!action) return')
+    expect(editorSource).toContain("if (action === 'save') { if (!event.repeat) source.current?.save() }")
+    expect(editorSource).toContain("else { setPreview(false); requestAnimationFrame(() => source.current?.search()) }")
+    expect(editorSource).not.toContain("if (isShortcut('save-file', event.nativeEvent))")
+  })
+
+  it('lets the disk helper decide the read outcome and merges the notice through the current state', () => {
+    expect(sourceSource).toContain("import { noticeAfterDiskRead, reconcileFileDisk, type FileNotice } from '../file-editor-disk'")
+    expect(sourceSource).toContain('const outcome = reconcileFileDisk({')
+    expect(sourceSource).toContain("edited: !view.state.doc.eq(baseDoc(view))")
+    expect(sourceSource).toContain('kept: kept.current')
+    expect(sourceSource).toContain('setNotice((notice) => noticeAfterDiskRead(notice, outcome))')
+    expect(sourceSource).not.toContain("else if (disk.text !== base.current.text)")
+  })
+
+  it('records the kept disk text when the user keeps changes and clears it whenever the base changes', () => {
+    expect(sourceSource).toContain('const kept = useRef<string | null>(null)')
+    const setBase = sourceSource.slice(sourceSource.indexOf('const setBase ='), sourceSource.indexOf('const syncDirty ='))
+    expect(setBase).toContain('kept.current = null')
+    expect(sourceSource).toContain('kept.current = disk.text; setNotice(null)')
+    // Save, external save and reload all take a new base through setBase, which clears the kept record.
+    expect(sourceSource).toContain('setBase(text, result.mtimeMs)')
+    expect(sourceSource).toContain('setBase(savedText, mtimeMs)')
+    expect(sourceSource).toContain('setBase(read.text, read.mtimeMs ?? null)')
+  })
+
+  it('blocks a second save while a write is in flight with a synchronous guard', () => {
+    expect(sourceSource).toContain('const saving = useRef(false)')
+    expect(sourceSource).toContain('if (!view || !writableNow.current || saving.current) return')
+    expect(sourceSource).toContain('saving.current = true')
+    expect(sourceSource).toContain('saving.current = false')
+    expect(sourceSource).not.toContain('setSaving(')
   })
 })

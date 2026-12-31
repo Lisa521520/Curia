@@ -19,6 +19,7 @@ import { ChatIcon, CheckIcon, CopyIcon, DocumentIcon } from './icons'
 import { FileSelectionComment } from './FileSelectionComment'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { createFileSearchPanel, runFileSearchShortcut } from '../file-search-panel'
+import { noticeAfterDiskRead, reconcileFileDisk, type FileNotice } from '../file-editor-disk'
 import { FileImage } from './FileImage'
 import { askConfirm } from '../confirm-dialog'
 import { usePreferences } from '../preferences'
@@ -88,8 +89,6 @@ function lineSeparator(text: string) {
 // What is on disk: the text the editor was loaded from or last saved, and its mtime.
 export type FileDisk = { text: string; mtimeMs: number | null }
 export type FileSourceHandle = { search(): void; save(): void }
-// `disk`: the file changed on disk under unsaved edits; `conflict`: a save found it changed.
-type Notice = 'disk' | 'conflict' | null
 
 export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
   scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
@@ -104,9 +103,13 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
   const saveKey = useShortcutLabel('save-file')
   const editor = useRef<EditorView | null>(null)
   const base = useRef<{ text: string; doc: Text | null; mtimeMs: number | null }>({ text: disk.text, doc: null, mtimeMs: disk.mtimeMs })
+  // Disk text the user chose to keep their edits against; cleared with the base so a later change
+  // is reported again.
+  const kept = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ at: MenuPoint; selected: string; text: string; quote: string | null } | null>(null)
-  const [notice, setNotice] = useState<Notice>(null)
-  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<FileNotice>(null)
+  // A ref, not state: two handlers for one key would both read a stale `false` before a re-render.
+  const saving = useRef(false)
   const [previewText, setPreviewText] = useState(disk.text)
   const close = useCallback(() => setMenu(null), [])
   const path = tab.file.path
@@ -117,7 +120,10 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     base.current.doc ??= view.state.toText(base.current.text)
     return base.current.doc
   }
-  const setBase = (text: string, mtimeMs: number | null) => { base.current = { text, doc: null, mtimeMs } }
+  const setBase = (text: string, mtimeMs: number | null) => {
+    kept.current = null
+    base.current = { text, doc: null, mtimeMs }
+  }
   const syncDirty = (view: EditorView) => {
     const dirty = !view.state.doc.eq(baseDoc(view))
     updateFileTabs(key, (state) => markedDirty(state, path, dirty))
@@ -131,11 +137,11 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
 
   const save = async (force = false) => {
     const view = editor.current
-    if (!view || !writableNow.current || saving) return
+    if (!view || !writableNow.current || saving.current) return
     const text = view.state.sliceDoc()
-    setSaving(true)
+    saving.current = true
     const result = await perform((rpc) => rpc.call('files.write', { ...fileScopeParams(scope), path, text, expectedMtimeMs: force ? null : base.current.mtimeMs }))
-    setSaving(false)
+    saving.current = false
     if (!result) return
     if (result.kind === 'conflict') {
       if (editor.current === view) setNotice('conflict')
@@ -247,20 +253,26 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     }
   }, [key, path])
 
-  // A fresh read: taken as is under no edits, else only noted, so typing is never thrown away.
+  // A fresh read: taken as is under no edits; with edits only the notice changes, and disk text
+  // the user already chose to keep is not reported again.
   useEffect(() => {
     const view = editor.current
     if (!view) return
-    if (view.state.sliceDoc() === disk.text) {
+    const outcome = reconcileFileDisk({
+      base: base.current.text,
+      doc: view.state.sliceDoc(),
+      disk: disk.text,
+      edited: !view.state.doc.eq(baseDoc(view)),
+      kept: kept.current
+    })
+    if (outcome.kind === 'same') {
       setBase(disk.text, disk.mtimeMs)
-      setNotice(null)
       syncDirty(view)
-    } else if (view.state.doc.eq(baseDoc(view))) {
+    } else if (outcome.kind === 'adopt') {
       setBase(disk.text, disk.mtimeMs)
       replace(view, disk.text)
-    } else if (disk.text !== base.current.text) {
-      setNotice((notice) => notice ?? 'disk')
     }
+    setNotice((notice) => noticeAfterDiskRead(notice, outcome))
   }, [disk])
   useEffect(() => { editor.current?.dispatch({ effects: wording.reconfigure(editorPhrases()) }) }, [getLocale()])
   useEffect(() => { editor.current?.dispatch({ effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) }) }, [wrap])
@@ -287,7 +299,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
       <button type="button" className="link-button" onClick={() => void askConfirm({ message: t('FileSource.discardUnsavedChangesAndReloadTheFileFrom'), confirm: t('ConfirmDialog.discardAndReload'), danger: true }).then((confirmed) => { if (confirmed) void reload() })}>{t('FileSource.reload')}</button>
       {notice === 'conflict'
         ? <button type="button" className="link-button" onClick={() => void save(true)}>{t('FileSource.overwrite')}</button>
-        : <button type="button" className="link-button" onClick={() => setNotice(null)}>{t('FileSource.keepMyChanges')}</button>}
+        : <button type="button" className="link-button" onClick={() => { kept.current = disk.text; setNotice(null) }}>{t('FileSource.keepMyChanges')}</button>}
     </div>}
     {preview && (/\.svg$/i.test(path)
       ? <FileImage path={path} text={previewText} />

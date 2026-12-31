@@ -10,6 +10,7 @@ import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quot
 import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { DEFAULT_FILE_TREE_WIDTH, MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { fileEditorShortcut } from '../file-editor-keys'
 import { promoteOpenedFile, recordOpenedFile } from '../recent-files'
 import { humanizeRpcError } from '../labels'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
@@ -290,10 +291,17 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const name = (tab: FileTab) => tab.file.path.split(/[\\/]/).at(-1) ?? tab.file.path
   const setPreview = (preview: boolean) => updateFileTabs(key, (state) => ({ ...state, tabs: state.tabs.map((tab) => tab.file.path === active?.file.path ? { ...tab, preview } : tab) }))
   return <div className="file-editor" onKeyDown={(event) => {
-    if (isShortcut('save-file', event.nativeEvent)) { event.preventDefault(); if (!event.repeat) source.current?.save() }
-    else if (preview && isShortcut('find-content', event.nativeEvent)) {
-      event.preventDefault(); setPreview(false); requestAnimationFrame(() => source.current?.search())
-    }
+    const native = event.nativeEvent
+    const action = fileEditorShortcut({
+      defaultPrevented: event.defaultPrevented,
+      saveKey: isShortcut('save-file', native),
+      findKey: isShortcut('find-content', native),
+      preview
+    })
+    if (!action) return
+    event.preventDefault()
+    if (action === 'save') { if (!event.repeat) source.current?.save() }
+    else { setPreview(false); requestAnimationFrame(() => source.current?.search()) }
   }}>
     <div className="file-editor-bar">
       {browsable && <button type="button" className="tool-button" aria-label={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} aria-pressed={state.tree} title={state.tree ? t('FileEditor.collapseFileTree') : t('FileEditor.openFileTree')} onClick={() => updateFileTabs(key, (state) => ({ ...state, tree: !state.tree }))}><SidebarIcon /></button>}
