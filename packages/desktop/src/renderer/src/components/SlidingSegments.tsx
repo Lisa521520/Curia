@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
+import { rovingTabIndexes, segmentItemRole, segmentKeyTarget, tabKeyTarget } from './segment-navigation'
 import './sliding-segments.css'
 
 type SegmentGeometry = { x: number; y: number; w: number; h: number }
@@ -92,6 +93,19 @@ export function SlidingSegments({ as = 'div', className = '', selection, initial
 
   useLayoutEffect(() => { if (!initialPending.current) read(true) }, [selection, children])
 
+  // A tab list is one Tab stop: the selected tab. Callers render the same stop on the server; this
+  // keeps tabs that mount later, or lose their selected state, in step.
+  useLayoutEffect(() => {
+    const node = container.current
+    if (!node || props.role !== 'tablist') return
+    const tabs = [...node.querySelectorAll<HTMLButtonElement>(':scope > button[role="tab"]')]
+    const stops = rovingTabIndexes(tabs.map((tab) => ({
+      selected: tab.getAttribute('aria-selected') === 'true',
+      disabled: tab.disabled || tab.getAttribute('aria-disabled') === 'true'
+    })))
+    tabs.forEach((tab, at) => { tab.tabIndex = stops[at] ?? -1 })
+  }, [selection, children, props.role])
+
   // Tabs can appear after mount (pending requests, inspector tabs); observe their own size changes
   // as well, not only the initial set.
   useLayoutEffect(() => {
@@ -104,17 +118,21 @@ export function SlidingSegments({ as = 'div', className = '', selection, initial
 
   const key = (event: KeyboardEvent<HTMLElement>) => {
     if (onKeyDown) { onKeyDown(event); return }
-    if (props.role !== 'radiogroup') return
-    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > button[role="radio"]:not(:disabled):not([aria-disabled="true"])')]
+    // A tab's own key handler (mention tabs) wins when it already handled the key.
+    if (event.defaultPrevented) return
+    const itemRole = segmentItemRole(props.role)
+    if (!itemRole) return
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(`:scope > button[role="${itemRole}"]:not(:disabled):not([aria-disabled="true"])`)]
     const at = buttons.findIndex(button => button === event.target)
     if (at === -1) return
-    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 :
-      event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
-    if (!step && event.key !== 'Home' && event.key !== 'End') return
+    const next = itemRole === 'tab' ? tabKeyTarget(event.key, at, buttons.length) : segmentKeyTarget(event.key, at, buttons.length)
+    if (next === null) return
     event.preventDefault()
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (at + step + buttons.length) % buttons.length
     buttons[next]?.focus()
     buttons[next]?.click()
+    // A tab's click can hand focus on (the palette returns to its search field). Arrow keys stay on
+    // the tab so the next key keeps browsing the list.
+    if (itemRole === 'tab') buttons[next]?.focus()
   }
 
   const contents = <><span className="sliding-segment-pill" aria-hidden="true" />{children}</>

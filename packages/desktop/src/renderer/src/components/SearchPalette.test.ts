@@ -9,6 +9,7 @@ import { openConversationDraft, openDiscussionDraft, setNewTaskOpen, useCore } f
 import { t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { chooseSearchFolder } from '../search-folder'
+import { SEARCH_CATEGORIES } from '../search-palette'
 import { SearchPalette, coreListWaitingState, historyEmptyState, paletteActions, runPaletteAction } from './SearchPalette'
 
 vi.hoisted(() => {
@@ -219,5 +220,26 @@ describe('palette actions', () => {
     expect(openConversationDraft).not.toHaveBeenCalled()
     expect(openDiscussionDraft).not.toHaveBeenCalled()
     expect(setNewTaskOpen).not.toHaveBeenCalled()
+  })
+})
+
+describe('palette category tabs', () => {
+  const tabTags = (html: string) => html.match(/<button[^>]*role="tab"[^>]*>[^<]*<\/button>/g) ?? []
+
+  it('keeps only the selected category in the Tab order and marks it selected', () => {
+    const tabs = tabTags(renderPalette('tasks'))
+    expect(tabs).toHaveLength(SEARCH_CATEGORIES.length)
+    const selected = tabs.filter((tab) => tab.includes('aria-selected="true"'))
+    expect(selected).toHaveLength(1)
+    expect(selected[0]).toContain('tabindex="0"')
+    expect(selected[0]).toContain(t('SearchPalette.tasks'))
+    for (const tab of tabs.filter((tab) => tab !== selected[0])) {
+      expect(tab).toContain('aria-selected="false"')
+      expect(tab).toContain('tabindex="-1"')
+    }
+  })
+
+  it('does not render category tabs in history mode', () => {
+    expect(tabTags(renderHistory())).toEqual([])
   })
 })

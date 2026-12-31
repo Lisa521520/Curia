@@ -390,7 +390,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
       <p className="search-palette-empty muted" role="status">{t(historyOnly && !needle ? 'ConversationList.noConversationsYetClickAtTheTopRight' : 'SearchPalette.noMatches')}</p>}
     {!historyOnly && <SlidingSegments className="segmented search-palette-tabs" selection={category} role="tablist" aria-label={label}>
       {categories.map(each => <button key={each} type="button" role="tab" disabled={external.importing}
-        aria-selected={each === category} className="search-palette-tab" onMouseDown={event => event.preventDefault()}
+        aria-selected={each === category} tabIndex={!external.importing && each === category ? 0 : -1} className="search-palette-tab" onMouseDown={event => event.preventDefault()}
         onClick={() => { chooseCategory(each); dialog.current?.querySelector('input')?.focus() }}>{t(CATEGORY_LABEL[each])}</button>)}
     </SlidingSegments>}
   </dialog>

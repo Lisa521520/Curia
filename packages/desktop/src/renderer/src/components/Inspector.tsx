@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SlidingSegments } from './SlidingSegments'
 import { localized, t, tr } from '../i18n'
-import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { RpcError, type ChangedFile, type Commit, type FileDiff } from '@antumi/protocol'
 import { revealChatEdit, useCore } from '../core-store'
 import type { ChatEdit } from '../inspector-file'
@@ -117,18 +117,6 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [tab, tabs.length, shown])
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || tabs.length === 0) return
-    const index = tabs.indexOf(tab)
-    if (index < 0) return
-    event.preventDefault()
-    const next = event.key === 'Home' ? tabs[0]
-      : event.key === 'End' ? tabs[tabs.length - 1]
-        : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]
-    if (!next) return
-    onTab(next)
-    requestAnimationFrame(() => tabsRef.current?.querySelector<HTMLElement>(`[data-inspector-tab="${CSS.escape(next)}"]`)?.focus())
-  }
   const closeInspector = () => {
     onClose()
     // Closing removes the focused collapse button; keep the keyboard on the toolbar toggle that
@@ -148,7 +136,7 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
       >
         {owner && <div className="inspector-owner">{owner}</div>}
         <header className="inspector-header">
-          <div className="inspector-tabs" ref={tabsRef} onKeyDown={onTabKey}>
+          <div className="inspector-tabs" ref={tabsRef}>
             <SlidingSegments className="inspector-tab-list" selection={tab} role="tablist" aria-label={t('ConversationView.inspector')}>
             {tabs.map((each) => {
               const Icon = TAB_ICON[each]

@@ -158,6 +158,25 @@ it('labels each request card with its request id so focus can tell the answered 
   expect(renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item: question }))).toContain('data-request-id="question-id"')
 })
 
+it('keeps only the selected question, note or reply tab in the Tab order', () => {
+  const item: Extract<ChatItem, { kind: 'question' }> = {
+    id: 'q:roving', stageId: 'stage', revision: 1, at: 0, kind: 'question', requestId: 'roving',
+    questions: [
+      { id: 'a', header: '第一问', question: '第一问？', options: [{ label: '是', description: null }], multiSelect: false },
+      { id: 'b', header: '第二问', question: '第二问？', options: [{ label: '否', description: null }], multiSelect: false }
+    ],
+    answers: null, resolution: null
+  }
+  const tabs = renderToStaticMarkup(createElement(ChatQuestionCard, { conversationId: 'conversation', item })).match(/<button[^>]*role="tab"[^>]*>/g) ?? []
+  expect(tabs).toHaveLength(4)
+  expect(tabs[0]).toContain('aria-selected="true"')
+  expect(tabs[0]).toContain('tabindex="0"')
+  for (const tab of tabs.slice(1)) {
+    expect(tab).toContain('aria-selected="false"')
+    expect(tab).toContain('tabindex="-1"')
+  }
+})
+
 it('only restores composer focus when the answered card went away or kept it, never from the next card', () => {
   expect(composerFocusLost('first', { body: true, requestId: null })).toBe(true)
   expect(composerFocusLost('first', { body: false, requestId: 'first' })).toBe(true)

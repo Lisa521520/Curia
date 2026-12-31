@@ -85,6 +85,7 @@ export function PendingRequests({ conversation, pending, tools, modes, escapeToS
                 type="button"
                 role="tab"
                 aria-selected={item === shown}
+                tabIndex={item === shown ? 0 : -1}
                 className="chat-intervention-tab"
                 onClick={() => setActiveKey(itemKey(item))}
               >

@@ -444,6 +444,7 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
                 type="button"
                 role="tab"
                 aria-selected={!free && at === index}
+                tabIndex={!free && at === index ? 0 : -1}
                 className="chat-ask-tab"
                 title={label}
                 onClick={() => { setMode('question'); setIndex(at) }}
@@ -453,8 +454,8 @@ export function ChatQuestionCard({ conversationId, item, escapeToSkip = true }: 
               </button>
             )
           })}
-          <button type="button" role="tab" aria-selected={mode === 'note'} className="chat-ask-tab chat-ask-tab-alt" onClick={() => setMode('note')}>{tr('ChatRequestCards.additionalNotes', { value1: note.trim() && <CheckIcon /> })}</button>
-          <button type="button" role="tab" aria-selected={replying} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && reply.trim() && <CheckIcon /> })}</button>
+          <button type="button" role="tab" aria-selected={mode === 'note'} tabIndex={mode === 'note' ? 0 : -1} className="chat-ask-tab chat-ask-tab-alt" onClick={() => setMode('note')}>{tr('ChatRequestCards.additionalNotes', { value1: note.trim() && <CheckIcon /> })}</button>
+          <button type="button" role="tab" aria-selected={replying} tabIndex={mode === 'reply' ? 0 : -1} className="chat-ask-tab" onClick={() => setMode('reply')}>{tr('ChatRequestCards.replyDirectly', { value1: replying && reply.trim() && <CheckIcon /> })}</button>
         </SlidingSegments>
         <span className="chat-dock-spacer" />
         {item.async && <span className="chat-ask-async muted">{t('ChatRequestCards.agentHasNotPausedYourAnswerWillBe')}</span>}

@@ -70,7 +70,7 @@ export function AgentRequests({ waiting, label }: { waiting: readonly Waiter[]; 
         {waiting.length > 1
           ? <SlidingSegments className="segmented agent-requests-tabs" selection={shown.id} role="tablist" aria-label={label}>
             {waiting.map((waiter) => (
-              <button key={waiter.id} type="button" role="tab" aria-selected={waiter === shown} className="agent-requests-tab" onClick={() => setPicked(waiter.id)}>
+              <button key={waiter.id} type="button" role="tab" aria-selected={waiter === shown} tabIndex={waiter === shown ? 0 : -1} className="agent-requests-tab" onClick={() => setPicked(waiter.id)}>
                 <AgentIcon agent={waiter.agent} />{waiter.name}
               </button>
             ))}
