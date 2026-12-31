@@ -1,7 +1,7 @@
-import { t } from './i18n'
-import { openTerminal, showError, showTerminal, useCore } from './core-store'
+import { openTerminal, panelIsOut, showTerminal, useCore } from './core-store'
 import { runsAtOnce } from './code-commands'
-import { terminalReady, typeIntoTerminal } from './components/terminal-surface'
+import { sendPanelCommand } from './desktop-bridge'
+import { typeWhenReady } from './terminal-typing'
 
 // Where a conversation's code blocks run: its own shell tab, opened in its folder the first time,
 // so a `cd` in one block holds for the next. Kept while the window stays open.
@@ -19,12 +19,16 @@ async function scopeTerminal(scope: RunScope) {
 }
 
 // Brings up the scope's tab and types the command in; one line runs at once, several wait for
-// the user's Enter (paste, below, never runs).
+// the user's Enter (paste, below, never runs). The xterm may live in the terminal panel's own
+// window: the command goes there, so it is typed into the surface that is on screen.
 export async function runInTerminal(scope: RunScope, command: string, run = runsAtOnce(command)): Promise<void> {
   const terminal = await scopeTerminal(scope)
   if (!terminal) return
+  const runNow = run && runsAtOnce(command)
   showTerminal(terminal.id)
-  if (!(await terminalReady(terminal.sessionId)) || !typeIntoTerminal(terminal.sessionId, command, run && runsAtOnce(command))) {
-    showError(t('codeRun.terminalIsNotReadyTryAgainShortly'))
+  if (panelIsOut('terminal')) {
+    sendPanelCommand('terminal', { type: 'type-in-terminal', sessionId: terminal.sessionId, command, run: runNow })
+    return
   }
+  await typeWhenReady(terminal.sessionId, command, runNow)
 }

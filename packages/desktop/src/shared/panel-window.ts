@@ -78,6 +78,8 @@ export const PanelCommand = z.discriminatedUnion('type', [
   // A browser key pressed in the main window, to act on the panel window's own shown tab.
   z.object({ type: z.literal('browser-key'), command: z.enum(['new-tab', 'close-tab', 'reopen-tab', 'next-tab', 'previous-tab', 'reload']) }),
   z.object({ type: z.literal('select-terminal'), id: z.string().nullable() }),
+  // A code block run from the chat: this window holds the terminal's xterm, so type it here.
+  z.object({ type: z.literal('type-in-terminal'), sessionId: z.string(), command: z.string(), run: z.boolean() }),
   z.object({ type: z.literal('show-files'), scope: FileScopeMessage.nullable().optional() }),
   z.object({ type: z.literal('open-file'), scope: FileScopeMessage, file: ResolvedFile, line: z.number().nullable(), heading: z.string().optional() }),
   z.object({ type: z.literal('reveal-folder'), scope: FileScopeMessage, folder: z.string() }),

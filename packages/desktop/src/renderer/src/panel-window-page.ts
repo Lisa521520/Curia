@@ -42,6 +42,9 @@ export function hideThisPanel(): void {
   hidePanelWindow(handoff())
 }
 
+// Types a chat code block's command into the terminal this window shows.
+type TerminalTyper = (sessionId: string, command: string, run: boolean) => Promise<void>
+
 function focusAddress(): void {
   const focus = (tries: number) => {
     const bar = document.querySelector<HTMLInputElement>('.browser-url')
@@ -51,7 +54,7 @@ function focusAddress(): void {
   focus(20)
 }
 
-function apply(command: PanelCommand): void {
+function apply(command: PanelCommand, typeInTerminal: TerminalTyper): void {
   if (command.type === 'context') {
     useCore.setState({
       section: command.section,
@@ -87,6 +90,10 @@ function apply(command: PanelCommand): void {
     useCore.setState({ activeTerminalId: command.id })
     return
   }
+  if (command.type === 'type-in-terminal') {
+    void typeInTerminal(command.sessionId, command.command, command.run)
+    return
+  }
   if (command.type === 'show-files') {
     showFilesPanel(command.scope)
     return
@@ -105,12 +112,12 @@ function apply(command: PanelCommand): void {
 }
 
 // Commands from the main window. Registered before the first paint, so the opening snapshot is not missed.
-export function startPanelWindowPage(): void {
+export function startPanelWindowPage(typeInTerminal: TerminalTyper): void {
   if (!thisPanelKind()) return
   document.documentElement.dataset.window = 'panel'
   onPanelCommand((raw) => {
     const parsed = PanelCommand.safeParse(raw)
-    if (parsed.success) apply(parsed.data)
+    if (parsed.success) apply(parsed.data, typeInTerminal)
   })
   onPanelRequestClose(() => hideThisPanel())
 }

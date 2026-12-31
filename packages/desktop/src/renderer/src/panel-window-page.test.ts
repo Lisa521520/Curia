@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PanelCommand } from '../../shared/panel-window'
 import { useCore } from './core-store'
 import { panelContext } from './panel-window-context'
 import { dockGitWithNavigation, dockThisPanel, hideThisPanel, startPanelWindowPage } from './panel-window-page'
@@ -6,6 +7,7 @@ import { dockGitWithNavigation, dockThisPanel, hideThisPanel, startPanelWindowPa
 let receive: (command: unknown) => void
 const dock = vi.fn()
 const hide = vi.fn()
+const typeInTerminal = vi.fn(async (_sessionId: string, _command: string, _run: boolean) => {})
 
 beforeEach(() => {
   useCore.setState(useCore.getInitialState(), true)
@@ -18,7 +20,8 @@ beforeEach(() => {
   } })
   dock.mockClear()
   hide.mockClear()
-  startPanelWindowPage()
+  typeInTerminal.mockClear()
+  startPanelWindowPage(typeInTerminal)
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -44,4 +47,18 @@ it('hands a Git action back together with its checkout', () => {
   useCore.setState({ gitLocation })
   dockGitWithNavigation({ type: 'terminal', id: 'terminal' })
   expect(dock).toHaveBeenCalledWith(expect.objectContaining({ docked: 'git', gitLocation, gitNavigation: { type: 'terminal', id: 'terminal' } }))
+})
+
+it('types a chat code block into the terminal this window shows', () => {
+  const command = { type: 'type-in-terminal', sessionId: 'session', command: 'cd web\nnpm test', run: false }
+  expect(PanelCommand.safeParse(command).success).toBe(true)
+  receive(command)
+  expect(typeInTerminal).toHaveBeenCalledExactlyOnceWith('session', 'cd web\nnpm test', false)
+})
+
+it('selects the terminal before typing a chat code block into it', () => {
+  receive({ type: 'select-terminal', id: 'terminal-1' })
+  receive({ type: 'type-in-terminal', sessionId: 'session-1', command: 'pnpm test', run: true })
+  expect(useCore.getState().activeTerminalId).toBe('terminal-1')
+  expect(typeInTerminal).toHaveBeenCalledExactlyOnceWith('session-1', 'pnpm test', true)
 })

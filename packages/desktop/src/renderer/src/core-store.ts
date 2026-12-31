@@ -676,7 +676,7 @@ export function restoreUtilityPanels(): void {
   })
 }
 
-function panelIsOut(kind: PanelKind): boolean {
+export function panelIsOut(kind: PanelKind): boolean {
   return useCore.getState().panelWindows.includes(kind)
 }
 

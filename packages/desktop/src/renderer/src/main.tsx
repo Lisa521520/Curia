@@ -16,6 +16,7 @@ import { followRequestPopup, RequestPopup } from './components/RequestPopup'
 import { startCoreConnection, useCore } from './core-store'
 import { startPanelWindowHost } from './panel-window-host'
 import { startPanelWindowPage, thisPanelKind } from './panel-window-page'
+import { typeWhenReady } from './terminal-typing'
 import { PanelWindow } from './components/PanelWindow'
 import { CloseConfirmDialog } from './components/CloseConfirmDialog'
 import { ConfirmDialog } from './components/ConfirmDialog'
@@ -64,7 +65,7 @@ if (settingsPreview) {
   startAppearance()
   startCodeFont()
 } else if (panelKind) {
-  startPanelWindowPage()
+  startPanelWindowPage(typeWhenReady)
   startCoreConnection()
   startAppearance()
   startCodeFont()
