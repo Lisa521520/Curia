@@ -4,7 +4,7 @@ import { LayoutReveal } from './LayoutReveal'
 import { t, tr } from '../i18n'
 import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { browserToolKind, CODEX_IMAGE_GENERATION, toolImagePath, type ChatItem } from '@antumi/protocol'
-import { useImageUrl } from '../attachment-images'
+import { useImageLoad, type ImageLoad } from '../attachment-images'
 import { useNearView } from '../near-view'
 import { ChatFindExpansion, useDisclosure } from '../chat-disclosure'
 import { itemKey } from '../chat-state'
@@ -36,18 +36,62 @@ function useCropped(frame: RefObject<HTMLElement | null>, ratio: number): boolea
   return cropped
 }
 
+// What pressing a screenshot does: a failed one retries instead of opening an empty viewer.
+export function browserShotClick(failed: boolean, retry: () => void, onOpen: () => void): () => void {
+  return failed ? retry : onOpen
+}
+
+// A shot for a load state, split from the hooks so each state can be rendered in a test.
+export function BrowserShotView({
+  image,
+  load,
+  cropped,
+  frame,
+  onOpen
+}: {
+  image: NonNullable<ToolItem['images']>[number]
+  load: ImageLoad
+  cropped: boolean
+  frame?: RefObject<HTMLButtonElement | null>
+  onOpen: () => void
+}) {
+  const { url, failed, retry } = load
+  // A failed shot has nothing to crop or open; its click retries.
+  const showsCropped = cropped && !failed
+  return (
+    <button
+      ref={frame}
+      type="button"
+      className="chat-browser-shot"
+      data-cropped={showsCropped || undefined}
+      style={{ aspectRatio: `${image.width} / ${image.height}`, cursor: failed ? 'pointer' : undefined }}
+      aria-label={failed ? `${t('ChatImages.imageUnavailable')} · ${t('Common.retry')}` : cropped ? t('ChatBrowserCard.viewFullPageScreenshot') : t('ChatBrowserCard.viewScreenshot')}
+      onClick={browserShotClick(failed, retry, onOpen)}
+    >
+      {url ? (
+        <img src={url} alt="" draggable={false} />
+      ) : failed ? (
+        <span
+          className="muted"
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, width: '100%', height: '100%', padding: 16, textAlign: 'center' }}
+        >
+          <span role="alert">{t('ChatImages.imageUnavailable')}</span>
+          <span className="link-button" aria-hidden="true" style={{ marginLeft: 0 }}>{t('Common.retry')}</span>
+        </span>
+      ) : null}
+      {showsCropped && <span className="chat-browser-shot-more" title={t('ChatBrowserCard.viewFullPageScreenshot')}>{t('ChatBrowserCard.fullPageScreenshotClickToView')}</span>}
+    </button>
+  )
+}
+
 // A page as the agent saw it: the picture is the point, so it is shown at the card's width, not as
 // a thumbnail. One too tall for the frame shows its top, the way the page reads, and opens whole.
 function BrowserShot({ image, onOpen }: { image: NonNullable<ToolItem['images']>[number]; onOpen: () => void }) {
   const frame = useRef<HTMLButtonElement>(null)
-  const url = useImageUrl(useNearView(frame) ? image.id : '')
+  const near = useNearView(frame)
+  const load = useImageLoad(near ? image.id : '')
   const cropped = useCropped(frame, image.height / image.width)
-  return (
-    <button ref={frame} type="button" className="chat-browser-shot" data-cropped={cropped || undefined} style={{ aspectRatio: `${image.width} / ${image.height}` }} aria-label={cropped ? t('ChatBrowserCard.viewFullPageScreenshot') : t('ChatBrowserCard.viewScreenshot')} onClick={onOpen}>
-      {url && <img src={url} alt="" draggable={false} />}
-      {cropped && <span className="chat-browser-shot-more" title={t('ChatBrowserCard.viewFullPageScreenshot')}>{t('ChatBrowserCard.fullPageScreenshotClickToView')}</span>}
-    </button>
-  )
+  return <BrowserShotView image={image} load={load} cropped={cropped} frame={frame} onOpen={onOpen} />
 }
 
 // A picture the call looked at on disk, read from where it is (main's preview protocol): what it

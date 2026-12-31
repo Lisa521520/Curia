@@ -1,25 +1,51 @@
 import { getLocale, t, tr } from '../i18n'
 import { useRef } from 'react'
 import { IMAGE_MIME_TYPES, imageLabel, type TaskImage } from '@antumi/protocol'
-import { useImageUrl } from '../attachment-images'
+import { useImageLoad, type ImageLoad } from '../attachment-images'
 
-function Thumbnail({
+// What pressing a thumbnail does: a failed image retries instead of opening the viewer on a blank one.
+export function thumbnailClick(failed: boolean, retry: () => void, onOpen: () => void): () => void {
+  return failed ? retry : onOpen
+}
+
+// The thumbnail for a load state, split from the hook so each state can be rendered in a test.
+export function ThumbnailView({
   image,
   index,
+  load,
   onOpen,
   onRemove
 }: {
   image: TaskImage
   index: number
+  load: ImageLoad
   onOpen: () => void
   onRemove?: () => void
 }) {
-  const url = useImageUrl(image.id)
+  const { url, failed, retry } = load
   const label = imageLabel(image, index, getLocale())
   return (
     <figure className="image-thumb">
-      <button type="button" className="image-thumb-button" aria-label={t('ImageStrip.view', { label: label })} onClick={onOpen}>
-        {url ? <img src={url} alt="" draggable={false} /> : <span className="image-thumb-placeholder" />}
+      <button
+        type="button"
+        className="image-thumb-button"
+        aria-label={failed ? `${t('ChatImages.imageUnavailable')} · ${t('Common.retry')}` : t('ImageStrip.view', { label: label })}
+        style={failed ? { cursor: 'pointer' } : undefined}
+        onClick={thumbnailClick(failed, retry, onOpen)}
+      >
+        {url ? (
+          <img src={url} alt="" draggable={false} />
+        ) : failed ? (
+          <span
+            className="muted"
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, width: '100%', height: '100%', padding: '14px 4px 4px', lineHeight: 1.25, textAlign: 'center' }}
+          >
+            <span role="alert">{t('ChatImages.imageUnavailable')}</span>
+            <span className="link-button" aria-hidden="true" style={{ marginLeft: 0 }}>{t('Common.retry')}</span>
+          </span>
+        ) : (
+          <span className="image-thumb-placeholder" />
+        )}
         <span className="image-thumb-number" aria-hidden="true">
           {index + 1}
         </span>
@@ -34,6 +60,21 @@ function Thumbnail({
       )}
     </figure>
   )
+}
+
+function Thumbnail({
+  image,
+  index,
+  onOpen,
+  onRemove
+}: {
+  image: TaskImage
+  index: number
+  onOpen: () => void
+  onRemove?: () => void
+}) {
+  const load = useImageLoad(image.id)
+  return <ThumbnailView image={image} index={index} load={load} onOpen={onOpen} onRemove={onRemove} />
 }
 
 // A row of numbered thumbnails: the task's own images, or (read-only) an issue's.
