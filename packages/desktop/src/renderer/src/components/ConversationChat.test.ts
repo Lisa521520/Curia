@@ -8,6 +8,7 @@ import { useCore } from '../core-store'
 import { chatBlocks, useChat } from '../chat-state'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
+import { editMessage, endMessageEdit } from '../message-edits'
 import { ConversationChat, blockHoldingKey, blockHoldingTool, railTurnsOf } from './ConversationChat'
 
 vi.hoisted(() => {
@@ -72,6 +73,33 @@ describe('outgoing messages', () => {
     expect(html).toContain('编辑后发送')
     expect(html).not.toContain('support-actions')
     expect(html.indexOf('立即发送的内容')).toBeLessThan(html.indexOf('发送失败'))
+  })
+})
+
+describe('recovering an uncertain send while editing a historical message', () => {
+  const ref = '44444444-4444-4444-8444-444444444444'
+  const outgoing = { ref, text: '结果未知的消息', images: [], stageId: 'pending', at: 2 }
+  const editable: Extract<ChatItem, { kind: 'user' }> = { kind: 'user', id: 'editable', stageId: 'first', revision: 0, at: 1, text: '要改的历史消息', images: [] }
+
+  it('does not write the restored text into the hidden ordinary draft', async () => {
+    const client = createRpcClient((raw) => {
+      const request = JSON.parse(raw)
+      if (request.method === 'conversations.rewindCheck') {
+        client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: { inPlace: true, reason: null, files: false, preview: null } }))
+      }
+    })
+    useCore.setState({ rpc: { ...client, features: [], close() {}, closed: Promise.resolve() } })
+    useChat.setState({ [conversation.id]: { items: [editable, message(`u:${ref}`, outgoing.text), next], before: null } }, true)
+    useChatDeliveries.setState({ [conversation.id]: [{ ...outgoing, phase: 'failed', uncertain: true, error: '结果未知' }] })
+
+    expect(render()).toContain('恢复到输入框')
+
+    await editMessage(conversation.id, editable)
+    try {
+      expect(render()).not.toContain('恢复到输入框')
+    } finally {
+      endMessageEdit(conversation.id)
+    }
   })
 })
 

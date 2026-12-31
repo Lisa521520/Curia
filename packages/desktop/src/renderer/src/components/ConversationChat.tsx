@@ -291,6 +291,7 @@ function ChatDeliveryStatus({ conversationId, message }: { conversationId: strin
   const surface = useChatSurface()
   const rpc = useCore((state) => state.rpc)
   const conversation = useCore((state) => state.conversations[conversationId])
+  const editing = useMessageEdit(conversationId)
   const delivering = useChatDeliveries((messages) => messages[conversationId]?.some((entry) => entry.phase === 'sending') ?? false)
   const failed = message.phase === 'failed'
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -317,7 +318,7 @@ function ChatDeliveryStatus({ conversationId, message }: { conversationId: strin
           ? <button type="button" className="link-button" disabled={!rpc || synchronizing} onClick={() => void sync()}>{t('ChatDelivery.syncStatus')}</button>
           : <button type="button" className="link-button" disabled={!rpc || delivering || Boolean(surface.sendBlocker) || Boolean(conversation?.starting) || Boolean(conversation?.preparing)} onClick={() => void sendChatDelivery(conversationId, message.ref, surface.prepareSend)}>{t('ChatContextMenu.retry')}</button>)}
         {failed && !message.uncertain && <EditInComposerButton conversationId={conversationId} message={message} local />}
-        {failed && message.uncertain && <button type="button" className="link-button" onClick={() => { if (editInComposer(conversationId, message)) focusChatInput(conversationId) }}>{t('ChatDelivery.restoreInput')}</button>}
+        {failed && message.uncertain && !editing && <button type="button" className="link-button" onClick={() => { if (editInComposer(conversationId, message)) focusChatInput(conversationId) }}>{t('ChatDelivery.restoreInput')}</button>}
         {failed && <button type="button" className="link-button chat-user-delivery-secondary" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={() => setDetailsOpen((open) => !open)}>{t(detailsOpen ? 'ChatDelivery.hideDetails' : 'ChatDelivery.details')}</button>}
         {failed && message.uncertain && <button type="button" className="link-button chat-user-delivery-secondary" title={t('ChatDelivery.removeLocalHint')} onClick={() => forgetChatDelivery(conversationId, message.ref)}>{t('ChatDelivery.removeLocal')}</button>}
       </div>
