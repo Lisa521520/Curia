@@ -398,6 +398,8 @@ describe('AgentAccountStore', () => {
     for (const id of ['work', 'spare']) writeFileSync(path.join(root, 'agent-accounts', 'claude', id, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }))
     exits.splice(0).forEach((exit) => exit())
     await vi.waitFor(() => expect(touched).toHaveLength(2))
+    // Sign-in reads finish in whatever order the filesystem answers; only the switch below is under test.
+    touched.length = 0
     const used = new Map<string | undefined, number>([
       [undefined, 100],
       [path.join(root, 'agent-accounts', 'claude', 'work'), 10],
@@ -414,10 +416,10 @@ describe('AgentAccountStore', () => {
     observed = () => { accounts.observeUsage(usage.list(), NOW) }
     switched = (agent, id) => { void usage.readAccount(agent, id) }
     await usage.refresh()
-    await vi.waitFor(() => expect(touched).toHaveLength(3))
+    await vi.waitFor(() => expect(touched).toHaveLength(1))
     // The reading that switched the agent away from the spent account refreshed the one it moved to,
     // whose own reading did not move it on again; the loop settled on one switch.
-    expect(touched).toEqual([['claude', 'work', false], ['claude', 'spare', false], ['claude', 'work', false]])
+    expect(touched).toEqual([['claude', 'work', false]])
     expect(accounts.activeOf('claude')).toBe('work')
     expect(read.filter((account) => account === 'default')).toHaveLength(1)
     expect(read.filter((account) => account === path.join(root, 'agent-accounts', 'claude', 'work'))).toHaveLength(2)
