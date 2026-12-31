@@ -45,9 +45,15 @@ function revealHeading(container: HTMLElement | null, fragment: string) {
 
 const plugins = [rehypeRaw, rehypeSanitize, rehypeHighlight]
 
-export function FileMarkdown({ text, file, scope, theme = 'default', packs = [], reading, container, heading, reveal }: {
+// A reload's version rides on each local image URL so a changed image is fetched again; without a
+// version the URL stays exactly as before.
+export function markdownPreviewVersion(version?: string): string {
+  return version ? `?v=${encodeURIComponent(version)}` : ''
+}
+
+export function FileMarkdown({ text, file, scope, theme = 'default', packs = [], reading, container, heading, reveal, version }: {
   text: string; file: ResolvedFile; scope: FileScope; theme?: string; packs?: readonly MarkdownThemePack[]; reading?: ReadingPreferences
-  container?: RefObject<HTMLDivElement | null>; heading?: string; reveal?: number
+  container?: RefObject<HTMLDivElement | null>; heading?: string; reveal?: number; version?: string
 }) {
   useEffect(() => {
     if (heading && container) revealHeading(container.current, heading)
@@ -65,7 +71,7 @@ export function FileMarkdown({ text, file, scope, theme = 'default', packs = [],
       img: ({ src, alt, width, height }) => {
         const reference = typeof src === 'string' ? markdownFileReference(src, file.path) : null
         return reference && isImagePath(reference.path)
-          ? <img src={previewUrl(reference.path)} alt={alt ?? ''} width={width} height={height} loading="lazy" />
+          ? <img src={`${previewUrl(reference.path)}${markdownPreviewVersion(version)}`} alt={alt ?? ''} width={width} height={height} loading="lazy" />
           : <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noreferrer">{alt || t('FileMarkdown.image')}</a>
       }
     }}>{text}</Markdown>

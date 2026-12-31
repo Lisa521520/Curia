@@ -90,8 +90,9 @@ function lineSeparator(text: string) {
 export type FileDisk = { text: string; mtimeMs: number | null }
 export type FileSourceHandle = { search(): void; save(): void }
 
-export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
-  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; ref?: Ref<FileSourceHandle>
+export function FileSource({ scope, tab, disk, wrap, writable, preview, refresh, onSaved, ref }: {
+  scope: FileScope; tab: FileTab; disk: FileDisk; wrap: boolean; writable: boolean; preview: boolean; refresh: string
+  onSaved?: (text: string, mtimeMs: number | null) => void; ref?: Ref<FileSourceHandle>
 }) {
   const key = fileScopeKey(scope)
   const markdownTheme = usePreferences((state) => state.markdownTheme)
@@ -108,6 +109,9 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
   const kept = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ at: MenuPoint; selected: string; text: string; quote: string | null } | null>(null)
   const [notice, setNotice] = useState<FileNotice>(null)
+  // A conflict whose file is gone: telling the user it changed on disk would be untrue and hiding
+  // the overwrite path that recreates it leaves saving stuck.
+  const [deletedConflict, setDeletedConflict] = useState(false)
   // A ref, not state: two handlers for one key would both read a stale `false` before a re-render.
   const saving = useRef(false)
   const [previewText, setPreviewText] = useState(disk.text)
@@ -144,16 +148,21 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     saving.current = false
     if (!result) return
     if (result.kind === 'conflict') {
-      if (editor.current === view) setNotice('conflict')
+      if (editor.current === view) {
+        setDeletedConflict(result.mtimeMs === null)
+        setNotice('conflict')
+      }
       return
     }
     // The editor may have unmounted while the write was in flight (tab switch, hidden/detached
     // panel). Settle the save by scope + path instead of dropping it on the floor.
     if (editor.current !== view) {
       commitSavedFile(key, path, text, result.mtimeMs)
+      onSaved?.(text, result.mtimeMs)
       return
     }
     setBase(text, result.mtimeMs)
+    onSaved?.(text, result.mtimeMs)
     setNotice(null)
     if (!syncDirty(view)) dropFileDraft(key, path)
     else keepFileDraft(key, path, { text: view.state.sliceDoc(), base: text, mtimeMs: result.mtimeMs })
@@ -168,6 +177,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     const read = await perform((rpc) => rpc.call('files.read', { ...fileScopeParams(scope), path }))
     if (read?.kind !== 'text' || editor.current !== view) return
     setBase(read.text, read.mtimeMs ?? null)
+    onSaved?.(read.text, read.mtimeMs ?? null)
     replace(view, read.text)
     setNotice(null)
     syncDirty(view)
@@ -214,6 +224,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     const releaseSave = registerFileSave(key, path, (savedText, mtimeMs) => {
       const hadEdits = !view.state.doc.eq(baseDoc(view))
       setBase(savedText, mtimeMs)
+      onSaved?.(savedText, mtimeMs)
       setNotice(null)
       // A clean editor that was reopened from an older disk read has no edits of its own to keep:
       // show what the completed save wrote instead of turning the stale text into a draft.
@@ -272,6 +283,9 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
       setBase(disk.text, disk.mtimeMs)
       replace(view, disk.text)
     }
+    // A fresh read that differs from what the editor knows means the file is back or changed, so
+    // a missing-file conflict is no longer the whole story.
+    if (outcome.kind !== 'keep' || outcome.warn) setDeletedConflict(false)
     setNotice((notice) => noticeAfterDiskRead(notice, outcome))
   }, [disk])
   useEffect(() => { editor.current?.dispatch({ effects: wording.reconfigure(editorPhrases()) }) }, [getLocale()])
@@ -293,10 +307,13 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
     return () => cancelAnimationFrame(frame)
   }, [key, path, tab.line, tab.reveal])
 
+  const overwritingDeleted = notice === 'conflict' && deletedConflict
   return <>
     {notice && <div className="file-notice" role="alert">
-      <span>{notice === 'conflict' ? t('FileSource.saveFailedFileChangedOnDisk') : t('FileSource.fileChangedOnDiskAndYouHaveUnsaved')}</span>
-      <button type="button" className="link-button" onClick={() => void askConfirm({ message: t('FileSource.discardUnsavedChangesAndReloadTheFileFrom'), confirm: t('ConfirmDialog.discardAndReload'), danger: true }).then((confirmed) => { if (confirmed) void reload() })}>{t('FileSource.reload')}</button>
+      <span>{overwritingDeleted
+        ? t('FileEditor.fileDoesNotExistItMayHaveBeen')
+        : notice === 'conflict' ? t('FileSource.saveFailedFileChangedOnDisk') : t('FileSource.fileChangedOnDiskAndYouHaveUnsaved')}</span>
+      {!overwritingDeleted && <button type="button" className="link-button" onClick={() => void askConfirm({ message: t('FileSource.discardUnsavedChangesAndReloadTheFileFrom'), confirm: t('ConfirmDialog.discardAndReload'), danger: true }).then((confirmed) => { if (confirmed) void reload() })}>{t('FileSource.reload')}</button>}
       {notice === 'conflict'
         ? <button type="button" className="link-button" onClick={() => void save(true)}>{t('FileSource.overwrite')}</button>
         : <button type="button" className="link-button" onClick={() => { kept.current = disk.text; setNotice(null) }}>{t('FileSource.keepMyChanges')}</button>}
@@ -305,7 +322,7 @@ export function FileSource({ scope, tab, disk, wrap, writable, preview, ref }: {
       ? <FileImage path={path} text={previewText} />
       : isTableTextPath(path)
       ? <Suspense fallback={<p role="status">{t('DocumentPreview.loading')}</p>}><DraftTable text={previewText} format={/\.tsv$/i.test(path) ? 'tsv' : 'csv'} /></Suspense>
-      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} heading={tab.heading} reveal={tab.reveal} container={rendered} theme={markdownTheme} packs={markdownThemePacks} /></Suspense></div>)}
+      : <div ref={rendered} className="file-markdown-scroll markdown-sheet" data-md-theme={markdownBase} tabIndex={0} role="region" aria-label={t('FileSource.markdownPreview')}><Suspense fallback={<p className="inspector-empty muted" role="status">{t('FileSource.renderingMarkdown')}</p>}><FileMarkdown text={previewText} file={tab.file} scope={scope} heading={tab.heading} reveal={tab.reveal} container={rendered} theme={markdownTheme} packs={markdownThemePacks} version={refresh} /></Suspense></div>)}
     <div className="file-source" hidden={preview} ref={host} onContextMenu={(event) => {
       event.preventDefault()
       const view = editor.current

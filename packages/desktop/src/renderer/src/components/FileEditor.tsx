@@ -1,13 +1,13 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import './files-panel.css'
 import { localized, t, tr } from '../i18n'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { FileRead, ResolvedFile, RpcParams } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
 import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath, parentFolder } from '../file-links'
 import { fileQuoteText, quoteFileInChat, useFileQuoteTarget } from '../file-quotes'
-import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
+import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileDraft, fileScopeKey, fileScopeParams, openedFile, revealedFile, revealedFolder, toggledFolder, updateFileTabs, useFileTabs, type FileScope, type FileTab } from '../file-tabs'
 import { DEFAULT_FILE_TREE_WIDTH, MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { fileEditorShortcut } from '../file-editor-keys'
@@ -44,7 +44,11 @@ export type FileReadAttempt =
   | { status: 'done' }
   | { status: 'failed'; message: string }
 
-type FileReadNotice = { kind: 'disconnected' } | { kind: 'failed'; message: string }
+type FileReadNotice = { kind: 'disconnected' } | { kind: 'failed'; message: string } | { kind: 'deleted' }
+
+// The last text known to be on disk for the open file, kept so a reload that finds the file gone
+// cannot take the editor and its unsaved edits off screen.
+export type FileTextSnapshot = { text: string; mtimeMs: number | null }
 
 export type FileReadView =
   | { kind: 'loading' }
@@ -80,17 +84,23 @@ export function requestFileRead(
 }
 
 // What the editor area shows: the latest attempt decides loading/failure, but loaded content is
-// never cleared by a disconnect or a failed reload — it stays with a notice and a retry instead.
-export function fileReadView({ connected, attempt, result, preview, path }: {
-  connected: boolean; attempt: FileReadAttempt; result: FileRead | null; preview: boolean; path: string
+// never cleared by a disconnect, a failed reload or the file being deleted — it stays with a notice
+// and a retry instead. Only a first read that never found text shows the unavailable state.
+export function fileReadView({ connected, attempt, result, preview, path, retained = null }: {
+  connected: boolean; attempt: FileReadAttempt; result: FileRead | null; preview: boolean; path: string; retained?: FileTextSnapshot | null
 }): FileReadView {
   const notice: FileReadNotice | null = !connected
     ? { kind: 'disconnected' }
     : attempt.status === 'failed' ? { kind: 'failed', message: attempt.message } : null
   if (result?.kind === 'text') return { kind: 'source', notice }
-  if (result?.kind === 'unavailable') return preview && /\.svg$/i.test(path)
-    ? { kind: 'image', notice }
-    : { kind: 'unavailable', reason: result.reason, notice }
+  if (result?.kind === 'unavailable') {
+    // The file was deleted while its editor held text: keep the editor so the text stays readable,
+    // copyable and saveable (overwrite recreates the file), and say that it is gone from disk.
+    if (result.reason === 'not-found' && retained) return { kind: 'source', notice: notice ?? { kind: 'deleted' } }
+    return preview && /\.svg$/i.test(path)
+      ? { kind: 'image', notice }
+      : { kind: 'unavailable', reason: result.reason, notice }
+  }
   if (!connected) return { kind: 'disconnected' }
   if (attempt.status === 'failed') return { kind: 'failed', message: attempt.message }
   return { kind: 'loading' }
@@ -102,32 +112,65 @@ export function fileReadFailureText(message: string): string {
   return `${t('FileTree.cannotRead')}${message ? ` (${message})` : ''}`
 }
 
+// The files panel re-reads on focus, on conversation updates and on a manual refresh; the same
+// version string keys preview media and Markdown images so a changed file is fetched again.
+export function fileRefreshVersion(focus: number, updatedAt: number, refreshCount: number): string {
+  return `${focus}:${updatedAt}:${refreshCount}`
+}
+
+// A draft kept outside this mount (a tab switch or a closed files window) proves the file once had
+// text: keep the editor open around the base those edits were made against so they stay saveable.
+export function fileTextFromDraft(draft: { base: string; mtimeMs: number | null } | undefined): FileTextSnapshot | null {
+  return draft ? { text: draft.base, mtimeMs: draft.mtimeMs } : null
+}
+
 function FileContent({ scope, tab, wrap, writable, source, refresh, preview, onRetry }: {
   scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean; onRetry(): void
 }) {
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileRead | null>(null)
+  const [retained, setRetained] = useState<FileTextSnapshot | null>(null)
   const [attempt, setAttempt] = useState<FileReadAttempt>({ status: 'loading' })
   const path = tab.file.path
   useEffect(() => {
     setAttempt((current) => current.status === 'loading' ? current : { status: 'loading' })
     if (!rpc) return
     return requestFileRead(rpc, scope, path, (outcome) => {
-      if (outcome.kind === 'read') { setResult(outcome.read); setAttempt({ status: 'done' }) }
+      if (outcome.kind === 'read') {
+        setResult(outcome.read)
+        if (outcome.read.kind === 'text') setRetained({ text: outcome.read.text, mtimeMs: outcome.read.mtimeMs ?? null })
+        else if (outcome.read.kind === 'unavailable' && outcome.read.reason === 'not-found') {
+          const draft = fileDraft(fileScopeKey(scope), path)
+          setRetained((current) => current ?? fileTextFromDraft(draft))
+        }
+        setAttempt({ status: 'done' })
+      }
       else setAttempt({ status: 'failed', message: outcome.message })
     })
   }, [rpc, fileScopeKey(scope), path, refresh])
-  const view = fileReadView({ connected: rpc !== null, attempt, result, preview, path })
-  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs ?? null } : null, [result])
+  // A completed save is the newest disk text: keep it, so a later missing-file read holds what was
+  // saved rather than the older text the editor was opened with, and settles the deleted notice.
+  const rememberSaved = useCallback((text: string, mtimeMs: number | null) => {
+    setResult(mtimeMs === null ? { kind: 'text', text } : { kind: 'text', text, mtimeMs })
+    setRetained({ text, mtimeMs })
+  }, [])
+  const view = fileReadView({ connected: rpc !== null, attempt, result, preview, path, retained })
+  const disk = useMemo<FileDisk | null>(() => result?.kind === 'text'
+    ? { text: result.text, mtimeMs: result.mtimeMs ?? null }
+    : retained, [result, retained])
   const retry = <button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button>
   const notice = view.kind === 'source' || view.kind === 'image' || view.kind === 'unavailable' ? view.notice : null
   return <div className="file-editor-content" data-file-path={path} aria-busy={view.kind === 'loading'}>
-    {notice && <div className="file-notice" role={notice.kind === 'failed' ? 'alert' : 'status'}>
-      <span>{notice.kind === 'disconnected' ? t('PortsPanel.notConnected') : fileReadFailureText(notice.message)}</span>
+    {notice && <div className="file-notice" role={notice.kind === 'disconnected' ? 'status' : 'alert'}>
+      <span>{notice.kind === 'disconnected'
+        ? t('PortsPanel.notConnected')
+        : notice.kind === 'deleted'
+          ? t('FileEditor.fileDoesNotExistItMayHaveBeen')
+          : fileReadFailureText(notice.message)}</span>
       {retry}
     </div>}
     {view.kind === 'source' && disk
-      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
+      ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} refresh={refresh} onSaved={rememberSaved} />
       : view.kind === 'image'
         ? <FileImage path={path} version={refresh} />
         : view.kind === 'unavailable'
@@ -215,7 +258,7 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
   const more = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState<MenuPoint | null>(null)
   const [refreshCount, setRefreshCount] = useState(0)
-  const refresh = `${focus}:${updatedAt}:${refreshCount}`
+  const refresh = fileRefreshVersion(focus, updatedAt, refreshCount)
   const active = state.tabs.find((tab) => tab.file.path === state.active)
   const markdown = active && isMarkdownPath(active.file.path)
   const svg = active && /\.svg$/i.test(active.file.path)

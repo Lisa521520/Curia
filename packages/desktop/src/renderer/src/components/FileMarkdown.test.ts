@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { FileMarkdown, markdownFileReference } from './FileMarkdown'
+import { FileMarkdown, markdownFileReference, markdownPreviewVersion } from './FileMarkdown'
 import { MARKDOWN_THEMES } from '../markdown-themes'
 import { MarkdownThemePack } from '../markdown-theme-packs'
 
@@ -9,10 +9,11 @@ vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined })
 })
 
-const render = (text: string, theme?: string, packs?: readonly MarkdownThemePack[]) => renderToStaticMarkup(createElement(FileMarkdown, {
+const render = (text: string, theme?: string, packs?: readonly MarkdownThemePack[], version?: string) => renderToStaticMarkup(createElement(FileMarkdown, {
   text,
   theme,
   packs,
+  version,
   file: { path: '/project/docs/guide.md', root: '/project', relative: 'docs/guide.md', kind: 'file' },
   scope: { conversationId: 'chat', roots: ['/project'] }
 }))
@@ -53,6 +54,17 @@ describe('Markdown file preview', () => {
     expect(markdownFileReference('https://example.com/a', '/project/docs/guide.md')).toBeNull()
     expect(render('[Next](next.md)')).toContain('title="/project/docs/next.md"')
     expect(render('![Diagram](images/diagram.png)')).toContain('src="antumi-preview://file/project/docs/images/diagram.png"')
+  })
+
+  it('fetches relative images again when the preview read has a new version, leaving unversioned URLs alone', () => {
+    const plain = render('![Diagram](images/diagram.png)')
+    expect(plain).toContain('src="antumi-preview://file/project/docs/images/diagram.png"')
+    expect(plain).not.toContain('?v=')
+    expect(render('![Diagram](images/diagram.png)', undefined, undefined, 'v2')).toContain('src="antumi-preview://file/project/docs/images/diagram.png?v=v2"')
+    expect(render('![Diagram](images/diagram.png)', undefined, undefined, '2:0:1')).toContain('src="antumi-preview://file/project/docs/images/diagram.png?v=2%3A0%3A1"')
+    expect(markdownPreviewVersion('v2')).toBe('?v=v2')
+    expect(markdownPreviewVersion(undefined)).toBe('')
+    expect(markdownPreviewVersion('')).toBe('')
   })
 
   it('opens the document file for a heading link and keeps encoded hashes in filenames', () => {

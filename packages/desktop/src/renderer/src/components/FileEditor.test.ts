@@ -8,7 +8,7 @@ import { createRpcClient, type FileRead, type RpcConnection } from '@antumi/prot
 import { EMPTY_FILE_TABS, fileScopeKey, openedFile, useFileTabs } from '../file-tabs'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
-import { FileEditor, fileReadFailureMessage, fileReadFailureText, fileReadView, requestFileRead, type FileReadOutcome, type FileReadView } from './FileEditor'
+import { FileEditor, fileReadFailureMessage, fileReadFailureText, fileReadView, fileRefreshVersion, fileTextFromDraft, requestFileRead, type FileReadOutcome, type FileReadView } from './FileEditor'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -144,6 +144,45 @@ describe('what a file read shows', () => {
     expect(view({ connected: false, attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'unreadable' }, preview: true, path: '/work/app/icon.svg' }))
       .toEqual({ kind: 'image', notice: { kind: 'disconnected' } })
   })
+
+  it('keeps the last text and its editor when a reload finds the file deleted', () => {
+    const retained = { text: text.text, mtimeMs: text.mtimeMs ?? null }
+    const gone: FileRead = { kind: 'unavailable', reason: 'not-found' }
+    expect(view({ attempt: { status: 'done' }, result: gone, retained })).toEqual({ kind: 'source', notice: { kind: 'deleted' } })
+    // The editor stays while the missing-file read is loading again or core drops away.
+    expect(view({ attempt: { status: 'loading' }, result: gone, retained })).toEqual({ kind: 'source', notice: { kind: 'deleted' } })
+    expect(view({ connected: false, attempt: { status: 'done' }, result: gone, retained })).toEqual({ kind: 'source', notice: { kind: 'disconnected' } })
+    expect(view({ attempt: { status: 'failed', message: 'timed out' }, result: gone, retained })).toEqual({ kind: 'source', notice: { kind: 'failed', message: 'timed out' } })
+    // A retained SVG text read is not replaced by the image fallback.
+    expect(view({ attempt: { status: 'done' }, result: gone, retained, preview: true, path: '/work/app/icon.svg' })).toEqual({ kind: 'source', notice: { kind: 'deleted' } })
+    // A fresh text read settles the missing-file notice again.
+    expect(view({ attempt: { status: 'done' }, result: { kind: 'text', text: 'again', mtimeMs: 20 }, retained })).toEqual({ kind: 'source', notice: null })
+  })
+
+  it('still shows the original state for a first read that never had text, and for other unavailable reasons', () => {
+    for (const reason of ['not-found', 'is-directory', 'binary', 'too-large', 'unreadable'] as const) {
+      expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason } })).toEqual({ kind: 'unavailable', reason, notice: null })
+    }
+    const retained = { text: 'saved text', mtimeMs: 10 }
+    expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'binary' }, retained })).toEqual({ kind: 'unavailable', reason: 'binary', notice: null })
+  })
+})
+
+describe('a file refresh version', () => {
+  it('changes on focus, conversation updates and manual reloads', () => {
+    expect(fileRefreshVersion(0, 0, 0)).toBe('0:0:0')
+    expect(fileRefreshVersion(1, 0, 0)).not.toBe(fileRefreshVersion(0, 0, 0))
+    expect(fileRefreshVersion(0, 2, 0)).not.toBe(fileRefreshVersion(0, 0, 0))
+    expect(fileRefreshVersion(0, 0, 1)).not.toBe(fileRefreshVersion(0, 0, 0))
+  })
+})
+
+describe('a retained file text', () => {
+  it('falls back to the base of a draft kept across a remount when the file is now deleted', () => {
+    expect(fileTextFromDraft(undefined)).toBeNull()
+    expect(fileTextFromDraft({ base: 'saved text', mtimeMs: 10 })).toEqual({ text: 'saved text', mtimeMs: 10 })
+    expect(fileTextFromDraft({ base: '', mtimeMs: null })).toEqual({ text: '', mtimeMs: null })
+  })
 })
 
 describe('a file read request', () => {
@@ -241,5 +280,30 @@ describe('file editor save key and disk notice wiring', () => {
     expect(sourceSource).toContain('saving.current = true')
     expect(sourceSource).toContain('saving.current = false')
     expect(sourceSource).not.toContain('setSaving(')
+  })
+
+  it('carries the refresh version from the panel through the source into Markdown images', () => {
+    expect(editorSource).toContain('const refresh = fileRefreshVersion(focus, updatedAt, refreshCount)')
+    expect(editorSource).toContain('refresh={refresh} onSaved={rememberSaved}')
+    expect(sourceSource).toContain('refresh: string')
+    expect(sourceSource).toContain('version={refresh}')
+  })
+
+  it('keeps the last text snapshot so a deleted file cannot take the editor away, and settles it on save', () => {
+    expect(editorSource).toContain('const [retained, setRetained] = useState<FileTextSnapshot | null>(null)')
+    expect(editorSource).toContain("if (outcome.read.kind === 'text') setRetained({ text: outcome.read.text, mtimeMs: outcome.read.mtimeMs ?? null })")
+    expect(editorSource).toContain('fileReadView({ connected: rpc !== null, attempt, result, preview, path, retained })')
+    expect(editorSource).toContain("setResult(mtimeMs === null ? { kind: 'text', text } : { kind: 'text', text, mtimeMs })")
+    expect(editorSource).toContain('const draft = fileDraft(fileScopeKey(scope), path)')
+    expect(editorSource).toContain('setRetained((current) => current ?? fileTextFromDraft(draft))')
+    expect(sourceSource).toContain('onSaved?.(text, result.mtimeMs)')
+    expect(sourceSource).toContain('onSaved?.(read.text, read.mtimeMs ?? null)')
+  })
+
+  it('words a save conflict for a deleted file as missing and keeps the overwrite that recreates it', () => {
+    expect(sourceSource).toContain('setDeletedConflict(result.mtimeMs === null)')
+    expect(sourceSource).toContain("t('FileEditor.fileDoesNotExistItMayHaveBeen')")
+    expect(sourceSource).toContain('{!overwritingDeleted && <button')
+    expect(sourceSource).toContain('onClick={() => void save(true)}')
   })
 })

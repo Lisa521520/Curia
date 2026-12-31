@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { open, readdir, realpath, stat } from 'node:fs/promises'
+import { lstat, open, readdir, realpath, rename, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { MAX_DIRECTORY_ENTRIES, MAX_FILE_PREVIEW_BYTES, type Conversation, type DirectoryEntry, type DirectoryListing, type FileRead, type FileWrite, type ResolvedFile } from '@antumi/protocol'
@@ -129,14 +130,17 @@ export class ConversationFiles {
     const roots = this.roots(scope)
     if (!path.isAbsolute(file)) throw new Rejection('file-path-invalid', '保存文件需要绝对路径')
     if (Buffer.byteLength(text) > MAX_FILE_PREVIEW_BYTES) throw new Rejection('file-too-large', '文件超过 2 MiB，无法保存')
+    const realRoots = await Promise.all(roots.map((root) => realpath(root).catch(() => root)))
     let real: string
     try {
       real = await realpath(file)
     } catch (error) {
-      if (missing(error)) return { kind: 'conflict', mtimeMs: null }
-      throw new Rejection('file-unreadable', `无法访问文件：${file}`)
+      if (!missing(error)) throw new Rejection('file-unreadable', `无法访问文件：${file}`)
+      // A normal save conflicts when the read file is gone; overwriting (`expected` is null, after
+      // the user chose it) recreates it instead of conflicting forever.
+      if (expected !== null) return { kind: 'conflict', mtimeMs: null }
+      return this.recreate(realRoots, file, text)
     }
-    const realRoots = await Promise.all(roots.map((root) => realpath(root).catch(() => root)))
     if (projectLocation(real, realRoots).root === null) throw new Rejection('file-outside-project', '只能保存项目里的文件')
     const handle = await open(real, constants.O_WRONLY | constants.O_NONBLOCK).catch(() => {
       throw new Rejection('file-unwritable', `无法写入文件：${file}`)
@@ -151,5 +155,41 @@ export class ConversationFiles {
     } finally {
       await handle.close()
     }
+  }
+
+  // Puts a deleted project file back where its editor's folder is, and only inside the project: the
+  // folder is resolved and checked first, and the text is written to a new sibling then renamed into
+  // place, so a failed write never leaves a truncated file. A link that no longer resolves is not a
+  // deleted file and is never replaced.
+  private async recreate(realRoots: readonly string[], file: string, text: string): Promise<FileWrite> {
+    const name = path.basename(file)
+    if (!name || name === '.' || name === '..') throw new Rejection('file-path-invalid', '保存文件需要绝对路径')
+    const existing = await lstat(file).catch((error) => {
+      if (missing(error)) return null
+      throw new Rejection('file-unreadable', `无法访问文件：${file}`)
+    })
+    if (existing?.isSymbolicLink()) throw new Rejection('file-outside-project', '只能保存项目里的文件')
+    if (existing && !existing.isFile()) throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    const parent = await realpath(path.dirname(file)).catch(() => {
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    })
+    if (projectLocation(parent, realRoots).root === null) throw new Rejection('file-outside-project', '只能保存项目里的文件')
+    const target = path.join(parent, name)
+    const temporary = path.join(parent, `.antumi-save-${randomUUID()}.tmp`)
+    let mtimeMs = 0
+    try {
+      const handle = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NONBLOCK, 0o666)
+      try {
+        await handle.writeFile(text, 'utf8')
+        mtimeMs = (await handle.stat()).mtimeMs
+      } finally {
+        await handle.close()
+      }
+      await rename(temporary, target)
+    } catch {
+      await unlink(temporary).catch(() => {})
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    }
+    return { kind: 'saved', mtimeMs }
   }
 }

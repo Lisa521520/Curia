@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -121,7 +121,7 @@ describe('conversation files', () => {
     if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o640)
   })
 
-  it('reports a conflict when the file changed or vanished after it was read', async () => {
+  it('reports a conflict when the file changed or vanished after it was read, and recreates a vanished file only on overwrite', async () => {
     const file = path.join(primary, 'edit.ts')
     await writeFile(file, 'before')
     const { mtimeMs } = await stat(file)
@@ -129,7 +129,37 @@ describe('conversation files', () => {
     expect(await files.write('chat', file, 'mine', mtimeMs)).toEqual({ kind: 'conflict', mtimeMs: (await stat(file)).mtimeMs })
     expect(await readFile(file, 'utf8')).toBe('before')
     expect(await files.write('chat', file, 'mine', null)).toMatchObject({ kind: 'saved' })
-    expect(await files.write('chat', path.join(primary, 'gone.ts'), 'mine', null)).toEqual({ kind: 'conflict', mtimeMs: null })
+    // Deleted after the editor read it: a normal save still conflicts, and changes nothing.
+    const gone = path.join(primary, 'gone.ts')
+    await writeFile(gone, 'before')
+    const goneMtime = (await stat(gone)).mtimeMs
+    await rm(gone)
+    expect(await files.write('chat', gone, 'mine', goneMtime)).toEqual({ kind: 'conflict', mtimeMs: null })
+    await expect(stat(gone)).rejects.toThrow()
+    // The overwrite the conflict notice offers (`expected` null) puts the file back, atomically.
+    const recreated = await files.write('chat', gone, '重建\n内容', null)
+    expect(recreated).toEqual({ kind: 'saved', mtimeMs: (await stat(gone)).mtimeMs })
+    expect(await readFile(gone, 'utf8')).toBe('重建\n内容')
+    expect((await readdir(primary)).some((name) => name.startsWith('.antumi-save-'))).toBe(false)
+  })
+
+  it('refuses to recreate a deleted file outside the projects, through a link, or in a missing folder', async () => {
+    const outside = path.join(root, 'outside-new.txt')
+    await expect(files.write('chat', outside, 'x', null)).rejects.toThrow('项目')
+    await expect(stat(outside)).rejects.toThrow()
+    await expect(files.write('chat', path.join(primary, 'missing-dir/file.txt'), 'x', null)).rejects.toThrow('无法写入')
+    if (process.platform !== 'win32') {
+      const outsideDir = path.join(root, 'outside-dir')
+      await mkdir(outsideDir)
+      await symlink(outsideDir, path.join(primary, 'linked-dir'))
+      await expect(files.write('chat', path.join(primary, 'linked-dir/new.txt'), 'x', null)).rejects.toThrow('项目')
+      await expect(stat(path.join(outsideDir, 'new.txt'))).rejects.toThrow()
+      // A dangling link must not be replaced by a new file at its location or its target.
+      await symlink(path.join(primary, 'missing-target.txt'), path.join(primary, 'dangling.txt'))
+      await expect(files.write('chat', path.join(primary, 'dangling.txt'), 'x', null)).rejects.toThrow('项目')
+      await expect(stat(path.join(primary, 'missing-target.txt'))).rejects.toThrow()
+      expect((await readdir(primary)).some((name) => name.startsWith('.antumi-save-'))).toBe(false)
+    }
   })
 
   it('refuses to save outside the projects, through a link, or into a folder', async () => {
