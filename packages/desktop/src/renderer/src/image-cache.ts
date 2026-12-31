@@ -1,5 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
-type Entry = { url: Promise<string | null>; refs: number; used: number; failed: boolean }
+export type ImageLoadResult = { url: string | null; failed: boolean }
+
+type Entry = { url: Promise<string | null>; result: Promise<ImageLoadResult>; refs: number; used: number; failed: boolean }
 
 // Object URLs for images, shared by everything showing the same one. Requests for an id are
 // merged, and a URL is released only once nothing shows it and it has aged out, so a thumbnail
@@ -15,10 +17,16 @@ export class ImageCache {
     private readonly keep: number = 40
   ) {}
 
-  acquire(id: string): { url: Promise<string | null>; release(): void } {
+  acquire(id: string): { url: Promise<string | null>; result: Promise<ImageLoadResult>; release(): void } {
     let entry = this.entries.get(id)
+    // A failed load is not kept: asking for it again starts over, even while
+    // another viewer still holds the failure.
+    if (entry?.failed) {
+      this.entries.delete(id)
+      entry = undefined
+    }
     if (!entry) {
-      const created: Entry = { url: Promise.resolve(null), refs: 0, used: 0, failed: false }
+      const created: Entry = { url: Promise.resolve(null), result: Promise.resolve({ url: null, failed: true }), refs: 0, used: 0, failed: false }
       created.url = this.load(id)
         .catch(() => null)
         .then((url) => {
@@ -27,6 +35,7 @@ export class ImageCache {
           if (created.failed && created.refs === 0 && this.entries.get(id) === created) this.entries.delete(id)
           return url
         })
+      created.result = created.url.then((url) => ({ url, failed: url === null }))
       this.entries.set(id, created)
       entry = created
     }
@@ -36,6 +45,7 @@ export class ImageCache {
     let released = false
     return {
       url: held.url,
+      result: held.result,
       release: () => {
         if (!released) {
           released = true

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_ATTACHMENT_BYTES } from '@antumi/protocol'
 import { AttachmentStore } from './attachment-store'
-import { pngBytes } from './image-fixtures'
+import { gifBytes, pngBytes, webpBytes } from './image-fixtures'
 
 describe('AttachmentStore', () => {
   let dir: string
@@ -69,6 +69,21 @@ describe('AttachmentStore', () => {
     const plain = await store.put(pngBytes(4, 3))
     const tagged = await store.put(pngBytes(4, 3, [{ type: 'tEXt', data: 'where=home' }]))
     expect(tagged.id).toBe(plain.id)
+  })
+
+  it('names GIF and WebP uploads by their stripped bytes, so GPS never reaches the library', async () => {
+    const gifPlain = await store.put(gifBytes(8, 8, { loop: 0 }))
+    const gifTagged = await store.put(gifBytes(8, 8, { loop: 0, comment: 'GPS 31.2N home', xmp: '<x:xmpmeta>GPS 31.2N</x:xmpmeta>' }))
+    expect(gifPlain.id).toMatch(/\.gif$/)
+    expect(gifTagged.id).toBe(gifPlain.id)
+    const webpPlain = await store.put(webpBytes(8, 8))
+    const webpTagged = await store.put(webpBytes(8, 8, { exif: 'Exif\u0000\u0000GPS 31.2N', xmp: '<x:xmpmeta>GPS 31.2N</x:xmpmeta>' }))
+    expect(webpPlain.id).toMatch(/\.webp$/)
+    expect(webpTagged.id).toBe(webpPlain.id)
+    expect(readFileSync(path.join(dir, gifPlain.id)).includes(Buffer.from('GPS'))).toBe(false)
+    expect(readFileSync(path.join(dir, webpPlain.id)).includes(Buffer.from('GPS'))).toBe(false)
+    expect((await store.info(gifPlain.id))).toMatchObject({ mime: 'image/gif', width: 8, height: 8 })
+    expect((await store.info(webpPlain.id))).toMatchObject({ mime: 'image/webp', width: 8, height: 8 })
   })
 
   it('refuses anything that is not a stored image by its exact name', async () => {

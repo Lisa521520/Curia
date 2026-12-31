@@ -42,9 +42,33 @@ describe('ImageCache', () => {
     )
     const first = cache.acquire('a')
     expect(await first.url).toBeNull()
+    expect(await first.result).toEqual({ url: null, failed: true })
     first.release()
     expect(await cache.acquire('a').url).toBeNull()
     expect(attempts).toBe(2)
+  })
+
+  it('reports a successful load as not failed, and starts over when a failure is asked for again', async () => {
+    let attempts = 0
+    const cache = new ImageCache(
+      async () => {
+        attempts += 1
+        if (attempts === 1) throw new Error('offline')
+        return 'blob:recovered'
+      },
+      () => {}
+    )
+    const failed = cache.acquire('a')
+    expect(await failed.result).toEqual({ url: null, failed: true })
+    // Asking again while the failed entry is still held (a viewer's retry) does not join the failure.
+    const retried = cache.acquire('a')
+    expect(await retried.result).toEqual({ url: 'blob:recovered', failed: false })
+    expect(await retried.url).toBe('blob:recovered')
+    expect(attempts).toBe(2)
+    failed.release()
+    retried.release()
+    await Promise.resolve()
+    expect(cache.size).toBe(1)
   })
 
   it('forgets a failed load that finishes after the last viewer releases', async () => {

@@ -3,7 +3,7 @@ import { SlidingSegments } from './SlidingSegments'
 import { t, tr } from '../i18n'
 import { useContext, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { isPreviewPage, previewLayout, type ChatImage, type ChatToolStatus, type PreviewFile, type PreviewLayout } from '@antumi/protocol'
-import { useImageUrl } from '../attachment-images'
+import { useImageLoad } from '../attachment-images'
 import { openFileInBrowser } from '../browser-state'
 import { useBrowserSupported } from '../core-store'
 import { canRevealFile, revealFile } from '../desktop-bridge'
@@ -19,8 +19,16 @@ export type PreviewSetFile = PreviewFile & { status: ChatToolStatus; output: str
 
 // A picture whose file is gone, from the copy core kept when it was shown.
 export function StoredPicture({ image, path }: { image: ChatImage | null | undefined; path: string }) {
-  const url = useImageUrl(image?.id ?? '')
+  const { url, failed, retry } = useImageLoad(image?.id ?? '')
   if (!image) return <p className="chat-preview-note muted">{tr('ChatBrowserCard.imageIsNoLongerAvailable', { path })}</p>
+  if (failed) {
+    return (
+      <p className="chat-preview-note muted" role="alert">
+        {t('ChatPreviewCard.couldNotDisplayThisFile')}{' '}
+        <button type="button" className="link-button" onClick={retry}>{t('Common.retry')}</button>
+      </p>
+    )
+  }
   return url ? <div className="chat-preview-shot"><img src={url} alt="" draggable={false} /></div> : null
 }
 

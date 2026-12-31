@@ -2,7 +2,7 @@
 import { getLocale, t } from '../i18n'
 import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { imageLabel, MAX_IMAGE_NAME_LENGTH, type TaskImage } from '@antumi/protocol'
-import { useImageUrl } from '../attachment-images'
+import { useImageLoad } from '../attachment-images'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { clampPan, FITTED, fitScale, MAX_SCALE, MIN_SCALE, overhangs, scaleOf, turn, ZOOM_STEP, zoomBy, type ImageView, type Point, type Size } from '../image-view'
 import { CloseIcon, RotateLeftIcon, RotateRightIcon, ZoomInIcon, ZoomOutIcon } from './icons'
@@ -53,11 +53,12 @@ export function ImageViewer({
   const dialog = useRef<HTMLDialogElement>(null)
   const ids = useId()
   const image = images[index]
-  const stored = useImageUrl(image && !image.src ? image.id : '')
-  const url = image?.src ?? stored
+  const storedLoad = useImageLoad(image && !image.src ? image.id : '')
+  const url = image?.src ?? storedLoad.url
   const [name, setName] = useState(image?.name ?? '')
   const [loaded, setLoaded] = useState<{ width: number; height: number } | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [imageFailed, setImageFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const stageRef = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<Size>({ width: 0, height: 0 })
   const [view, setView] = useState<ImageView>(FITTED)
@@ -86,10 +87,10 @@ export function ImageViewer({
 
   useEffect(() => {
     setLoaded(null)
-    setFailed(false)
+    setImageFailed(false)
     stopViewMotion()
     setView(FITTED)
-  }, [url])
+  }, [url, attempt, image?.id])
 
   useEffect(() => {
     const element = stageRef.current
@@ -127,6 +128,17 @@ export function ImageViewer({
 
   if (!image) {
     return null
+  }
+  // A stored image that cannot be read is a failure even before any <img> exists to report one.
+  const failed = imageFailed || (!image.src && storedLoad.failed)
+  const retry = () => {
+    setImageFailed(false)
+    setLoaded(null)
+    stopViewMotion()
+    setView(FITTED)
+    // Remount the <img> even when the URL stays the same, so a failed decode is tried again.
+    setAttempt((current) => current + 1)
+    if (!image.src) storedLoad.retry()
   }
   const go = (step: number) => onIndex((index + step + images.length) % images.length)
   const scale = natural ? scaleOf(view, natural, stage) : 1
@@ -243,9 +255,13 @@ export function ImageViewer({
           </button>
         )}
         {failed ? (
-          <span className="muted">{t('ImageViewer.cannotOpenImageFileDoesNotExistOr')}</span>
+          <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+            <span className="muted">{t('ImageViewer.cannotOpenImageFileDoesNotExistOr')}</span>
+            <button type="button" className="link-button" onClick={retry}>{t('Common.retry')}</button>
+          </div>
         ) : url ? (
           <img
+            key={attempt}
             src={url}
             alt={image.name || imageLabel(image, index, getLocale())}
             draggable={false}
@@ -255,7 +271,7 @@ export function ImageViewer({
               transform: `translate(-50%, -50%) translate(${view.pan.x}px, ${view.pan.y}px) rotate(${view.turns * 90}deg) scale(${scale})`
             } : { visibility: 'hidden' }}
             onLoad={(event) => setLoaded({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-            onError={() => setFailed(true)}
+            onError={() => setImageFailed(true)}
             onDoubleClick={toggleActualSize}
           />
         ) : (

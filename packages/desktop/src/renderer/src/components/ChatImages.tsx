@@ -2,7 +2,7 @@
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { IMAGE_MIME_TYPES, MAX_CHAT_IMAGES, type ChatImage } from '@antumi/protocol'
-import { copyImageToClipboard, imageFilesOf, uploadImageFiles, useImageUrl } from '../attachment-images'
+import { copyImageToClipboard, imageFilesOf, uploadImageFiles, useImageLoad } from '../attachment-images'
 import { useCore } from '../core-store'
 import { fitChatImage } from '../image-fit'
 import { beginComposerWork, finishComposerWork, composerPending, composerDraft, updateComposerDraft, useComposerDraft, useComposerPending } from '../composer-drafts'
@@ -142,7 +142,7 @@ export function ChatAddMenu({ disabled, onAdd, onFiles, allowAttachments = true,
 // Every thumbnail can be opened or copied; one in the composer can also be removed.
 function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => void; onRemove?: () => void }) {
   const frame = useRef<HTMLButtonElement>(null)
-  const url = useImageUrl(useNearView(frame) ? image.id : '')
+  const { url, failed, retry } = useImageLoad(useNearView(frame) ? image.id : '')
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -150,10 +150,27 @@ function Thumb({ image, onOpen, onRemove }: { image: ChatImage; onOpen: () => vo
     return () => clearTimeout(timer)
   }, [copied])
   return (
-    <span className="chat-image">
+    <span className="chat-image" data-failed={failed || undefined}>
       {/* Keep the same square before and after sending; the viewer keeps the original shape. */}
-      <button ref={frame} type="button" className="chat-image-button" aria-label={t('chatTools.viewImage')} data-square="" onClick={onOpen}>
-        {url && <img src={url} alt="" draggable={false} />}
+      <button
+        ref={frame}
+        type="button"
+        className="chat-image-button"
+        aria-label={failed ? `${t('ChatImages.imageUnavailable')} · ${t('Common.retry')}` : t('chatTools.viewImage')}
+        data-square=""
+        onClick={failed ? retry : onOpen}
+      >
+        {url ? (
+          <img src={url} alt="" draggable={false} />
+        ) : failed ? (
+          <span
+            className="chat-image-error muted"
+            role="alert"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%', padding: '0 6px', fontSize: 11, lineHeight: 1.25, textAlign: 'center' }}
+          >
+            {t('ChatImages.imageUnavailable')}
+          </span>
+        ) : null}
       </button>
       <span className="chat-image-actions">
         <button type="button" className="chat-image-action" aria-label={t('ChatImages.zoomIn')} data-tooltip={t('ChatImages.zoomIn')} onClick={onOpen}>

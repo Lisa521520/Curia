@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from './i18n'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ATTACHMENT_CHUNK_BYTES, IMAGE_MIME_TYPES, MAX_ATTACHMENT_BYTES, MAX_IMAGE_NAME_LENGTH, type RpcConnection, type TaskImage } from '@antumi/protocol'
 import { base64ToBytes, bytesToBase64 } from './base64'
 import { perform, useCore } from './core-store'
@@ -41,9 +41,15 @@ function cacheFor(rpc: RpcConnection): ImageCache {
   return connectionCache.cache
 }
 
-export function useImageUrl(id: string): string | null {
+export type ImageLoadState = { url: string | null; failed: boolean }
+export type ImageLoad = ImageLoadState & { retry: () => void }
+
+// The object URL, whether loading failed, and a way to try again. A failure is a state of its
+// own: without it a viewer cannot tell a broken image from one still on its way.
+export function useImageLoad(id: string): ImageLoad {
   const rpc = useCore((state) => state.rpc)
-  const [loaded, setLoaded] = useState<{ id: string; rpc: RpcConnection; url: string | null } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState<{ id: string; rpc: RpcConnection; attempt: number; url: string | null; failed: boolean } | null>(null)
   useEffect(() => {
     // No id: the image comes from elsewhere (a file a reply names), not from core.
     if (!id || !rpc || useCore.getState().rpc !== rpc) {
@@ -52,19 +58,26 @@ export function useImageUrl(id: string): string | null {
     }
     const handle = cacheFor(rpc).acquire(id)
     let live = true
-    void handle.url.then((url) => {
+    void handle.result.then((result) => {
       if (live && useCore.getState().rpc === rpc) {
-        setLoaded({ id, rpc, url })
+        setLoaded({ id, rpc, attempt, ...result })
       }
     })
     return () => {
       live = false
       handle.release()
     }
-  }, [id, rpc])
+  }, [id, rpc, attempt])
+  const retry = useCallback(() => setAttempt((current) => current + 1), [])
   // A viewer may switch to another image before its request has completed.
   // The previous source must never be shown under the new image's name.
-  return loaded?.id === id && loaded.rpc === rpc ? loaded.url : null
+  // Raising the attempt also makes the failed state give way to loading at once.
+  const current = loaded?.id === id && loaded.rpc === rpc && loaded.attempt === attempt ? loaded : null
+  return { url: current?.url ?? null, failed: current?.failed ?? false, retry }
+}
+
+export function useImageUrl(id: string): string | null {
+  return useImageLoad(id).url
 }
 
 async function clipboardPng(url: string): Promise<Blob> {
