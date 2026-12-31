@@ -79,7 +79,8 @@ describe('boot-early preferences', () => {
     })
     expect(boot.props).toEqual(size(320))
     expect(boot.boot).toEqual([['boot:html', 43]])
-    expect(boot.reads).toEqual(['antumi.preferences'])
+    // Preferences first, then the optional appearance summary the renderer saves for custom themes.
+    expect(boot.reads).toEqual(['antumi.preferences', 'antumi.bootAppearance'])
     expect(boot.writes).toEqual([])
   })
 
