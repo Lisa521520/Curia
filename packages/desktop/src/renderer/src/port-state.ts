@@ -1,7 +1,7 @@
 import { t } from './i18n'
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import type { Conversation, ListeningPort, PortList, Task, Terminal } from '@antumi/protocol'
+import type { Conversation, ListeningPort, PortList, RpcConnection, Task, Terminal } from '@antumi/protocol'
 import { perform, showBrowserTab, useCore } from './core-store'
 
 export const usePorts = create<{ list: PortList; loading: boolean }>()(() => ({ list: { ports: [], problem: null }, loading: true }))
@@ -15,6 +15,15 @@ export function portScanFailure(previous: PortList, error: unknown): PortList {
   return { ports: previous.ports, problem: error instanceof Error ? error.message : String(error) }
 }
 
+const POLL_INTERVAL_MS = 2000
+
+// Polls and on-demand refreshes share one generation. A reply from an older scan (for example a
+// poll still running when Stop or Retry starts a new scan) must not put back ports that were just
+// stopped or a problem that was just cleared. Only the newest scan writes the list, ends loading
+// and arms the next poll; a refresh that overtakes an in-flight poll therefore takes over polling.
+let latestScan = 0
+let armNextPoll: (() => void) | null = null
+
 // Poll only while the panel is visible, without overlapping OS scans or applying a disconnected reply.
 export function usePortPolling(): void {
   const rpc = useCore((s) => s.rpc)
@@ -27,21 +36,40 @@ export function usePortPolling(): void {
       return
     }
     if (!open) return
-    let live = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const poll = async () => {
-      try {
-        const list = await rpc.call('ports.list', {})
-        if (live) usePorts.setState({ list, loading: false })
-      } catch (error) {
-        if (live) usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
-      }
-      if (live) timer = setTimeout(() => { void poll() }, 2000)
-    }
-    usePorts.setState({ loading: true })
-    void poll()
-    return () => { live = false; clearTimeout(timer) }
+    return startPortPolling(rpc)
   }, [rpc, open])
+}
+
+/** Starts scanning now and every interval until the returned stop is called. */
+export function startPortPolling(rpc: RpcConnection): () => void {
+  let live = true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arm = () => {
+    if (!live || timer !== undefined) return
+    timer = setTimeout(() => { timer = undefined; void poll() }, POLL_INTERVAL_MS)
+  }
+  const poll = async () => {
+    const id = ++latestScan
+    try {
+      const list = await rpc.call('ports.list', {})
+      if (!live || id !== latestScan || useCore.getState().rpc !== rpc) return
+      usePorts.setState({ list, loading: false })
+    } catch (error) {
+      if (!live || id !== latestScan || useCore.getState().rpc !== rpc) return
+      usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
+    }
+    // A scan superseded by a newer one leaves the loop to that scan, so two poll chains never run.
+    arm()
+  }
+  armNextPoll = arm
+  usePorts.setState({ loading: true })
+  void poll()
+  return () => {
+    live = false
+    if (armNextPoll === arm) armNextPoll = null
+    clearTimeout(timer)
+    timer = undefined
+  }
 }
 
 export function portKey(port: Pick<ListeningPort, 'sessionId' | 'pid' | 'startedAt' | 'port' | 'address'>): string {
@@ -84,7 +112,20 @@ export function portGroups(ports: readonly ListeningPort[], tasks: Record<string
   return [...groups.values()]
 }
 
-export async function openPort(port: ListeningPort): Promise<void> {
+const openingPorts = new Map<string, Promise<void>>()
+
+// Two quick clicks on Open Page must make one tab: both would see the same old tab list before
+// either newTab lands, so the second call reuses the first call's pending open.
+export function openPort(port: ListeningPort): Promise<void> {
+  const key = portKey(port)
+  const pending = openingPorts.get(key)
+  if (pending) return pending
+  const opening = openPortOnce(port).finally(() => { openingPorts.delete(key) })
+  openingPorts.set(key, opening)
+  return opening
+}
+
+async function openPortOnce(port: ListeningPort): Promise<void> {
   // Open the browser only once the tab exists, so a failed call leaves the ports panel as it was.
   const tab = await perform(async (rpc) => {
     const tabs = await rpc.call('browser.watchAll', {})
@@ -108,11 +149,16 @@ export async function stopPort(port: ListeningPort): Promise<boolean> {
 export async function refreshPortsNow(): Promise<void> {
   const rpc = useCore.getState().rpc
   if (!rpc || !rpc.features.includes('ports')) return
+  const id = ++latestScan
   usePorts.setState({ loading: true })
   try {
     const list = await rpc.call('ports.list', {})
-    if (useCore.getState().rpc === rpc) usePorts.setState({ list, loading: false })
+    if (id !== latestScan || useCore.getState().rpc !== rpc) return
+    usePorts.setState({ list, loading: false })
   } catch (error) {
-    if (useCore.getState().rpc === rpc) usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
+    if (id !== latestScan || useCore.getState().rpc !== rpc) return
+    usePorts.setState((state) => ({ list: portScanFailure(state.list, error), loading: false }))
   }
+  // The newest scan also owns the next poll, including when a refresh superseded an in-flight poll.
+  armNextPoll?.()
 }
