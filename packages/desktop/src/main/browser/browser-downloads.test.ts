@@ -49,6 +49,7 @@ describe('browser downloads', () => {
     await expect(downloads.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-incomplete' })
     item.received = 100; writeFileSync(item.savePath, 'downloaded'); item.emit('done', {}, 'completed')
     expect(events.at(-1)?.[0]).toMatchObject({ state: 'completed', receivedBytes: 100 })
+    expect(existsSync(item.savePath)).toBe(true)
     expect(await downloads.completedPath(id)).toBe(item.savePath)
     rmSync(item.savePath)
     await expect(downloads.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-missing' })
@@ -78,6 +79,9 @@ describe('browser downloads', () => {
     failed.received = 100; writeFileSync(failed.savePath, 'x'); failed.emit('done', {}, 'completed')
     release(null)
     await vi.waitFor(() => expect(remote.list()[0]).toMatchObject({ state: 'interrupted' }))
+    // The complete file stays here even though it could not be put where core reads it.
+    expect(existsSync(failed.savePath)).toBe(true)
+    expect(readFileSync(failed.savePath, 'utf8')).toBe('x')
     remote.dispose()
   })
 
@@ -89,6 +93,35 @@ describe('browser downloads', () => {
     expect(downloads.list()[0]).toMatchObject({ state: 'cancelled', tabId: tab.id })
     expect(downloads.list()[0]?.finishedAt).not.toBeNull()
     expect(() => downloads.cancel('missing')).toThrow('找不到此下载记录')
+  })
+
+  it('removes partial bytes when a download is cancelled, freeing its name for the next one', async () => {
+    const item = new Download()
+    downloads.start(item, tab)
+    const id = downloads.list()[0]!.id
+    writeFileSync(item.savePath, 'half a report')
+    item.received = 40
+    downloads.cancel(id)
+    expect(downloads.list()[0]).toMatchObject({ state: 'cancelled', receivedBytes: 40 })
+    expect(downloads.list()[0]?.finishedAt).not.toBeNull()
+    await vi.waitFor(() => expect(existsSync(item.savePath)).toBe(false))
+    await expect(downloads.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-incomplete' })
+    const next = new Download()
+    downloads.start(next, tab)
+    expect(next.savePath).toBe(item.savePath)
+  })
+
+  it('removes partial bytes when a download is interrupted', async () => {
+    const item = new Download()
+    downloads.start(item, tab)
+    const id = downloads.list()[0]!.id
+    writeFileSync(item.savePath, 'half a report')
+    item.received = 40
+    item.emit('done', {}, 'interrupted')
+    expect(downloads.list()[0]).toMatchObject({ state: 'interrupted', receivedBytes: 40 })
+    expect(downloads.list()[0]?.finishedAt).not.toBeNull()
+    await vi.waitFor(() => expect(existsSync(item.savePath)).toBe(false))
+    await expect(downloads.completedPath(id)).rejects.toMatchObject({ reason: 'browser-download-incomplete' })
   })
 
   it('saves two downloads of the same name side by side', () => {

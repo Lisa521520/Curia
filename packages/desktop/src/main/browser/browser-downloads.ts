@@ -71,8 +71,9 @@ export class BrowserDownloads {
       record.totalBytes = Math.max(0, item.getTotalBytes())
       record.paused = false
       this.items.delete(record.id)
-      // The name reserved at the start stays empty when nothing came: no stray file is left behind.
-      if (state !== 'completed') void stat(record.path).then((info) => info.size === 0 ? rm(record.path) : undefined).catch(() => {})
+      // Only a completed download keeps its file: a cancel or interruption leaves no empty reservation
+      // or partial file that would look whole under its final name.
+      if (state !== 'completed') void rm(record.path, { force: true }).catch(() => {})
       const finish = (final: BrowserDownload['state']) => {
         record.state = final; record.finishedAt = Date.now()
         this.publish()
