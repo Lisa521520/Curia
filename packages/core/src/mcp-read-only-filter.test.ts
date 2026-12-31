@@ -4,6 +4,7 @@ import { ReadOnlyToolFilter } from './mcp-read-only-filter'
 
 const list = (id: number | string) => ({ jsonrpc: '2.0', id, method: 'tools/list' })
 const call = (id: number, name: string) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name } })
+const callNotification = (name?: string) => ({ jsonrpc: '2.0', method: 'tools/call', ...(name === undefined ? {} : { params: { name } }) })
 const tools = (id: number | string) => ({
   jsonrpc: '2.0', id,
   result: { tools: [{ name: 'read', annotations: { readOnlyHint: true } }, { name: 'write', annotations: { readOnlyHint: false } }, { name: 'unmarked' }] }
@@ -29,6 +30,23 @@ describe('the read-only filter of a user\'s MCP server', () => {
     expect(filter.fromServer({ jsonrpc: '2.0', id: 1, method: 'sampling/createMessage' })).toEqual({ jsonrpc: '2.0', id: 1, method: 'sampling/createMessage' })
     expect(filter.fromServer(tools(1)).result).toEqual({ tools: [expect.objectContaining({ name: 'read' })] })
     expect(filter.fromServer(tools(1))).toEqual(tools(1))
+  })
+
+  it('drops a blocked call even when it carries no id, while allowed calls still pass', () => {
+    const filter = new ReadOnlyToolFilter()
+    filter.fromAgent(list(1))
+    filter.fromServer(tools(1))
+    for (const name of ['write', 'unmarked', undefined]) expect(filter.fromAgent(callNotification(name))).toEqual({ drop: true })
+    expect(filter.fromAgent(callNotification('read'))).toEqual({ forward: callNotification('read') })
+  })
+
+  it('stops allowing a tool the latest list no longer offers', () => {
+    const filter = new ReadOnlyToolFilter()
+    filter.fromAgent(list(1))
+    filter.fromServer(tools(1))
+    filter.fromAgent(list(2))
+    filter.fromServer({ jsonrpc: '2.0', id: 2, result: { tools: [{ name: 'write', annotations: { readOnlyHint: false } }] } })
+    expect(filter.fromAgent(call(3, 'read'))).toEqual({ reply: { jsonrpc: '2.0', id: 3, error: expect.objectContaining({ code: -32602 }) } })
   })
 
   it('sends a member even a server the agent would reach itself through the launcher', () => {

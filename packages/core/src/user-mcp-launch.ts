@@ -88,6 +88,7 @@ function relay(input: Writable, output: Readable, filter: ReadOnlyToolFilter): v
       const message = agentMessage(line)
       if (!message) continue
       const passed = filter.fromAgent(message)
+      if ('drop' in passed) continue
       if ('reply' in passed) writeLine(passed.reply)
       else input.write(`${JSON.stringify(passed.forward)}\n`)
     }
@@ -119,6 +120,7 @@ async function bridge(transport: Extract<ResolvedMcpServer['transport'], { type:
     const message = agentMessage(line)
     if (!message) continue
     const passed = filter ? filter.fromAgent(message) : { forward: message }
+    if ('drop' in passed) continue
     if ('reply' in passed) {
       writeLine(passed.reply)
       continue
