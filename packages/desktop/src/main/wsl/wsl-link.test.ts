@@ -111,6 +111,19 @@ describe('WslLink', () => {
     expect(link.corePort()).toBeNull()
   })
 
+  it('makes no SOCKS proxy: Windows reaches the distro\'s ports itself', async () => {
+    const { host, spawned } = windows()
+    const link = new WslLink(place(), { host, log: () => {} })
+    cleanups.push(() => link.stop())
+    // Nothing to forward through before the helper runs, nor once core is reachable through it.
+    expect(await link.socksPort()).toBeNull()
+    expect(spawned).toHaveLength(0)
+    await link.connect({ corePort: await named('core'), browserHost: null })
+    expect(link.corePort()).not.toBeNull()
+    expect(await link.socksPort()).toBeNull()
+    expect(spawned).toHaveLength(1)
+  })
+
   it('carries only the way to core until the browser host is up, then both', async () => {
     const { host, spawned } = windows()
     const where = place()

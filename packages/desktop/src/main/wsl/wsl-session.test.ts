@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CoreEndpoint } from '@antumi/protocol'
 import type { WslBackendPlace, WslBackendStart } from './wsl-backend'
-import type { WslLinkEnds } from './wsl-link'
+import type { WslHost } from './wsl-command'
+import { WslLink, type WslLinkEnds } from './wsl-link'
 import { WslSession, type WslSessionParts } from './wsl-session'
 
 const PLACE: WslBackendPlace = { distro: 'Ubuntu', node: '/usr/bin/node', dir: '/home/me/.antumi-lite/backend/1', home: '/home/me', path: '/usr/bin' }
@@ -86,6 +87,21 @@ describe('WslSession', () => {
     await session.start()
     state.up = false
     expect(await session.endpoint()).toBeNull()
+  })
+
+  it('has no browser proxy through a real WslLink: Windows reaches the distro\'s ports itself', async () => {
+    // No wsl.exe is reachable here; the link is only asked whether it makes a proxy.
+    const host: WslHost = {
+      platform: 'win32',
+      env: { SystemRoot: 'C:\\Windows' },
+      isFile: () => true,
+      spawn: () => { throw new Error('no WSL here') }
+    }
+    const { made } = parts({ link: (place) => new WslLink(place, { host, log: () => {}, retryMs: 60_000 }) })
+    const session = new WslSession(OPTIONS, made)
+    await session.start()
+    expect(await session.socksPort()).toBeNull()
+    session.stop()
   })
 
   it('hands the browser host to the tunnel when it comes up', async () => {

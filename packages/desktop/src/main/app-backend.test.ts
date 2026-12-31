@@ -10,6 +10,7 @@ const state = vi.hoisted(() => {
     start: ReturnType<typeof vi.fn>
     stop: ReturnType<typeof vi.fn>
     coreVersion: ReturnType<typeof vi.fn>
+    socksPort: ReturnType<typeof vi.fn>
   }> = []
   function session(where: { kind: 'wsl'; distro: string } | { kind: 'ssh'; host: string }) {
     const made = {
@@ -19,7 +20,9 @@ const state = vi.hoisted(() => {
         return next ? next() : null
       }),
       stop: vi.fn(),
-      coreVersion: vi.fn(() => null)
+      coreVersion: vi.fn(() => null),
+      // A WSL distro is reached through Windows' own network; a server is reached through its tunnel.
+      socksPort: vi.fn(async () => (where.kind === 'ssh' ? 41000 : null))
     }
     sessions.push(made)
     return made
@@ -192,5 +195,21 @@ describe('AppBackend', () => {
     const after = await backend.state()
     expect(after).toMatchObject({ chosen: { kind: 'wsl', distro: 'Ubuntu' }, running: 'local', problem: { kind: 'install' } })
     expect(state.sessions).toHaveLength(0)
+  })
+
+  it('gives the built-in browser a proxy through the server over SSH, and none in WSL', async () => {
+    await choose({ kind: 'wsl', distro: 'Ubuntu' })
+    await addLinuxArchive()
+    state.launches.push(() => Promise.resolve(null))
+    const wsl = make({ packaged: true })
+    await wsl.start()
+    expect(await wsl.browserProxy()).toBeNull()
+    expect(state.sessions[0]?.socksPort).toHaveBeenCalledTimes(1)
+
+    await choose({ kind: 'ssh', host: 'dev@box' })
+    state.launches.push(() => Promise.resolve(null))
+    const ssh = make({ packaged: true })
+    await ssh.start()
+    expect(await ssh.browserProxy()).toBe('socks5://127.0.0.1:41000')
   })
 })

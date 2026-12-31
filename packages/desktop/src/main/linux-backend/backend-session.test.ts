@@ -217,3 +217,24 @@ describe('BackendSession.endpoint', () => {
     expect(seen.ensured).toBe(1)
   })
 })
+
+describe('BackendSession.socksPort', () => {
+  it('passes the link\'s proxy port through, and null where the link makes none', async () => {
+    expect(await new BackendSession(OPTIONS, parts().made).socksPort()).toBeNull()
+
+    const proxied = parts({ link: () => ({ connect: async () => true, corePort: () => PORT_HERE, socksPort: async () => 41000, stop: () => {} }) })
+    const session = new BackendSession(OPTIONS, proxied.made)
+    await session.start()
+    expect(await session.socksPort()).toBe(41000)
+
+    const none = parts({ link: () => ({ connect: async () => true, corePort: () => PORT_HERE, socksPort: async () => null, stop: () => {} }) })
+    const without = new BackendSession(OPTIONS, none.made)
+    await without.start()
+    expect(await without.socksPort()).toBeNull()
+
+    // A WSL-shaped link says nothing about a proxy at all.
+    const silent = new BackendSession(OPTIONS, parts().made)
+    await silent.start()
+    expect(await silent.socksPort()).toBeNull()
+  })
+})
