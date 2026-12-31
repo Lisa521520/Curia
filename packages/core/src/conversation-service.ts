@@ -318,6 +318,8 @@ export class ConversationService {
   private readonly settleWaiters = new Map<string, Set<() => void>>()
   // The tail of each conversation's sends and retries, for an agent that takes them one at a time.
   private readonly serialActions = new Map<string, Promise<void>>()
+  // The tail of each conversation's queue changes: releasing a held message may resume its task first.
+  private readonly queueActions = new Map<string, Promise<void>>()
   // Curia's own questions waiting on the user, by request id.
   private readonly asks = new Map<string, { resolve: (answer: ChatAnswer) => void; reject: (error: Error) => void }>()
   // Conversations a scheduled run is carrying out, by the mode it runs in: nobody is there, so
@@ -3080,6 +3082,20 @@ export class ConversationService {
       images.push({ id, width: info.width, height: info.height })
     }
     return images
+  }
+
+  // Queue changes on one conversation run one at a time: releasing a held message resumes its task
+  // before it goes out, and a withdrawal from another client must not slip between the two.
+  async queueAction<T>(id: string, action: () => Promise<T> | T): Promise<T> {
+    const previous = this.queueActions.get(id) ?? Promise.resolve()
+    const result = previous.catch(() => {}).then(action)
+    const tail = result.then(() => {}, () => {})
+    this.queueActions.set(id, tail)
+    try {
+      return await result
+    } finally {
+      if (this.queueActions.get(id) === tail) this.queueActions.delete(id)
+    }
   }
 
   moveQueued(id: string, ref: string, direction: 'up' | 'down'): void {

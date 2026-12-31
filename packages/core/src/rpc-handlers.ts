@@ -946,7 +946,10 @@ export function createRpcHandlers(
       return sendUserMessage(params, check)
     },
     'conversations.moveQueued': ({ id, ref, direction }) => { notChannel(id); conversations.moveQueued(id, ref, direction); return OK },
-    'conversations.cancelQueued': ({ id, ref, requireQueued }) => { notChannel(id); conversations.cancelQueued(id, ref, requireQueued); return OK },
+    'conversations.cancelQueued': ({ id, ref, requireQueued }) => {
+      notChannel(id)
+      return conversations.queueAction(id, () => { conversations.cancelQueued(id, ref, requireQueued); return OK })
+    },
     'conversations.sendQueued': ({ id, ref, now }, connection) => {
       notChannel(id)
       const waiting = (): boolean => {
@@ -965,19 +968,26 @@ export function createRpcHandlers(
         profiles?.guardUser(id, true)
         squads?.guardUser(id, true)
       }
-      return userSent(id, async () => {
-        if (taskId && !connection.mobile) {
-          service.checkResumeChat(taskId, id)
-          // A running task with no live chat (a paused team, say) must be resumed by the user from
-          // the task, not quietly restarted by releasing a queued message. Only a task that is no
-          // longer running is reopened here, as sending it a message would.
-          if (service.get(taskId).status !== 'running') {
-            if (!waiting()) throw new Rejection('chat-nothing-queued', 'no message is waiting')
-            await service.resumeChat(taskId, undefined, true)
+      // Releasing a held message and resuming its task are one change to the queue; another client's
+      // withdrawal waits its turn instead of landing between them.
+      return conversations.queueAction(id, async () => {
+        // Again under the lock: what waited its turn may have been withdrawn meanwhile.
+        if (!waiting()) throw new Rejection('chat-nothing-queued', 'no message is waiting')
+        if (taskId) service.checkResumeChat(taskId, id)
+        return userSent(id, async () => {
+          if (taskId && !connection.mobile) {
+            service.checkResumeChat(taskId, id)
+            // A running task with no live chat (a paused team, say) must be resumed by the user from
+            // the task, not quietly restarted by releasing a queued message. Only a task that is no
+            // longer running is reopened here, as sending it a message would.
+            if (service.get(taskId).status !== 'running') {
+              if (!waiting()) throw new Rejection('chat-nothing-queued', 'no message is waiting')
+              await service.resumeChat(taskId, undefined, true)
+            }
           }
-        }
-        await conversations.sendQueued(id, ref, now)
-        return OK
+          await conversations.sendQueued(id, ref, now)
+          return OK
+        })
       })
     },
     'conversations.setUsageLimitAutoContinue': ({ id, stageId, itemId, autoContinue }) => { notChannel(id);

@@ -1028,6 +1028,77 @@ describe('ConversationService', () => {
     })
   })
 
+  it('finishes releasing a held message before another client withdraws it while the task resumes', async () => {
+    await withLimits(async (limits) => {
+      const repo = realpathSync(root)
+      const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+      const task = taskService.create({ title: 'Queued task', agent: 'claude', repos: [repo] })
+      const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: false, session: 'new' })
+      const rpc = chatRpc(limits, undefined, false, { taskService })
+      tasks.update(task.id, { status: 'running' })
+      daemon.reply = () => {}
+      await service.send(chat.id, 'first')
+      await service.send(chat.id, 'held message', [], true, false, 'held-message')
+      daemon.emit(service.get(chat.id).sessionId!, { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'broke', terminal_reason: 'error', duration_ms: 5 })
+      await settle()
+      taskService.submit(task.id)
+      taskService.move(task.id, 'done')
+      expect(taskService.get(task.id).status).toBe('done')
+
+      // Client A releases the held message, which resumes the task; client B withdraws it meanwhile.
+      const resume = taskService.resumeChat.bind(taskService)
+      let resumeEntered!: () => void
+      let finishResume!: () => void
+      const entered = new Promise<void>((resolve) => { resumeEntered = resolve })
+      const paused = new Promise<void>((resolve) => { finishResume = resolve })
+      vi.spyOn(taskService, 'resumeChat').mockImplementation(async (id, allowBypass, byUser) => {
+        resumeEntered()
+        await paused
+        return resume(id, allowBypass, byUser)
+      })
+      const writes = daemon.writes.length
+      const releasing = rpc['conversations.sendQueued']({ id: chat.id, ref: 'held-message' }, connection)
+      await entered
+      const withdrawing = rpc['conversations.cancelQueued']({ id: chat.id, ref: 'held-message', requireQueued: true }, connection)
+      await settle()
+      finishResume()
+
+      // The release was already under way, so the withdrawal comes too late to split it.
+      await expect(releasing).resolves.toMatchObject({ ok: true })
+      await expect(withdrawing).rejects.toMatchObject({ reason: 'chat-nothing-queued' })
+      expect(taskService.get(task.id).status).toBe('running')
+      expect(service.chatPage(chat.id).items.findLast((item) => item.kind === 'state')).toMatchObject({ queue: [] })
+      await expect.poll(() => daemon.writes.slice(writes).some(({ frame }) => JSON.stringify(frame).includes('held message'))).toBe(true)
+    })
+  })
+
+  it('keeps a finished task finished when a stale release is withdrawn before it resumes', async () => {
+    await withLimits(async (limits) => {
+      const repo = realpathSync(root)
+      const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
+      const task = taskService.create({ title: 'Finished task', agent: 'claude', repos: [repo] })
+      const chat = await service.startForTask({ ...task, agent: 'claude' }, { cwd: repo, extraDirs: [], planOnly: false, session: 'new' })
+      const rpc = chatRpc(limits, undefined, false, { taskService })
+      tasks.update(task.id, { status: 'running' })
+      daemon.reply = () => {}
+      await service.send(chat.id, 'first')
+      await service.send(chat.id, 'held message', [], true, false, 'held-message')
+      daemon.emit(service.get(chat.id).sessionId!, { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'broke', terminal_reason: 'error', duration_ms: 5 })
+      await settle()
+      taskService.submit(task.id)
+      taskService.move(task.id, 'done')
+      const resume = vi.spyOn(taskService, 'resumeChat')
+
+      // Client B withdraws first; client A's release arrives while the withdrawal is committed.
+      const withdrawing = rpc['conversations.cancelQueued']({ id: chat.id, ref: 'held-message', requireQueued: true }, connection)
+      const releasing = rpc['conversations.sendQueued']({ id: chat.id, ref: 'held-message' }, connection)
+      await withdrawing
+      await expect(releasing).rejects.toMatchObject({ reason: 'chat-nothing-queued' })
+      expect(resume).not.toHaveBeenCalled()
+      expect(taskService.get(task.id).status).toBe('done')
+    })
+  })
+
   it('holds delegated results for a task chat that cannot take a message, and frees them when the task moves on', async () => {
     const repo = realpathSync(root)
     const taskService = new TaskService(tasks, projects, path.join(root, 'worktrees'), () => {}, attachmentsAt(root), service)
