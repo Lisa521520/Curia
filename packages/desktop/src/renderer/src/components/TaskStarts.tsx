@@ -2,12 +2,14 @@
 import { getLocale, t, tr } from '../i18n'
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { checkEditReference, checkEditStart, START_HEAD, type RepoStartOptions, type Task, type TaskRepo } from '@antumi/protocol'
-import { perform, updateTask, useCore, useTaskStartSupported } from '../core-store'
+import { updateTask, useCore, useTaskStartSupported } from '../core-store'
 import { dayAndTime, reasonText } from '../labels'
 import { fallbackText, pickedText, shortRef, START_NOTE_TEXT } from '../task-starts'
+import { loadErrorText } from './BranchStatus'
 import { CheckIcon, ChevronDownIcon } from './icons'
 import { Popover } from './Popover'
 import { projectName } from './ProjectPicker'
+import { requestStartOptions, startOptionsKey, startOptionsLoad, taskStartRows, type StartOptionsAnswer, type StartOptionsState } from './task-start-options'
 
 // Tasks by the branch they made, so a dependency's branch can go by its task's title.
 function useBranchTasks(): ReadonlyMap<string, Task> {
@@ -174,40 +176,61 @@ function StartRecord({ repo, named }: { repo: TaskRepo & { start: NonNullable<Ta
   )
 }
 
+// The read's failure stays in the row with a retry, instead of the row disappearing.
+function StartOptionsFailure({ error, named, onRetry }: { error: string; named: boolean; onRetry: () => void }) {
+  return (
+    <div className="task-start">
+      {named && <span className="task-start-project" />}
+      <span className="task-start-value">
+        <span className="muted" role="alert">{error}<button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button></span>
+      </span>
+    </div>
+  )
+}
+
+// The starting-point rows for what the options read last answered. Options from an earlier
+// request are already stale in `state`, so a key change or a failed refresh never shows them.
+export function TaskStartsView({ task, supported, referable, state, onRetry }: {
+  task: Task
+  supported: boolean
+  referable: boolean
+  state: StartOptionsState
+  onRetry: () => void
+}) {
+  if (!supported) return null
+  const named = task.repos.length > 1
+  const rows = taskStartRows({ task, referable, options: state.options, error: state.error })
+  if (rows.length === 0) return null
+  return (
+    <>
+      <dt>{t('TaskStarts.startingPoint')}</dt>
+      <dd className="task-starts" data-named={named || undefined}>
+        {rows.map((row) => {
+          if (row.kind === 'record') return <StartRecord key={row.repo.path} repo={row.repo} named={named} />
+          if (row.kind === 'picker') return <StartPicker key={row.repo.path} task={task} repo={row.repo} option={row.option} named={named} additional={row.additional} />
+          return <StartOptionsFailure key="starting-points-failed" error={row.error} named={named} onRetry={onRetry} />
+        })}
+      </dd>
+    </>
+  )
+}
+
 // Where each git repo's branch starts: picked until the branch is made, a record after. A plain
 // folder runs in place and has none; neither has a branch made before starts were recorded. An
 // additional project may instead be one the agent only reads, with no branch at all.
 export function TaskStarts({ task }: { task: Task }) {
   const supported = useTaskStartSupported()
   const referable = useCore((s) => s.rpc?.features.includes('task-references') ?? false)
-  const [options, setOptions] = useState<readonly RepoStartOptions[]>([])
-  // Read again when what they depend on changes: the repos, their branches, the dependencies.
-  const key = `${task.repos.map((repo) => `${repo.path}\n${repo.branch ?? ''}`).join('\n')}\n${task.dependsOn.join(',')}`
+  const rpc = useCore((s) => s.rpc)
+  const [answer, setAnswer] = useState<StartOptionsAnswer | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  // Read again when the connection, the repos, their branches, the dependencies or a retry
+  // changes. An answer for an earlier key is stale, so old options are never shown as current.
+  const key = supported ? startOptionsKey(rpc, task, attempt) : null
   useEffect(() => {
-    if (!supported) return
-    let live = true
-    void perform((rpc) => rpc.call('tasks.startOptions', { id: task.id })).then((result) => {
-      if (live && result) setOptions(result)
-    })
-    return () => {
-      live = false
-    }
-  }, [supported, task.id, key])
-
-  if (!supported) return null
-  const named = task.repos.length > 1
-  const rows = task.repos.flatMap((repo, index) => {
-    const option = options.find((each) => each.path === repo.path)
-    const additional = referable && index > 0
-    if (repo.start && !repo.reference) return [<StartRecord key={repo.path} repo={{ ...repo, start: repo.start }} named={named} />]
-    if (!option || repo.branch || (!option.git && !additional)) return []
-    return [<StartPicker key={repo.path} task={task} repo={repo} option={option} named={named} additional={additional && !repo.worktreePath} />]
-  })
-  if (rows.length === 0) return null
-  return (
-    <>
-      <dt>{t('TaskStarts.startingPoint')}</dt>
-      <dd className="task-starts" data-named={named || undefined}>{rows}</dd>
-    </>
-  )
+    if (!supported || !rpc || key === null) return
+    return requestStartOptions(key, answer, () => rpc.call('tasks.startOptions', { id: task.id }), loadErrorText, setAnswer)
+  }, [supported, rpc, key, answer, task.id])
+  const retry = useCallback(() => setAttempt((count) => count + 1), [])
+  return <TaskStartsView task={task} supported={supported} referable={referable} state={startOptionsLoad(answer, key)} onRetry={retry} />
 }
