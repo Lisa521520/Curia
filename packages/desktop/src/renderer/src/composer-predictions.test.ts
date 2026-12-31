@@ -11,7 +11,7 @@ vi.hoisted(() => {
   vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel' })
 })
 
-import { joinPrediction, predictionCaret, schedulePredictionRequest, setPredictionsEnabled } from './composer-predictions'
+import { joinPrediction, predictionCaret, predictionKeyAction, schedulePredictionRequest, setPredictionsEnabled } from './composer-predictions'
 
 describe('composer prediction rendering safeguards', () => {
   function view(text: string, from: number, to: number, hasFocus = true, readOnly = false): EditorView {
@@ -37,6 +37,29 @@ describe('composer prediction rendering safeguards', () => {
     expect(window.localStorage.getItem('dsh-composer-predictions.enabled')).toBe('true')
     setPredictionsEnabled(false)
     expect(window.localStorage.getItem('dsh-composer-predictions.enabled')).toBe('false')
+  })
+})
+
+describe('prediction keys during input-method composition', () => {
+  it('leaves Escape, Alt+Arrow and Tab to the input method while composing', () => {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }, { isComposing: true, keyCode: 229 }]) {
+      expect(predictionKeyAction({ key: 'Escape', ...composing })).toBeNull()
+      expect(predictionKeyAction({ key: 'ArrowDown', altKey: true, ...composing })).toBeNull()
+      expect(predictionKeyAction({ key: 'ArrowUp', altKey: true, ...composing })).toBeNull()
+      expect(predictionKeyAction({ key: 'Tab', ...composing })).toBeNull()
+    }
+  })
+
+  it('keeps non-composing prediction keys as they were', () => {
+    expect(predictionKeyAction({ key: 'Escape' })).toBe('dismiss')
+    expect(predictionKeyAction({ key: 'ArrowDown', altKey: true })).toBe('cycle')
+    expect(predictionKeyAction({ key: 'ArrowUp', altKey: true })).toBe('cycle')
+    expect(predictionKeyAction({ key: 'Tab' })).toBe('accept')
+    expect(predictionKeyAction({ key: 'Tab', shiftKey: true })).toBeNull()
+    expect(predictionKeyAction({ key: 'Tab', repeat: true })).toBeNull()
+    expect(predictionKeyAction({ key: 'ArrowDown' })).toBeNull()
+    expect(predictionKeyAction({ key: 'Enter' })).toBeNull()
+    expect(predictionKeyAction({ key: 'Tab', defaultPrevented: true })).toBeNull()
   })
 })
 

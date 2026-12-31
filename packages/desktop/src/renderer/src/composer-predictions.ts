@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import type { EditorView } from '@codemirror/view'
 import type { AgentKind } from '@antumi/protocol'
 import { useCore } from './core-store'
+import { isComposingKey } from './composer-keys'
 
 // Keep the user's earlier DSH plugin choice. Without an explicit choice, don't transmit drafts.
 const KEY = 'dsh-composer-predictions.enabled'
@@ -39,6 +40,21 @@ export function predictionCaret(view: EditorView | null, draft: string): boolean
   if (!view || !view.hasFocus || view.state.readOnly || view.state.doc.toString() !== draft) return false
   const { from, to } = view.state.selection.main
   return from === to && to === draft.length
+}
+
+export type PredictionKeyAction = 'dismiss' | 'cycle' | 'accept'
+
+// Escape, Alt+Arrow and Tab belong to the prediction only outside IME composition, where those
+// same keys pick, move through, or commit the input method's candidates instead.
+export function predictionKeyAction(event: {
+  key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; repeat?: boolean
+  isComposing?: boolean; keyCode?: number; defaultPrevented?: boolean
+}): PredictionKeyAction | null {
+  if (event.defaultPrevented || isComposingKey(event)) return null
+  if (event.key === 'Escape') return 'dismiss'
+  if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) return 'cycle'
+  if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) return 'accept'
+  return null
 }
 
 // A stale draft never retries. Only an explicit, transient core busy response schedules another
@@ -121,16 +137,19 @@ export function useComposerPrediction({ route, routeRevision, draft, input, allo
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
     const view = input.current
     if (!current || !predictionCaret(view, draft) || event.defaultPrevented) return false
-    if (event.key === 'Escape') {
+    const action = predictionKeyAction(event.nativeEvent)
+    if (action === null) return false
+    if (action === 'dismiss') {
       dismissed.current = key
       setCandidates(empty)
-    } else if (event.altKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp') && candidates.values.length > 1) {
+    } else if (action === 'cycle') {
+      if (candidates.values.length <= 1) return false
       setCandidates(previous => ({ ...previous, index: (previous.index + previous.values.length + (event.key === 'ArrowDown' ? 1 : -1)) % previous.values.length }))
-    } else if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat) {
+    } else {
       dismissed.current = key
       setCandidates(empty)
       view!.dispatch({ changes: { from: draft.length, insert: current }, selection: { anchor: draft.length + current.length }, scrollIntoView: true, userEvent: 'input.complete' })
-    } else return false
+    }
     event.preventDefault()
     event.stopPropagation()
     return true

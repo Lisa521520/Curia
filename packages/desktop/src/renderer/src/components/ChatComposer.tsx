@@ -43,17 +43,18 @@ import { usePermissionSwitching } from '../permission-switching'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { sendChatDelivery } from '../chat-delivery-send'
 import { useComposerPrediction } from '../composer-predictions'
+import { isComposingKey } from '../composer-keys'
 
 export function sendsMessage(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.repeat && isShortcut('send-message', event.nativeEvent)
+  return !isComposingKey(event.nativeEvent) && !event.repeat && isShortcut('send-message', event.nativeEvent)
 }
 
 export function sendsToNewConversation(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.repeat && isShortcut('send-new-conversation', event.nativeEvent)
+  return !isComposingKey(event.nativeEvent) && !event.repeat && isShortcut('send-new-conversation', event.nativeEvent)
 }
 
 export function steersMessage(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.repeat && isShortcut('steer-message', event.nativeEvent)
+  return !isComposingKey(event.nativeEvent) && !event.repeat && isShortcut('steer-message', event.nativeEvent)
 }
 
 // Whether there is anything to send: text, a quote or an image. An empty composer refuses to send,
@@ -62,8 +63,27 @@ export function composerHasContent(message: string, quoteCount: number, imageCou
   return message.trim() !== '' || quoteCount > 0 || imageCount > 0
 }
 
-function takesSuggestion(event: KeyboardEvent<HTMLElement>): boolean {
-  return !event.repeat && isShortcut('accept-suggestion', event.nativeEvent)
+export function takesSuggestion(event: KeyboardEvent<HTMLElement>): boolean {
+  return !isComposingKey(event.nativeEvent) && !event.repeat && isShortcut('accept-suggestion', event.nativeEvent)
+}
+
+export type ComposerKeyAction = 'hand-off' | 'accept-suggestion' | 'new-conversation' | 'steer' | 'send' | 'interrupt'
+
+// What a key does once the command, mention and prediction menus have passed on it. Composition
+// keys stay with the input method throughout: no send, steer, suggestion, new conversation or
+// interrupt, and no preventDefault, so the browser and CodeMirror can commit the composition.
+export function composerKeyAction(
+  event: KeyboardEvent<HTMLElement>,
+  state: { handingOff: boolean; suggestion: string | null; reusable: boolean; interruptible: boolean }
+): ComposerKeyAction | null {
+  if (isComposingKey(event.nativeEvent)) return null
+  if (state.handingOff && (steersMessage(event) || sendsMessage(event))) return 'hand-off'
+  if (state.suggestion && takesSuggestion(event)) return 'accept-suggestion'
+  if (state.reusable && sendsToNewConversation(event)) return 'new-conversation'
+  if (steersMessage(event)) return 'steer'
+  if (sendsMessage(event)) return 'send'
+  if (state.interruptible && !event.repeat && isShortcut('interrupt-turn', event.nativeEvent)) return 'interrupt'
+  return null
 }
 
 // Images from two sources in order, each once.
@@ -702,23 +722,25 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
           files.onPasteCapture(event)
         }}
         onKeyDownCapture={(event) => {
+          if (isComposingKey(event.nativeEvent)) return
           if (recordingShortcut() || event.defaultPrevented || commandMenu.onKeyDown(event) || mentionMenu.onKeyDown(event) || prediction.onKeyDown(event)) return
-          if (handingOff && (steersMessage(event) || sendsMessage(event))) {
+          const action = composerKeyAction(event, { handingOff: Boolean(handingOff), suggestion, reusable, interruptible })
+          if (action === 'hand-off') {
             event.preventDefault()
             void handOff()
-          } else if (suggestion && takesSuggestion(event)) {
+          } else if (action === 'accept-suggestion') {
             event.preventDefault()
-            setText(suggestion)
-          } else if (reusable && sendsToNewConversation(event)) {
+            if (suggestion) setText(suggestion)
+          } else if (action === 'new-conversation') {
             event.preventDefault()
             void sendNew()
-          } else if (steersMessage(event)) {
+          } else if (action === 'steer') {
             event.preventDefault()
             void (canInterruptSend ? send(false, undefined, true) : send(true))
-          } else if (sendsMessage(event)) {
+          } else if (action === 'send') {
             event.preventDefault()
             void send()
-          } else if (interruptible && !event.repeat && isShortcut('interrupt-turn', event.nativeEvent)) {
+          } else if (action === 'interrupt') {
             event.preventDefault()
             interrupt()
           }

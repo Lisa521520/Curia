@@ -1,12 +1,12 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { createElement } from 'react'
+import { createElement, type KeyboardEvent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
-import { ChatComposer, composerHasContent } from './ChatComposer'
+import { ChatComposer, composerHasContent, composerKeyAction, sendsMessage, sendsToNewConversation, steersMessage, takesSuggestion } from './ChatComposer'
 import { ChatSurfaceContext, conversationSurface } from './chat-surface'
 
 vi.hoisted(() => {
@@ -84,6 +84,56 @@ describe('empty-send guard', () => {
     expect(composerHasContent('hello', 0, 0)).toBe(true)
     expect(composerHasContent('', 1, 0)).toBe(true)
     expect(composerHasContent('', 0, 1)).toBe(true)
+  })
+})
+
+type KeyOptions = { isComposing?: boolean; keyCode?: number; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean; repeat?: boolean }
+
+// A React key event over the native fields the shortcut matcher and composition guard read.
+function keydown(key: string, options: KeyOptions = {}): KeyboardEvent<HTMLElement> {
+  const nativeEvent = {
+    key, code: key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false,
+    isComposing: false, keyCode: 0, defaultPrevented: false, getModifierState: () => false, ...options
+  }
+  return { key, repeat: options.repeat ?? false, defaultPrevented: false, nativeEvent } as unknown as KeyboardEvent<HTMLElement>
+}
+
+describe('input-method composition keys in the composer', () => {
+  const idle = { handingOff: false, suggestion: null, reusable: false, interruptible: false }
+
+  it('sends, steers, accepts no suggestion or arrow, starts no conversation and interrupts nothing while composing', () => {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }, { isComposing: true, keyCode: 229 }]) {
+      expect(composerKeyAction(keydown('Enter', composing), idle)).toBeNull()
+      expect(composerKeyAction(keydown('Enter', { ...composing, metaKey: true }), idle)).toBeNull()
+      expect(composerKeyAction(keydown('Enter', { ...composing, metaKey: true }), { ...idle, handingOff: true })).toBeNull()
+      expect(composerKeyAction(keydown('Tab', composing), { ...idle, suggestion: '核对总价' })).toBeNull()
+      expect(composerKeyAction(keydown('ArrowRight', composing), { ...idle, suggestion: '核对总价' })).toBeNull()
+      expect(composerKeyAction(keydown('Enter', { ...composing, metaKey: true, shiftKey: true }), { ...idle, reusable: true })).toBeNull()
+      expect(composerKeyAction(keydown('Escape', composing), { ...idle, interruptible: true })).toBeNull()
+      // Other composers call these predicates directly.
+      expect(sendsMessage(keydown('Enter', composing))).toBe(false)
+      expect(steersMessage(keydown('Enter', { ...composing, metaKey: true }))).toBe(false)
+      expect(sendsToNewConversation(keydown('Enter', { ...composing, metaKey: true, shiftKey: true }))).toBe(false)
+      expect(takesSuggestion(keydown('Tab', composing))).toBe(false)
+      expect(takesSuggestion(keydown('ArrowRight', composing))).toBe(false)
+    }
+  })
+
+  it('keeps non-composing send, steer, suggestion, new-conversation and interrupt keys unchanged', () => {
+    expect(composerKeyAction(keydown('Enter'), idle)).toBe('send')
+    expect(composerKeyAction(keydown('Enter', { metaKey: true }), idle)).toBe('steer')
+    expect(composerKeyAction(keydown('Enter', { metaKey: true }), { ...idle, handingOff: true })).toBe('hand-off')
+    expect(composerKeyAction(keydown('Tab'), { ...idle, suggestion: '核对总价' })).toBe('accept-suggestion')
+    expect(composerKeyAction(keydown('ArrowRight'), { ...idle, suggestion: '核对总价' })).toBe('accept-suggestion')
+    expect(composerKeyAction(keydown('Enter', { metaKey: true, shiftKey: true }), { ...idle, reusable: true })).toBe('new-conversation')
+    expect(composerKeyAction(keydown('Escape'), { ...idle, interruptible: true })).toBe('interrupt')
+    expect(composerKeyAction(keydown('Tab'), idle)).toBeNull()
+    expect(composerKeyAction(keydown('Enter', { repeat: true }), idle)).toBeNull()
+    expect(sendsMessage(keydown('Enter'))).toBe(true)
+    expect(steersMessage(keydown('Enter', { metaKey: true }))).toBe(true)
+    expect(sendsToNewConversation(keydown('Enter', { metaKey: true, shiftKey: true }))).toBe(true)
+    expect(takesSuggestion(keydown('Tab'))).toBe(true)
+    expect(takesSuggestion(keydown('ArrowRight'))).toBe(true)
   })
 })
 
