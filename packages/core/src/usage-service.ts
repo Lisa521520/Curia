@@ -26,6 +26,9 @@ const ownAccounts = (): UsageAccount[] => AGENT_KINDS.map((agent) => ({ agent, i
 // Each account's usage, by agent and account.
 export class UsageService {
   private readonly usage = new Map<string, AgentUsage>()
+  // Each read of an account takes the next version: only the newest one may write or emit, so a
+  // slow read from before a sign-in, switch or removal cannot overwrite the reading that followed.
+  private readonly versions = new Map<string, number>()
   // What the reset tracker says, kept apart: it arrives on its own schedule, and rides each reading.
   private readonly globals = new Map<AgentKind, GlobalResets>()
   private manualRefresh: () => void = () => {}
@@ -94,10 +97,21 @@ export class UsageService {
     }
     this.lastRefresh = this.now()
     const accounts = this.accounts().filter((account) => this.sources[account.agent])
-    // An account no longer kept is no longer shown.
+    // An account no longer kept is no longer shown, and a read still under way for it is dropped.
     const kept = new Set(accounts.map((account) => keyOf(account.agent, account.id)))
-    for (const key of [...this.usage.keys()]) if (!kept.has(key)) this.usage.delete(key)
-    this.inFlight = Promise.all(accounts.map((account) => this.refreshAccount(account))).finally(() => {
+    for (const key of new Set([...this.usage.keys(), ...this.versions.keys()])) {
+      if (kept.has(key)) continue
+      this.usage.delete(key)
+      this.nextVersion(key)
+    }
+    // Answer with what is held once every read has settled: a read another one superseded while
+    // under way, or one whose account was forgotten, leaves no reading of its own here.
+    this.inFlight = Promise.all(accounts.map((account) => this.refreshAccount(account))).then(() =>
+      accounts.flatMap((account) => {
+        const held = this.usage.get(keyOf(account.agent, account.id))
+        return held ? [held] : []
+      })
+    ).finally(() => {
       this.inFlight = null
     })
     return this.inFlight
@@ -137,7 +151,9 @@ export class UsageService {
   }
 
   forget(agent: AgentKind, id: string): void {
-    this.usage.delete(keyOf(agent, id))
+    const key = keyOf(agent, id)
+    this.nextVersion(key)
+    this.usage.delete(key)
   }
 
   // A running agent's own word on its limits. Only the windows it names change; until a poll has
@@ -168,11 +184,20 @@ export class UsageService {
     }
   }
 
-  private async refreshAccount(account: UsageAccount): Promise<AgentUsage> {
+  private async refreshAccount(account: UsageAccount): Promise<void> {
+    const key = keyOf(account.agent, account.id)
+    const version = this.nextVersion(key)
     const next = this.decorate({ ...(await this.read(account)), globalResets: this.globals.get(account.agent) ?? null })
-    this.usage.set(keyOf(account.agent, account.id), next)
+    // A newer read of this account, or its removal, has taken over since: this one is already stale.
+    if (this.versions.get(key) !== version) return
+    this.usage.set(key, next)
     this.emit(next)
-    return next
+  }
+
+  private nextVersion(key: string): number {
+    const version = (this.versions.get(key) ?? 0) + 1
+    this.versions.set(key, version)
+    return version
   }
 
   private async read({ agent, id: account, home }: UsageAccount): Promise<AgentUsage> {

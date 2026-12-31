@@ -226,6 +226,107 @@ describe('UsageService accounts', () => {
   })
 })
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => { resolve = res })
+  return { promise, resolve }
+}
+
+describe('UsageService latest read wins', () => {
+  const signedIn = (plan: string): UsageReading => ({ signedIn: true, windows: [window], plan })
+
+  function withPendingReads() {
+    const reads: Array<ReturnType<typeof deferred<UsageReading>>> = []
+    const { service, events } = setup(() => {
+      const read = deferred<UsageReading>()
+      reads.push(read)
+      return read.promise
+    })
+    const claudeEvents = () => events.filter((event) => event.agent === 'claude')
+    return { service, reads, claudeEvents }
+  }
+
+  it('does not let a refresh already under way overwrite the account read that superseded it', async () => {
+    const { service, reads, claudeEvents } = withPendingReads()
+    const refreshing = service.refresh()
+    const reading = service.readAccount('claude', 'default')
+    // The sign-in read started second and answers first; the old refresh answers last, signed out.
+    reads[1]!.resolve(signedIn('max'))
+    await reading
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max', windows: [window] })
+    expect(claudeEvents().map((event) => [event.status, event.plan])).toEqual([['ok', 'max']])
+    reads[0]!.resolve({ signedIn: false })
+    const held = await refreshing
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max', windows: [window] })
+    expect(held.find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max' })
+    expect(claudeEvents().map((event) => [event.status, event.plan])).toEqual([['ok', 'max']])
+  })
+
+  it('lets a refresh started after an account read win when the older read answers last', async () => {
+    const { service, reads, claudeEvents } = withPendingReads()
+    const reading = service.readAccount('claude', 'default')
+    const refreshing = service.refresh()
+    reads[1]!.resolve(signedIn('max'))
+    const held = await refreshing
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max' })
+    expect(held.find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max' })
+    reads[0]!.resolve(signedIn('stale'))
+    await reading
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max' })
+    expect(claudeEvents().map((event) => [event.status, event.plan])).toEqual([['ok', 'max']])
+  })
+
+  it('drops a read that answers after a newer read of the same account has started', async () => {
+    const { service, reads, claudeEvents } = withPendingReads()
+    const reading = service.readAccount('claude', 'default')
+    const refreshing = service.refresh()
+    // The read started first answers first, before the refresh it was superseded by: it changes nothing.
+    reads[0]!.resolve(signedIn('stale'))
+    await reading
+    expect(service.list().find((usage) => usage.agent === 'claude')).toBeUndefined()
+    expect(claudeEvents()).toEqual([])
+    reads[1]!.resolve(signedIn('max'))
+    await refreshing
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ status: 'ok', plan: 'max' })
+    expect(claudeEvents().map((event) => [event.status, event.plan])).toEqual([['ok', 'max']])
+  })
+
+  it('drops a read still under way when its account is forgotten, and reads it again only when asked anew', async () => {
+    let accounts = [{ agent: 'claude' as const, id: 'default', home: undefined as string | undefined }, { agent: 'claude' as const, id: 'work', home: '/accounts/work' as string | undefined }]
+    const reads: Array<ReturnType<typeof deferred<UsageReading>>> = []
+    const events: AgentUsage[] = []
+    const service = new UsageService(
+      { claude: () => { const read = deferred<UsageReading>(); reads.push(read); return read.promise } },
+      (usage) => events.push(usage),
+      () => 1_000_000,
+      {},
+      () => accounts
+    )
+    const refreshing = service.refresh()
+    accounts = accounts.filter((account) => account.id !== 'work')
+    service.forget('claude', 'work')
+    reads[1]!.resolve(signedIn('max'))
+    reads[0]!.resolve({ signedIn: true, windows: [window], plan: null })
+    const held = await refreshing
+    expect(held.map((usage) => usage.account)).toEqual(['default'])
+    expect(service.list().map((usage) => usage.account)).toEqual(['default'])
+    expect(events.map((event) => event.account)).toEqual(['default'])
+
+    // The account comes back: a read asked for now is kept, but one forgotten while under way is not.
+    accounts = [...accounts, { agent: 'claude' as const, id: 'work', home: '/accounts/work' as string | undefined }]
+    const again = service.readAccount('claude', 'work')
+    reads[2]!.resolve(signedIn('max'))
+    await again
+    expect(service.list().map((usage) => usage.account)).toEqual(['default', 'work'])
+    const forgotten = service.readAccount('claude', 'work')
+    service.forget('claude', 'work')
+    reads[3]!.resolve(signedIn('max'))
+    await forgotten
+    expect(service.list().map((usage) => usage.account)).toEqual(['default'])
+    expect(events.map((event) => event.account)).toEqual(['default', 'work'])
+  })
+})
+
 describe('readableUsage', () => {
   const monthly: UsageWindow = { kind: 'monthly', model: null, usedPercent: 9, windowMinutes: 43_200, resetsAt: null }
   const entry = (agent: AgentUsage['agent'], windows: UsageWindow[]): AgentUsage => ({ agent, status: 'ok', windows, plan: null, error: null, updatedAt: 0, resetCredits: null })
