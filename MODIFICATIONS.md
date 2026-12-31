@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 991 modified, 546 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 995 modified, 558 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (991)
+## Modified for Curia — M (995)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -240,6 +240,7 @@ M packages/core/src/chat-driver.ts
 M packages/core/src/chat-host.test.ts
 M packages/core/src/chat-host.ts
 M packages/core/src/chat-log.ts
+M packages/core/src/chat-send-recovery.test.ts
 M packages/core/src/chat-settings.test.ts
 M packages/core/src/chat-settings.ts
 M packages/core/src/chat-turn-store.test.ts
@@ -563,6 +564,7 @@ M packages/desktop/src/renderer/src/components/browser-downloads.css
 M packages/desktop/src/renderer/src/components/BrowserActions.tsx
 M packages/desktop/src/renderer/src/components/BrowserBookmarks.tsx
 M packages/desktop/src/renderer/src/components/BrowserDiagnostics.tsx
+M packages/desktop/src/renderer/src/components/BrowserDownloads.test.ts
 M packages/desktop/src/renderer/src/components/BrowserDownloads.tsx
 M packages/desktop/src/renderer/src/components/BrowserHistory.tsx
 M packages/desktop/src/renderer/src/components/BrowserPanel.tsx
@@ -636,6 +638,8 @@ M packages/desktop/src/renderer/src/components/ConversationSplit.tsx
 M packages/desktop/src/renderer/src/components/ConversationStatus.test.ts
 M packages/desktop/src/renderer/src/components/ConversationStatus.tsx
 M packages/desktop/src/renderer/src/components/ConversationView.tsx
+M packages/desktop/src/renderer/src/components/CopyButton.test.ts
+M packages/desktop/src/renderer/src/components/CopyButton.tsx
 M packages/desktop/src/renderer/src/components/CreatePullRequestDialog.tsx
 M packages/desktop/src/renderer/src/components/DependencyPicker.tsx
 M packages/desktop/src/renderer/src/components/DiffComments.tsx
@@ -1006,7 +1010,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (546)
+## Added for Curia — A (558)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1336,12 +1340,15 @@ A packages/desktop/src/renderer/src/browser-search.test.ts
 A packages/desktop/src/renderer/src/browser-search.ts
 A packages/desktop/src/renderer/src/chat-block-window.test.ts
 A packages/desktop/src/renderer/src/chat-block-window.ts
+A packages/desktop/src/renderer/src/chat-find-shortcut.test.ts
+A packages/desktop/src/renderer/src/chat-find-shortcut.ts
 A packages/desktop/src/renderer/src/chat-history-index.test.ts
 A packages/desktop/src/renderer/src/chat-history-index.ts
 A packages/desktop/src/renderer/src/chat-link-roots.test.ts
 A packages/desktop/src/renderer/src/chat-link-roots.ts
 A packages/desktop/src/renderer/src/chat-scroll-follow.test.ts
 A packages/desktop/src/renderer/src/chat-scroll-follow.ts
+A packages/desktop/src/renderer/src/clipboard-copy.ts
 A packages/desktop/src/renderer/src/code-run.test.ts
 A packages/desktop/src/renderer/src/components/agent-avatar-picker.css
 A packages/desktop/src/renderer/src/components/agent-avatar.css
@@ -1374,12 +1381,14 @@ A packages/desktop/src/renderer/src/components/ComposerStats.tsx
 A packages/desktop/src/renderer/src/components/conversation-header-context.ts
 A packages/desktop/src/renderer/src/components/conversation-rail.css
 A packages/desktop/src/renderer/src/components/conversation-workspace.css
+A packages/desktop/src/renderer/src/components/ConversationBranches.test.ts
 A packages/desktop/src/renderer/src/components/ConversationListToggle.tsx
 A packages/desktop/src/renderer/src/components/ConversationPeek.test.ts
 A packages/desktop/src/renderer/src/components/ConversationRail.test.ts
 A packages/desktop/src/renderer/src/components/ConversationRail.tsx
 A packages/desktop/src/renderer/src/components/credential-text.css
 A packages/desktop/src/renderer/src/components/CredentialText.tsx
+A packages/desktop/src/renderer/src/components/DependencyPicker.test.ts
 A packages/desktop/src/renderer/src/components/dev-runner-panel.css
 A packages/desktop/src/renderer/src/components/discussion-attachments.css
 A packages/desktop/src/renderer/src/components/discussion-copy.css
@@ -1394,6 +1403,7 @@ A packages/desktop/src/renderer/src/components/DocumentPreview.tsx
 A packages/desktop/src/renderer/src/components/FilesPanel.test.ts
 A packages/desktop/src/renderer/src/components/GitPanel.test.ts
 A packages/desktop/src/renderer/src/components/history-consent.css
+A packages/desktop/src/renderer/src/components/HistoryConsent.test.ts
 A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
 A packages/desktop/src/renderer/src/components/image-viewer-motion.css
 A packages/desktop/src/renderer/src/components/ImageViewer.test.ts
@@ -1434,6 +1444,7 @@ A packages/desktop/src/renderer/src/components/task-start-options.ts
 A packages/desktop/src/renderer/src/components/task-workspace.css
 A packages/desktop/src/renderer/src/components/TaskBoard.test.ts
 A packages/desktop/src/renderer/src/components/TaskChat.test.ts
+A packages/desktop/src/renderer/src/components/TaskDetail.test.ts
 A packages/desktop/src/renderer/src/components/TaskStarts.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
@@ -1472,6 +1483,10 @@ A packages/desktop/src/renderer/src/document-preview-search.test.ts
 A packages/desktop/src/renderer/src/document-preview-search.ts
 A packages/desktop/src/renderer/src/document-preview-worker.ts
 A packages/desktop/src/renderer/src/external-sessions.test.ts
+A packages/desktop/src/renderer/src/file-editor-disk.test.ts
+A packages/desktop/src/renderer/src/file-editor-disk.ts
+A packages/desktop/src/renderer/src/file-editor-keys.test.ts
+A packages/desktop/src/renderer/src/file-editor-keys.ts
 A packages/desktop/src/renderer/src/file-open-preference.ts
 A packages/desktop/src/renderer/src/git-history-page.test.ts
 A packages/desktop/src/renderer/src/git-history-page.ts
@@ -1490,6 +1505,7 @@ A packages/desktop/src/renderer/src/new-delegation-inspector.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.ts
 A packages/desktop/src/renderer/src/panel-focus.ts
+A packages/desktop/src/renderer/src/pinned-command-sends.ts
 A packages/desktop/src/renderer/src/project-remote.test.ts
 A packages/desktop/src/renderer/src/project-remote.ts
 A packages/desktop/src/renderer/src/recent-files.test.ts
