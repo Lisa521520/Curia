@@ -241,6 +241,8 @@ export type CoreState = {
   inboxes: Record<string, SourceInbox>
   // Shells in the app's terminal panel, oldest first. The panel only hides them; they keep running.
   terminals: Terminal[]
+  // terminals.open calls still in flight, so the panel shows opening instead of the empty state.
+  openingTerminals: number
   terminalPanelOpen: boolean
   terminalMaximized: boolean
   portsPanelOpen: boolean
@@ -363,6 +365,7 @@ export const useCore = create<CoreState>()(() => {
   pullRequests: {},
   inboxes: {},
   terminals: [],
+  openingTerminals: 0,
   terminalPanelOpen: false,
   terminalMaximized: false,
   portsPanelOpen: false,
@@ -722,9 +725,16 @@ function activeAmong(id: string | null, terminals: readonly Terminal[]): string 
 
 export async function openTerminal(cwd = contextFolder(useCore.getState())): Promise<Terminal | null> {
   const colorPrompt = useCore.getState().rpc?.features.includes('terminal-color-prompt') ? { colorPrompt: usePreferences.getState().colorPrompt } : {}
-  const terminal = await perform((rpc) => rpc.call('terminals.open', { cwd, ...colorPrompt }))
-  if (terminal) showTerminalOf(terminal)
-  return terminal
+  // Without a connection perform() reports it at once, so there is no open to wait for.
+  const counted = useCore.getState().rpc !== null
+  if (counted) useCore.setState((s) => ({ openingTerminals: s.openingTerminals + 1 }))
+  try {
+    const terminal = await perform((rpc) => rpc.call('terminals.open', { cwd, ...colorPrompt }))
+    if (terminal) showTerminalOf(terminal)
+    return terminal
+  } finally {
+    if (counted) useCore.setState((s) => ({ openingTerminals: Math.max(0, s.openingTerminals - 1) }))
+  }
 }
 
 export async function refreshAgentCli(agent?: AgentKind, refresh = false): Promise<void> {
@@ -780,19 +790,19 @@ export function showTerminal(id: string): void {
   useCore.setState((s) => ({ activeTerminalId: id, ...revealUtilityPanel(s, 'terminal') }))
 }
 
-// Opening the panel with nothing in it starts a shell right away. A panel in its own window is
-// closed instead, and the shell keeps running.
+// Opening the panel with nothing in it starts a shell right away; a panel in its own window is
+// closed instead, and the shell keeps running. A shell already opening is not started twice.
 export async function toggleTerminalPanel(): Promise<void> {
   if (panelIsOut('terminal')) {
     closePanelWindow('terminal')
     return
   }
   const state = useCore.getState()
-  const { terminalPanelOpen, terminals, settingsOpen } = state
+  const { terminalPanelOpen, terminals, settingsOpen, openingTerminals } = state
   // A tool stacked behind a maximized one comes forward instead of being dismissed unseen.
   const open = settingsOpen || !terminalPanelOpen || !utilityPanelInView(state, 'terminal')
   useCore.setState((s) => (open ? revealUtilityPanel(s, 'terminal') : hiddenUtilityPanel(s, 'terminal')))
-  if (open && terminals.length === 0) await openTerminal()
+  if (open && terminals.length === 0 && openingTerminals === 0) await openTerminal()
 }
 
 export function togglePortsPanel(): void {

@@ -1,8 +1,10 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { RpcConnection } from '@antumi/protocol'
 import { openSearch, setFilesMaximized, showFilesPanel, toggleFilesPanel, useCore, useFilesContextScope, useFilesScope } from '../core-store'
 import { fileScopeKey, type FileScope } from '../file-tabs'
+import { humanizeRpcError } from '../labels'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useProjectHeads } from './BranchStatus'
 import { ChatPicker, type PickerOption } from './ChatPicker'
@@ -16,6 +18,60 @@ import { PanelWindowButton } from './PanelWindowButton'
 import './files-panel.css'
 
 const FOLLOW = 'follow'
+const NO_PROJECTS: string[] = []
+
+export type RecentProjectsReply = { rpc: RpcConnection; projects: string[]; error: string | null }
+export type RecentProjects =
+  | { status: 'loading' }
+  | { status: 'ready'; projects: string[] }
+  | { status: 'failed'; message: string }
+
+// Only a reply from the connection asking now counts: a reply from before a reconnect is not this
+// list, and neither is a missing one.
+export function recentProjectsState(reply: RecentProjectsReply | null, rpc: RpcConnection | null): RecentProjects {
+  if (!rpc || !reply || reply.rpc !== rpc) return { status: 'loading' }
+  return reply.error === null ? { status: 'ready', projects: reply.projects } : { status: 'failed', message: reply.error }
+}
+
+// What the panel body shows. The empty invitation is only for a settled read that found nothing;
+// a pending read, a failed read and a missing connection each keep their own state.
+export type FilesPanelBody =
+  | { kind: 'editor' }
+  | { kind: 'loading' }
+  | { kind: 'connecting' }
+  | { kind: 'failed'; message: string }
+  | { kind: 'unsupported' }
+  | { kind: 'pick-project' }
+  | { kind: 'empty' }
+
+export function filesPanelBody(state: {
+  readable: boolean
+  hasScope: boolean
+  connected: boolean
+  projectFiles: boolean
+  recent: RecentProjects
+  options: number
+}): FilesPanelBody {
+  if (state.readable) return { kind: 'editor' }
+  if (!state.connected) return { kind: 'connecting' }
+  if (state.hasScope) return { kind: 'unsupported' }
+  if (!state.projectFiles) return { kind: 'empty' }
+  if (state.recent.status === 'loading') return { kind: 'loading' }
+  if (state.recent.status === 'failed') return { kind: 'failed', message: state.recent.message }
+  return state.options > 0 ? { kind: 'pick-project' } : { kind: 'empty' }
+}
+
+// The body line for every state without an editor: waiting, failed, unsupported, a loaded picker
+// hint or the settled empty invitation.
+export function FilesPanelNotice({ body, onRetry }: { body: FilesPanelBody; onRetry: () => void }) {
+  if (body.kind === 'editor') return null
+  if (body.kind === 'loading') return <p className="inspector-empty muted" role="status">{t('GitInspector.loadingProject')}</p>
+  if (body.kind === 'connecting') return <p className="inspector-empty muted" role="status">{t('PortsPanel.notConnected')}</p>
+  if (body.kind === 'failed') return <p className="inspector-empty muted" role="alert">{t('SearchPalette.projectError')}{body.message ? ` (${humanizeRpcError(body.message)})` : ''} <button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button></p>
+  if (body.kind === 'unsupported') return <p className="inspector-empty muted">{t('FilesPanel.updateCoreToBrowseProjects')}</p>
+  if (body.kind === 'pick-project') return <p className="inspector-empty muted">{t('FilesPanel.pickAProjectAbove')}</p>
+  return <p className="inspector-empty muted">{t('FilesPanel.openAConversationWithAProject')}</p>
+}
 
 // The branch the shown conversation's first folder is on, so the header says which checkout this is.
 function useScopeBranch(scope: FileScope | null, updatedAt: number): string | null {
@@ -36,6 +92,7 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   const editorScope = hiddenBySettings ? lastVisibleScope.current : scope
   const editor = useCore((s) => s.rpc?.features.includes('file-editor') ?? false)
   const projectFiles = useCore((s) => s.rpc?.features.includes('project-files') ?? false)
+  const connected = useCore((s) => s.connection === 'connected')
   // A folder pinned from the current chat (a deliverable's previews folder, an external folder)
   // still refreshes as that chat's agent writes, not only when the window regains focus.
   const updatedAt = useCore((s) => {
@@ -43,14 +100,21 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
     return id ? s.conversations[id]?.updatedAt ?? 0 : 0
   })
   const branch = useScopeBranch(scope, updatedAt)
-  const [projects, setProjects] = useState<string[]>([])
   const rpc = useCore((s) => s.rpc)
+  const [projectsReply, setProjectsReply] = useState<RecentProjectsReply | null>(null)
+  const [projectsAttempt, setProjectsAttempt] = useState(0)
   useEffect(() => {
-    if (!projectFiles || !rpc) { setProjects([]); return }
+    if (!projectFiles || !rpc) return
     let live = true
-    void rpc.call('projects.recent', {}).then((found) => { if (live) setProjects(found ?? []) }, () => { if (live) setProjects([]) })
+    void rpc.call('projects.recent', {}).then(
+      (found) => { if (live) setProjectsReply({ rpc, projects: found ?? [], error: null }) },
+      (failure: unknown) => { if (live) setProjectsReply({ rpc, projects: [], error: failure instanceof Error ? failure.message : String(failure) }) }
+    )
     return () => { live = false }
-  }, [projectFiles, rpc])
+  }, [projectFiles, rpc, projectsAttempt])
+  const recent = recentProjectsState(projectsReply, rpc)
+  const projects = recent.status === 'ready' ? recent.projects : NO_PROJECTS
+  const retryProjects = () => { setProjectsReply(null); setProjectsAttempt((value) => value + 1) }
 
   const following = !scope || !contextScope || fileScopeKey(scope) === fileScopeKey(contextScope)
   const options = useMemo<PickerOption[]>(() => [
@@ -61,7 +125,8 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   ], [contextScope, projects])
   const value = following && contextScope?.roots.length ? FOLLOW : scope?.roots.length === 1 && !scope.conversationId ? scope.roots[0] ?? null : null
   // A scope without a conversation reads through its folders, which an older core cannot.
-  const readable = editorScope && (editorScope.conversationId || projectFiles)
+  const readable = Boolean(editorScope && (editorScope.conversationId || projectFiles))
+  const body = filesPanelBody({ readable, hasScope: Boolean(scope), connected, projectFiles, recent, options: options.length })
 
   return (
     <aside className="side-panel files-panel" aria-label={t('FilesPanel.files')} data-maximized={maximized || undefined}>
@@ -78,10 +143,10 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
         {!windowed && <button type="button" className="tool-button" aria-label={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} data-tooltip={maximized ? t('BrowserSidePanel.restore') : t('BrowserSidePanel.maximize')} onClick={() => setFilesMaximized(!maximized)}>{maximized ? <RestoreIcon /> : <MaximizeIcon />}</button>}
         <button type="button" className="tool-button" aria-label={t('FilesPanel.hideFiles')} data-tooltip={[t('FilesPanel.hideFiles'), shortcut].filter(Boolean).join(' ')} onClick={windowed ? hideThisPanel : () => { toggleFilesPanel(); focusPanelToggle('files') }}><CloseIcon /></button>
       </header>
-      <div className="files-panel-body">
-        {readable
+      <div className="files-panel-body" aria-busy={body.kind === 'loading' || body.kind === 'connecting' || undefined}>
+        {body.kind === 'editor' && editorScope
           ? <Activity mode={hiddenBySettings ? 'hidden' : 'visible'}><FileEditor key={fileScopeKey(editorScope)} scope={editorScope} updatedAt={updatedAt} editor={editor} /></Activity>
-          : <p className="inspector-empty muted">{scope ? t('FilesPanel.updateCoreToBrowseProjects') : options.length ? t('FilesPanel.pickAProjectAbove') : t('FilesPanel.openAConversationWithAProject')}</p>}
+          : <FilesPanelNotice body={body} onRetry={retryProjects} />}
       </div>
     </aside>
   )

@@ -89,6 +89,20 @@ function tabTitle(terminal: Terminal, owner: string | null): string {
 const terminalTabId = (terminalId: string) => `terminal-tab-${terminalId}`
 const TERMINAL_TABPANEL_ID = 'terminal-panel-tabpanel'
 
+// What the panel body shows: the terminal itself, a shell still opening, the connection still
+// coming up before the list is known, or the empty state once the list is loaded and nothing is open.
+export type TerminalPanelBody =
+  | { kind: 'terminal' }
+  | { kind: 'opening' }
+  | { kind: 'connecting' }
+  | { kind: 'empty' }
+
+export function terminalPanelBody(state: { hasTerminal: boolean; opening: boolean; connected: boolean }): TerminalPanelBody {
+  if (state.hasTerminal) return { kind: 'terminal' }
+  if (state.opening) return { kind: 'opening' }
+  return state.connected ? { kind: 'empty' } : { kind: 'connecting' }
+}
+
 // The app's own terminals: the user's shells, and commands agents run where the user can watch.
 // The dock puts them below the browser when both are open. Hiding the panel leaves them running in
 // the daemon; closing a tab ends what runs in it.
@@ -97,9 +111,12 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
   const terminals = useCore((s) => s.terminals)
   const activeId = useCore((s) => s.activeTerminalId)
   const maximized = useCore((s) => s.terminalMaximized)
+  const opening = useCore((s) => s.openingTerminals > 0)
+  const connected = useCore((s) => s.connection === 'connected')
   const commandsSupported = useTerminalCommandsSupported()
   const conversations = useCore((s) => s.conversations)
   const active = terminals.find((terminal) => terminal.id === activeId) ?? terminals.at(-1)
+  const body = terminalPanelBody({ hasTerminal: Boolean(active), opening, connected })
   const tabStrip = useRef<HTMLDivElement>(null)
   // Keep the shown tab in sight when the terminals overflow the strip, including after the
   // strip itself is resized (narrowing the panel can otherwise leave that tab off-screen).
@@ -202,14 +219,18 @@ export function TerminalPanel({ windowed = false }: { windowed?: boolean }) {
           <CloseIcon />
         </button>
       </header>
-      <div className="terminal-panel-body" id={TERMINAL_TABPANEL_ID} role="tabpanel" aria-labelledby={active ? terminalTabId(active.id) : undefined} data-ended={active?.exited || undefined}>
-        {active ? (
+      <div className="terminal-panel-body" id={TERMINAL_TABPANEL_ID} role="tabpanel" aria-labelledby={active ? terminalTabId(active.id) : undefined} data-ended={active?.exited || undefined} aria-busy={body.kind === 'opening' || body.kind === 'connecting' || undefined}>
+        {body.kind === 'terminal' && active ? (
           <>
             <SessionTerminal key={active.sessionId} sessionId={active.sessionId} ended={Boolean(active.exited)} selectionAction={(dismiss) => <QuoteSelection terminal={active} dismiss={dismiss} />} />
             {active.exited && <p className="terminal-ended-note" role="status">
               {active.exitCode === null || active.exitCode === undefined ? t('TerminalPanel.commandEnded') : t('TerminalPanel.commandEndedWithCode', { value1: active.exitCode })}
             </p>}
           </>
+        ) : body.kind === 'opening' ? (
+          <p className="inspector-empty muted" role="status">{t('InstalledAgentsSettings.openingTerminal')}</p>
+        ) : body.kind === 'connecting' ? (
+          <p className="inspector-empty muted" role="status">{t('PortsPanel.notConnected')}</p>
         ) : (
           <p className="inspector-empty muted">{t('TerminalPanel.noOpenTerminals')}</p>
         )}
