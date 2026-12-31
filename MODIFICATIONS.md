@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 995 modified, 558 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 1003 modified, 572 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (995)
+## Modified for Curia — M (1003)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -249,6 +249,8 @@ M packages/core/src/codearts-bridge-command.ts
 M packages/core/src/codearts-bridge-main.ts
 M packages/core/src/commit-message.test.ts
 M packages/core/src/conversation-command.test.ts
+M packages/core/src/conversation-files.test.ts
+M packages/core/src/conversation-files.ts
 M packages/core/src/conversation-handoff.ts
 M packages/core/src/conversation-route.ts
 M packages/core/src/conversation-search.test.ts
@@ -275,9 +277,14 @@ M packages/core/src/environment-check.ts
 M packages/core/src/fake-browser-host.ts
 M packages/core/src/file-transcript-source.ts
 M packages/core/src/gateway.ts
+M packages/core/src/git-push.ts
 M packages/core/src/git-service.test.ts
 M packages/core/src/git-service.ts
+M packages/core/src/git-update.ts
 M packages/core/src/github-client.ts
+M packages/core/src/image-file.test.ts
+M packages/core/src/image-file.ts
+M packages/core/src/image-fixtures.ts
 M packages/core/src/investigation-brief.ts
 M packages/core/src/legacy-database.ts
 M packages/core/src/local-skills.ts
@@ -841,6 +848,7 @@ M packages/desktop/src/renderer/src/project-choices.ts
 M packages/desktop/src/renderer/src/project-names.ts
 M packages/desktop/src/renderer/src/provider-model-rows.test.ts
 M packages/desktop/src/renderer/src/provider-model-rows.ts
+M packages/desktop/src/renderer/src/provider-probes.ts
 M packages/desktop/src/renderer/src/reading-style.test.ts
 M packages/desktop/src/renderer/src/reading-style.ts
 M packages/desktop/src/renderer/src/resumable-sessions.ts
@@ -1010,7 +1018,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (558)
+## Added for Curia — A (572)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1031,6 +1039,7 @@ A packages/core/src/agent-profile-store.test.ts
 A packages/core/src/agents/antigravity/antigravity-desktop.ts
 A packages/core/src/agents/dsh/dsh-home.test.ts
 A packages/core/src/agents/dsh/dsh-home.ts
+A packages/core/src/agents/dsh/dsh-provider-overlay.test.ts
 A packages/core/src/agents/dsh/dsh-session-stats.test.ts
 A packages/core/src/agents/dsh/dsh-session-stats.ts
 A packages/core/src/agents/dsh/dsh-transcripts.test.ts
@@ -1045,6 +1054,7 @@ A packages/core/src/delegation-title.test.ts
 A packages/core/src/delegation-title.ts
 A packages/core/src/discussion-attachments.test.ts
 A packages/core/src/discussion-attachments.ts
+A packages/core/src/gateway.test.ts
 A packages/core/src/history-consent.test.ts
 A packages/core/src/history-consent.ts
 A packages/core/src/history-reader.ts
@@ -1052,7 +1062,10 @@ A packages/core/src/main-shutdown.test.ts
 A packages/core/src/main-shutdown.ts
 A packages/core/src/mcp-present.test.ts
 A packages/core/src/mcp-present.ts
+A packages/core/src/phone-frame.test.ts
+A packages/core/src/phone-frame.ts
 A packages/core/src/quick-prediction.test.ts
+A packages/core/src/rpc-accounts.test.ts
 A packages/core/src/rpc-server.test.ts
 A packages/daemon/src/listening-processes.test.ts
 A packages/daemon/src/log-timestamps.test.ts
@@ -1405,6 +1418,7 @@ A packages/desktop/src/renderer/src/components/GitPanel.test.ts
 A packages/desktop/src/renderer/src/components/history-consent.css
 A packages/desktop/src/renderer/src/components/HistoryConsent.test.ts
 A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
+A packages/desktop/src/renderer/src/components/image-failure.test.ts
 A packages/desktop/src/renderer/src/components/image-viewer-motion.css
 A packages/desktop/src/renderer/src/components/ImageViewer.test.ts
 A packages/desktop/src/renderer/src/components/inspector-motion.css
@@ -1426,6 +1440,8 @@ A packages/desktop/src/renderer/src/components/provider-settings.css
 A packages/desktop/src/renderer/src/components/ResumableSessions.test.ts
 A packages/desktop/src/renderer/src/components/SearchPalette.test.ts
 A packages/desktop/src/renderer/src/components/secondary-project-dialogs.css
+A packages/desktop/src/renderer/src/components/segment-navigation.test.ts
+A packages/desktop/src/renderer/src/components/segment-navigation.ts
 A packages/desktop/src/renderer/src/components/session-bell-settings.css
 A packages/desktop/src/renderer/src/components/SessionBellSettings.tsx
 A packages/desktop/src/renderer/src/components/SettingsPage.test.ts
@@ -1438,6 +1454,7 @@ A packages/desktop/src/renderer/src/components/sliding-segments.css
 A packages/desktop/src/renderer/src/components/SlidingSegments.tsx
 A packages/desktop/src/renderer/src/components/squad-editor.css
 A packages/desktop/src/renderer/src/components/StatusBar.test.ts
+A packages/desktop/src/renderer/src/components/tablist-requests.test.ts
 A packages/desktop/src/renderer/src/components/task-secondary.css
 A packages/desktop/src/renderer/src/components/task-setup.css
 A packages/desktop/src/renderer/src/components/task-start-options.ts
@@ -1453,6 +1470,7 @@ A packages/desktop/src/renderer/src/components/TodoPanel.test.ts
 A packages/desktop/src/renderer/src/components/turn-deliverables.css
 A packages/desktop/src/renderer/src/components/TurnDeliverables.test.ts
 A packages/desktop/src/renderer/src/components/TurnDeliverables.tsx
+A packages/desktop/src/renderer/src/components/UpdatesButton.test.ts
 A packages/desktop/src/renderer/src/components/utility-panel-dock-motion.css
 A packages/desktop/src/renderer/src/components/windows-caption.css
 A packages/desktop/src/renderer/src/components/WindowsCaption.tsx
@@ -1490,6 +1508,9 @@ A packages/desktop/src/renderer/src/file-editor-keys.ts
 A packages/desktop/src/renderer/src/file-open-preference.ts
 A packages/desktop/src/renderer/src/git-history-page.test.ts
 A packages/desktop/src/renderer/src/git-history-page.ts
+A packages/desktop/src/renderer/src/git-push-retry.test.ts
+A packages/desktop/src/renderer/src/git-push-retry.ts
+A packages/desktop/src/renderer/src/image-load.test.ts
 A packages/desktop/src/renderer/src/local-adapters/dsh-deliverables.LICENSE.txt
 A packages/desktop/src/renderer/src/local-adapters/dsh-dev-runner-client.ts
 A packages/desktop/src/renderer/src/local-adapters/dsh-dev-runner.LICENSE.txt
@@ -1508,6 +1529,7 @@ A packages/desktop/src/renderer/src/panel-focus.ts
 A packages/desktop/src/renderer/src/pinned-command-sends.ts
 A packages/desktop/src/renderer/src/project-remote.test.ts
 A packages/desktop/src/renderer/src/project-remote.ts
+A packages/desktop/src/renderer/src/provider-probes.test.ts
 A packages/desktop/src/renderer/src/recent-files.test.ts
 A packages/desktop/src/renderer/src/recent-files.ts
 A packages/desktop/src/renderer/src/resumable-sessions.test.ts
