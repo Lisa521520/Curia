@@ -4,7 +4,7 @@ import type { PanelShortcutAction } from '../../shared/panel-shortcuts'
 import { ShortcutAction, SHORTCUTS, type ShortcutInput } from '../../shared/keyboard-shortcuts'
 import { closePanelWindow, focusPanelWindow, forwardPanelShortcut, onBrowserShortcut, sendPanelCommand, syncPanelShortcuts } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
-import { focusSplitPane, openConversationDraft, openSearch, setNewTaskOpen, toggleSplit, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, setSettingsOpen, useCore } from './core-store'
+import { focusSplitPane, openConversationDraft, openDiscussionDraft, openSearch, setNewTaskOpen, toggleSplit, toggleBrowserPanel, toggleFilesPanel, toggleGitPanel, toggleTerminalPanel, setSettingsOpen, useCore } from './core-store'
 import { runBrowserShortcut, type BrowserShortcut } from './browser-state'
 import { usePreferences } from './preferences'
 import { chooseSearchFolder } from './search-folder'
@@ -93,7 +93,12 @@ function runAppShortcut(action: ShortcutAction, addressFocused?: boolean): boole
   return true
 }
 
-export function runForwardedShortcut(action: ShortcutAction, addressFocused: boolean): void {
+// A panel window hands over the draft pages it cannot show itself; group chat is not a key of its
+// own in the shortcut settings, only this hand-over.
+export type ForwardedShortcutAction = ShortcutAction | 'new-group-chat'
+
+export function runForwardedShortcut(action: ForwardedShortcutAction, addressFocused: boolean): void {
+  if (action === 'new-group-chat') { openDiscussionDraft(); return }
   runAppShortcut(action, addressFocused)
 }
 

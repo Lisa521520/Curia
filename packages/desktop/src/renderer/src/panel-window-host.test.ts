@@ -18,6 +18,7 @@ vi.mock('./chat-quotes', async (original) => {
 const conversation = Conversation.parse({ id: '11111111-1111-4111-8111-111111111111', title: 'Project', titleLocked: false, agent: 'claude', workspacePath: '/project', managedWorkspace: false, sessionId: null, projectPaths: ['/project'], createdAt: 1, updatedAt: 1 })
 const tab = BrowserTab.parse({ id: '55555555-5555-4555-8555-555555555555', conversationId: conversation.id, userOwned: false, url: 'http://localhost/', title: 'Page', loading: false, active: true, createdAt: 1 })
 let receive: ((message: unknown) => void) | undefined
+let forwarded: ((message: unknown) => void) | undefined
 let stop = () => {}
 const receipt = vi.fn()
 const ready = vi.fn()
@@ -39,12 +40,13 @@ beforeEach(() => {
   vi.stubGlobal('location', { hash: '' })
   vi.stubGlobal('window', { antumi: {
     onPanelWindows: (listener: (message: unknown) => void) => { receive = listener; return () => { receive = undefined } },
+    onPanelShortcut: (listener: (message: unknown) => void) => { forwarded = listener; return () => { forwarded = undefined } },
     panelHostReady: ready,
     panelReceipt: receipt
   } })
 })
 
-afterEach(() => { stop(); stop = () => {}; vi.unstubAllGlobals() })
+afterEach(() => { stop(); stop = () => {}; forwarded = undefined; vi.unstubAllGlobals() })
 
 it('delivers a file selection with its comment once, while accepting older quotes without comments', () => {
   useCore.setState({ connection: 'connected', conversations: { [conversation.id]: conversation } })
@@ -151,4 +153,22 @@ it('shows a conflict terminal handed back by the Git window alongside Git', () =
     gitNavigation: { type: 'terminal', id: 'conflict-terminal' }
   } } }])
   expect(useCore.getState()).toMatchObject({ gitPanelOpen: true, terminalPanelOpen: true, activeTerminalId: 'conflict-terminal', utilityPanelOrder: ['git', 'terminal'] })
+})
+
+it('opens a group chat draft when a file window forwards its new group chat action', () => {
+  stop = startPanelWindowHost()
+  if (!forwarded) throw new Error('Host has not subscribed to forwarded shortcuts')
+  forwarded({ action: 'new-group-chat', addressFocused: false })
+  expect(useCore.getState()).toMatchObject({
+    section: 'conversations', conversationDraft: true, conversationDraftMode: 'group', selectedConversationId: null, selectedDiscussionId: null
+  })
+})
+
+it('keeps forwarding the existing shortcuts and ignores an action neither side knows', () => {
+  stop = startPanelWindowHost()
+  if (!forwarded) throw new Error('Host has not subscribed to forwarded shortcuts')
+  forwarded({ action: 'not-a-shortcut', addressFocused: false })
+  expect(useCore.getState().conversationDraft).toBe(false)
+  forwarded({ action: 'new-chat', addressFocused: false })
+  expect(useCore.getState()).toMatchObject({ conversationDraft: true, conversationDraftMode: 'single' })
 })

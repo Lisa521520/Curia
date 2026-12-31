@@ -602,7 +602,8 @@ ipcMain.handle('antumi:browser-snapshot', async (event) => {
   }
 })
 
-const PanelShortcut = z.object({ action: ShortcutAction, addressFocused: z.boolean() })
+// new-group-chat comes only from a file panel window's palette; it is not a shortcut in settings.
+const PanelShortcut = z.object({ action: z.union([ShortcutAction, z.literal('new-group-chat')]), addressFocused: z.boolean() })
 
 ipcMain.on('antumi:panel-host-ready', (event) => {
   if (fromMain(event.sender)) panelWindows.announce()

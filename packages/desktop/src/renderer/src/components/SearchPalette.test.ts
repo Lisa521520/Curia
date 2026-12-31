@@ -3,11 +3,13 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { Conversation, createRpcClient, type RpcConnection } from '@antumi/protocol'
-import { useCore } from '../core-store'
+import { Conversation, Task, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { forwardPanelShortcut } from '../desktop-bridge'
+import { openConversationDraft, openDiscussionDraft, setNewTaskOpen, useCore } from '../core-store'
 import { t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { SearchPalette, historyEmptyState } from './SearchPalette'
+import { chooseSearchFolder } from '../search-folder'
+import { SearchPalette, coreListWaitingState, historyEmptyState, paletteActions, runPaletteAction } from './SearchPalette'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -38,6 +40,15 @@ vi.mock('zustand', async (importOriginal) => {
 })
 
 vi.mock('../appearance', () => ({ isDarkTheme: () => false, onThemeChange: () => () => {} }))
+vi.mock('../search-folder', () => ({ chooseSearchFolder: vi.fn(() => true) }))
+vi.mock('../desktop-bridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../desktop-bridge')>()
+  return { ...actual, forwardPanelShortcut: vi.fn() }
+})
+vi.mock('../core-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../core-store')>()
+  return { ...actual, openConversationDraft: vi.fn(), openDiscussionDraft: vi.fn(), setNewTaskOpen: vi.fn() }
+})
 
 const rpcWith = (features: readonly string[] = []): RpcConnection => ({
   ...createRpcClient(() => {}), features, close: () => {}, closed: new Promise<void>(() => {})
@@ -46,7 +57,12 @@ const cachedChat = Conversation.parse({
   id: '00000001-0000-4000-8000-000000000001', title: '缓存会话', titleLocked: false, agent: 'claude',
   workspacePath: '/w', projectPaths: [], managedWorkspace: false, sessionId: null, createdAt: 1, updatedAt: 2
 })
+const cachedTask = Task.parse({
+  id: '00000002-0000-4000-8000-000000000002', title: '缓存任务', details: '', status: 'running', conversationId: null,
+  repos: [], dependsOn: [], agent: 'claude', createdAt: 1, updatedAt: 2
+})
 const renderHistory = () => renderToStaticMarkup(createElement(SearchPalette, { initial: 'conversations' }))
+const renderPalette = (initial: 'tasks' | 'agents' | 'projects' | 'actions') => renderToStaticMarkup(createElement(SearchPalette, { initial }))
 
 beforeEach(() => {
   useCore.setState({ ...useCore.getInitialState(), connection: 'connecting', rpc: null, conversations: {}, discussions: {}, tasks: {} }, true)
@@ -101,5 +117,107 @@ describe('history palette while disconnected', () => {
     const html = renderHistory()
     expect(html).toContain(t('ConversationList.noConversationsYetClickAtTheTopRight'))
     expect(html).not.toContain(t('SettingsPage.connecting'))
+  })
+})
+
+describe('list palettes while the connection is being made', () => {
+  it('says it is connecting instead of calling an empty task list nothing found', () => {
+    const html = renderPalette('tasks')
+    expect(html).toContain(t('SettingsPage.connecting'))
+    expect(html).not.toContain(t('SearchPalette.noMatches'))
+  })
+
+  it('says it is waiting for core for empty agents and projects', () => {
+    useCore.setState({ connection: 'waiting-for-core' })
+    for (const initial of ['agents', 'projects'] as const) {
+      const html = renderPalette(initial)
+      expect(html).toContain(t('SettingsPage.waitingForCoreToStart'))
+      expect(html).not.toContain(t('SearchPalette.noMatches'))
+    }
+  })
+
+  it('still calls a connected, empty task list nothing found', () => {
+    useCore.setState({ connection: 'connected', rpc: rpcWith() })
+    const html = renderPalette('tasks')
+    expect(html).toContain(t('SearchPalette.noMatches'))
+    expect(html).not.toContain(t('SettingsPage.connecting'))
+    expect(html).not.toContain(t('SettingsPage.waitingForCoreToStart'))
+  })
+
+  it('keeps cached tasks visible without calling them empty or holding them for the connection', () => {
+    useCore.setState({ tasks: { [cachedTask.id]: cachedTask } })
+    const html = renderPalette('tasks')
+    expect(html).toContain(cachedTask.title)
+    expect(html).not.toContain(t('SearchPalette.noMatches'))
+    expect(html).not.toContain(t('SettingsPage.connecting'))
+  })
+
+  it('does not hold the local actions tab for the connection', () => {
+    const html = renderPalette('actions')
+    expect(html).toContain(t('SearchPalette.newChat'))
+    expect(html).not.toContain(t('SettingsPage.connecting'))
+    expect(html).not.toContain(t('SearchPalette.noMatches'))
+  })
+
+  it('only holds the core-list tabs with nothing cached', () => {
+    expect(coreListWaitingState('connecting', 'tasks', '', false)).toBe('connecting')
+    expect(coreListWaitingState('waiting-for-core', 'agents', '', false)).toBe('waiting-for-core')
+    expect(coreListWaitingState('connecting', 'projects', 'repo', false)).toBe('connecting')
+    expect(coreListWaitingState('connecting', 'files', '', false)).toBeNull()
+    expect(coreListWaitingState('connecting', 'actions', '', false)).toBeNull()
+    expect(coreListWaitingState('connecting', 'tasks', '', true)).toBeNull()
+    expect(coreListWaitingState('connecting', 'tasks', 'build', false)).toBeNull()
+    expect(coreListWaitingState('connected', 'tasks', '', false)).toBeNull()
+  })
+})
+
+describe('palette actions', () => {
+  const run = (id: 'new chat' | 'new task' | 'new group chat' | 'open folder', fileWindow: boolean) =>
+    runPaletteAction({ id }, { fileWindow })
+
+  beforeEach(() => {
+    vi.mocked(forwardPanelShortcut).mockClear()
+    vi.mocked(openConversationDraft).mockClear()
+    vi.mocked(openDiscussionDraft).mockClear()
+    vi.mocked(setNewTaskOpen).mockClear()
+    vi.mocked(chooseSearchFolder).mockClear()
+  })
+
+  it('offers new chat, new task and new group chat in a file panel window', () => {
+    expect(paletteActions(true, true).map(action => action.id)).toEqual(['new chat', 'open folder', 'new group chat', 'new task'])
+  })
+
+  it('forwards the three main-window actions from a file panel window instead of changing its own store', () => {
+    run('new chat', true)
+    run('new task', true)
+    run('new group chat', true)
+    expect(vi.mocked(forwardPanelShortcut).mock.calls).toEqual([
+      [{ action: 'new-chat', addressFocused: false }],
+      [{ action: 'new-task', addressFocused: false }],
+      [{ action: 'new-group-chat', addressFocused: false }]
+    ])
+    expect(openConversationDraft).not.toHaveBeenCalled()
+    expect(openDiscussionDraft).not.toHaveBeenCalled()
+    expect(setNewTaskOpen).not.toHaveBeenCalled()
+  })
+
+  it('runs the same actions locally outside a file panel window', () => {
+    run('new chat', false)
+    run('new task', false)
+    run('new group chat', false)
+    expect(openConversationDraft).toHaveBeenCalledOnce()
+    expect(setNewTaskOpen).toHaveBeenCalledExactlyOnceWith(true)
+    expect(openDiscussionDraft).toHaveBeenCalledOnce()
+    expect(forwardPanelShortcut).not.toHaveBeenCalled()
+  })
+
+  it('opens a folder in the window that asked, never by forwarding', () => {
+    run('open folder', true)
+    run('open folder', false)
+    expect(chooseSearchFolder).toHaveBeenCalledTimes(2)
+    expect(forwardPanelShortcut).not.toHaveBeenCalled()
+    expect(openConversationDraft).not.toHaveBeenCalled()
+    expect(openDiscussionDraft).not.toHaveBeenCalled()
+    expect(setNewTaskOpen).not.toHaveBeenCalled()
   })
 })

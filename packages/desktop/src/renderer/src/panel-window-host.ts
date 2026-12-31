@@ -96,7 +96,8 @@ function applyDelivery(action: PanelDelivery['action']): boolean {
   return true
 }
 
-const Forwarded = z.object({ action: ShortcutAction, addressFocused: z.boolean() })
+// new-group-chat is a hand-over from a panel window's palette, not a configurable shortcut.
+const Forwarded = z.object({ action: z.union([ShortcutAction, z.literal('new-group-chat')]), addressFocused: z.boolean() })
 
 // The main window's half: which panels are out, and the selection those windows follow.
 export function startPanelWindowHost(): () => void {

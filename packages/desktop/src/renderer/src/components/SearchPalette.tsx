@@ -41,11 +41,25 @@ const FILE_DELAY_MS = 120
 const NO_FILES: readonly ProjectFileMatch[] = []
 const NO_SNIPPETS: ReadonlyMap<string, string> = new Map()
 
+function connectionWaiting(connection: ConnectionState | undefined): 'connecting' | 'waiting-for-core' | null {
+  return connection === 'connecting' || connection === 'waiting-for-core' ? connection : null
+}
+
 // The history view is drawn from the connection's lists; while the connection is still being made,
 // an empty history is not confirmed yet, so say where it stands instead of calling it empty.
 export function historyEmptyState(connection: ConnectionState | undefined, historyOnly: boolean, needle: string): 'connecting' | 'waiting-for-core' | null {
   if (!historyOnly || needle) return null
-  return connection === 'connecting' || connection === 'waiting-for-core' ? connection : null
+  return connectionWaiting(connection)
+}
+
+// Tasks, agents, projects and the chat list are filled from core once the connection is up. Until
+// then a tab with nothing cached is not known to be empty, so say where the connection stands
+// instead of calling it empty. A query on chats or tasks also searches messages, which already
+// reports its own missing connection; local actions and recent files never wait for core.
+export function coreListWaitingState(connection: ConnectionState | undefined, category: SearchCategory, needle: string, cached: boolean): 'connecting' | 'waiting-for-core' | null {
+  if (cached || ((category === 'conversations' || category === 'tasks') && needle)) return null
+  return category === 'conversations' || category === 'tasks' || category === 'agents' || category === 'projects'
+    ? connectionWaiting(connection) : null
 }
 
 const CATEGORY_LABEL = {
@@ -53,14 +67,32 @@ const CATEGORY_LABEL = {
   files: 'SearchPalette.files', actions: 'SearchPalette.actions', projects: 'SearchPalette.projects', text: 'SearchPalette.text'
 } as const satisfies Record<SearchCategory, string>
 
+export type PaletteActionId = 'new chat' | 'open folder' | 'new group chat' | 'new task'
+export type PaletteAction = { id: PaletteActionId; title: string; keywords?: readonly string[]; icon: ReactNode }
+
 // Only navigate or open an editor. Query text is never an instruction to run.
-function paletteActions(groups: boolean, folder: boolean) {
+export function paletteActions(groups: boolean, folder: boolean): PaletteAction[] {
   return [
-    { id: 'new chat', title: t('SearchPalette.newChat'), keywords: [t('SearchPalette.startChat'), '新建聊天', '新会话'], icon: <SearchGlyph icon={SquarePen} />, run: () => openConversationDraft() },
-    ...(folder ? [{ id: 'open folder', title: t('SearchPalette.openFolder'), keywords: ['打开目录', 'open directory'], icon: <SearchGlyph icon={FolderOpen} />, run: chooseSearchFolder }] : []),
-    ...(groups ? [{ id: 'new group chat', title: t('SearchPalette.startDiscussion'), keywords: ['群聊', '发起群聊', '团队讨论', '讨论', 'discussion', 'group chat'], icon: <GroupChatIcon />, run: () => openDiscussionDraft() }] : []),
-    { id: 'new task', title: t('SearchPalette.startTask'), icon: <BoardIcon />, run: () => setNewTaskOpen(true) }
+    { id: 'new chat', title: t('SearchPalette.newChat'), keywords: [t('SearchPalette.startChat'), '新建聊天', '新会话'], icon: <SearchGlyph icon={SquarePen} /> },
+    ...(folder ? [{ id: 'open folder' as const, title: t('SearchPalette.openFolder'), keywords: ['打开目录', 'open directory'], icon: <SearchGlyph icon={FolderOpen} /> }] : []),
+    ...(groups ? [{ id: 'new group chat' as const, title: t('SearchPalette.startDiscussion'), keywords: ['群聊', '发起群聊', '团队讨论', '讨论', 'discussion', 'group chat'], icon: <GroupChatIcon /> }] : []),
+    { id: 'new task', title: t('SearchPalette.startTask'), icon: <BoardIcon /> }
   ]
+}
+
+// A file panel window has no draft page or task dialog: those actions belong to the main window and
+// are handed over as the shortcut they stand for. Opening a folder stays with the window that asked.
+export function runPaletteAction(action: Pick<PaletteAction, 'id'> | undefined, { fileWindow }: { fileWindow: boolean }): void {
+  if (!action) return
+  if (action.id === 'open folder') { chooseSearchFolder(); return }
+  if (fileWindow) {
+    if (action.id === 'new chat') { forwardPanelShortcut({ action: 'new-chat', addressFocused: false }); return }
+    if (action.id === 'new task') { forwardPanelShortcut({ action: 'new-task', addressFocused: false }); return }
+    if (action.id === 'new group chat') { forwardPanelShortcut({ action: 'new-group-chat', addressFocused: false }); return }
+  }
+  if (action.id === 'new chat') openConversationDraft()
+  else if (action.id === 'new task') setNewTaskOpen(true)
+  else if (action.id === 'new group chat') openDiscussionDraft()
 }
 
 // Where a file sits under its project; empty at the top level, where the name says it all.
@@ -95,7 +127,6 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
   const taskKey = useShortcutLabel('new-task')
   const rootsKey = scope?.roots.join('\0') ?? ''
   const { category, needle, prefixed } = paletteQuery(tab, query)
-  const historyWaiting = historyEmptyState(connection, historyOnly, needle)
   const groups = useDiscussionsSupported()
   const actions = useMemo(() => paletteActions(groups, canOpen), [groups, canOpen])
   const recent = !needle && category === 'all'
@@ -104,6 +135,12 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
   const fetchProjects = useMemo(() => wantsProjects && rpc?.features.includes('project-files')
     ? () => rpc.call('projects.recent', {}) : null, [rpc, wantsProjects])
   const recentProjects = useSearchResult(fetchProjects, 0)
+  const cachedList = category === 'projects' ? Boolean(recentProjects.value?.length)
+    : category === 'agents' ? Object.keys(profiles).length > 0
+    : category === 'tasks' ? Object.keys(tasks).length > 0
+    : category === 'conversations' ? Object.keys(conversations).length > 0 || Object.keys(discussions).length > 0
+    : false
+  const waiting = historyEmptyState(connection, historyOnly, needle) ?? (historyOnly ? null : coreListWaitingState(connection, category, needle, cachedList))
   const wants = (kind: SearchKind) => category === 'all' || category === kind
   const taskRowsSupported = useTaskRowsSupported()
   const taskMessages = taskRowsSupported && (wants('tasks') || textOnly)
@@ -211,7 +248,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
       return
     }
     closeSearch()
-    if (entry.kind === 'actions') actions.find(action => action.id === entry.id)?.run()
+    if (entry.kind === 'actions') runPaletteAction(actions.find(action => action.id === entry.id), { fileWindow })
     else if (entry.kind === 'projects') revealFilesFolder({ conversationId: null, roots: [entry.id] }, entry.id)
     else if (entry.recentFile) void openRecentFile(entry.recentFile)
     else if (entry.discussion) selectDiscussion(entry.id)
@@ -256,7 +293,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     return entry.id === 'new chat' ? newChatKey : entry.id === 'open folder' ? folderKey : entry.id === 'new task' ? taskKey : null
   }
   const now = Date.now()
-  const empty = !rows.length && !failures.length && !disconnected && !historyWaiting && (!textOnly || !!needle)
+  const empty = !rows.length && !failures.length && !disconnected && !waiting && (!textOnly || !!needle)
   const archiveApplicable = historyOnly || category === 'conversations' || category === 'tasks' || (needle && (textOnly || category === 'all'))
   const archiveLabel = category === 'tasks' ? 'SearchPalette.includeClosedTasks' : category === 'conversations' ? 'SearchPalette.includeArchived' : 'SearchPalette.includeArchivedItems'
   let index = -1
@@ -286,10 +323,8 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
             const command = isShortcut('new-chat', event) ? 'new chat' : isShortcut('open-folder', event) ? 'open folder' : 'new task'
             event.preventDefault()
             if (event.repeat) return
-            if (fileWindow && command !== 'open folder') {
-              closeSearch()
-              forwardPanelShortcut({ action: command === 'new chat' ? 'new-chat' : 'new-task', addressFocused: false })
-            } else choose(actionEntries(actions, '').find(entry => entry.id === command))
+            closeSearch()
+            runPaletteAction(actions.find(action => action.id === command), { fileWindow })
           } else if (!historyOnly && !query && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
             // The empty field has no caret to move: arrows browse categories while Tab still reaches
             // the checkbox, retry buttons and bottom tabs.
@@ -316,7 +351,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     </label>
     {external.importing && <p role="status" className="search-palette-notice">{t('ResumableSessions.resuming')}</p>}
     {external.importFailed && <p role="alert" className="search-palette-notice">{t('SearchPalette.importFailed')}</p>}
-    {historyWaiting && <p className="search-palette-notice" role="status">{t(historyWaiting === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>}
+    {waiting && <p className="search-palette-notice" role="status">{t(waiting === 'waiting-for-core' ? 'SettingsPage.waitingForCoreToStart' : 'SettingsPage.connecting')}</p>}
     {disconnected && <p className="search-palette-notice" role="status">{t('coreStore.notConnectedToAntumiCore')}</p>}
     {failures.map(({ label, retry }) => <p className="search-palette-notice" role="status" key={label}>
       <span id={label}>{t(label)}</span>

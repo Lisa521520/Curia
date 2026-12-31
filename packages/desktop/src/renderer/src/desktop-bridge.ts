@@ -560,7 +560,7 @@ export async function sendPanelBrowserContext(payload: PanelBrowserContext): Pro
   return await window.antumi?.sendPanelBrowserContext?.(payload) === true
 }
 
-export function forwardPanelShortcut(shortcut: { action: ShortcutAction; addressFocused: boolean }): void {
+export function forwardPanelShortcut(shortcut: { action: ShortcutAction | 'new-group-chat'; addressFocused: boolean }): void {
   window.antumi?.forwardPanelShortcut?.(shortcut)
 }
 
