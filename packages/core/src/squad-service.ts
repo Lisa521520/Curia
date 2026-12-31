@@ -33,6 +33,7 @@ type SquadRunPolicy = {
 export class SquadService {
   private readonly chains = new Map<string, Promise<unknown>>()
   private readonly starting = new Set<string>()
+  private readonly cancelledStarts = new Set<string>()
   private readonly pendingRuns = new Map<string, SquadRun>()
   private tickScheduled = false
   private closed = false
@@ -106,6 +107,10 @@ export class SquadService {
   }
   archive(id: string, archived: boolean): Squad { const squad = this.listView(this.store.archive(id, archived)); this.events.squad(squad); return squad }
   preparing(id: string): boolean { return this.starting.has(id) }
+  // A start still waiting on setup may be stopped before it launches its leader; only a start
+  // already in flight can take the request, so it can never cancel a later one.
+  cancelStarting(taskId: string): void { if (this.starting.has(taskId)) this.cancelledStarts.add(taskId) }
+  private checkStartCancelled(taskId: string): void { if (this.cancelledStarts.has(taskId)) throw new Rejection('squad-start-cancelled') }
   agent(id: string): AgentKind {
     const squad = this.store.get(id)
     if (squad.archivedAt !== null) throw new Rejection('squad-archived')
@@ -162,6 +167,7 @@ export class SquadService {
       if (squad.archivedAt !== null) throw new Rejection('squad-archived')
       this.assertReadOnlySupported(squad)
       for (const policy of this.runPolicies) await policy.beforeStart(task.id)
+      this.checkStartCancelled(taskId)
       const mode = options.permissionMode ?? 'ask'
       if (!squadModes(squad, allowBypass).includes(mode)) throw new Rejection('chat-option-invalid', '团队开发成员不共同支持此权限模式')
       for (const member of squad.members) await this.chats.validateStartOptions(member.agent, {
@@ -174,6 +180,7 @@ export class SquadService {
       if (leader.capability === 'develop') await this.chats.validateStartOptions(leader.agent, {
         model: leader.model, effort: leader.effort, permissionMode: agentDescriptor(leader.agent).readOnlyMode
       }, leader.modelProvider ?? leader.profile?.modelProvider ?? undefined)
+      this.checkStartCancelled(taskId)
       if (!this.chats.capacityAvailable(leader.agent, this.tasks.capacityConversationId(task.id))) throw new Rejection('agent-capacity')
       const transferred = plan && task.conversationId ? this.chats.planForTransfer(task.conversationId, plan.stageId, plan.requestId) : null
       if (plan && !transferred) throw new Rejection('no-chat')
@@ -182,10 +189,12 @@ export class SquadService {
       const resume = Boolean(planner?.planOnly && planner.agent === leader.agent && (transferred || task.plan))
       if (!plan && (planner?.chat?.turn === 'running' || planner?.chat?.turn === 'awaiting')) throw new Rejection('chat-busy')
       await this.tasks.checkTrustedSetups(task.id)
+      this.checkStartCancelled(taskId)
       if (task.conversationId) {
         if (plan) await this.chats.interrupt(task.conversationId)
         await this.chats.stop(task.conversationId)
       }
+      this.checkStartCancelled(taskId)
       const current = this.tasks.get(taskId)
       const { status, agent, launch } = current
       previous = { status, squadId: current.squadId, agent, plan: current.plan, launch }
@@ -234,6 +243,7 @@ export class SquadService {
     } finally {
       if (draftRun && this.pendingRuns.get(taskId)?.id === draftRun.id) this.pendingRuns.delete(taskId)
       this.starting.delete(taskId)
+      this.cancelledStarts.delete(taskId)
     }
   }
 

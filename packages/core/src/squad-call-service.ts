@@ -24,6 +24,8 @@ type Options = {
 export class SquadCallService {
   private chain: Promise<unknown> = Promise.resolve()
   private readonly starting = new Set<string>()
+  private readonly launches = new Map<string, Promise<void>>()
+  private readonly cancelling = new Set<string>()
   private scheduled = false
   private closed = false
   constructor(private readonly store: SquadCallStore, private readonly tasks: TaskService, private readonly squads: SquadService,
@@ -123,8 +125,26 @@ export class SquadCallService {
   async cancel(id: string, callId: string): Promise<SquadCall> {
     const call = this.store.get(callId)
     if (call.parentId !== id) throw new Rejection('squad-call-forbidden')
-    await this.tasks.cancel(call.taskId, '主会话取消了团队调用')
-    return this.patch(call.id, { state: 'cancelled', version: call.version + 1, error: '团队任务已取消' })
+    if (call.state === 'cancelled') return call
+    if (this.tasks.get(call.taskId).status === 'done') throw new Rejection('task-done')
+    this.cancelling.add(call.id)
+    try {
+      if (this.launches.has(call.id)) {
+        // The launch is still in its setup: stop it at its next safe point and record the intent
+        // now, so neither that launch nor a late review result can write the call back.
+        this.squads.cancelStarting(call.taskId)
+        const current = this.store.get(call.id)
+        const cancelled = this.patch(call.id, { state: 'cancelled', error: '团队任务已取消', version: current.version + 1 })
+        // That launch may already have passed its last cancellation check; once it settles, make
+        // sure the task is abandoned instead of running under a cancelled call.
+        void this.launches.get(call.id)!.then(() => this.abandonIfCancelled(call.id))
+          .catch((error: unknown) => console.error('[antumi-core] cancelling team call failed', error))
+        return cancelled
+      }
+      await this.tasks.cancel(call.taskId, '主会话取消了团队调用')
+      const current = this.store.get(call.id)
+      return this.patch(call.id, { state: 'cancelled', error: '团队任务已取消', version: current.version + 1 })
+    } finally { this.cancelling.delete(call.id) }
   }
   async beforeStart(taskId: string): Promise<void> {
     const call = this.store.forTask(taskId)
@@ -185,17 +205,24 @@ export class SquadCallService {
     const tasks = new Map(this.tasks.list().map((task) => [task.id, task]))
     for (const call of this.store.list()) {
       if (this.starting.has(call.id)) continue
+      if (call.state === 'cancelled' || this.cancelling.has(call.id)) continue
       const task = tasks.get(call.taskId)
       if (!task) { if (call.error !== '团队任务已删除') this.patch(call.id, { state: 'failed', error: '团队任务已删除', version: call.version + 1 }); continue }
       const run = this.squads.runs(task.id)[0]
-      if (task.status === 'abandoned') { if (call.state !== 'cancelled') this.patch(call.id, { state: 'cancelled', version: call.version + 1 }); continue }
+      if (task.status === 'abandoned') { this.patch(call.id, { state: 'cancelled', version: call.version + 1 }); continue }
       if (run) {
         if (run.state === 'running' || run.state === 'paused') this.followParent(call, run)
-        if (run.state === 'cancelled') { if (call.state !== 'cancelled') this.patch(call.id, { state: 'cancelled', version: call.version + 1 }); continue }
+        if (run.state === 'cancelled') { this.patch(call.id, { state: 'cancelled', version: call.version + 1 }); continue }
         if (run.state === 'review' && (call.state !== 'review' || call.runId !== run.id)) {
           const outcomes = await this.outcomes(call)
+          // The run may have been cancelled or its task abandoned while the worktrees were read.
+          const current = this.store.get(call.id)
+          const taskNow = this.tasks.get(call.taskId)
+          const live = this.squads.runs(task.id)[0]
+          if (this.cancelling.has(call.id) || current.state === 'cancelled' || current.state === 'failed' || taskNow.status === 'abandoned') continue
+          if (live?.id !== run.id || live.state !== 'review' || (current.state === 'review' && current.runId === run.id)) continue
           const result = [run.summary, ...outcomes.map((entry) => describeWorktreeOutcome(entry.branch, entry.outcome))].filter(Boolean).join('\n\n')
-          this.patch(call.id, { state: 'review', runId: run.id, result, error: null, outcomes, version: call.version + 1 })
+          this.patch(call.id, { state: 'review', runId: run.id, result, error: null, outcomes, version: current.version + 1 })
         } else if (run.state === 'running') {
           const state = this.squads.awaiting(task.id) ? 'awaiting' : 'running'
           if (call.state !== state || call.runId !== run.id) this.patch(call.id, { state, runId: run.id, error: null })
@@ -203,16 +230,38 @@ export class SquadCallService {
         continue
       }
       if (call.state !== 'queued') continue
+      // One launch at a time: capacity is checked against live sessions, so a second start in the
+      // same round could otherwise take the same free slot and be refused by squads.start.
+      if (this.starting.size) continue
       const leader = call.squad.members.find((member) => member.id === call.squad.leaderId)!
       if (!this.chats.capacityAvailable(leader.agent)) continue
       this.starting.add(call.id)
       this.patch(call.id, { state: 'starting' })
-      void this.start(call).catch((error: unknown) => {
+      let retryImmediately = true
+      const started = this.start(call).catch(async (error: unknown) => {
         if (this.closed) return
-        const message = error instanceof Error ? error.message : String(error)
         const current = this.store.get(call.id)
+        if (current.state === 'cancelled' || this.cancelling.has(call.id)) {
+          await this.abandon(current).catch((failure: unknown) => console.error('[antumi-core] cancelling team call failed', failure))
+          return
+        }
+        // The slot can be taken between the check above and the launch inside squads.start; a
+        // retryable refusal returns the call to the queue instead of failing it for good.
+        if (error instanceof Rejection && (error.reason === 'agent-capacity' || error.reason === 'run-in-progress')) {
+          this.patch(call.id, { state: 'queued', error: null, version: current.version + 1 })
+          // Another launch of this task is already under way and will announce its own changes;
+          // retrying on the immediate tick would only spin on it.
+          if (error.reason === 'run-in-progress') retryImmediately = false
+          return
+        }
+        const message = error instanceof Error ? error.message : String(error)
         this.patch(call.id, { state: 'failed', error: message, version: current.version + 1 })
-      }).finally(() => { this.starting.delete(call.id); this.tick() })
+      }).finally(() => {
+        this.starting.delete(call.id)
+        this.launches.delete(call.id)
+        if (retryImmediately) this.tick()
+      })
+      this.launches.set(call.id, started)
     }
   }
   private async start(call: SquadCall): Promise<void> {
@@ -227,8 +276,29 @@ export class SquadCallService {
       if (!modes.includes(permissionMode)) throw new Rejection('chat-option-invalid')
     }
     allowBypass = permissionMode === 'bypass' && allowBypass
+    if (this.cancelling.has(call.id) || this.store.get(call.id).state === 'cancelled') {
+      await this.abandon(this.store.get(call.id)).catch((error: unknown) => console.error('[antumi-core] cancelling team call failed', error))
+      return
+    }
     this.patch(call.id, { permissionMode, allowBypass })
     await this.squads.start(call.taskId, allowBypass, { permissionMode }, call.squad.id)
+    // A cancellation that arrived while the launch was under way takes effect as soon as it settles.
+    const current = this.store.get(call.id)
+    if (current.state === 'cancelled' || this.cancelling.has(call.id)) {
+      await this.abandon(current).catch((error: unknown) => console.error('[antumi-core] cancelling team call failed', error))
+    }
+  }
+  // The task may still be coming up; a cancellation waits for an in-flight start to settle first.
+  private async abandon(call: SquadCall): Promise<void> {
+    if (this.squads.preparing(call.taskId) || this.tasks.isLaunching(call.taskId)) return
+    const task = this.tasks.get(call.taskId)
+    if (task.status === 'abandoned' || task.status === 'done') return
+    await this.tasks.cancel(call.taskId, '主会话取消了团队调用')
+  }
+  private async abandonIfCancelled(id: string): Promise<void> {
+    if (this.closed) return
+    const call = this.store.get(id)
+    if (call.state === 'cancelled') await this.abandon(call)
   }
   // The team works on in the mode its conversation is switched to, picked as when it was called.
   // A mode set on the run itself stands until the conversation's changes again.

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Squad } from '@antumi/protocol'
 import { AgentMemoryService } from './agent-memory-service'
 import { AgentMemoryStore } from './agent-memory-store'
@@ -15,12 +15,26 @@ import { ConversationService } from './conversation-service'
 import { ConversationStore } from './conversation-store'
 import { fakeChatDaemon } from './fake-chat-agent'
 import { ProjectRegistry } from './project-registry'
+import { Rejection } from './rejection'
 import { SquadCallService } from './squad-call-service'
 import { SquadCallStore } from './squad-call-store'
 import { SquadService } from './squad-service'
 import { SquadStore } from './squad-store'
 import { TaskService } from './task-service'
 import { TaskStore } from './task-store'
+
+const worktreeGate = vi.hoisted(() => ({ hold: null as (() => Promise<void>) | null, entered: false }))
+vi.mock('./delegation-worktree', async (original) => {
+  const worktree = await original<typeof import('./delegation-worktree')>()
+  return {
+    ...worktree,
+    readWorktreeOutcome: async (dir: string, base: string) => {
+      worktreeGate.entered = true
+      if (worktreeGate.hold) await worktreeGate.hold()
+      return worktree.readWorktreeOutcome(dir, base)
+    }
+  }
+})
 
 describe('a chat invoking a team', () => {
   let root: string
@@ -43,6 +57,8 @@ describe('a chat invoking a team', () => {
   const commit = (cwd: string) => { git(cwd, 'add', '.'); git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'test') }
   const waitFor = async (check: () => boolean) => expect.poll(check, { timeout: 5000 }).toBe(true)
   beforeEach(async () => {
+    worktreeGate.hold = null
+    worktreeGate.entered = false
     root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'antumi-team-call-')))
     repo = path.join(root, 'app'); mkdirSync(repo)
     git(repo, 'init', '-q'); writeFileSync(path.join(repo, 'initial.txt'), 'initial'); commit(repo)
@@ -385,5 +401,106 @@ describe('a chat invoking a team', () => {
     expect(taskService.get(call.taskId).status).toBe('abandoned')
     expect(readFileSync(path.join(workspace, 'feature.txt'), 'utf8')).toBe('current feature')
     expect(store.get(call.id).state).toBe('cancelled')
+  })
+  it('cancels a call that is still starting and stops its launch before anything runs', async () => {
+    let entered!: () => void
+    const atBeforeStart = new Promise<void>((resolve) => { entered = resolve })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const beforeStart = vi.spyOn(calls, 'beforeStart').mockImplementationOnce(async () => { entered(); await gate })
+    const patch = vi.spyOn(store, 'patch')
+    const spawns = daemon.spawns.length
+    const call = await dispatch()
+    await atBeforeStart
+    expect(store.get(call.id).state).toBe('starting')
+    expect(squads.preparing(call.taskId)).toBe(true)
+
+    const cancelled = await calls.cancel(parentId, call.id)
+
+    expect(cancelled).toMatchObject({ state: 'cancelled', error: '团队任务已取消' })
+    expect(store.get(call.id).state).toBe('cancelled')
+    expect(taskService.get(call.taskId).status).toBe('pending')
+    release()
+    await waitFor(() => taskService.get(call.taskId).status === 'abandoned')
+    await expect.poll(() => squads.preparing(call.taskId)).toBe(false)
+    expect(beforeStart).toHaveBeenCalledTimes(1)
+    expect(daemon.spawns).toHaveLength(spawns)
+    expect(squads.runs(call.taskId)).toEqual([])
+    expect(store.get(call.id)).toMatchObject({ state: 'cancelled', error: '团队任务已取消', version: 1, result: null })
+    const states = patch.mock.calls.map(([, fields]) => fields.state).filter(Boolean)
+    expect(states).toEqual(['starting', 'cancelled'])
+  })
+  it('returns a call refused for capacity after its pre-check to the queue and starts it on the next tick', async () => {
+    chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 1 } }, () => calls.tick())
+    const patch = vi.spyOn(store, 'patch')
+    const call = await dispatch()
+    expect(store.get(call.id).state).toBe('queued')
+    const start = vi.spyOn(squads, 'start').mockRejectedValueOnce(new Rejection('agent-capacity'))
+    daemon.exit(chats.get(parentId).sessionId!, 0)
+    await waitFor(() => store.get(call.id).state === 'running')
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(store.get(call.id)).toMatchObject({ state: 'running', error: null, version: 1 })
+    const states = patch.mock.calls.map(([, fields]) => fields.state).filter(Boolean)
+    expect(states).toEqual(['starting', 'queued', 'starting', 'running'])
+  })
+  it('starts queued calls one at a time when a single capacity slot frees up', async () => {
+    chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 1 } }, () => calls.tick())
+    const patch = vi.spyOn(store, 'patch')
+    const first = await calls.dispatch(parentId, squad.id, 'First feature', 'first')
+    const second = await calls.dispatch(parentId, squad.id, 'Second feature', 'second')
+    expect(store.get(first.id).state).toBe('queued')
+    expect(store.get(second.id).state).toBe('queued')
+
+    daemon.exit(chats.get(parentId).sessionId!, 0)
+
+    await waitFor(() => [first, second].some((call) => store.get(call.id).state === 'running'))
+    expect([store.get(first.id).state, store.get(second.id).state].sort()).toEqual(['queued', 'running'])
+    expect(store.list().filter((call) => call.state === 'failed')).toEqual([])
+    const running = [first, second].find((call) => store.get(call.id).state === 'running')!
+    const waiting = running.id === first.id ? second : first
+    const task = taskService.get(running.taskId)
+    const run = squads.runs(task.id)[0]!
+    writeFileSync(path.join(task.repos[0]!.worktreePath!, 'result.txt'), 'implemented')
+    commit(task.repos[0]!.worktreePath!)
+    await squads.finish(run.leaderConversationId!, 'Implemented and tested')
+    daemon.emit(chats.get(run.leaderConversationId!).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'done', terminal_reason: 'completed', duration_ms: 5 })
+
+    await waitFor(() => store.get(running.id).state === 'review')
+    await waitFor(() => store.get(waiting.id).state === 'running')
+    expect(store.list().map((call) => call.state).sort()).toEqual(['review', 'running'])
+    expect(store.list().filter((call) => call.state === 'failed')).toEqual([])
+    expect(patch.mock.calls.map(([, fields]) => fields.state)).not.toContain('failed')
+  })
+  it('keeps a call cancelled while its review result was still being read', async () => {
+    const patch = vi.spyOn(store, 'patch')
+    const call = await dispatch()
+    await waitFor(() => store.get(call.id).state === 'running')
+    const task = taskService.get(call.taskId)
+    const run = squads.runs(task.id)[0]!
+    writeFileSync(path.join(task.repos[0]!.worktreePath!, 'result.txt'), 'implemented')
+    commit(task.repos[0]!.worktreePath!)
+    await squads.finish(run.leaderConversationId!, 'Implemented and tested')
+    let release!: () => void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    worktreeGate.hold = async () => { await held }
+    worktreeGate.entered = false
+    daemon.emit(chats.get(run.leaderConversationId!).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'done', terminal_reason: 'completed', duration_ms: 5 })
+    await waitFor(() => worktreeGate.entered)
+    expect(taskService.get(task.id).status).toBe('review')
+    expect(store.get(call.id).state).not.toBe('review')
+
+    await calls.cancel(parentId, call.id)
+    release()
+
+    await expect.poll(() => store.get(call.id).state).toBe('cancelled')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(taskService.get(task.id).status).toBe('abandoned')
+    expect(store.get(call.id)).toMatchObject({ state: 'cancelled', version: 1, error: '团队任务已取消', result: null, outcomes: [] })
+    const states = patch.mock.calls.map(([, fields]) => fields.state).filter(Boolean)
+    expect(states).not.toContain('review')
+    expect(states).not.toContain('failed')
+    const pending = calls.deliverySource().pending(parentId)
+    expect(pending.map((entry) => entry.body.state)).toEqual(['cancelled'])
+    expect(pending[0]?.version).toBe(1)
   })
 })
