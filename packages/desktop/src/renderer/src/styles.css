@@ -4397,6 +4397,17 @@ div.inspector-empty > p { margin: 0 0 8px; }
 
 .statusbar .statusbar-awake { position: relative; width: 24px; height: 24px; padding: 0 4px; }
 .statusbar .statusbar-awake svg { width: 15px; height: 15px; }
+/* Holds the keep-awake button's place until this connection's status arrives. */
+.statusbar-awake-placeholder { display: grid; place-items: center; width: 24px; height: 24px; }
+.statusbar-awake-placeholder::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--fill-2);
+  animation: skeleton-breathe 1.5s ease-in-out infinite both;
+}
+:root:not([data-ui-motion='on']) .statusbar-awake-placeholder::before { animation: none; }
 /* Something live behind the button (an open page, a running shell, a listening port, the files
    panel showing): the icon takes the running colour; the count stays grey. */
 .statusbar .tool-button[data-active='true'] svg { color: var(--status-running); }

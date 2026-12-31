@@ -227,11 +227,20 @@ export function UtilityPanelButtons({ side }: { side?: TooltipSide }) {
 
 const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('SettingsPage.whileAgentsWorkOrSchedulesArePending'), off: t('Common.close') } as const))
 
-function AwakeButton() {
+export function AwakeButton() {
   const supported = useAwakeSupported()
   const status = useCore((s) => s.awake)
   const [open, setOpen] = useState(false)
-  if (!supported || !status) return null
+  if (!supported) return null
+  // This connection's status has not arrived yet: hold the button's place so the items to its left
+  // do not shift when it lands.
+  if (!status) {
+    return (
+      <span className="menu-anchor statusbar-awake-anchor" aria-hidden="true">
+        <span className="statusbar-awake-placeholder" />
+      </span>
+    )
+  }
   const reasons = [
     status.workingAgents > 0 && t('StatusBar.agentsWorking', { value1: status.workingAgents }),
     (status.scheduledRuns ?? 0) > 0 && t('StatusBar.schedulesPending', { value1: status.scheduledRuns })
