@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 1026 modified, 587 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 1037 modified, 601 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (1026)
+## Modified for Curia — M (1037)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -74,6 +74,7 @@ M packages/core/src/agent-profile-service.ts
 M packages/core/src/agent-profile-store.ts
 M packages/core/src/agent-prompt.ts
 M packages/core/src/agent-proxy.test.ts
+M packages/core/src/agent-pull-requests.test.ts
 M packages/core/src/agent-pull-requests.ts
 M packages/core/src/agent-run-store.test.ts
 M packages/core/src/agent-run-store.ts
@@ -307,6 +308,7 @@ M packages/core/src/mcp-management-tools.test.ts
 M packages/core/src/mcp-management-tools.ts
 M packages/core/src/mcp-memory-tools.ts
 M packages/core/src/mcp-probe.test.ts
+M packages/core/src/mcp-probe.ts
 M packages/core/src/mcp-process-gate.test.ts
 M packages/core/src/mcp-process-gate.ts
 M packages/core/src/mcp-pull-request-tools.test.ts
@@ -315,6 +317,8 @@ M packages/core/src/mcp-read-only-filter.test.ts
 M packages/core/src/mcp-read-only-filter.ts
 M packages/core/src/mcp-server.test.ts
 M packages/core/src/mcp-server.ts
+M packages/core/src/mcp-servers.test.ts
+M packages/core/src/mcp-servers.ts
 M packages/core/src/mcp-setting-gate.ts
 M packages/core/src/mcp-source-tools.ts
 M packages/core/src/mcp-squad-tools.ts
@@ -346,6 +350,7 @@ M packages/core/src/pull-request-draft.test.ts
 M packages/core/src/pull-request-draft.ts
 M packages/core/src/pull-request-handoff.test.ts
 M packages/core/src/pull-request-handoff.ts
+M packages/core/src/pull-request-service.test.ts
 M packages/core/src/pull-request-service.ts
 M packages/core/src/quick-request.ts
 M packages/core/src/quota-warmup.ts
@@ -365,6 +370,9 @@ M packages/core/src/skills-recommended.ts
 M packages/core/src/skills-search.ts
 M packages/core/src/small-model-store.test.ts
 M packages/core/src/small-model-store.ts
+M packages/core/src/source-config.ts
+M packages/core/src/source-fix-delivery.test.ts
+M packages/core/src/source-fix-delivery.ts
 M packages/core/src/source-fix-service.test.ts
 M packages/core/src/source-fix-service.ts
 M packages/core/src/source-investigation-service.test.ts
@@ -940,6 +948,7 @@ M packages/mobile/src/components/sheet.tsx
 M packages/mobile/src/components/ui.tsx
 M packages/mobile/src/i18n.ts
 M packages/mobile/src/labels.ts
+M packages/mobile/src/push.ts
 M packages/mobile/src/release-apk.test.ts
 M packages/mobile/src/release-apk.ts
 M packages/mobile/src/screens/ChatScreen.tsx
@@ -996,6 +1005,8 @@ M packages/protocol/src/delegation-writing.ts
 M packages/protocol/src/discussion.test.ts
 M packages/protocol/src/discussion.ts
 M packages/protocol/src/environment.ts
+M packages/protocol/src/git.test.ts
+M packages/protocol/src/git.ts
 M packages/protocol/src/handoff.test.ts
 M packages/protocol/src/handoff.ts
 M packages/protocol/src/index.ts
@@ -1041,7 +1052,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (587)
+## Added for Curia — A (601)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1091,6 +1102,7 @@ A packages/core/src/phone-frame.ts
 A packages/core/src/quick-prediction.test.ts
 A packages/core/src/rpc-accounts.test.ts
 A packages/core/src/rpc-server.test.ts
+A packages/core/src/source-config.test.ts
 A packages/daemon/src/listening-processes.test.ts
 A packages/daemon/src/log-timestamps.test.ts
 A packages/daemon/src/log-timestamps.ts
@@ -1124,8 +1136,12 @@ A packages/desktop/src/main/dev-runner.test.ts
 A packages/desktop/src/main/dev-runner.ts
 A packages/desktop/src/main/document-preview.test.ts
 A packages/desktop/src/main/document-preview.ts
+A packages/desktop/src/main/linux-backend/backend-link.test.ts
 A packages/desktop/src/main/linux-backend/backend-session.test.ts
 A packages/desktop/src/main/linux-backend/bundled-archive.test.ts
+A packages/desktop/src/main/linux-backend/linux-backend.test.ts
+A packages/desktop/src/main/menu-shortcut-sender.test.ts
+A packages/desktop/src/main/menu-shortcut-sender.ts
 A packages/desktop/src/main/native-window-glass.test.ts
 A packages/desktop/src/main/native-window-glass.ts
 A packages/desktop/src/main/panel-shortcut-target.test.ts
@@ -1156,6 +1172,8 @@ A packages/desktop/src/renderer/src/agent-avatar-library.ts
 A packages/desktop/src/renderer/src/agent-memory-drafts.test.ts
 A packages/desktop/src/renderer/src/agent-memory-drafts.ts
 A packages/desktop/src/renderer/src/agent-models.test.ts
+A packages/desktop/src/renderer/src/appearance-boot.test.ts
+A packages/desktop/src/renderer/src/appearance-boot.ts
 A packages/desktop/src/renderer/src/appearance-motion.test.ts
 A packages/desktop/src/renderer/src/assets/agent-avatars/001.webp
 A packages/desktop/src/renderer/src/assets/agent-avatars/002.webp
@@ -1449,6 +1467,7 @@ A packages/desktop/src/renderer/src/components/document-preview.css
 A packages/desktop/src/renderer/src/components/DocumentPreview.tsx
 A packages/desktop/src/renderer/src/components/FilesPanel.test.ts
 A packages/desktop/src/renderer/src/components/GitPanel.test.ts
+A packages/desktop/src/renderer/src/components/GitRepository.test.ts
 A packages/desktop/src/renderer/src/components/history-consent.css
 A packages/desktop/src/renderer/src/components/HistoryConsent.test.ts
 A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
@@ -1469,6 +1488,7 @@ A packages/desktop/src/renderer/src/components/MobileSettings.test.ts
 A packages/desktop/src/renderer/src/components/ModelBrandIcon.tsx
 A packages/desktop/src/renderer/src/components/ModelsUnavailableNote.test.ts
 A packages/desktop/src/renderer/src/components/OpenWithButton.test.ts
+A packages/desktop/src/renderer/src/components/PanelWindow.test.ts
 A packages/desktop/src/renderer/src/components/primary-controls.css
 A packages/desktop/src/renderer/src/components/project-config-dialog.css
 A packages/desktop/src/renderer/src/components/project-picker-summary.css
@@ -1557,6 +1577,10 @@ A packages/desktop/src/renderer/src/local-adapters/dsh-wsl-folder.LICENSE.txt
 A packages/desktop/src/renderer/src/markdown-format.test.ts
 A packages/desktop/src/renderer/src/markdown-math.test.ts
 A packages/desktop/src/renderer/src/markdown-math.ts
+A packages/desktop/src/renderer/src/menu-shortcut-holders.test.ts
+A packages/desktop/src/renderer/src/menu-shortcut-holders.ts
+A packages/desktop/src/renderer/src/menu-shortcuts.test.ts
+A packages/desktop/src/renderer/src/menu-shortcuts.ts
 A packages/desktop/src/renderer/src/motion.test.ts
 A packages/desktop/src/renderer/src/motion.ts
 A packages/desktop/src/renderer/src/new-delegation-inspector.test.ts
@@ -1603,6 +1627,7 @@ A packages/desktop/src/shared/autostart.ts
 A packages/desktop/src/shared/wsl-folder-browser.ts
 A packages/dsh-runtime/src/job-observer.test.ts
 A packages/dsh-runtime/src/job-observer.ts
+A packages/harmony/entry/src/main/ets/model/list-updates.ts
 A packages/harmony/entry/src/main/ets/model/picked-file.ts
 A packages/harmony/entry/src/main/ets/model/uploaded-files.ts
 A packages/harmony/entry/src/main/ets/platform/DocumentPicker.ets
