@@ -60,12 +60,12 @@ export class TranscriptBuilder {
     this.put({ at, item: { id: `import:${id}`, kind: 'notice', level: 'warning', text } })
   }
 
-  finish(state: 'completed' | 'interrupted' | 'failed' = 'completed'): void {
+  finish(state: 'completed' | 'interrupted' | 'failed' = 'completed', error: string | null = null): void {
     const turn = this.turn
     if (!turn) return
     const text = [...turn.replies.values()].join('\n\n')
     if (text) this.transcript.messages.push({ ref: turn.ref, at: turn.lastAt, role: 'assistant', text })
-    this.put({ at: turn.lastAt, item: { id: `turn:${turn.ref}`, kind: 'turn', state, error: null, durationMs: null, usage: null } })
+    this.put({ at: turn.lastAt, item: { id: `turn:${turn.ref}`, kind: 'turn', state, error, durationMs: null, usage: null } })
     this.turn = null
   }
 

@@ -18,6 +18,18 @@ function attachmentParts(content: unknown, file: string): unknown[] {
   })
 }
 
+// DSH v4 ends a turn with a tagged reason object; older logs wrote a bare string.
+function turnEnd(reason: unknown, interrupted: unknown): { state: 'completed' | 'interrupted' | 'failed'; error: string | null } {
+  if (interrupted === true) return { state: 'interrupted', error: null }
+  const kind = typeof reason === 'string' ? reason : string(object(reason).kind)
+  if (kind === 'error') {
+    const error = object(reason).error
+    return { state: 'failed', error: (typeof error === 'string' ? error : string(object(error).message)) || null }
+  }
+  if (kind === 'aborted' || kind === 'interrupted') return { state: 'interrupted', error: null }
+  return { state: 'completed', error: null }
+}
+
 export const parseDshTranscript: FileTranscriptParser = async (lines, _file, modifiedAt, attachments) => {
   const records = lines.map((line) => object(json(line)))
   const header = records[0]
@@ -45,7 +57,10 @@ export const parseDshTranscript: FileTranscriptParser = async (lines, _file, mod
     } else if (row.type === 'tool/call') builder.tool(string(data.callId), string(data.name), json(data.arguments) ?? data.arguments, null, at, 'pending')
     else if (row.type === 'tool/result') builder.result(string(message.toolCallId) || string(message.callId) || string(data.callId), contentText(message.content ?? data.content) || message.content || data.content, at, message.isError === true || data.isError === true,
       await transcriptImages(attachmentParts(message.content ?? data.content, _file), cwd, attachments, builder, at))
-    else if (row.type === 'turn/end') builder.finish(data.reason === 'interrupted' || data.interrupted === true ? 'interrupted' : data.reason === 'error' ? 'failed' : 'completed')
+    else if (row.type === 'turn/end') {
+      const end = turnEnd(data.reason, data.interrupted)
+      builder.finish(end.state, end.error)
+    }
   }
   return { sessionId: string(header.id), cwd, startedAt: timestamp(header.createdAt, modifiedAt), transcript: builder.build() }
 }
