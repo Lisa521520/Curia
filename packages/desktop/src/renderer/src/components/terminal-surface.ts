@@ -1,6 +1,5 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal, type IBufferLine } from '@xterm/xterm'
-import type { RpcConnection } from '@antumi/protocol'
 import { onThemeChange } from '../appearance'
 import { codeCjkFallback, codeFontStack } from '../code-font'
 import { usePreferences } from '../preferences'
@@ -74,7 +73,9 @@ function linkLineOf(line: IBufferLine): LinkLine {
   return { text, columns, wrapped: false }
 }
 
-export function createTerminalSurface(element: HTMLElement, rpc: RpcConnection, sessionId: string | null) {
+// `resize` reports the fitted size through the connection that is current when it changes, so a
+// surface kept across a reconnect keeps resizing the live connection.
+export function createTerminalSurface(element: HTMLElement, sessionId: string | null, resize: (term: Terminal) => void = () => {}) {
   const preferences = usePreferences.getState()
   const term = new Terminal({
     allowTransparency: true,
@@ -117,9 +118,7 @@ export function createTerminalSurface(element: HTMLElement, rpc: RpcConnection, 
       })))
     }
   })
-  const sendSize = () => {
-    if (sessionId) void rpc.call('sessions.resize', { sessionId, cols: term.cols, rows: term.rows }).catch(() => {})
-  }
+  const sendSize = () => resize(term)
   const stopAppearance = followTerminalAppearance({ term, fit, sendSize })
   const observer = new ResizeObserver(() => { fit.fit(); sendSize() })
   observer.observe(element)

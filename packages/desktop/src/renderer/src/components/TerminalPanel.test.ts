@@ -86,6 +86,28 @@ describe('terminal panel rendering', () => {
     expect(html).toContain(terminal.title)
     expect(html).not.toContain(t('InstalledAgentsSettings.openingTerminal'))
   })
+
+  it('keeps the terminal surface on screen and says it is reconnecting while core is away', () => {
+    useCore.setState({ rpc: null, connection: 'connecting', terminalPanelOpen: true, terminals: [terminal], activeTerminalId: terminal.id })
+    const html = render()
+    expect(html).toContain('class="terminal"')
+    expect(html).toContain('class="terminal-frame"')
+    expect(html).toContain(terminal.title)
+    expect(html).toContain(t('PortsPanel.notConnected'))
+    expect(html).toContain('role="status"')
+    expect(html).toContain('data-connection="reconnecting"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.openingTerminal'))
+  })
+
+  it('drops the reconnect notice once a connection is back, keeping the same terminal surface', () => {
+    const { rpc } = mockRpc()
+    useCore.setState({ rpc, connection: 'connected', terminalPanelOpen: true, terminals: [terminal], activeTerminalId: terminal.id })
+    const html = render()
+    expect(html).toContain('class="terminal"')
+    expect(html).toContain(terminal.title)
+    expect(html).not.toContain(t('PortsPanel.notConnected'))
+    expect(html).not.toContain('data-connection="reconnecting"')
+  })
 })
 
 describe('opening a shell from the panel', () => {
