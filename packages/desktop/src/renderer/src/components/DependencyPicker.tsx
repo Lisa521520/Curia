@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
-import { useCallback, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createsCycle, shortTaskId, type Task } from '@antumi/protocol'
 import { selectTask, useCore } from '../core-store'
 import { STATUS_LABEL } from '../labels'
@@ -29,6 +29,26 @@ function TaskChip({ task, onRemove }: { task: Task; onRemove?: () => void }) {
       )}
     </span>
   )
+}
+
+// A pick builds on the choices made since the task was last saved, so a second pick before the
+// first save lands still includes the first instead of being rebuilt from the task's old list.
+export function chosenDependencies(dependsOn: readonly string[], picked: readonly string[] | null): readonly string[] {
+  return picked ?? dependsOn
+}
+
+export function addDependency(dependsOn: readonly string[], id: string): string[] {
+  return dependsOn.includes(id) ? [...dependsOn] : [...dependsOn, id]
+}
+
+export function removeDependency(dependsOn: readonly string[], id: string): string[] {
+  return dependsOn.filter((each) => each !== id)
+}
+
+// A failed save takes back the choices it carried, unless a later pick has replaced them; that
+// later pick owns the next save, so it stays and can be retried.
+export function dependenciesAfterFailure(picked: readonly string[] | null, failed: readonly string[]): readonly string[] | null {
+  return picked === failed ? null : picked
 }
 
 function DependencyMenu({
@@ -101,16 +121,53 @@ export function DependencyPicker({
 }: {
   taskId: string | null
   dependsOn: readonly string[]
-  onChange: (ids: string[]) => void
+  onChange: (ids: string[]) => void | Promise<unknown>
 }) {
   const tasks = useCore((s) => s.tasks)
   const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<readonly string[] | null>(null)
+  const pickedRef = useRef<readonly string[] | null>(null)
+  useEffect(() => {
+    if (picked && picked.length === dependsOn.length && picked.every((id, index) => id === dependsOn[index])) {
+      pickedRef.current = null
+      setPicked(null)
+    }
+  }, [dependsOn, picked])
+  const selected = chosenDependencies(dependsOn, picked)
+  const current = () => chosenDependencies(dependsOn, pickedRef.current)
+  const change = (next: string[]) => {
+    pickedRef.current = next
+    setPicked(next)
+    const fail = () => {
+      const remaining = dependenciesAfterFailure(pickedRef.current, next)
+      if (remaining === pickedRef.current) return
+      pickedRef.current = remaining
+      setPicked(remaining)
+    }
+    let saved: void | Promise<unknown>
+    try {
+      saved = onChange(next)
+    } catch {
+      fail()
+      return
+    }
+    if (saved) {
+      void saved.then(() => {
+        // Saved: follow the task's copy again (core may keep ids in its own order), unless a later
+        // pick has already replaced this one.
+        if (pickedRef.current === next) {
+          pickedRef.current = null
+          setPicked(null)
+        }
+      }, fail)
+    }
+  }
   const close = useCallback(() => setOpen(false), [])
   const lookup = (id: string) => tasks[id]?.dependsOn ?? []
-  const dependencies = dependsOn.map((id) => tasks[id]).filter((dependency) => dependency !== undefined)
+  const dependencies = selected.map((id) => tasks[id]).filter((dependency) => dependency !== undefined)
   // An abandoned task will never be done, so nothing can usefully wait on it.
   const others = Object.values(tasks)
-    .filter((other) => other.id !== taskId && !dependsOn.includes(other.id) && other.status !== 'abandoned')
+    .filter((other) => other.id !== taskId && !selected.includes(other.id) && other.status !== 'abandoned')
     .sort((a, b) => b.createdAt - a.createdAt)
   // Tasks that would close a loop are left out rather than offered and refused.
   const candidates = taskId ? others.filter((other) => !createsCycle(lookup, taskId, other.id)) : others
@@ -121,7 +178,7 @@ export function DependencyPicker({
         <TaskChip
           key={dependency.id}
           task={dependency}
-          onRemove={() => onChange(dependsOn.filter((id) => id !== dependency.id))}
+          onRemove={() => change(removeDependency(current(), dependency.id))}
         />
       ))}
       <span className="menu-anchor">
@@ -137,7 +194,7 @@ export function DependencyPicker({
           <DependencyMenu
             candidates={candidates}
             looped={others.length - candidates.length}
-            onAdd={(id) => onChange([...dependsOn, id])}
+            onAdd={(id) => change(addDependency(current(), id))}
             onClose={close}
           />
         )}

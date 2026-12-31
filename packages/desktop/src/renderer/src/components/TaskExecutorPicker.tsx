@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
-import type { AgentKind, Squad, Task } from '@antumi/protocol'
+import type { AgentKind, RpcParams, Squad, Task } from '@antumi/protocol'
 import { refreshEnvironment, updateTask, useCore } from '../core-store'
 import { useAgentChoices } from '../installed-agents'
 import { agentLabel } from '../labels'
@@ -26,6 +26,14 @@ export function executorOptions(agents: readonly AgentKind[], squads: Readonly<R
   ]
 }
 
+// What picking an executor sends. Back from a squad as one agent, the squad's mode goes too, so
+// the launch dialog starts from planning again, even when the leader is the agent picked.
+export function executorUpdate(squadId: string | null | undefined, picked: string, agents: readonly AgentKind[]): Omit<RpcParams<'tasks.update'>, 'id'> {
+  if (picked.startsWith('squad:')) return { squadId: picked.slice(6) }
+  const agent = agents.find((each) => each === picked) ?? null
+  return squadId ? { squadId: null, agent, launch: {} } : { squadId: null, agent }
+}
+
 // Who carries a pending task out: one agent, or a squad, picked as the app's other pickers pick.
 export function TaskExecutorPicker({ task, size }: { task: Task; size?: PickerSize }) {
   const squads = useCore((state) => state.squads)
@@ -46,10 +54,7 @@ export function TaskExecutorPicker({ task, size }: { task: Task; size?: PickerSi
         placement="below"
         align="end"
         disabled={task.status !== 'pending'}
-        onChange={(picked) => {
-          if (picked.startsWith('squad:')) void updateTask(task.id, { squadId: picked.slice(6) })
-          else void updateTask(task.id, { squadId: null, agent: agents.find((agent) => agent === picked) ?? null })
-        }}
+        onChange={(picked) => void updateTask(task.id, executorUpdate(task.squadId, picked, agents))}
       />
       {scanning && <span className="muted" role="status">{t('ConversationDraft.scanningAgents')}</span>}
       {failed && <span className="muted" role="alert">{t('ConversationDraft.agentsScanFailed')}<button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button></span>}

@@ -485,6 +485,9 @@ export class TaskService {
     if (title !== undefined && title !== task.title) patch.slug = null
     // Another agent has models and modes of its own, so what was picked for the last one goes.
     if (agent !== undefined && agent !== task.agent && launch === undefined) patch.launch = {}
+    // A squad's leader keeps the team's launch mode, not a pick for the agent the task returns to;
+    // leaving the squad for that same agent starts unchosen, as switching agents does.
+    if (task.squadId && squadId === null && launch === undefined) patch.launch = {}
     // A task's route is fixed while keeping the same agent. On a pending redo with another
     // agent, keep the target's explicit route (or its own account), not the old agent's route.
     if (patch.launch && task.conversationId) {

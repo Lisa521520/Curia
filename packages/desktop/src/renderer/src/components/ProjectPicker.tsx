@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t, tr } from '../i18n'
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { MAX_TASK_REPOS, type TaskRepo, type ProjectChoice } from '@antumi/protocol'
 import { perform, useCore } from '../core-store'
 import { canPickFolder, canPickLocalWindowsFolder, pickFolder, type ProjectFolderSource } from '../desktop-bridge'
@@ -196,6 +196,30 @@ function ProjectMenu({
 
 type ProjectEntry = Pick<TaskRepo, 'path' | 'worktreePath'>
 
+// A pick builds on the projects chosen since they were last saved, so a second add, remove or
+// promote before the first save lands still includes it instead of rebuilding the old list.
+export function chosenProjectPaths(saved: readonly string[], picked: readonly string[] | null): readonly string[] {
+  return picked ?? saved
+}
+
+export function addProjectPath(paths: readonly string[], projectPath: string): string[] {
+  return paths.includes(projectPath) ? [...paths] : [...paths, projectPath]
+}
+
+export function removeProjectPath(paths: readonly string[], projectPath: string): string[] {
+  return paths.filter((path) => path !== projectPath)
+}
+
+export function promoteProjectPath(paths: readonly string[], projectPath: string): string[] {
+  return [projectPath, ...paths.filter((path) => path !== projectPath)]
+}
+
+// A failed save takes back the projects it carried, unless a later pick has replaced them; that
+// later pick owns the next save, so it stays and can be retried.
+export function projectsAfterFailure(picked: readonly string[] | null, failed: readonly string[]): readonly string[] | null {
+  return picked === failed ? null : picked
+}
+
 // Controlled: shows `projects` and reports the new path list through `onChange`. With
 // `primaryLocked`, projects can still be added and removed but the first one stays first.
 export function ProjectPicker({
@@ -209,7 +233,7 @@ export function ProjectPicker({
   dock
 }: {
   projects: readonly ProjectEntry[]
-  onChange: (paths: string[]) => void
+  onChange: (paths: string[]) => void | Promise<unknown>
   locked?: boolean
   primaryLocked?: boolean
   maxProjects?: number
@@ -221,23 +245,66 @@ export function ProjectPicker({
   if ((dock || summary) && locked && open) setOpen(false)
   const choices = useRecentProjectChoices(open)
   const [forgotten, setForgotten] = useState<readonly string[]>([])
+  const propPaths = projects.map((project) => project.path)
+  const propPathsRef = useRef(propPaths)
+  propPathsRef.current = propPaths
+  const [picked, setPicked] = useState<readonly string[] | null>(null)
+  const pickedRef = useRef<readonly string[] | null>(null)
+  useEffect(() => {
+    if (picked && picked.length === propPaths.length && picked.every((path, index) => path === propPaths[index])) {
+      pickedRef.current = null
+      setPicked(null)
+    }
+  }, [projects, picked])
   const recent = choices.filter((choice) => !forgotten.includes(choice.path) && (!choice.source || !forgotten.includes(choice.source)))
   const close = useCallback(() => setOpen(false), [])
   // An additional project's right-click menu, which makes it the primary one.
   const [projectMenu, setProjectMenu] = useState<{ path: string; at: MenuPoint; anchor: HTMLElement } | null>(null)
   const closeProjectMenu = useCallback(() => setProjectMenu(null), [])
-  const paths = projects.map((project) => project.path)
+  const paths = summary ? chosenProjectPaths(propPaths, picked) : propPaths
+  const shownProjects = paths.map((path) => projects.find((project) => project.path === path) ?? { path, worktreePath: null })
+  const currentPaths = () => chosenProjectPaths(propPathsRef.current, pickedRef.current)
+  const apply = (next: string[]) => {
+    pickedRef.current = next
+    setPicked(next)
+    const fail = () => {
+      const remaining = projectsAfterFailure(pickedRef.current, next)
+      if (remaining === pickedRef.current) return
+      pickedRef.current = remaining
+      setPicked(remaining)
+    }
+    let saved: void | Promise<unknown>
+    try {
+      saved = onChange(next)
+    } catch {
+      fail()
+      return
+    }
+    if (saved) {
+      void saved.then(() => {
+        // Saved: follow the task's copy again (core may normalize paths), unless a later pick has
+        // already replaced this one.
+        if (pickedRef.current === next) {
+          pickedRef.current = null
+          setPicked(null)
+        }
+      }, fail)
+    }
+  }
   const descriptions = useProjectDescriptions(paths)
   const promotable = !locked && !primaryLocked
   const promote = (projectPath: string) => {
     setProjectMenu(null)
-    onChange([projectPath, ...paths.filter((each) => each !== projectPath)])
+    if (summary) apply(promoteProjectPath(currentPaths(), projectPath))
+    else onChange(promoteProjectPath(propPathsRef.current, projectPath))
   }
 
   const add = (projectPath: string) => {
-    if (summary && (paths.includes(projectPath) || paths.length >= maxProjects || locked)) return
+    const current = currentPaths()
+    if (summary && (current.includes(projectPath) || current.length >= maxProjects || locked)) return
     if (!summary) setOpen(false)
-    onChange([...paths, projectPath])
+    if (summary) apply(addProjectPath(current, projectPath))
+    else onChange(addProjectPath(propPathsRef.current, projectPath))
   }
 
   const browse = async (recent: readonly ProjectChoice[], source?: ProjectFolderSource) => {
@@ -272,8 +339,8 @@ export function ProjectPicker({
         </button>
         {open && !locked && <ProjectMenu recent={recent} selected={paths} onAdd={add} onBrowse={(source) => void browse(recent, source)}
           onForget={(projectPath) => void forget(projectPath)} onClose={close} above
-          manage={{ projects, descriptions, primaryLocked, full: paths.length >= maxProjects,
-            onPromote: promote, onRemove: (projectPath) => onChange(paths.filter((path) => path !== projectPath)) }} />}
+          manage={{ projects: shownProjects, descriptions, primaryLocked, full: paths.length >= maxProjects,
+            onPromote: promote, onRemove: (projectPath) => apply(removeProjectPath(currentPaths(), projectPath)) }} />}
       </span>
     )
   }
@@ -310,7 +377,7 @@ export function ProjectPicker({
               className="chip-remove"
               title={t('ProjectPicker.removeProjectKeepsDirectoryAndExistingWorktrees')}
               aria-label={t('ProjectPicker.remove', { value1: projectName(project.path) })}
-              onClick={() => onChange(paths.filter((projectPath) => projectPath !== project.path))}
+              onClick={() => onChange(propPaths.filter((projectPath) => projectPath !== project.path))}
             >
               ×
             </button>

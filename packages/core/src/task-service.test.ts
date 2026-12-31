@@ -528,6 +528,23 @@ describe('TaskService', () => {
     expect(service.update({ id: other.id, agent: 'codex' }).launch).toEqual({})
   })
 
+  it('forgets the team launch when a squad task returns to one agent, even its leader', () => {
+    const task = readyTask('Squad to single', [initRepo('app')])
+    service.assignSquad(task.id, '00000000-0000-4000-8000-000000000050', 'claude', { permissionMode: 'ask' })
+    expect(service.get(task.id).launch).toEqual({ permissionMode: 'ask' })
+    const single = service.update({ id: task.id, squadId: null, agent: 'claude' })
+    expect(single.squadId).toBeNull()
+    expect(single.launch.permissionMode).not.toBe('ask')
+    expect(service.get(task.id)).toMatchObject({ squadId: null, agent: 'claude' })
+  })
+
+  it('keeps a launch picked explicitly when a squad task returns to one agent', () => {
+    const task = readyTask('Squad to single explicit', [initRepo('app')])
+    service.assignSquad(task.id, '00000000-0000-4000-8000-000000000051', 'claude', { permissionMode: 'ask' })
+    expect(service.update({ id: task.id, squadId: null, agent: 'claude', launch: { permissionMode: 'acceptEdits' } }).launch)
+      .toMatchObject({ permissionMode: 'acceptEdits' })
+  })
+
   it('rejects invalid selections before creating a task worktree or conversation', async () => {
     await conversations.create('claude', [])
     const task = readyTask('Invalid config', [initRepo('app')])

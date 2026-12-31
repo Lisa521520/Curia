@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { localized, t, tr } from '../i18n'
-import { useEffect, useRef, useState } from 'react'
-import { checkChangePrimary, checkEditProjects, type Task } from '@antumi/protocol'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { checkChangePrimary, checkEditProjects, type RpcParams, type Task } from '@antumi/protocol'
 import { selectConversation, selectTask, updateTask, useCore, useTaskCancelSupported } from '../core-store'
 import { dayAndTime } from '../labels'
 import { saveTaskText, unsavedTaskText, useTaskSaveState, type SaveState } from '../unsaved-edits'
@@ -47,6 +47,21 @@ const SAVE_TEXT: Record<SaveState, string> = localized(() => ({
   failed: t('TaskDetail.saveFailedRetriesAutomaticallyAfterCoreReconnects')
 }))
 
+type TaskUpdate = Omit<RpcParams<'tasks.update'>, 'id'>
+
+// Sends task updates one after another, in the order they were picked, so a later pick is saved
+// after the earlier one instead of racing it. A failed save rejects only its own caller.
+export function serialTaskUpdates(save: (patch: TaskUpdate) => Promise<boolean>): (patch: TaskUpdate) => Promise<void> {
+  let chain: Promise<unknown> = Promise.resolve()
+  return (patch) => {
+    const run = chain.then(async () => {
+      if (!await save(patch)) throw new Error('task update failed')
+    })
+    chain = run.catch(() => undefined)
+    return run
+  }
+}
+
 function SaveIndicator({ taskId }: { taskId: string }) {
   const state = useTaskSaveState(taskId)
   return state && <span className="save-state" data-state={state} role="status">{SAVE_TEXT[state]}</span>
@@ -90,7 +105,7 @@ export function TaskDetail({ taskId }: { taskId: string }) {
   if (!task) {
     return null
   }
-  return <TaskDetailBody task={task} />
+  return <TaskDetailBody key={task.id} task={task} />
 }
 
 function TaskDetailBody({ task }: { task: Task }) {
@@ -103,6 +118,7 @@ function TaskDetailBody({ task }: { task: Task }) {
   })
   const dependents = Object.values(tasks).filter((other) => other.dependsOn.includes(task.id))
   const images = useImageAdder(task.id)
+  const save = useMemo(() => serialTaskUpdates(async (patch) => (await updateTask(task.id, patch)) !== null), [task.id])
 
   return (
     <section className="detail task-detail" aria-label={t('NewTaskDialog.taskDetails')} {...images.handlers}>
@@ -140,7 +156,7 @@ function TaskDetailBody({ task }: { task: Task }) {
                 projects={task.repos}
                 locked={checkEditProjects(task) !== null}
                 primaryLocked={checkChangePrimary(task) !== null}
-                onChange={(repos) => void updateTask(task.id, { repos })}
+                onChange={(repos) => save({ repos })}
               />
             </dd>
             <TaskStarts task={task} />
@@ -149,7 +165,7 @@ function TaskDetailBody({ task }: { task: Task }) {
               <DependencyPicker
                 taskId={task.id}
                 dependsOn={task.dependsOn}
-                onChange={(dependsOn) => void updateTask(task.id, { dependsOn })}
+                onChange={(dependsOn) => save({ dependsOn })}
               />
               <TaskAutoRun task={task} />
             </dd>

@@ -14,7 +14,7 @@ import { DiscussionDraft } from './DiscussionDraft'
 import { MemberForm } from './DiscussionMemberForm'
 import { NewTaskDialog } from './NewTaskDialog'
 import { launchAgentOptions, TaskLaunchDialog } from './TaskLaunchDialog'
-import { TaskExecutorPicker, executorOptions } from './TaskExecutorPicker'
+import { TaskExecutorPicker, executorOptions, executorUpdate } from './TaskExecutorPicker'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -301,6 +301,39 @@ describe('executor menus built from scan-aware agents', () => {
     expect(mixed.map((option) => option.value)).toEqual(['codex', 'claude'])
     expect(mixed[0]?.description).toBe(t('AgentPicker.notInstalled'))
     expect(mixed[1]?.description).toBeNull()
+  })
+})
+
+describe('changing the task executor', () => {
+  it('clears the team launch when a squad task returns to one agent, including its leader', () => {
+    expect(executorUpdate('squad-1', 'claude', ['claude', 'codex'])).toEqual({ squadId: null, agent: 'claude', launch: {} })
+    expect(executorUpdate('squad-1', 'codex', ['claude', 'codex'])).toEqual({ squadId: null, agent: 'codex', launch: {} })
+    expect(executorUpdate('squad-1', '', ['claude', 'codex'])).toEqual({ squadId: null, agent: null, launch: {} })
+  })
+
+  it('keeps the current launch when only the agent changes, and picks a squad by id', () => {
+    expect(executorUpdate(null, 'codex', ['claude', 'codex'])).toEqual({ squadId: null, agent: 'codex' })
+    expect(executorUpdate(null, 'squad:squad-9', ['claude'])).toEqual({ squadId: 'squad-9' })
+  })
+})
+
+describe('TaskLaunchDialog default mode', () => {
+  const submitLabel = (html: string) => /<button type="submit"[^>]*>([^<]*)<\/button>/.exec(html)?.[1] ?? ''
+  const launchWithOptions = (value: Task) => {
+    useCore.setState({
+      connection: 'connected',
+      rpc: rpcWith(['environment', 'task-launch-options']),
+      environment: environment(check('claude', 'ok')),
+      environmentError: null
+    })
+    return renderLaunch(value)
+  }
+
+  it('plans first when the task has no launch mode left, and keeps an explicit one', () => {
+    const unset = setTask({ agent: 'claude', launch: {} })
+    expect(submitLabel(launchWithOptions(unset))).toBe(t('SquadLaunchDialog.startPlanning'))
+    const chosen = setTask({ agent: 'claude', launch: { permissionMode: 'ask' } })
+    expect(submitLabel(launchWithOptions(chosen))).toBe(t('TaskActions.startExecution'))
   })
 })
 

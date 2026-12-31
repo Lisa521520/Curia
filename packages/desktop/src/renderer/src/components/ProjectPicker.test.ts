@@ -8,7 +8,15 @@ vi.hoisted(() => {
   vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel' })
 })
 
-const { ProjectPicker, projectLocation } = await import('./ProjectPicker')
+const {
+  ProjectPicker,
+  projectLocation,
+  chosenProjectPaths,
+  addProjectPath,
+  removeProjectPath,
+  promoteProjectPath,
+  projectsAfterFailure
+} = await import('./ProjectPicker')
 
 describe('projectLocation', () => {
   const mac = { path: '/Users/ann', windows: false }
@@ -69,5 +77,51 @@ describe('summary project selector', () => {
   it('disables changes while locked without hiding the selection', () => {
     expect(render(['/work/site'], { locked: true })).toMatch(/<button[^>]*disabled=""[^>]*>/)
     expect(render([], { locked: true })).toMatch(/<button[^>]*disabled=""[^>]*>/)
+  })
+})
+
+describe('summary project picks while a save is on its way', () => {
+  it('builds consecutive adds on the pending list so no project is dropped', () => {
+    const saved = ['/work/a']
+    let pending: readonly string[] | null = null
+    const sent: string[][] = []
+    const pick = (next: string[]) => {
+      pending = next
+      sent.push(next)
+    }
+    // The task still shows `saved` while the first update is on its way.
+    pick(addProjectPath(chosenProjectPaths(saved, pending), '/work/b'))
+    pick(addProjectPath(chosenProjectPaths(saved, pending), '/work/c'))
+    expect(sent).toEqual([['/work/a', '/work/b'], ['/work/a', '/work/b', '/work/c']])
+  })
+
+  it('does not resurrect a project removed just before another was added', () => {
+    const saved = ['/work/a', '/work/b']
+    let pending: readonly string[] | null = null
+    pending = removeProjectPath(chosenProjectPaths(saved, pending), '/work/b')
+    pending = addProjectPath(chosenProjectPaths(saved, pending), '/work/c')
+    expect(pending).toEqual(['/work/a', '/work/c'])
+    expect(pending).not.toContain('/work/b')
+  })
+
+  it('builds a remove and a promote on the pending list too', () => {
+    const saved = ['/work/a', '/work/b', '/work/c']
+    let pending: readonly string[] | null = null
+    pending = removeProjectPath(chosenProjectPaths(saved, pending), '/work/b')
+    pending = promoteProjectPath(chosenProjectPaths(saved, pending), '/work/c')
+    expect(pending).toEqual(['/work/c', '/work/a'])
+  })
+
+  it('keeps a later pick when an earlier save fails, and rolls back the failed latest one', () => {
+    const saved = ['/work/a']
+    const first = addProjectPath(chosenProjectPaths(saved, null), '/work/b')
+    const second = addProjectPath(chosenProjectPaths(saved, first), '/work/c')
+    // The first save fails while the second pick is already the latest: the second stays.
+    expect(projectsAfterFailure(second, first)).toBe(second)
+    // The latest save fails: show what the task has again, so the project can be picked again.
+    const rolledBack = projectsAfterFailure(second, second)
+    expect(rolledBack).toBeNull()
+    expect(chosenProjectPaths(saved, rolledBack)).toEqual(['/work/a'])
+    expect(addProjectPath(chosenProjectPaths(saved, rolledBack), '/work/c')).toEqual(['/work/a', '/work/c'])
   })
 })
