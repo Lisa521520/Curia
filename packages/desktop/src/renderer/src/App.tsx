@@ -3,6 +3,7 @@ import { AgentsView } from './components/AgentProfiles'
 import { t, useLocale } from './i18n'
 import { useEffect, useState } from 'react'
 import { conversationDraftKey, selectTask, setSettingsOpen, useCore, useSplitPanes } from './core-store'
+import { showsHomeDraft } from './conversation-page'
 import { NewTaskDialog } from './components/NewTaskDialog'
 import { SettingsPage } from './components/SettingsPage'
 import { HistoryConsent, LegacyHistoryNotice } from './components/HistoryConsent'
@@ -70,6 +71,7 @@ export function App() {
   const draftProfileId = useCore((s) => s.draftProfileId)
   const selectedDiscussionId = useCore((s) => s.selectedDiscussionId)
   const draftMode = useCore((s) => s.conversationDraftMode)
+  const homeDraft = useCore(showsHomeDraft)
   const discussionDraftFrom = useCore((s) => s.discussionDraftFrom)
   const view = useCore((s) => s.view)
   const error = useCore((s) => s.error)
@@ -178,7 +180,7 @@ export function App() {
           splitPanes && selectedConversationId ? <ConversationSplit panes={splitPanes} active={selectedConversationId} /> :
           selectedConversationId ? <ConversationView key={selectedConversationId} id={selectedConversationId} /> :
             conversationDraft && draftMode === 'group' ? <DiscussionDraft key={discussionDraftFrom?.discussion.id ?? 'blank'} from={discussionDraftFrom?.discussion ?? null} /> :
-            <ConversationDraft key={conversationDraft ? conversationDraftKey(draftProfileId, conversationDraftFrom) : 'home'} home={!conversationDraft} />
+            <ConversationDraft key={homeDraft ? 'home' : conversationDraftKey(draftProfileId, conversationDraftFrom)} home={homeDraft} />
         ) : selectedId && view === 'chat' ? (
           <TaskChat key={selectedId} taskId={selectedId} />
         ) : selectedId ? (
