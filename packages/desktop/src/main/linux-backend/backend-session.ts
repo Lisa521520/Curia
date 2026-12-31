@@ -32,6 +32,8 @@ export class BackendSession<O extends BackendSessionOptions, P extends LinuxBack
   private browserHost: BackendLinkEnds['browserHost'] = null
   private known: { endpoint: CoreEndpoint; at: number } | null = null
   private starting: Promise<E | null> | null = null
+  // Counts endpoint probes, so a slow answer that is no longer the latest is told from it.
+  private endpointRun = 0
   private startedAt = 0
   private stopped = false
 
@@ -51,6 +53,8 @@ export class BackendSession<O extends BackendSessionOptions, P extends LinuxBack
     this.place = started.place
     this.link ??= this.parts.link(started.place, this.options.log)
     this.known = { endpoint: started.endpoint, at: this.parts.now() }
+    // What start found is newer than any probe still on its way.
+    this.endpointRun += 1
     await this.join(started.endpoint)
     return null
   }
@@ -64,17 +68,37 @@ export class BackendSession<O extends BackendSessionOptions, P extends LinuxBack
   async endpoint(): Promise<CoreEndpoint | null> {
     const place = this.place
     if (!place || this.stopped) return null
-    const now = this.parts.now()
-    let endpoint = this.known && now - this.known.at < ENDPOINT_FRESH_MS ? this.known.endpoint : await this.parts.coreEndpoint(place)
+    if (this.known && this.parts.now() - this.known.at < ENDPOINT_FRESH_MS) return this.reach(this.known.endpoint)
+    // Callers ask side by side and a probe can take seconds. Only the latest probe may say what
+    // core is now: an older answer arriving late must not put back an endpoint the tunnel has left.
+    const run = ++this.endpointRun
+    const endpoint = await this.parts.coreEndpoint(place)
+    if (run !== this.endpointRun || this.stopped) return this.current()
+    const at = this.parts.now()
     if (!endpoint) {
       this.known = null
-      if (now - this.startedAt >= RESTART_EVERY_MS) void this.start()
+      if (at - this.startedAt >= RESTART_EVERY_MS) void this.start()
       return null
     }
-    if (!this.known || this.known.endpoint !== endpoint) this.known = { endpoint, at: now }
+    if (!this.known || this.known.endpoint !== endpoint) this.known = { endpoint, at }
+    return this.reach(endpoint)
+  }
+
+  // Joins the tunnel to core and says where core answers here; null while the tunnel is down.
+  private async reach(endpoint: CoreEndpoint): Promise<CoreEndpoint | null> {
     if (!(await this.join(endpoint))) return null
+    // A newer probe or start took over while the tunnel came up: say what is known now.
+    if (this.known?.endpoint !== endpoint) return this.current()
     const port = this.link?.corePort() ?? null
     return port === null ? null : { ...endpoint, port }
+  }
+
+  // What this session can say of core now, without asking the machine or joining anew.
+  private current(): CoreEndpoint | null {
+    const known = this.known
+    if (this.stopped || !known || this.parts.now() - known.at >= ENDPOINT_FRESH_MS) return null
+    const port = this.link?.corePort() ?? null
+    return port === null ? null : { ...known.endpoint, port }
   }
 
   // The version of the core last found there, when it said.
@@ -101,6 +125,7 @@ export class BackendSession<O extends BackendSessionOptions, P extends LinuxBack
   // Lets go of the tunnel; daemon and core run on, as they do when a local app quits.
   stop(): void {
     this.stopped = true
+    this.endpointRun += 1
     this.link?.stop()
     this.link = null
   }
