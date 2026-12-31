@@ -840,7 +840,14 @@ async function loadChat(id: string): Promise<void> {
   if (!link) return
   const page = await link.call('conversations.watchChat', { id, limit: PAGE_LIMIT })
   if (connection !== link) return
-  useSession.setState((state) => ({ chats: { ...state.chats, [id]: { items: page.items, before: page.before, truncated: page.truncated ?? false } }, deliveries: { ...state.deliveries, [id]: reconcileDeliveries(state.deliveries[id] ?? [], page.items) } }))
+  applyChatPage(id, page)
+}
+
+function applyChatPage(id: string, page: { items: ChatItem[]; before: string | null; truncated?: boolean }): void {
+  useSession.setState((state) => ({
+    chats: { ...state.chats, [id]: { items: page.items, before: page.before, truncated: page.truncated ?? false } },
+    deliveries: { ...state.deliveries, [id]: reconcileDeliveries(state.deliveries[id] ?? [], page.items) }
+  }))
 }
 
 export async function watch(id: string): Promise<void> {
@@ -931,6 +938,9 @@ export async function send(id: string, text: string, images: readonly string[] =
 
 // Keep requests ordered, including starting a stopped conversation, without holding the input.
 const outgoing = new Map<string, Promise<void>>()
+// A send's delivery attempt, kept apart from the local record so an older computer's history can
+// still settle what a newer computer answers by attempt.
+const deliveryAttempts = new Map<string, string>()
 export function submitDraft(id: string): void {
   const draft = useSession.getState().drafts[id] ?? EMPTY_DRAFT
   if (!draft.text.trim() && !draft.images.length && !draft.files?.length) return
@@ -942,8 +952,11 @@ export function submitDraft(id: string): void {
   const composed = appendUploadedFiles(trimmed, draft.files ?? [], useSession.getState().conversations[id]?.agent ?? 'codex')
   const text = composed.text
   const references = [...chatReferencesIn(draft.text, trimmed, draft.references), ...composed.references]
-  const message: ChatDelivery = { ref: randomUUID(), text, images: [...draft.images], ...(references.length ? { references } : {}), at: Date.now(), phase: 'sending', error: null }
   const link = connection
+  const message: ChatDelivery = { ref: randomUUID(), text, images: [...draft.images], ...(references.length ? { references } : {}), at: Date.now(), phase: 'sending', error: null }
+  // Only a computer that can look a send up by attempt is given one; older ones use history alone.
+  const attempt = link?.welcome.features.includes('chat-send-attempt') ? randomUUID() : null
+  if (attempt) deliveryAttempts.set(message.ref, attempt)
   useSession.setState((state) => ({ deliveries: { ...state.deliveries, [id]: [...(state.deliveries[id] ?? []), message] } }))
   setDraft(id, () => EMPTY_DRAFT)
   const update = (phase: ChatDelivery['phase'], error: string | null, uncertain = false) => {
@@ -973,6 +986,7 @@ export function submitDraft(id: string): void {
       submitting = true
       await link.call('conversations.send', {
         id, ref: message.ref, text: message.text, images: message.images.map((image) => image.id), queue: true,
+        ...(attempt ? { deliveryAttempt: attempt } : {}),
         ...(message.references?.length && link.welcome.features.includes('chat-references') ? { references: message.references } : {})
       })
       if (useSession.getState().current === origin) update('sent', null)
@@ -1005,6 +1019,7 @@ export function restoreDelivery(id: string, ref: string): void {
   const references = [...(draft.references ?? []), ...chatReferencesIn(message.text, restoredText, ordinary).map((reference) => ({
     ...reference, start: reference.start + prefix.length, end: reference.end + prefix.length
   }))]
+  deliveryAttempts.delete(ref)
   useSession.setState({
     drafts: { ...drafts, [id]: { text: prefix + restoredText, images, ...(references.length ? { references } : {}), ...(files.length ? { files } : {}) } },
     deliveries: { ...deliveries, [id]: pending.filter((each) => each.ref !== ref) }
@@ -1015,24 +1030,44 @@ export async function synchronizeDelivery(id: string, ref: string): Promise<void
   const link = connection
   if (!link) { say(t('offline')); return }
   try {
-    await loadChat(id)
+    const attempt = deliveryAttempts.get(ref)
+    const query = attempt && link.welcome.features.includes('chat-send-attempt') ? { ref, attempt } : null
+    const page = await link.call('conversations.watchChat', { id, limit: PAGE_LIMIT, ...(query ? { delivery: query } : {}) })
+    if (connection !== link) return
+    applyChatPage(id, page)
+    if (page.deliveryStatus === 'submitted' || page.deliveryStatus === 'queued') return dropDelivery(id, ref)
+    if (page.deliveryStatus === 'undelivered') return clearDeliveryUncertain(id, ref)
+    if (page.deliveryStatus === 'uncertain') return
+    // A computer without the attempt lookup, or one that gave no status: settle from history.
     while (connection === link) {
       const { chats, deliveries } = useSession.getState()
       const delivery = deliveries[id]?.find((entry) => entry.ref === ref)
       if (!delivery) return
       const item = chats[id]?.items.find((entry) => entry.kind === 'user' && entry.id === `u:${ref}`)
-      if (item?.kind === 'user' && item.delivery === 'undelivered') {
-        useSession.setState((state) => ({ deliveries: { ...state.deliveries, [id]: (state.deliveries[id] ?? []).map((entry) => entry.ref === ref ? { ...entry, uncertain: false, error: null } : entry) } }))
-        return
-      }
+      if (item?.kind === 'user' && item.delivery === 'undelivered') return clearDeliveryUncertain(id, ref)
+      if (item) return
       const before = chats[id]?.before
-      if (item || !before) return
+      // The whole history is here and has no such message: it never reached the computer, so it
+      // is no longer unconfirmed and can be restored to the input or sent again.
+      if (!before) return clearDeliveryUncertain(id, ref)
       await loadOlder(id)
-      if (useSession.getState().chats[id]?.before === before) return
+      if (useSession.getState().chats[id]?.before === before) return clearDeliveryUncertain(id, ref)
     }
   } catch (error) {
     if (connection === link) say(failure(error))
   }
+}
+
+// The send is known not to have been accepted: the user can restore it to input and send again.
+function clearDeliveryUncertain(id: string, ref: string): void {
+  useSession.setState((state) => ({
+    deliveries: { ...state.deliveries, [id]: (state.deliveries[id] ?? []).map((entry) => entry.ref === ref ? { ...entry, uncertain: false, error: null } : entry) }
+  }))
+}
+
+function dropDelivery(id: string, ref: string): void {
+  deliveryAttempts.delete(ref)
+  useSession.setState((state) => ({ deliveries: { ...state.deliveries, [id]: (state.deliveries[id] ?? []).filter((entry) => entry.ref !== ref) } }))
 }
 
 export async function cancelQueued(id: string, ref: string): Promise<void> {
@@ -1090,9 +1125,8 @@ export async function rememberProvider(agent: AgentKind, modelProvider: string |
   const state = useSession.getState()
   const computer = state.current ?? ''
   const defaults = state.settings.defaultProviders ?? {}
-  const settings = { ...state.settings, defaultProviders: { ...defaults, [computer]: { ...defaults[computer], [agent]: modelProvider } } }
-  useSession.setState({ settings })
-  await saveSettings(settings)
+  // Through the settings queue: an earlier snapshot still being saved must not overwrite this.
+  await updateSettings({ defaultProviders: { ...defaults, [computer]: { ...defaults[computer], [agent]: modelProvider } } })
 }
 
 export async function setOption(id: string, option: ChatOption, value: string): Promise<void> {

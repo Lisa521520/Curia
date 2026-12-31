@@ -11,9 +11,19 @@ vi.mock('./push', () => ({ forgetPush: vi.fn(), onPushChanged: () => () => {}, s
 
 import type { MobileWelcome } from '@antumi/protocol/mobile'
 import { uploadedFiles } from './uploaded-files'
-import { setDraft, submitDraft, restoreDelivery, useSession, rememberProvider } from './session'
+import { saveSettings } from './storage'
+import { setDraft, setLock, submitDraft, restoreDelivery, useSession, rememberProvider } from './session'
 
-beforeEach(() => useSession.setState({ drafts: {}, deliveries: {}, chats: {}, conversations: {} }))
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+beforeEach(() => {
+  useSession.setState({ drafts: {}, deliveries: {}, chats: {}, conversations: {} })
+  vi.mocked(saveSettings).mockReset()
+})
 
 describe('submitting a phone draft', () => {
   it('immediately clears the input, preserves images and does not clear newly typed text on failure', async () => {
@@ -71,6 +81,44 @@ describe('phone provider preferences', () => {
     await rememberProvider('claude', null)
     expect(useSession.getState().settings.defaultProviders).toEqual({
       'computer-a': { claude: 'gateway-a' }, 'computer-b': { claude: null }
+    })
+  })
+
+  it('saves provider defaults behind an earlier settings write', async () => {
+    useSession.setState({ current: 'computer-a', settings: { lock: false, backgroundConnection: false, conversationAlerts: false } })
+    const gate = deferred<void>()
+    const saved: unknown[] = []
+    let disk: unknown
+    vi.mocked(saveSettings).mockImplementation(async (settings) => {
+      saved.push(structuredClone(settings))
+      if (saved.length === 1) await gate.promise
+      disk = structuredClone(settings)
+    })
+    const locking = setLock(true)
+    const remembering = rememberProvider('claude', 'gateway-a')
+    await vi.waitFor(() => expect(saved).toHaveLength(1))
+    // The provider write waits behind the queued lock write instead of racing it.
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).not.toHaveProperty('defaultProviders')
+    gate.resolve()
+    await Promise.all([locking, remembering])
+    expect(saved).toHaveLength(2)
+    expect(disk).toMatchObject({ lock: true, defaultProviders: { 'computer-a': { claude: 'gateway-a' } } })
+  })
+
+  it('retains both of two concurrent provider picks', async () => {
+    useSession.setState({ current: 'computer-a', settings: { lock: false, backgroundConnection: false, conversationAlerts: false } })
+    const gate = deferred<void>()
+    vi.mocked(saveSettings).mockImplementationOnce(async () => { await gate.promise })
+    const claude = rememberProvider('claude', 'gateway-a')
+    const codex = rememberProvider('codex', 'gateway-b')
+    await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1))
+    expect(saveSettings).toHaveBeenCalledTimes(1)
+    gate.resolve()
+    await Promise.all([claude, codex])
+    expect(saveSettings).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(saveSettings).mock.lastCall?.[0]).toMatchObject({
+      defaultProviders: { 'computer-a': { claude: 'gateway-a', codex: 'gateway-b' } }
     })
   })
 })

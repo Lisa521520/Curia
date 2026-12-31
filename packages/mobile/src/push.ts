@@ -1,7 +1,7 @@
 import { AppState, PermissionsAndroid, Platform } from 'react-native'
 import { requireOptionalNativeModule } from 'expo'
 import { create } from 'zustand'
-import { MobileWebPushSubscription } from '@antumi/protocol'
+import { MobileWebPushSubscription, RpcError } from '@antumi/protocol'
 import type { MobileConnection } from '@antumi/protocol/mobile'
 import type { Computer } from './storage'
 
@@ -53,6 +53,11 @@ function registration(instance: string): MobileWebPushSubscription | { failed: s
   if (!raw) return null
   if (typeof raw.failed === 'string') return { failed: raw.failed }
   return MobileWebPushSubscription.safeParse(raw).data ?? { failed: 'INVALID' }
+}
+
+function pushReason(error: unknown): string {
+  if (error instanceof RpcError) return error.reason ?? error.message
+  return error instanceof Error ? error.message : String(error)
 }
 
 // Asks for what pushes need, then takes the distributor. null once on, else why not.
@@ -109,11 +114,20 @@ export async function syncPush(link: MobileConnection, computer: Pick<Computer, 
   usePush.setState({ state: { kind: 'pending' } })
   if (!register) {
     // The distributor has unregistered this instance: the computer stops pushing to its endpoint.
-    await link.call('mobile.setPush', { subscription: null })
+    try {
+      await link.call('mobile.setPush', { subscription: null })
+      if (active()) usePush.setState({ state: { kind: 'off' } })
+    } catch (error) {
+      if (active()) usePush.setState({ state: { kind: 'failed', reason: pushReason(error) } })
+    }
     return
   }
-  const { key } = await link.call('mobile.pushKey', {})
-  if (active()) native.register(computerKey, key)
+  try {
+    const { key } = await link.call('mobile.pushKey', {})
+    if (active()) native.register(computerKey, key)
+  } catch (error) {
+    if (active()) usePush.setState({ state: { kind: 'failed', reason: pushReason(error) } })
+  }
 }
 
 // A computer unpaired or that revoked this phone: its registration goes too.

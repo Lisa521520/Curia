@@ -65,7 +65,7 @@ function deferred<T>() {
 
 function link(movedTo: number | null = null, welcomePort?: number) {
   const close = vi.fn()
-  const call = vi.fn(async (_method?: string): Promise<unknown> => [])
+  const call = vi.fn(async (_method?: string, _params?: unknown): Promise<unknown> => [])
   const ended = deferred<string>()
   const connection: MobileConnection = {
     welcome: { type: 'welcome', computer: computer.name, deviceId: 'phone', access: 'view', serverVersion: '0.1', features: [], ...(welcomePort !== undefined ? { port: welcomePort } : {}) },
@@ -172,6 +172,95 @@ describe('starting an Android conversation with text', () => {
         expect(state().drafts[id]).toBeUndefined()
       }
       expect(phone.call.mock.calls.filter(([method]) => method === 'conversations.send')).toHaveLength(stage === 'continue' ? 0 : 1)
+    } finally {
+      await session.disconnect()
+    }
+  })
+})
+
+describe('settling a phone delivery after an unclear send', () => {
+  const id = '21d98f36-e912-44ca-b990-bbac0f48895b'
+  const conversation: Conversation = {
+    id, title: 'Chat', titleLocked: false, agent: 'codex', workspacePath: '/work', projectPaths: [], managedWorkspace: false,
+    sessionId: 'session', createdAt: 0, updatedAt: 0, chat: { turn: 'idle' }
+  }
+  async function failSend(features: string[] = [], receipt: Record<string, unknown> = { items: [], before: null, truncated: false }) {
+    await session.boot()
+    session.useSession.setState({ computers: [{ ...computer, access: 'operate' }] })
+    const phone = link()
+    phone.connection.welcome.access = 'operate'
+    phone.connection.welcome.features.push(...features)
+    phone.call.mockImplementation(async (method) => {
+      if (method === 'conversations.list') return [conversation]
+      if (method === 'conversations.send') throw new RpcError('pending receipt', -32000, 'delivery-uncertain')
+      if (method === 'conversations.watchChat') return receipt
+      return []
+    })
+    transport.mockResolvedValue(phone.connection)
+    await session.connect(computer.key)
+    session.useSession.setState({ conversations: { [id]: conversation } })
+    session.setDraft(id, () => ({ text: 'hello', images: [] }))
+    session.submitDraft(id)
+    await vi.waitFor(() => expect(session.useSession.getState().deliveries[id]?.[0]).toMatchObject({ phase: 'failed', uncertain: true }))
+    const delivery = session.useSession.getState().deliveries[id]![0]!
+    const sent = phone.call.mock.calls.find(([method]) => method === 'conversations.send')![1] as Record<string, unknown>
+    return { phone, delivery, sent }
+  }
+  it.each(['submitted', 'queued'] as const)('drops a %s delivery looked up by its attempt', async (deliveryStatus) => {
+    const { phone, delivery, sent } = await failSend(['chat-send-attempt'], { items: [], before: null, truncated: false, deliveryStatus })
+    try {
+      expect(sent.deliveryAttempt).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+      await session.synchronizeDelivery(id, delivery.ref)
+      expect(session.useSession.getState().deliveries[id]).toEqual([])
+      expect(phone.call).toHaveBeenCalledWith('conversations.watchChat', { id, limit: 200, delivery: { ref: delivery.ref, attempt: sent.deliveryAttempt } })
+    } finally {
+      await session.disconnect()
+    }
+  })
+  it('makes an undelivered delivery restorable after checking its attempt', async () => {
+    const { phone, delivery, sent } = await failSend(['chat-send-attempt'], { items: [], before: null, truncated: false, deliveryStatus: 'undelivered' })
+    try {
+      await session.synchronizeDelivery(id, delivery.ref)
+      expect(session.useSession.getState().deliveries[id]).toMatchObject([{ ref: delivery.ref, phase: 'failed', uncertain: false, error: null }])
+      expect(phone.call).toHaveBeenCalledWith('conversations.watchChat', { id, limit: 200, delivery: { ref: delivery.ref, attempt: sent.deliveryAttempt } })
+      session.restoreDelivery(id, delivery.ref)
+      expect(session.useSession.getState().deliveries[id]).toEqual([])
+      expect(session.useSession.getState().drafts[id]?.text).toBe('hello')
+    } finally {
+      await session.disconnect()
+    }
+  })
+  it('keeps waiting while the computer calls the delivery uncertain', async () => {
+    const { delivery } = await failSend(['chat-send-attempt'], { items: [], before: null, truncated: false, deliveryStatus: 'uncertain' })
+    try {
+      await session.synchronizeDelivery(id, delivery.ref)
+      expect(session.useSession.getState().deliveries[id]).toMatchObject([{ ref: delivery.ref, phase: 'failed', uncertain: true }])
+    } finally {
+      await session.disconnect()
+    }
+  })
+  it('makes a delivery restoreable when an older computer cannot find it in all its history', async () => {
+    const { phone, delivery, sent } = await failSend([], { items: [], before: null, truncated: false })
+    try {
+      expect(sent).not.toHaveProperty('deliveryAttempt')
+      await session.synchronizeDelivery(id, delivery.ref)
+      expect(phone.call).toHaveBeenCalledWith('conversations.watchChat', { id, limit: 200 })
+      expect(session.useSession.getState().deliveries[id]).toMatchObject([{ ref: delivery.ref, phase: 'failed', uncertain: false }])
+    } finally {
+      await session.disconnect()
+    }
+  })
+  it('makes a delivery restoreable after older pages are read and it is still absent', async () => {
+    const { phone, delivery } = await failSend([], { items: [], before: 'older-page', truncated: true })
+    try {
+      phone.call.mockImplementation(async (method) => {
+        if (method === 'conversations.watchChat') return { items: [], before: 'older-page', truncated: true }
+        if (method === 'conversations.chatItems') return { items: [], before: null, truncated: false }
+        return []
+      })
+      await session.synchronizeDelivery(id, delivery.ref)
+      expect(phone.call).toHaveBeenCalledWith('conversations.chatItems', { id, before: 'older-page', limit: 200 })
+      expect(session.useSession.getState().deliveries[id]).toMatchObject([{ ref: delivery.ref, phase: 'failed', uncertain: false }])
     } finally {
       await session.disconnect()
     }
@@ -909,6 +998,14 @@ describe('phone link ownership', () => {
       if (change === 'unregistered') {
         expect(pending[1]?.subscription).toBeNull()
         reply(1)
+        // The distributor unregistered it and the computer forgot the endpoint: pushes are off.
+        await vi.waitFor(() => expect(usePush.getState().state).toEqual({ kind: 'off' }))
+        pushNative.registration.mockReturnValue(first)
+        const reopening = session.pushTurnedOn()
+        expect(pending[2]?.subscription).toEqual(first)
+        reply(2)
+        await reopening
+        await vi.waitFor(() => expect(usePush.getState().state).toEqual({ kind: 'on', computerKey: computer.key }))
       }
       if (change === 'replacement' || change === 're-paired') {
         reply(1)
@@ -917,6 +1014,61 @@ describe('phone link ownership', () => {
     } finally {
       await session.disconnect()
     }
+  })
+
+  it('reports a push key failure instead of staying pending, and registers again when retried', async () => {
+    const endpoint = { endpoint: 'https://push.invalid/a', p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) }
+    pushNative.distributor.mockReturnValue('test-distributor')
+    pushNative.registration.mockReturnValue(null)
+    await session.boot()
+    session.useSession.setState({ computers: [computer] })
+    const { usePush } = await import('./push')
+    const { connection } = link()
+    connection.welcome.features.push('mobile-push')
+    let keys = 0
+    const rpc = createRpcClient((frame) => {
+      const { id, method } = JSON.parse(frame)
+      if (method === 'mobile.pushKey' && ++keys === 1) {
+        rpc.receive(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'push key unavailable' } }))
+        return
+      }
+      const result = method === 'mobile.pushKey' ? { key: computer.key } : method === 'mobile.setPush' ? { ok: true } : []
+      rpc.receive(JSON.stringify({ jsonrpc: '2.0', id, result }))
+    })
+    pushNative.register.mockImplementationOnce(() => {
+      pushNative.registration.mockReturnValue(endpoint)
+      pushNative.changed({ instance: computer.key })
+    })
+    transport.mockResolvedValueOnce({ ...connection, ...rpc })
+    try {
+      await session.connect(computer.key)
+      await vi.waitFor(() => expect(usePush.getState().state).toEqual({ kind: 'failed', reason: 'push key unavailable' }))
+      expect(pushNative.register).not.toHaveBeenCalled()
+      await session.pushTurnedOn()
+      await vi.waitFor(() => expect(usePush.getState().state).toEqual({ kind: 'on', computerKey: computer.key }))
+      expect(pushNative.register).toHaveBeenCalledExactlyOnceWith(computer.key, computer.key)
+    } finally {
+      await session.disconnect()
+    }
+  })
+
+  it('reports a failed push unregistration instead of staying pending', async () => {
+    pushNative.distributor.mockReturnValue('test-distributor')
+    pushNative.registration.mockReturnValue(null)
+    await session.boot()
+    const { connection } = link()
+    connection.welcome.features.push('mobile-push')
+    const rpc = createRpcClient((frame) => {
+      const { id, method } = JSON.parse(frame)
+      if (method === 'mobile.setPush') {
+        rpc.receive(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32603, message: 'unregister refused' } }))
+        return
+      }
+      rpc.receive(JSON.stringify({ jsonrpc: '2.0', id, result: [] }))
+    })
+    const { syncPush, usePush } = await import('./push')
+    await syncPush({ ...connection, ...rpc }, computer, false, () => true)
+    expect(usePush.getState().state).toEqual({ kind: 'failed', reason: 'unregister refused' })
   })
 
   it.each(['first connection', 'reconnect', 'task change', 'task list rejection', 'task change then disconnect', 'ownership in frame before disconnect', 'disconnect before ownership', 'legacy reassignment'])('keeps both observed rounds until task ownership is known after %s', async (entry) => {
