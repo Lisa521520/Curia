@@ -1,8 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { ChildProcess } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { ChildProcess, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { describe, expect, it } from 'vitest'
 import { nodeSshHost, shellQuote, type SshHost } from './ssh-command'
@@ -49,6 +49,21 @@ function server(answer: (call: Call) => { code: number; stdout?: Buffer | string
   return { host, calls }
 }
 
+function systemTar(): string {
+  return process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : '/usr/bin/tar'
+}
+
+// What the server's tar -xf would unpack, using this machine's tar on the archive it was sent.
+function unpack(archive: Buffer): { dir: string; names: string[] } {
+  const dir = mkdtempSync(join(tmpdir(), 'antumi-unpack-'))
+  const tar = systemTar()
+  const extracted = spawnSync(tar, ['-xf', '-', '-C', dir], { input: archive })
+  if (extracted.status !== 0) throw new Error(`tar could not unpack the archive: ${String(extracted.stderr ?? extracted.error?.message)}`)
+  const listed = spawnSync(tar, ['-tf', '-'], { input: archive })
+  if (listed.status !== 0) throw new Error(`tar could not list the archive: ${String(listed.stderr ?? listed.error?.message)}`)
+  return { dir, names: listed.stdout.toString('utf8').split(/\r?\n/).filter((name) => name.length > 0) }
+}
+
 describe('readServerFile', () => {
   it('reads the bytes after the real path, and says why when it cannot', async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0a, 0x00, 0xff])
@@ -87,8 +102,71 @@ describe('putOnServer', () => {
     const { host, calls } = server(() => ({ code: 0 }))
     const put = await putOnServer(host, 'box', '/home/dev', folder)
     expect(put.kind).toBe('ok')
+    if (put.kind !== 'ok') throw new Error('expected the folder to be put')
     // A tar's first header names its first member.
     expect(calls[0]?.input.subarray(0, 100).toString()).toContain('antumi-drop-')
+    expect(basename(put.path)).toBe(basename(folder))
+    const { dir, names } = unpack(calls[0]?.input ?? Buffer.alloc(0))
+    try {
+      expect(names).toContain(`${basename(folder)}/a.txt`)
+      expect(readFileSync(join(dir, basename(folder), 'a.txt'), 'utf8')).toBe('a')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('sends the folder a link points at, not the link alone', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'antumi-link-'))
+    try {
+      const target = join(root, 'target')
+      mkdirSync(target)
+      writeFileSync(join(target, 'a.txt'), 'in target')
+      const link = join(root, 'link')
+      // A junction on Windows needs an absolute target; POSIX gets the relative link from the report.
+      symlinkSync(process.platform === 'win32' ? target : 'target', link, process.platform === 'win32' ? 'junction' : 'dir')
+      const { host, calls } = server(() => ({ code: 0 }))
+      const put = await putOnServer(host, 'box', '/home/dev', link)
+      expect(put).toMatchObject({ kind: 'ok', path: expect.stringMatching(/^\/home\/dev\/\.antumi-lite\/drops\/[0-9a-f-]{36}\/target$/) })
+      if (put.kind !== 'ok') throw new Error('expected the linked folder to be put')
+      const { dir, names } = unpack(calls[0]?.input ?? Buffer.alloc(0))
+      try {
+        // The archive is the pointed-at tree: a lone symlink entry would leave the server with no a.txt.
+        expect(names).toContain('target/a.txt')
+        expect(names).not.toContain('link')
+        // The answered path names the folder the server unpacks, so the agent finds the files there.
+        expect(basename(put.path)).toBe('target')
+        expect(readFileSync(join(dir, basename(put.path), 'a.txt'), 'utf8')).toBe('in target')
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sends folders whose names start with a dash as members, not tar options', async () => {
+    for (const name of ['-x', '--exclude=a.txt']) {
+      const root = mkdtempSync(join(tmpdir(), 'antumi-dash-'))
+      const folder = join(root, name)
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'a.txt'), name)
+      try {
+        const { host, calls } = server(() => ({ code: 0 }))
+        const put = await putOnServer(host, 'box', '/home/dev', folder)
+        expect(put.kind).toBe('ok')
+        if (put.kind !== 'ok') throw new Error(`expected ${name} to be put`)
+        expect(basename(put.path)).toBe(name)
+        const { dir, names } = unpack(calls[0]?.input ?? Buffer.alloc(0))
+        try {
+          expect(names).toContain(`${name}/a.txt`)
+          expect(readFileSync(join(dir, name, 'a.txt'), 'utf8')).toBe(name)
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
   })
 
   it('says what the server said when it fails', async () => {

@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { envValue } from '@antumi/protocol/node'
 import type { BackendFilePut, BackendFileRead, BackendFiles, PutArea } from '../linux-backend/backend-elsewhere'
@@ -75,7 +75,9 @@ function tarOf(host: SshHost, folder: string, limit: number): Promise<Buffer | n
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     let size = 0
-    const child = spawn(tarExecutable(host), ['-cf', '-', '-C', path.dirname(folder), path.basename(folder)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    // '--' ends tar's options: a folder named '-x' or '--exclude=…' is the member to archive, not
+    // an option that fails the archive or leaves files out.
+    const child = spawn(tarExecutable(host), ['-cf', '-', '-C', path.dirname(folder), '--', path.basename(folder)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let said = ''
     child.stderr.on('data', (chunk: Buffer) => { said += chunk.toString() })
     child.stdout.on('data', (chunk: Buffer) => {
@@ -106,11 +108,15 @@ export async function putOnServer(host: SshHost, destination: string, home: stri
       return done.code === 0 ? { kind: 'ok', path: `${folder}/${name}` } : { kind: 'failed', detail: done.stderr.trim() || `exit ${String(done.code)}` }
     }
     if (!info.isDirectory()) return { kind: 'failed', detail: 'not a file or folder' }
-    if (await folderSize(local, MAX_DROP_BYTES) > MAX_DROP_BYTES) return { kind: 'too-large' }
-    const archive = await tarOf(host, local, MAX_DROP_BYTES * 2)
+    // A linked folder goes as the folder it points at: tar given the link would archive only the
+    // link, which the server unpacks dangling while this says it arrived. The size, the archive and
+    // the path answered then all name the same tree.
+    const dir = await realpath(local)
+    if (await folderSize(dir, MAX_DROP_BYTES) > MAX_DROP_BYTES) return { kind: 'too-large' }
+    const archive = await tarOf(host, dir, MAX_DROP_BYTES * 2)
     if (!archive) return { kind: 'too-large' }
     const done = await runOverSsh(host, destination, ['/bin/sh', '-c', PUT_FOLDER_SCRIPT, 'sh', folder], { input: archive, timeoutMs: READ_TIMEOUT_MS })
-    return done.code === 0 ? { kind: 'ok', path: `${folder}/${name}` } : { kind: 'failed', detail: done.stderr.trim() || `exit ${String(done.code)}` }
+    return done.code === 0 ? { kind: 'ok', path: `${folder}/${path.basename(dir)}` } : { kind: 'failed', detail: done.stderr.trim() || `exit ${String(done.code)}` }
   } catch (error) {
     return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
   }
