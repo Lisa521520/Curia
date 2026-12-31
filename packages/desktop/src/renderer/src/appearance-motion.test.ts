@@ -27,14 +27,21 @@ it('applies motion preferences, follows system changes, and syncs other windows'
   startAppearance()
   followPreferences()
   expect(root.dataset).toMatchObject({ uiMotion: 'off' })
+  // The startup summary is written from the applied appearance, not only when settings change.
+  expect(JSON.parse(storage.get('antumi.bootAppearance') ?? '{}')).toMatchObject({
+    version: 1, theme: 'light', palette: 'work', translucentSidebar: false,
+    colors: { dark: { '--boot-fallback-surface': '#202020', '--boot-fallback-text': '#f3f3f3' } }
+  })
 
   // Transparency alone is a paint mask: don't reset any theme or typography variables.
   root.style.setProperty.mockClear()
   root.style.removeProperty.mockClear()
   setPreference('translucentSidebar', true)
   expect(root.dataset).toHaveProperty('translucentSidebar')
+  expect(JSON.parse(storage.get('antumi.bootAppearance') ?? '{}').translucentSidebar).toBe(true)
   setPreference('translucentSidebar', false)
   expect(root.dataset).not.toHaveProperty('translucentSidebar')
+  expect(JSON.parse(storage.get('antumi.bootAppearance') ?? '{}').translucentSidebar).toBe(false)
   expect(root.style.setProperty).not.toHaveBeenCalled()
   expect(root.style.removeProperty).not.toHaveBeenCalled()
 

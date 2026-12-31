@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useSyncExternalStore } from 'react'
+import { writeBootAppearance } from './appearance-boot'
 import { activeColorMode, syncPaletteColorsFromCss, uiFontStack, visualColorVariables } from './appearance-preferences'
 import { canManageWallpaper, getWallpaper, setNativeTheme, getNativeSidebarMaterial } from './desktop-bridge'
 import { BACKDROP_CSS_VARIABLES, backdropCssVariables, isFullWindowBackdrop, resolveActiveBackdrop } from './backdrops'
@@ -43,6 +44,16 @@ function applyVisualPreferences(preferences: Preferences) {
   style.setProperty('--ui-font-family', font)
   style.setProperty('--ui-font-size', `${preferences.uiFontSize}px`)
   style.setProperty('--code-size', `${preferences.terminalFontSize}px`)
+  // Tells boot.css that the live tokens are in place, so the skeleton follows them (including
+  // wallpaper/translucency) instead of holding the startup summary.
+  document.documentElement.dataset.bootPaint = ''
+}
+
+// Utility windows share this origin's storage but never paint the startup skeleton; only the main
+// window writes the summary boot-early.js reads.
+function saveBootAppearance(preferences: Preferences, wallpaperSupported: boolean): void {
+  if (typeof location !== 'undefined' && location.hash) return
+  writeBootAppearance(preferences, wallpaperSupported)
 }
 
 function apply(preferences: Preferences): void {
@@ -59,7 +70,8 @@ function apply(preferences: Preferences): void {
   }
   applyVisualPreferences(preferences)
 
-  const active = isRequestPopup() ? { kind: 'none' as const } : resolveActiveBackdrop(preferences, canManageWallpaper())
+  const wallpaperSupported = canManageWallpaper()
+  const active = isRequestPopup() ? { kind: 'none' as const } : resolveActiveBackdrop(preferences, wallpaperSupported)
   applySidebarMaterial(preferences.translucentSidebar, active.kind !== 'none')
   for (const name of BACKDROP_CSS_VARIABLES) root.style.removeProperty(name)
   if (active.kind === 'none') {
@@ -68,8 +80,9 @@ function apply(preferences: Preferences): void {
   } else {
     root.dataset.backdrop = active.kind === 'preset' ? active.preset : 'custom'
     root.dataset.backdropScope = active.scope
-    for (const [name, value] of Object.entries(backdropCssVariables(preferences, canManageWallpaper()))) root.style.setProperty(name, value)
+    for (const [name, value] of Object.entries(backdropCssVariables(preferences, wallpaperSupported))) root.style.setProperty(name, value)
   }
+  saveBootAppearance(preferences, wallpaperSupported)
 }
 
 function applyUiMotion(preference: Preferences['uiMotion']): void {
@@ -82,7 +95,11 @@ export function startAppearance(): void {
   apply(usePreferences.getState())
   applyUiMotion(usePreferences.getState().uiMotion)
   systemReducedMotion.addEventListener('change', () => applyUiMotion(usePreferences.getState().uiMotion))
-  systemDark.addEventListener('change', () => applyVisualPreferences(usePreferences.getState()))
+  systemDark.addEventListener('change', () => {
+    const next = usePreferences.getState()
+    applyVisualPreferences(next)
+    saveBootAppearance(next, canManageWallpaper())
+  })
   usePreferences.subscribe((next, previous) => {
     if (next.uiMotion !== previous.uiMotion) applyUiMotion(next.uiMotion)
     if (appearanceKeys.some((key) => next[key] !== previous[key])) {
@@ -95,6 +112,7 @@ export function startAppearance(): void {
       // wallpaper CSS variables or other paint-affecting appearance state.
       const active = isRequestPopup() ? { kind: 'none' as const } : resolveActiveBackdrop(next, canManageWallpaper())
       applySidebarMaterial(next.translucentSidebar, active.kind !== 'none')
+      saveBootAppearance(next, canManageWallpaper())
     }
   })
   if (!isRequestPopup() && canManageWallpaper()) {

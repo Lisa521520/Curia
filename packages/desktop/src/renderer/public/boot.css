@@ -14,6 +14,12 @@ html[data-booting] {
   --boot-fallback-input: light-dark(#ffffff, #272727);
   background: var(--bg, var(--boot-fallback-bg));
 }
+/* boot-early.js writes the saved appearance's resolved colours here. styles.css defines the stock
+   palette's --bg as soon as it loads, before appearance.ts paints the custom ones; hold the
+   skeleton on the summary until appearance.ts sets data-boot-paint, or the preset colours flash. */
+html[data-booting][data-boot-appearance-colors]:not([data-boot-paint]) {
+  background: var(--boot-fallback-bg);
+}
 /* The saved theme beats the system's, as the app's data-theme does once appearance starts: a light
    boot on a dark desktop must not let styles.css's prefers-color-scheme rule darken the frame. */
 html[data-booting],
@@ -78,6 +84,8 @@ html[data-booting] #boot {
   z-index: 150;
   overflow: hidden;
   background: var(--boot-bg);
+  color: var(--boot-fallback-text, var(--text, inherit));
+  font-family: var(--boot-ui-font-family, var(--font, inherit));
   color-scheme: light;
   transition: opacity var(--motion-enter, 200ms) var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
   user-select: none;
@@ -96,6 +104,28 @@ html[data-booting] #boot {
   --boot-nav-width: 56px;
   --boot-radius: 14px;
 }
+/* Before appearance.ts paints the live tokens, every skeleton surface follows the summary's
+   resolved values (palette fallback where the summary has none) rather than styles.css's stock
+   palette tokens, which would otherwise flash between first paint and apply. */
+html[data-booting][data-boot-appearance-colors]:not([data-boot-paint]) #boot {
+  --boot-bg: var(--boot-fallback-bg);
+  --boot-main: var(--boot-fallback-surface);
+  --boot-line: var(--boot-fallback-border);
+  --boot-fill: var(--boot-fallback-fill);
+  --boot-bar: var(--boot-fallback-fill-2);
+  --boot-input-bg: var(--boot-fallback-input);
+  --boot-input-line: var(--boot-fallback-border);
+}
+/* Native acrylic cannot be reproduced before the app asks for it, so the skeleton stays opaque;
+   the accent wash keeps translucent-sidebar.css's non-native stage rather than a flat stock fill.
+   A backdrop already supplies its own stage, so it is not doubled here. */
+html[data-booting][data-boot-translucent]:not([data-boot-backdrop]) #boot {
+  background:
+    radial-gradient(ellipse at 12% 10%, color-mix(in srgb, var(--boot-fallback-accent, var(--accent, transparent)) 23%, transparent), transparent 70%),
+    radial-gradient(ellipse at 4% 96%, color-mix(in srgb, var(--boot-fallback-accent, var(--accent, transparent)) 12%, transparent), transparent 68%),
+    var(--boot-bg);
+}
+html[data-booting][data-boot-translucent]:not([data-boot-backdrop]) .boot-layout { background: transparent; }
 html[data-boot-theme='dark'] #boot { color-scheme: dark; }
 html[data-booting] .windows-caption { z-index: 200; }
 html[data-windows-caption] #boot { top: var(--windows-caption-height, 30px); }
