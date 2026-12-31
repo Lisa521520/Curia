@@ -204,6 +204,107 @@ describe('UsageService.report', () => {
     expect(reads).toBe(1)
     expect(events.filter((e) => e.agent === 'claude')).toHaveLength(1)
   })
+
+  it('does not revive an account forgotten after a reading, and reports again once a poll reads it anew', async () => {
+    let reads = 0
+    const { service, events, advance } = setup(async () => {
+      reads++
+      return { signedIn: true, windows: [window], plan: 'max' }
+    })
+    await service.refresh()
+    events.length = 0
+    advance(60_000)
+    service.forget('claude', 'default')
+    // The stage outlives the account and reports later than the reading that was dropped.
+    service.report('claude', 'default', { at: 1_060_000, windows: [{ ...window, usedPercent: 100 }], refresh: true })
+    expect(service.list().find((usage) => usage.agent === 'claude')).toBeUndefined()
+    expect(events).toEqual([])
+    expect(reads).toBe(1)
+
+    // A fresh read brings it back, and its stage may report again.
+    advance(60_000)
+    await service.refresh()
+    expect(service.list().find((usage) => usage.agent === 'claude')).toMatchObject({ updatedAt: 1_120_000, windows: [window] })
+    events.length = 0
+    advance(5_000)
+    service.report('claude', 'default', { at: 1_125_000, windows: [{ ...window, usedPercent: 70 }] })
+    expect(events).toEqual([expect.objectContaining({ updatedAt: 1_125_000, windows: [{ ...window, usedPercent: 70 }] })])
+  })
+
+  it('drops a late report for an account removed and forgotten, even with no reading held', async () => {
+    let accounts = [
+      { agent: 'claude' as const, id: 'default', home: undefined as string | undefined },
+      { agent: 'claude' as const, id: 'work', home: '/accounts/work' as string | undefined }
+    ]
+    const reads: Array<string | undefined> = []
+    const events: AgentUsage[] = []
+    let now = 1_000_000
+    const service = new UsageService(
+      { claude: async (home) => { reads.push(home); return { signedIn: true, windows: [window], plan: null } } },
+      (usage) => events.push(usage),
+      () => now,
+      {},
+      () => accounts
+    )
+    await service.refresh()
+    events.length = 0
+    accounts = accounts.filter((account) => account.id !== 'work')
+    service.forget('claude', 'work')
+    now += 60_000
+    // The stage running on the removed account reports on its own time, newer than the dropped reading.
+    service.report('claude', 'work', { at: now, windows: [{ ...window, usedPercent: 100 }], refresh: true })
+    expect(service.list().map((usage) => usage.account)).toEqual(['default'])
+    expect(events).toEqual([])
+    expect(reads).toEqual([undefined, '/accounts/work'])
+
+    // Listed again, the account may report again.
+    accounts = [...accounts, { agent: 'claude' as const, id: 'work', home: '/accounts/work' as string | undefined }]
+    now += 5_000
+    service.report('claude', 'work', { at: now, windows: [{ ...window, usedPercent: 35 }] })
+    expect(events).toEqual([expect.objectContaining({ agent: 'claude', account: 'work', updatedAt: now, windows: [{ ...window, usedPercent: 35 }] })])
+  })
+
+  it('does not let a report recreate a reading for an account a poll no longer keeps', async () => {
+    let accounts = [
+      { agent: 'claude' as const, id: 'default', home: undefined as string | undefined },
+      { agent: 'claude' as const, id: 'work', home: '/accounts/work' as string | undefined }
+    ]
+    const events: AgentUsage[] = []
+    let now = 1_000_000
+    const service = new UsageService(
+      { claude: async (home) => ({ signedIn: true, windows: [{ ...window, usedPercent: home ? 20 : 10 }], plan: null }) },
+      (usage) => events.push(usage),
+      () => now,
+      {},
+      () => accounts
+    )
+    await service.refresh()
+    events.length = 0
+    accounts = accounts.filter((account) => account.id !== 'work')
+    now += 60_000
+    await service.refresh()
+    expect(service.list().map((usage) => usage.account)).toEqual(['default'])
+    events.length = 0
+    service.report('claude', 'work', { at: now, windows: [{ ...window, usedPercent: 100 }], refresh: true })
+    expect(service.list().map((usage) => usage.account)).toEqual(['default'])
+    expect(events).toEqual([])
+  })
+
+  it('lets a still-valid account report late, update, and still ask for a refresh', async () => {
+    let reads = 0
+    const { service, events, advance } = setup(async () => {
+      reads++
+      return { signedIn: true, windows: [window], plan: 'max' }
+    })
+    await service.refresh()
+    events.length = 0
+    advance(60_000)
+    service.report('claude', 'default', { at: 1_060_000, windows: [{ ...window, usedPercent: 80 }], refresh: true })
+    expect(events).toEqual([expect.objectContaining({ agent: 'claude', updatedAt: 1_060_000, windows: [{ ...window, usedPercent: 80 }], plan: 'max' })])
+    // Joins the refresh the report asked for.
+    await service.refresh()
+    expect(reads).toBe(2)
+  })
 })
 
 describe('UsageService accounts', () => {

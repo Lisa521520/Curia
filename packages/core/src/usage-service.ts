@@ -29,6 +29,10 @@ export class UsageService {
   // Each read of an account takes the next version: only the newest one may write or emit, so a
   // slow read from before a sign-in, switch or removal cannot overwrite the reading that followed.
   private readonly versions = new Map<string, number>()
+  // Accounts whose reading was dropped while they were still listed: only a fresh read lifts that.
+  // An account forgotten as it is removed is held out by the account list, and may report again
+  // once it is listed again. Either way a late report must not bring the reading back.
+  private readonly forgotten = new Set<string>()
   // What the reset tracker says, kept apart: it arrives on its own schedule, and rides each reading.
   private readonly globals = new Map<AgentKind, GlobalResets>()
   private manualRefresh: () => void = () => {}
@@ -154,13 +158,22 @@ export class UsageService {
     const key = keyOf(agent, id)
     this.nextVersion(key)
     this.usage.delete(key)
+    // A stage still running on it reports late: do not let it bring the reading back.
+    if (this.hasAccount(agent, id)) this.forgotten.add(key)
+    else this.forgotten.delete(key)
   }
 
   // A running agent's own word on its limits. Only the windows it names change; until a poll has
   // signed the agent in, the report is all there is to show. One older than the reading held, as a
   // stage replayed from its log reports what was true then, changes nothing and asks for nothing.
+  // One whose account was removed, or forgotten while still listed, is dropped whole: a stage
+  // outliving its account must not establish or revive a reading before a fresh read restores it.
   report(agent: AgentKind, account: string, report: UsageReport): void {
-    const previous = this.usage.get(keyOf(agent, account))
+    const key = keyOf(agent, account)
+    if (this.forgotten.has(key) || !this.hasAccount(agent, account)) {
+      return
+    }
+    const previous = this.usage.get(key)
     if (previous && report.at < previous.updatedAt) {
       return
     }
@@ -176,7 +189,7 @@ export class UsageService {
         resetCredits: previous?.resetCredits ?? null,
         globalResets: this.globals.get(agent) ?? null
       })
-      this.usage.set(keyOf(agent, account), next)
+      this.usage.set(key, next)
       this.emit(next)
     }
     if (report.refresh) {
@@ -190,8 +203,18 @@ export class UsageService {
     const next = this.decorate({ ...(await this.read(account)), globalResets: this.globals.get(account.agent) ?? null })
     // A newer read of this account, or its removal, has taken over since: this one is already stale.
     if (this.versions.get(key) !== version) return
+    // The account is gone from the list by the time this read lands (a reset-credit read for an
+    // account removed meanwhile, say): it is not shown, and the reading does not lift a forget.
+    if (!this.hasAccount(account.agent, account.id)) return
+    this.forgotten.delete(key)
     this.usage.set(key, next)
     this.emit(next)
+  }
+
+  // The account list is the only word on which accounts are still there: the same list refresh
+  // reads, and what a report must still be for.
+  private hasAccount(agent: AgentKind, account: string): boolean {
+    return this.accounts().some((each) => each.agent === agent && each.id === account)
   }
 
   private nextVersion(key: string): number {
