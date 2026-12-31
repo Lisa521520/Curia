@@ -42,6 +42,26 @@ export function configOf(draft: Draft): ProjectConfig {
   return tidyProjectConfig({ copy: draft.copy.split('\n'), setup: draft.setup, check: draft.check })
 }
 
+// A reconnect gives the dialog a new connection object for the same project: only a project
+// not loaded yet, or one whose load failed or was cut off, is fetched again.
+export type ConfigLoadPlan = { action: 'wait'; resetDraft: boolean } | { action: 'keep' } | { action: 'load'; resetDraft: boolean }
+
+export function planConfigLoad(input: { connected: boolean; projectPath: string; loadedPath: string | null; draftPath: string | null }): ConfigLoadPlan {
+  if (input.loadedPath === input.projectPath) return { action: 'keep' }
+  const resetDraft = input.draftPath !== input.projectPath
+  return input.connected ? { action: 'load', resetDraft } : { action: 'wait', resetDraft }
+}
+
+// A late answer belongs to neither another request nor another project.
+export function isCurrentConfigResponse(input: { currentPath: string; requestPath: string; requestId: number; latestRequestId: number }): boolean {
+  return input.currentPath === input.requestPath && input.requestId === input.latestRequestId
+}
+
+// A retry after a failed read keeps what the user typed; the first successful read fills the form.
+export function draftForLoadedConfig(edited: boolean, config: ProjectConfig | null | undefined): Draft | null {
+  return edited ? null : draftOf(config ?? {})
+}
+
 // A project's .antumi/project.json as a form: what a new worktree copies from the project, the
 // command that readies it, and the one a task's work must pass before review. Saving writes the
 // file in the project, where it is meant to be committed.
@@ -49,6 +69,12 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const rpc = useCore((s) => s.rpc)
+  const loadedPath = useRef<string | null>(null)
+  const draftPath = useRef<string | null>(null)
+  const edited = useRef(false)
+  const requestSeq = useRef(0)
+  const pathRef = useRef(projectPath)
+  pathRef.current = projectPath
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' })
   const [draft, setDraft] = useState<Draft>({ copy: '', setup: '', check: '' })
   const [saving, setSaving] = useState(false)
@@ -69,16 +95,37 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
     }
   }, [])
   useEffect(() => {
-    if (!rpc) return
+    const plan = planConfigLoad({ connected: rpc !== null, projectPath, loadedPath: loadedPath.current, draftPath: draftPath.current })
+    if (plan.action === 'keep') return
+    if (plan.resetDraft) {
+      // Another project's draft must not linger, even while disconnected; the load runs on reconnect.
+      requestSeq.current++
+      loadedPath.current = null
+      draftPath.current = projectPath
+      edited.current = false
+      setDraft({ copy: '', setup: '', check: '' })
+      setLoaded({ state: 'loading' })
+      setNote(null)
+      setSuggestError(null)
+      setSaveError(null)
+    }
+    if (plan.action !== 'load' || !rpc) return
+    const requestId = ++requestSeq.current
+    // Until this request succeeds the project counts as unloaded, so a reconnect retries it.
+    loadedPath.current = null
+    setLoaded({ state: 'loading' })
     let current = true
+    const accept = () => current && isCurrentConfigResponse({ currentPath: pathRef.current, requestPath: projectPath, requestId, latestRequestId: requestSeq.current })
     rpc.call('projects.config', { path: projectPath }).then(
       (info) => {
-        if (!current) return
+        if (!accept()) return
+        loadedPath.current = projectPath
         setLoaded({ state: 'ready', file: info ? `${info.path}/.antumi/project.json` : null, config: info?.config ?? {} })
-        setDraft(draftOf(info?.config ?? {}))
+        const next = draftForLoadedConfig(edited.current, info?.config)
+        if (next) setDraft(next)
       },
       (error: unknown) => {
-        if (current) setLoaded({ state: 'broken', message: error instanceof Error ? error.message : String(error) })
+        if (accept()) setLoaded({ state: 'broken', message: error instanceof Error ? error.message : String(error) })
       }
     )
     return () => { current = false }
@@ -110,6 +157,7 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
       const suggestion = await perform((connection) => connection.call('projects.suggestConfig', { path: projectPath }))
       if (!suggestion) { setSuggestError(useCore.getState().error ?? t('ProjectConfigDialog.suggestFailed')); return }
       const result = fillFromSuggestion(draft, suggestion)
+      edited.current = true
       setDraft(result.draft)
       setNote(result.note)
     } finally {
@@ -120,7 +168,10 @@ export function ProjectConfigDialog({ projectPath, onClose, onSaved }: { project
   const close = () => { if (!saving) onClose() }
   const field = (name: keyof Draft) => ({
     value: draft[name],
-    onChange: (event: { target: { value: string } }) => setDraft((current) => ({ ...current, [name]: event.target.value }))
+    onChange: (event: { target: { value: string } }) => {
+      edited.current = true
+      setDraft((current) => ({ ...current, [name]: event.target.value }))
+    }
   })
 
   return <dialog ref={dialog} className="modal project-config-dialog" aria-labelledby="project-config-title" onCancel={(event) => { event.preventDefault(); close() }}>
