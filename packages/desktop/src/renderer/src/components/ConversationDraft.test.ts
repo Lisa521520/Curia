@@ -3,8 +3,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type ExternalSession, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { useExternalSessions } from '../external-sessions'
 import { prefetchChatCatalog } from '../agent-models'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
@@ -155,6 +156,72 @@ describe('draft agent availability', () => {
     useCore.setState({ conversationDraftFrom: { key: 'reused', title: 'Original', configuration: { agent: 'codex', projectPaths: [], permissionMode: 'plan', model: null, effort: null } } })
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('沿用配置')
+    expect(sendButton(html)).not.toContain('disabled=""')
+  })
+})
+
+describe('environment scan failure on the home page', () => {
+  function failedHome(value: Environment | null, error: string | null, sessions: ExternalSession[] = []): string {
+    const base = useCore.getState().rpc
+    if (!base) throw new Error('missing test connection')
+    const rpc: RpcConnection = { ...base, features: [...new Set([...base.features, 'environment', 'session-import'])] }
+    useCore.setState({ rpc, connection: 'connected', environment: value, environmentSettled: true, environmentError: error })
+    useExternalSessions.setState({ sessions, loading: false, failed: false, owner: rpc, loadedAt: Date.now() }, true)
+    return renderToStaticMarkup(createElement(ConversationDraft, { home: true }))
+  }
+
+  it('reports the failure with its reason and a new check instead of scanning forever', () => {
+    const html = failedHome(null, 'scan failed')
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('InstalledAgentsSettings.scanFailed', { reason: 'scan failed' }))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain(t('ConversationDraft.scanningAgents'))
+    expect(html).not.toContain(t('ConversationDraft.noAgentsFound'))
+    expect(sendButton(html)).toContain('disabled=""')
+  })
+
+  it('settles the history section on a failed environment scan instead of waiting forever', () => {
+    const html = failedHome(null, 'scan failed')
+    expect(html).toContain(t('ResumableSessions.environmentFailed'))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain('chat-draft-history-skeleton')
+    expect(html).not.toContain(t('ResumableSessions.empty'))
+    expect(html).not.toContain(t('SetupGuide.findingSessions'))
+  })
+
+  it('keeps cached agents and history rows while a failed refresh is reported', () => {
+    const session: ExternalSession = {
+      agent: 'codex', sessionId: 'session-1', cwd: '/work', title: 'Curia notes', firstPrompt: 'notes',
+      startedAt: 1, updatedAt: 2, status: 'new', conversationId: null, problem: null, continuation: 'native'
+    }
+    const html = failedHome(environment(check('codex', 'ok'), check('claude', 'missing')), 'scan failed', [session])
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('aria-checked="true"')
+    expect(html).toContain(t('ConversationDraft.agentsRefreshFailed'))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('ConversationDraft.scanningAgents'))
+    expect(html).not.toContain('chat-draft-history-skeleton')
+    expect(html).toContain(session.title)
+    expect(html).not.toContain(t('ResumableSessions.loadFailed'))
+    expect(html).not.toContain(t('ResumableSessions.empty'))
+    expect(sendButton(html)).not.toContain('disabled=""')
+  })
+
+  it.each([['no error', null], ['an empty error', '']] as const)('stops scanning when the environment settled without a readable reason (%s)', (_label, error) => {
+    const html = failedHome(null, error)
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('ConversationDraft.agentsScanFailed'))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain(t('ConversationDraft.scanningAgents'))
+  })
+
+  it('keeps legacy-core agent choices when only an environment error is recorded', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: 'scan failed' })
+    const html = carriedDraft('codex')
+    expect(html).toContain('role="radiogroup"')
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('ConversationDraft.scanningAgents'))
     expect(sendButton(html)).not.toContain('disabled=""')
   })
 })

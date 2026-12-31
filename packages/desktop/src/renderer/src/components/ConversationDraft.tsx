@@ -14,7 +14,7 @@ import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldP
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents, useScannedAgents } from '../installed-agents'
-import { agentLabel } from '../labels'
+import { agentLabel, humanizeRpcError } from '../labels'
 import { agentEntries, antumiEntries, commandQuery } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
 import { cachedChatCatalog, useChatCatalog } from '../agent-models'
@@ -39,7 +39,7 @@ import { catalogKey, providerFor } from '../model-provider-choice'
 import { ModelsUnavailableNote } from './ModelsUnavailableNote'
 import { DraftModeSwitch } from './DraftModeSwitch'
 import { AgentAvatar } from './AgentAvatar'
-import { DraftHistorySessions } from './ResumableSessions'
+import { DraftHistorySessions, environmentScanState } from './ResumableSessions'
 
 type DraftPicks = Record<string, { model?: string; effort?: string }>
 
@@ -118,7 +118,7 @@ export function carryConversationDraft(saved: ReturnType<typeof composerDraft>, 
 
 // A new conversation while chats are the default: the agent and projects are picked on the page,
 // and the first message creates the conversation and starts the agent, so none is left empty.
-export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
+export function ConversationDraft({ home = false }: { home?: boolean }) {
   const sendKey = useShortcutLabel('send-message')
   const sendLabel = [t('ChatComposer.send'), sendKey].filter(Boolean).join(' · ')
   // The list is what a scan actually found: before it answers, say so instead of showing every
@@ -127,11 +127,20 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
   const scanned = useScannedAgents()
   const environment = useCore((s) => s.environment)
   const environmentError = useCore((s) => s.environmentError)
+  const environmentSettled = useCore((s) => s.environmentSettled)
   const coreRpc = useCore((s) => s.rpc)
   const scansAgents = coreRpc ? coreRpc.features.includes('environment') : true
-  const scanningAgents = scansAgents && environment === null && !environmentError
+  const scanState = environmentScanState(scansAgents, environment, environmentError, environmentSettled)
+  const scanningAgents = scanState === 'pending'
   const installed = scanningAgents ? [] : (scansAgents ? scanned : legacyInstalled)
   const recommendation = useRecommendation(installed)
+  // A failed scan keeps its error on screen while it is asked again: one request at a time.
+  const [retryingEnvironment, setRetryingEnvironment] = useState(false)
+  const retryEnvironment = async () => {
+    if (retryingEnvironment) return
+    setRetryingEnvironment(true)
+    try { await refreshEnvironment() } catch { /* the store reports the failure */ } finally { setRetryingEnvironment(false) }
+  }
   const from = useCore((s) => home ? null : s.conversationDraftFrom)
   const draftProfileId = useCore((state) => home ? null : state.draftProfileId)
   const profiles = useCore((state) => state.agentProfiles)
@@ -337,6 +346,11 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
       }
     } finally { finishComposerWork(work) }
   }
+  const environmentRetryButton = (
+    <button type="button" className="link-button" disabled={retryingEnvironment} onClick={() => void retryEnvironment()}>
+      {t(retryingEnvironment ? 'InstalledAgentsSettings.scanning' : 'InstalledAgentsSettings.scanAgain')}
+    </button>
+  )
   return (
     <section className="detail terminal-view conversation-view conversation-draft-page" aria-label={t('ConversationDraft.newConversation')}>
       {!profile && (
@@ -360,10 +374,10 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
               ) : null}
               {!profile && <div className="chat-draft-selection">
                 <h3 className="chat-draft-section-title">{t('AgentProfiles.engine')}</h3>
-                {scanningAgents ? <p className="chat-draft-agents-scanning muted" role="status">{t('ConversationDraft.scanningAgents')}</p>
-                : environmentError && environment === null ? <div className="chat-draft-agents-empty" role="alert">
-                  <span>{t('ConversationDraft.agentsScanFailed')}</span>
-                  <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>
+                {scanState === 'pending' ? <p className="chat-draft-agents-scanning muted" role="status">{t('ConversationDraft.scanningAgents')}</p>
+                : scanState === 'failed' ? <div className="chat-draft-agents-empty" role="alert">
+                  <span>{environmentError ? t('InstalledAgentsSettings.scanFailed', { reason: humanizeRpcError(environmentError) }) : t('ConversationDraft.agentsScanFailed')}</span>
+                  {environmentRetryButton}
                 </div>
                 : installed.length === 0 ? <div className="chat-draft-agents-empty" role="status">
                   <span>{t('ConversationDraft.noAgentsFound')}</span>
@@ -386,6 +400,10 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                     {!providerOf(kind) && recommendation?.agent === kind && <RecommendedMark recommendation={recommendation} />}
                   </button>
                 ))}
+                </div>}
+                {scanState === 'cached-failed' && <div className="chat-draft-agents-empty" role="status">
+                  <span>{t('ConversationDraft.agentsRefreshFailed')}</span>
+                  {environmentRetryButton}
                 </div>}
               </div>}
               {!profile && <DraftHistorySessions />}

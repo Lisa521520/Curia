@@ -10762,4 +10762,7 @@ export const MESSAGES = {
   "InstalledAgentsSettings.noAgentsFound": {"zh": "没有检测到可用的外部智能体。", "en": "No available external agents were found."},
   "TaskChat.chatHistoryLoadFailed": {"zh": "未能读取聊天记录。", "en": "Could not load chat history."},
   "TaskChat.memberConversationLoadFailed": {"zh": "未能读取成员会话。", "en": "Could not load the member conversation."},
+  "ConversationDraft.agentsRefreshFailed": {"zh": "未能刷新本机可用的智能体，当前显示上次的检测结果。", "en": "Could not refresh available agents on this computer. Showing the last check."},
+  "ResumableSessions.environmentFailed": {"zh": "未能检测本机可用的智能体，暂时无法判断哪些历史会话可继续。", "en": "Could not check this computer for available agents, so sessions available to continue can’t be determined yet."},
+  "ResumableSessions.environmentRefreshFailed": {"zh": "未能刷新本机可用的智能体，历史会话按上次的检测结果显示。", "en": "Could not refresh available agents on this computer. Sessions are shown using the last check."},
 } as const

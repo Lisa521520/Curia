@@ -2,13 +2,13 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExternalSession, RpcConnection } from '@antumi/protocol'
+import type { Environment, ExternalSession, RpcConnection } from '@antumi/protocol'
 import type { StateCreator } from 'zustand'
 import { useCore } from '../core-store'
 import { RESCAN_INTERVAL_MS, useExternalSessions } from '../external-sessions'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { DraftHistorySessions, HistorySessionsSettings } from './ResumableSessions'
+import { DraftHistorySessions, environmentScanState, HistorySessionsSettings } from './ResumableSessions'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -99,6 +99,114 @@ describe('history scan failure', () => {
     useExternalSessions.setState({ owner: rpc })
     const settled = renderToStaticMarkup(createElement(DraftHistorySessions))
     expect(settled).toContain(t('ResumableSessions.empty'))
+  })
+})
+
+describe('environment scan state', () => {
+  const cached: Environment = { checks: [{ tool: 'codex', status: 'ok', version: null, path: null, signedIn: true }], searchPath: [], checkedAt: 0 }
+
+  it('separates a pending scan from a failed one and keeps a cached environment usable', () => {
+    expect(environmentScanState(false, null, 'scan failed', true)).toBe('unsupported')
+    expect(environmentScanState(true, null, null, false)).toBe('pending')
+    expect(environmentScanState(true, null, 'scan failed', false)).toBe('failed')
+    expect(environmentScanState(true, null, null, true)).toBe('failed')
+    expect(environmentScanState(true, cached, null, false)).toBe('ready')
+    expect(environmentScanState(true, cached, 'scan failed', true)).toBe('cached-failed')
+  })
+})
+
+describe('environment scan failure', () => {
+  const cached: Environment = { checks: [{ tool: 'codex', status: 'ok', version: null, path: null, signedIn: true }], searchPath: [], checkedAt: 0 }
+  const environmentRpc = { ...rpc, features: ['session-import', 'environment'] } as unknown as RpcConnection
+  function settledEnvironment(environment: Environment | null, error: string | null, sessions: ExternalSession[] = [], environmentSettled = true): void {
+    useCore.setState({ rpc: environmentRpc, environment, environmentSettled, environmentError: error })
+    useExternalSessions.setState({ sessions, loading: false, failed: false, owner: environmentRpc, loadedAt: Date.now() }, true)
+  }
+
+  it('waits while the environment scan is pending, then reports a failure instead of an endless skeleton', () => {
+    settledEnvironment(null, null, [], false)
+    const pending = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(pending).toContain('chat-draft-history-skeleton')
+    expect(pending).not.toContain(t('ResumableSessions.environmentFailed'))
+    expect(pending).not.toContain(t('ResumableSessions.empty'))
+
+    useCore.setState({ environmentSettled: true, environmentError: 'scan failed' })
+    const failed = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(failed).not.toContain('chat-draft-history-skeleton')
+    expect(failed).toContain(t('ResumableSessions.environmentFailed'))
+    expect(failed).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(failed).not.toContain(t('ResumableSessions.empty'))
+    expect(failed).not.toContain(t('SetupGuide.findingSessions'))
+  })
+
+  it('reports the environment failure without waiting for the history read', () => {
+    useCore.setState({ rpc: environmentRpc, environment: null, environmentSettled: true, environmentError: 'scan failed' })
+    useExternalSessions.setState({ sessions: null, loading: false, failed: false }, true)
+    const draft = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(draft).toContain(t('ResumableSessions.environmentFailed'))
+    expect(draft).not.toContain('chat-draft-history-skeleton')
+    expect(draft).not.toContain(t('ResumableSessions.empty'))
+
+    useCore.setState({ settingsOpen: true })
+    const settings = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(settings).toContain(t('ResumableSessions.environmentFailed'))
+    expect(settings).not.toContain(t('SetupGuide.findingSessions'))
+    expect(settings).not.toContain(t('ResumableSessions.empty'))
+  })
+
+  it('does not call history empty or list sessions it cannot judge when the environment scan failed', () => {
+    settledEnvironment(null, 'scan failed', [session])
+    useCore.setState({ settingsOpen: true })
+    const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(page).toContain(t('ResumableSessions.environmentFailed'))
+    expect(page).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(page).not.toContain(t('ResumableSessions.empty'))
+    expect(page).not.toContain(t('SetupGuide.findingSessions'))
+    expect(page).not.toContain(session.title)
+  })
+
+  it('reports a failure when the scan settled without a result', () => {
+    settledEnvironment(null, null)
+    const draft = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(draft).toContain(t('ResumableSessions.environmentFailed'))
+    expect(draft).not.toContain('chat-draft-history-skeleton')
+    expect(draft).not.toContain(t('ResumableSessions.empty'))
+
+    useCore.setState({ settingsOpen: true })
+    const settings = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(settings).toContain(t('ResumableSessions.environmentFailed'))
+    expect(settings).not.toContain(t('ResumableSessions.empty'))
+  })
+
+  it('keeps cached history rows in settings and reports a failed refresh', () => {
+    settledEnvironment(cached, 'scan failed', [session])
+    useCore.setState({ settingsOpen: true })
+    const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(page).toContain(session.title)
+    expect(page).toContain(t('ResumableSessions.environmentRefreshFailed'))
+    expect(page).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(page).not.toContain(t('ResumableSessions.loadFailed'))
+    expect(page).not.toContain(t('ResumableSessions.empty'))
+  })
+
+  it('reports a failed refresh beside an empty cached history in settings', () => {
+    settledEnvironment({ checks: [{ tool: 'codex', status: 'missing', version: null, path: null, signedIn: null }], searchPath: [], checkedAt: 0 }, 'scan failed', [session])
+    useCore.setState({ settingsOpen: true })
+    const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(page).toContain(t('ResumableSessions.environmentRefreshFailed'))
+    expect(page).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(page).toContain(t('ResumableSessions.empty'))
+    expect(page).not.toContain(t('ResumableSessions.loadFailed'))
+    expect(page).not.toContain(session.title)
+  })
+
+  it('keeps cached history rows in the draft history when a refresh fails', () => {
+    settledEnvironment(cached, 'scan failed', [session])
+    const page = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(page).toContain(session.title)
+    expect(page).not.toContain('chat-draft-history-skeleton')
+    expect(page).not.toContain(t('ResumableSessions.loadFailed'))
+    expect(page).not.toContain(t('ResumableSessions.empty'))
   })
 })
 

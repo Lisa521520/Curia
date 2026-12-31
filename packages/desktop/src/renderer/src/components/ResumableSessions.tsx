@@ -1,10 +1,10 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useState, type CSSProperties } from 'react'
-import type { AgentKind, ExternalSession } from '@antumi/protocol'
+import type { AgentKind, Environment, ExternalSession } from '@antumi/protocol'
 import { getLocale, t } from '../i18n'
 import { agentLabel, agoText } from '../labels'
 import { externalSessionsScanDue, loadExternalSessions, resumeSession, useExternalSessions } from '../external-sessions'
-import { useCore } from '../core-store'
+import { refreshEnvironment, useCore } from '../core-store'
 import { usePreferences } from '../preferences'
 import { useProviderProbes } from '../provider-probes'
 import { canResume, RESUMABLE_SHOWN, resumableSessions } from '../resumable-sessions'
@@ -12,6 +12,16 @@ import { AgentIcon, ChevronDownIcon } from './icons'
 import { projectName } from './ProjectPicker'
 import { Popover } from './Popover'
 import './resumable-sessions.css'
+
+// What this connection's environment scan means to the page: until it settles no readiness is known,
+// a failed scan is an answer of its own, and a cached environment stays usable while a failed
+// refresh is reported beside it.
+export type EnvironmentScanState = 'unsupported' | 'pending' | 'failed' | 'cached-failed' | 'ready'
+export function environmentScanState(scansEnvironment: boolean, environment: Environment | null, environmentError: string | null, environmentSettled: boolean): EnvironmentScanState {
+  if (!scansEnvironment) return 'unsupported'
+  if (environment !== null) return environmentError !== null ? 'cached-failed' : 'ready'
+  return environmentError !== null || environmentSettled ? 'failed' : 'pending'
+}
 
 export function resumableSummary(count: number, agents: readonly AgentKind[]): string {
   const labels = agents.map((agent) => agentLabel(agent))
@@ -52,6 +62,8 @@ export function ResumableSessionList({ sessions, onResumed }: { sessions: readon
 // `wanted` says the view is on screen; only then does an overdue read start.
 export function useResumableSessions(wanted = true) {
   const environment = useCore((state) => state.environment)
+  const environmentError = useCore((state) => state.environmentError)
+  const environmentSettled = useCore((state) => state.environmentSettled)
   const providers = useCore((state) => state.modelProviders)
   const rpc = useCore((state) => state.rpc)
   const disabled = usePreferences((state) => state.disabledAgents)
@@ -82,12 +94,34 @@ export function useResumableSessions(wanted = true) {
   // an empty result empty.
   const settled = Boolean(rpc && owner === rpc && !loading && !failed) && !awaitingScan
   const history = resumableSessions(sessions ?? [], (agent) => canResume(agent, environment, disabled, providers, probes))
-  return { sessions, loading, failed, history, environment, settled }
+  // The scan state belongs to the connection that is reading history; a core without environment
+  // scanning keeps the old readiness behavior.
+  const environmentState = environmentScanState(rpc ? rpc.features.includes('environment') : true, environment, environmentError, environmentSettled)
+  return { sessions, loading, failed, history, settled, environmentState }
 }
 
 // A scan that failed offered no sessions, not an empty machine: say so and let the user ask again.
 function HistoryLoadFailed({ className }: { className?: string }) {
   return <p className={className} role="status">{t('ResumableSessions.loadFailed')} <button type="button" className="link-button" onClick={() => void loadExternalSessions()}>{t('Common.retry')}</button></p>
+}
+
+// Readiness cannot be judged without an environment scan, or is based on a cached environment whose
+// refresh failed: say so beside whatever is still shown and offer a new check where the page allows.
+function EnvironmentRetryNote({ className, message }: { className?: string; message: string }) {
+  const [retrying, setRetrying] = useState(false)
+  const retry = async () => {
+    if (retrying) return
+    setRetrying(true)
+    try { await refreshEnvironment() } catch { /* the store reports the failure */ } finally { setRetrying(false) }
+  }
+  return (
+    <p className={className} role="status">
+      {message}{' '}
+      <button type="button" className="link-button" disabled={retrying} onClick={() => void retry()}>
+        {t(retrying ? 'InstalledAgentsSettings.scanning' : 'InstalledAgentsSettings.scanAgain')}
+      </button>
+    </p>
+  )
 }
 
 // A history row as the rest of Curia lists one: a menu item, the whole row is the action.
@@ -128,12 +162,11 @@ function DraftHistorySkeleton() {
 // chats sit flat on the page meanwhile, in the same row style as the sidebar.
 export function DraftHistorySessions() {
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, failed, history, environment, settled } = useResumableSessions(connected)
-  const coreRpc = useCore((state) => state.rpc)
-  const scansEnvironment = coreRpc ? coreRpc.features.includes('environment') : true
+  const { sessions, loading, failed, history, settled, environmentState } = useResumableSessions(connected)
   // Still looking (this connection has not settled its scan yet, or the agent scan has not answered):
   // cached rows stay visible, but without rows we show the history skeleton instead of "none".
-  const pendingScan = connected && (loading || !settled || (scansEnvironment && environment === null))
+  // A failed agent scan is settled: it is reported below rather than waited on.
+  const pendingScan = connected && (loading || !settled || environmentState === 'pending')
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -180,11 +213,13 @@ export function DraftHistorySessions() {
           </>
         : failed && !loading
           ? <HistoryLoadFailed className="chat-draft-history-note muted" />
-          : pendingScan
-            ? <DraftHistorySkeleton />
-          : sessions !== null && !pendingScan
-            ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
-            : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
+          : environmentState === 'failed'
+            ? <EnvironmentRetryNote className="chat-draft-history-note muted" message={t('ResumableSessions.environmentFailed')} />
+            : pendingScan
+              ? <DraftHistorySkeleton />
+              : sessions !== null && !pendingScan
+                ? <p className="chat-draft-history-note muted" role="status">{t('ResumableSessions.empty')}</p>
+                : <p className="chat-draft-history-note muted" role="status">{t('SetupGuide.findingSessions')}</p>}
     </section>
   )
 }
@@ -192,14 +227,17 @@ export function DraftHistorySessions() {
 export function HistorySessionsSettings() {
   const open = useCore((state) => state.settingsOpen)
   const connected = useCore((state) => state.connection === 'connected')
-  const { sessions, loading, failed, history, settled } = useResumableSessions(open && connected)
+  const { sessions, loading, failed, history, settled, environmentState } = useResumableSessions(open && connected)
+  const environmentPending = open && connected && environmentState === 'pending'
+  const environmentUnavailable = open && connected && environmentState === 'failed'
+  const environmentRefreshFailed = open && connected && environmentState === 'cached-failed'
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const matches = history.all.filter((session) => [
     session.title, session.firstPrompt, session.cwd, projectName(session.cwd), agentLabel(session.agent)
   ].some((value) => value.toLowerCase().includes(search)))
   return (
-    <div className="history-sessions-settings" aria-busy={loading || undefined}>
+    <div className="history-sessions-settings" aria-busy={loading || environmentPending || undefined}>
       <div className="history-sessions-toolbar">
         <input type="search" className="input" value={query} placeholder={t('ResumableSessions.search')}
           aria-label={t('ResumableSessions.search')} onChange={(event) => setQuery(event.target.value)} />
@@ -207,11 +245,19 @@ export function HistorySessionsSettings() {
       {history.count === 0
         ? failed && !loading
           ? <HistoryLoadFailed />
-          : (loading || sessions === null || (open && connected && !settled))
-            ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'ResumableSessions.disconnected')}</p>
-            : <p role="status">{t('ResumableSessions.empty')}</p>
+          : environmentUnavailable
+            ? <EnvironmentRetryNote message={t('ResumableSessions.environmentFailed')} />
+            : (loading || sessions === null || (open && connected && !settled) || environmentPending)
+              ? <p role="status">{t(connected ? 'SetupGuide.findingSessions' : 'ResumableSessions.disconnected')}</p>
+              : environmentRefreshFailed
+                ? <>
+                    <EnvironmentRetryNote message={t('ResumableSessions.environmentRefreshFailed')} />
+                    <p role="status">{t('ResumableSessions.empty')}</p>
+                  </>
+                : <p role="status">{t('ResumableSessions.empty')}</p>
         : <>
           {failed && !loading && <HistoryLoadFailed />}
+          {environmentRefreshFailed && <EnvironmentRetryNote message={t('ResumableSessions.environmentRefreshFailed')} />}
           {matches.length === 0
             ? <p role="status">{t('ResumableSessions.noMatches')}</p>
             : <>
