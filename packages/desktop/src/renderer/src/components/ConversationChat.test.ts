@@ -294,6 +294,36 @@ describe('long-chat edit reveals', () => {
   })
 })
 
+describe('chat history loading', () => {
+  it('leaves the history empty with the composer in place before the skeleton is due', () => {
+    useChat.setState({}, true)
+    const html = render()
+    expect(html).toContain('class="chat-list"')
+    expect(html).toContain('class="chat-dock"')
+    expect(html).not.toContain('chat-skeleton')
+    expect(html).not.toContain('data-reveal')
+  })
+
+  it('paints a page that is already loaded at once, with no skeleton or reveal', () => {
+    const html = render()
+    expect(html).toContain('继续排查')
+    expect(html).not.toContain('chat-skeleton')
+    expect(html).not.toContain('data-reveal')
+  })
+
+  it('does not show the skeleton while the conversation is still being prepared', () => {
+    useChat.setState({}, true)
+    const html = render({ ...conversation, preparing: { step: 'issue', error: null } })
+    expect(html).not.toContain('chat-skeleton')
+  })
+
+  it('does not show the skeleton for a first message already in flight', () => {
+    useChat.setState({}, true)
+    useInitialMessages.setState({ [conversation.id]: { ref: 'pending', text: '首条消息', at: 1, images: [], phase: 'starting', error: null } }, true)
+    expect(render()).not.toContain('chat-skeleton')
+  })
+})
+
 describe('older history loading', () => {
   const control = (state: OlderLoadState) => renderToStaticMarkup(createElement(OlderHistoryControl, { state, onLoad: () => {} }))
 

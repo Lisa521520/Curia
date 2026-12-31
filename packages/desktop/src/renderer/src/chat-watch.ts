@@ -1,11 +1,55 @@
 import { useEffect } from 'react'
 import type { ChatItem, RpcConnection } from '@antumi/protocol'
-import { dropChat, receiveChatItems, setChatPage, useChat } from './chat-state'
+import { dropChat, flushChatDeltas, receiveChatItems, setChatPage, useChat, type ChatPage } from './chat-state'
 import { useCore } from './core-store'
 
 const NO_ITEMS: readonly ChatItem[] = []
 
 type Connection = Pick<RpcConnection, 'call'>
+
+// Recently released chats, so coming back to one paints what it last held before its watch
+// answers. A snapshot only belongs to the connection it was read on, and is skipped once the chat
+// could have been rewritten while away (see restoreSnapshot).
+export const CHAT_SNAPSHOT_LIMIT = 6
+type Snapshot = { page: ChatPage; rpc: Connection; updatedAt: number }
+const snapshots = new Map<string, Snapshot>()
+let snapshotRpc: Connection | null = useCore.getState().rpc
+useCore.subscribe((state) => {
+  if (state.rpc === snapshotRpc) return
+  snapshotRpc = state.rpc
+  snapshots.clear()
+})
+
+function rememberSnapshot(id: string, rpc: Connection | null): void {
+  if (!rpc) return
+  const conversation = useCore.getState().conversations[id]
+  if (!conversation) return
+  // Text still waiting to be flushed would be left out of a snapshot taken straight from the store.
+  flushChatDeltas()
+  const page = useChat.getState()[id]
+  if (!page) return
+  snapshots.delete(id)
+  snapshots.set(id, { page: { items: [...page.items], before: page.before }, rpc, updatedAt: conversation.updatedAt })
+  for (const oldest of snapshots.keys()) {
+    if (snapshots.size <= CHAT_SNAPSHOT_LIMIT) break
+    snapshots.delete(oldest)
+  }
+}
+
+function restoreSnapshot(id: string): void {
+  const snapshot = snapshots.get(id)
+  if (!snapshot) return
+  snapshots.delete(id)
+  const state = useCore.getState()
+  if (state.rpc !== snapshot.rpc) return
+  const conversation = state.conversations[id]
+  if (!conversation) return
+  // Only a chat that is still running can be counted on to have only gained items since; an idle
+  // one whose summary moved may have been rewound or redone elsewhere, which merging cannot undo.
+  const active = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
+  if (!active && conversation.updatedAt !== snapshot.updatedAt) return
+  setChatPage(id, snapshot.page)
+}
 
 // A chat held while any view shows it. The hold follows core rather than one connection: a
 // reconnect watches the chat again on the new connection, keeping the loaded page until the new
@@ -61,6 +105,7 @@ export function holdChat(id: string): () => void {
   if (!found) {
     found = createHeld(id)
     held.set(id, found)
+    restoreSnapshot(id)
     followCore(id, found)
   }
   const entry = found
@@ -77,6 +122,7 @@ export function holdChat(id: string): () => void {
     entry.request++
     const rpc = entry.rpc
     entry.rpc = null
+    rememberSnapshot(id, rpc)
     dropChat(id)
     if (rpc) void rpc.call('conversations.unwatchChat', { id }).catch(() => {})
   }

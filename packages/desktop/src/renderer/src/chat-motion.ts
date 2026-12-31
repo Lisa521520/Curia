@@ -1,5 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motionSettleMs } from './motion'
 
 // How long a "just finished" mark stays, long enough for its animation to play out.
 const FINISHED_MS = 1200
@@ -69,4 +70,83 @@ export function useFreshEntries(scope: string, keys: readonly string[], ready: b
     return () => clearTimeout(timer)
   })
   return entering
+}
+
+// A chat whose history is still being read shows no skeleton until the wait is long enough to
+// notice; once shown, it stays for at least one beat so an answer that lands just after the delay
+// does not flash it, and the content it gives way to enters with the chat's ordinary motion.
+export const CHAT_SKELETON_DELAY_MS = 150
+export const CHAT_SKELETON_MIN_SHOWN_MS = 300
+
+export type ChatSkeletonTiming =
+  | { phase: 'idle' }
+  | { phase: 'waiting'; since: number }
+  | { phase: 'shown'; since: number; ready: boolean }
+  | { phase: 'entering'; until: number }
+
+export type ChatSkeletonEvent =
+  | { kind: 'pending'; at: number }
+  | { kind: 'ready'; at: number }
+  | { kind: 'timer'; at: number }
+
+export const CHAT_SKELETON_IDLE: ChatSkeletonTiming = { phase: 'idle' }
+
+// Advance the skeleton timing for a history that became pending (`pending`), whose content is now
+// ready (`ready`), or whose next deadline passed (`timer`). `timer` fires at or after the deadline
+// `chatSkeletonDeadline` gave; `enterMs` is how long the content entrance runs, during which the
+// component keeps the reveal mark.
+export function chatSkeletonStep(timing: ChatSkeletonTiming, event: ChatSkeletonEvent, enterMs = 0): ChatSkeletonTiming {
+  if (event.kind === 'pending') {
+    if (timing.phase === 'waiting') return timing
+    if (timing.phase === 'shown') return timing.ready ? { ...timing, ready: false } : timing
+    return { phase: 'waiting', since: event.at }
+  }
+  if (event.kind === 'ready') {
+    if (timing.phase === 'waiting') return CHAT_SKELETON_IDLE
+    if (timing.phase !== 'shown') return timing
+    return event.at - timing.since >= CHAT_SKELETON_MIN_SHOWN_MS
+      ? { phase: 'entering', until: event.at + enterMs }
+      : { ...timing, ready: true }
+  }
+  if (timing.phase === 'waiting') {
+    return event.at - timing.since >= CHAT_SKELETON_DELAY_MS ? { phase: 'shown', since: event.at, ready: false } : timing
+  }
+  if (timing.phase === 'shown') {
+    return timing.ready && event.at - timing.since >= CHAT_SKELETON_MIN_SHOWN_MS ? { phase: 'entering', until: event.at + enterMs } : timing
+  }
+  if (timing.phase === 'entering') return event.at >= timing.until ? CHAT_SKELETON_IDLE : timing
+  return timing
+}
+
+// When the timing next changes on its own, or null while it waits for pending to settle.
+export function chatSkeletonDeadline(timing: ChatSkeletonTiming): number | null {
+  if (timing.phase === 'waiting') return timing.since + CHAT_SKELETON_DELAY_MS
+  if (timing.phase === 'shown') return timing.ready ? timing.since + CHAT_SKELETON_MIN_SHOWN_MS : null
+  if (timing.phase === 'entering') return timing.until
+  return null
+}
+
+// `loading` is true while the chat's watch has not answered yet. A quick answer never shows the
+// skeleton; one that arrives after it showed waits out the minimum before the content enters.
+export function useChatSkeleton(loading: boolean): { skeleton: boolean; reveal: boolean } {
+  const [timing, setTiming] = useState<ChatSkeletonTiming>(() => (loading ? { phase: 'waiting', since: Date.now() } : CHAT_SKELETON_IDLE))
+  const wasLoading = useRef(loading)
+  useEffect(() => {
+    if (wasLoading.current === loading) return
+    wasLoading.current = loading
+    const at = Date.now()
+    const enterMs = motionSettleMs('enter')
+    setTiming((current) => chatSkeletonStep(current, loading ? { kind: 'pending', at } : { kind: 'ready', at }, enterMs))
+  }, [loading])
+  useEffect(() => {
+    const deadline = chatSkeletonDeadline(timing)
+    if (deadline === null) return
+    const timer = setTimeout(() => {
+      const at = Math.max(Date.now(), deadline)
+      const enterMs = motionSettleMs('enter')
+      setTiming((current) => chatSkeletonStep(current, { kind: 'timer', at }, enterMs))
+    }, Math.max(0, deadline - Date.now()))
+    return () => clearTimeout(timer)
+  }, [timing])
+  return { skeleton: timing.phase === 'shown', reveal: timing.phase === 'entering' }
 }

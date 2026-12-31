@@ -8459,9 +8459,12 @@ div.inspector-empty > p { margin: 0 0 8px; }
   display: flex;
   flex-direction: column;
   gap: 8px;
-  /* A local read can finish before the eye registers a loading state; wait a moment first. */
+  /* Other delayed skeletons built on these rows keep the short wait; the chat history's own wait
+     lives in chat-motion, which mounts it only once it is due. */
   animation: loading-reveal var(--motion-enter) var(--motion-ease-out) 150ms both;
 }
+/* A chat history skeleton is already past its wait when it mounts, so it begins fading in at once. */
+.chat-list > .chat-skeleton { animation-delay: 0ms; }
 .chat-skeleton-row {
   height: 12px;
   border-radius: 6px;

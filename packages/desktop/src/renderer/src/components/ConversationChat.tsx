@@ -54,7 +54,7 @@ import { ChatPreviewCard, ChatPreviewRun } from './ChatPreviewCard'
 import { SelectionComment } from './SelectionComment'
 import { effortLabel } from './ChatOptionsBar'
 import { useChatTypeface } from '../chat-typeface'
-import { useFreshEntries, useJustFinished } from '../chat-motion'
+import { useChatSkeleton, useFreshEntries, useJustFinished } from '../chat-motion'
 import { motionScrollBehavior, motionSettleMs } from '../motion'
 import './message-motion.css'
 import { acknowledgeInitialMessage, discardFailedInitialMessage, forgetInitialMessage, releaseInitialMessage, sendInitialMessage, useInitialMessages, type InitialMessage } from '../initial-messages'
@@ -909,6 +909,9 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const editingReply = useMessageEdit(id)
   const rpc = useCore((s) => s.rpc)
   const page = useChat((s) => s[id])
+  // Only a history that is really still on its way waits behind the skeleton; a cached page, a
+  // first message in flight or a prepared chat shows at once.
+  const { skeleton: showingSkeleton, reveal: revealing } = useChatSkeleton(page === undefined && !initialMessage && deliveries.length === 0 && !conversation.preparing)
   const [stages, setStages] = useState<ConversationStage[]>([])
   const list = useRef<HTMLDivElement>(null)
   // Programmatic reveals must measure/scroll the final layout, even while the user normally animates it.
@@ -1396,6 +1399,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       <div
         className="chat-list"
         ref={list}
+        data-reveal={revealing || undefined}
         onContextMenu={contextMenu.onContextMenu}
         onKeyDown={contextMenu.onKeyDown}
         onKeyDownCapture={(event) => {
@@ -1413,41 +1417,44 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
         }}
         onScroll={(event) => setAway(follow.current.observe(event.currentTarget, find.open) > AWAY_SLACK)}
       >
-        {page?.before && <OlderHistoryControl state={olderLoad} onLoad={() => void loadEarlier()} />}
-        {!page && !initialMessage && deliveries.length === 0 && !conversation.preparing && <ChatSkeleton />}
-        {blockWindow.enabled || forceBlock !== null ? (
-          <div className="chat-blocks">
-            {blockWindow.start > 0 && <div aria-hidden="true" style={{ height: blockWindow.offsets[blockWindow.start] }} />}
-            {blocks.slice(blockWindow.start, blockWindow.end).map((block, at) => (
-              <div key={block.key} ref={blockWindow.measure(blockWindow.start + at)} style={{ display: 'flow-root' }}>{renderBlock(block, blockWindow.start + at)}</div>
-            ))}
-            {blockWindow.end < blocks.length && <div aria-hidden="true" style={{ height: Math.max(0, blockWindow.total - (blockWindow.offsets[blockWindow.end] ?? 0)) }} />}
-          </div>
-        ) : blocks.map((block, index) => renderBlock(block, index))}
-        {initialMessage && !items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}` && item.delivery === 'submitted') && (
-          <InitialMessageEntry id={id} agent={conversation.agent} message={initialMessage} inHistory={items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}`)} />
-        )}
-        {(turn === 'running' || turn === 'awaiting') && (
-          <ChatWorking
-            phase={running.phase}
-            tokens={state?.turnUsage?.output ?? null}
-            background={running.background}
-            since={since}
-            onReveal={revealTool}
-          />
-        )}
-        {away && (
-          <button
-            type="button"
-            className="chat-latest"
-            onClick={() => {
-              follow.current.resume()
-              if (list.current) list.current.scrollTop = list.current.scrollHeight
-            }}
-          >{tr('ConversationChat.jumpToLatest', { value1: <ArrowDownIcon /> })}</button>
+        {showingSkeleton ? <ChatSkeleton /> : (
+          <>
+            {page?.before && <OlderHistoryControl state={olderLoad} onLoad={() => void loadEarlier()} />}
+            {blockWindow.enabled || forceBlock !== null ? (
+              <div className="chat-blocks">
+                {blockWindow.start > 0 && <div aria-hidden="true" style={{ height: blockWindow.offsets[blockWindow.start] }} />}
+                {blocks.slice(blockWindow.start, blockWindow.end).map((block, at) => (
+                  <div key={block.key} ref={blockWindow.measure(blockWindow.start + at)} style={{ display: 'flow-root' }}>{renderBlock(block, blockWindow.start + at)}</div>
+                ))}
+                {blockWindow.end < blocks.length && <div aria-hidden="true" style={{ height: Math.max(0, blockWindow.total - (blockWindow.offsets[blockWindow.end] ?? 0)) }} />}
+              </div>
+            ) : blocks.map((block, index) => renderBlock(block, index))}
+            {initialMessage && !items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}` && item.delivery === 'submitted') && (
+              <InitialMessageEntry id={id} agent={conversation.agent} message={initialMessage} inHistory={items.some((item) => item.kind === 'user' && item.id === `u:${initialMessage.ref}`)} />
+            )}
+            {(turn === 'running' || turn === 'awaiting') && (
+              <ChatWorking
+                phase={running.phase}
+                tokens={state?.turnUsage?.output ?? null}
+                background={running.background}
+                since={since}
+                onReveal={revealTool}
+              />
+            )}
+            {away && (
+              <button
+                type="button"
+                className="chat-latest"
+                onClick={() => {
+                  follow.current.resume()
+                  if (list.current) list.current.scrollTop = list.current.scrollHeight
+                }}
+              >{tr('ConversationChat.jumpToLatest', { value1: <ArrowDownIcon /> })}</button>
+            )}
+          </>
         )}
       </div>
-      <ConversationRail conversationId={id} list={list} turns={railTurns} onJump={jumpTo} hidden={variant === 'compact' || find.searching || find.open} />
+      <ConversationRail conversationId={id} list={list} turns={railTurns} onJump={jumpTo} hidden={showingSkeleton || variant === 'compact' || find.searching || find.open} />
       <ProjectRunNotice conversationId={conversation.id} />
       <ChatDock compact={variant === 'compact'} conversation={conversation} state={state} pending={pending} tools={tools} finishedCalls={finishedCalls} onPrevious={previous} sent={sent} historyItems={actualItems} historyBefore={page?.before ?? null} readHistoryPage={readHistoryPage} onJump={jumpHistorical} onSendNow={followSentMessage} waiting={<DelegationRequests conversation={conversation} />} />
       {variant !== 'compact' && conversation.archivedAt == null && !editingReply && <SelectionComment

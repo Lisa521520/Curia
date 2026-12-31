@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { createRpcClient, type ChatItem, type RpcConnection } from '@antumi/protocol'
+import { createRpcClient, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
-import { prependChatPage, useChat } from './chat-state'
-import { holdChat } from './chat-watch'
+import { prependChatPage, receiveChatDelta, useChat } from './chat-state'
+import { CHAT_SNAPSHOT_LIMIT, holdChat } from './chat-watch'
 
 type Page = { items: ChatItem[]; before: string | null }
 
@@ -36,6 +36,11 @@ function fakeRpc() {
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 const message = (id: string, text: string, stageId = 'first'): ChatItem => ({ kind: 'user', id, stageId, revision: 0, at: 1, text, images: [] })
+const reply = (id: string, text: string): ChatItem => ({ kind: 'assistant', id, stageId: 'first', revision: 0, at: 1, text, streaming: true })
+const conversation = (id: string, updates: Partial<Conversation> = {}): Conversation => ({
+  id, title: id, titleLocked: false, agent: 'claude', workspacePath: '/repo', projectPaths: [], managedWorkspace: false,
+  sessionId: null, createdAt: 0, updatedAt: 0, ...updates
+})
 
 // A hold made by a test is released after it, whether or not the test reached its own release.
 const releases: (() => void)[] = []
@@ -46,13 +51,13 @@ function hold(id: string): () => void {
 }
 
 beforeEach(() => {
-  useCore.setState({ rpc: null })
+  useCore.setState({ rpc: null, conversations: {} })
   useChat.setState({}, true)
 })
 
 afterEach(() => {
   for (const release of releases.splice(0)) release()
-  useCore.setState({ rpc: null })
+  useCore.setState({ rpc: null, conversations: {} })
   useChat.setState({}, true)
 })
 
@@ -253,5 +258,118 @@ describe('holding a chat', () => {
     after.answer(0, { items: [message('a', 'new')], before: 'older' })
     await settled()
     expect(useChat.getState().c11).toEqual({ items: [message('a', 'new')], before: 'older' })
+  })
+})
+
+describe('recent chat snapshots', () => {
+  it('paints the last page on return while the new watch is out, then merges the fresh page', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection, conversations: { c1: conversation('c1') } })
+    const first = hold('c1')
+    rpc.answer(0, { items: [message('a', 'first'), message('b', 'second')], before: 'older' })
+    await settled()
+    prependChatPage('c1', { items: [message('old', 'older page', 's0')], before: 's0' })
+
+    first()
+    const second = hold('c1')
+    expect(rpc.watches).toHaveLength(2)
+    expect(useChat.getState().c1).toEqual({
+      items: [message('old', 'older page', 's0'), message('a', 'first'), message('b', 'second')],
+      before: 's0'
+    })
+
+    rpc.answer(1, { items: [message('a', 'first'), message('b', 'second, revised'), message('c', 'third')], before: 'older' })
+    await settled()
+    expect(useChat.getState().c1).toEqual({
+      items: [message('old', 'older page', 's0'), message('a', 'first'), message('b', 'second, revised'), message('c', 'third')],
+      before: 's0'
+    })
+    second()
+  })
+
+  it('does not bring a snapshot across a reconnect to another core', async () => {
+    const before = fakeRpc()
+    const after = fakeRpc()
+    useCore.setState({ rpc: before.connection, conversations: { c2: conversation('c2') } })
+    const first = hold('c2')
+    before.answer(0, { items: [message('a', 'from the old core')], before: null })
+    await settled()
+    first()
+
+    useCore.setState({ rpc: after.connection })
+    const second = hold('c2')
+    expect(useChat.getState().c2).toBeUndefined()
+    after.answer(0, { items: [message('a', 'from the new core')], before: null })
+    await settled()
+    expect(useChat.getState().c2).toEqual({ items: [message('a', 'from the new core')], before: null })
+    second()
+  })
+
+  it('leaves an idle chat\'s snapshot behind when its summary moved while away', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection, conversations: { c3: conversation('c3', { updatedAt: 10 }) } })
+    const first = hold('c3')
+    rpc.answer(0, { items: [message('a', 'before rewind'), message('b', 'rewound')], before: null })
+    await settled()
+    first()
+    useCore.setState({ conversations: { c3: conversation('c3', { updatedAt: 11 }) } })
+
+    const second = hold('c3')
+    expect(useChat.getState().c3).toBeUndefined()
+    rpc.answer(1, { items: [message('a', 'before rewind'), message('b', 'kept')], before: null })
+    await settled()
+    expect(useChat.getState().c3).toEqual({ items: [message('a', 'before rewind'), message('b', 'kept')], before: null })
+    second()
+  })
+
+  it('keeps the snapshot for a running chat whose summary moved while away', async () => {
+    const rpc = fakeRpc()
+    const running = (updatedAt: number): Conversation => conversation('c4', { updatedAt, chat: { turn: 'running' } })
+    useCore.setState({ rpc: rpc.connection, conversations: { c4: running(10) } })
+    const first = hold('c4')
+    rpc.answer(0, { items: [message('a', 'first')], before: null })
+    await settled()
+    first()
+    useCore.setState({ conversations: { c4: running(11) } })
+
+    const second = hold('c4')
+    expect(useChat.getState().c4).toEqual({ items: [message('a', 'first')], before: null })
+    rpc.answer(1, { items: [message('a', 'first'), message('b', 'streamed while away')], before: null })
+    await settled()
+    expect(useChat.getState().c4).toEqual({ items: [message('a', 'first'), message('b', 'streamed while away')], before: null })
+    second()
+  })
+
+  it('keeps snapshots only for the most recently left chats', async () => {
+    const rpc = fakeRpc()
+    const ids = Array.from({ length: CHAT_SNAPSHOT_LIMIT + 1 }, (_, index) => `s${index + 1}`)
+    useCore.setState({ rpc: rpc.connection, conversations: Object.fromEntries(ids.map((id) => [id, conversation(id)])) })
+    for (const [at, id] of ids.entries()) {
+      const release = hold(id)
+      rpc.answer(at, { items: [message('m', id)], before: null })
+      await settled()
+      release()
+    }
+
+    const oldest = hold(ids[0]!)
+    expect(useChat.getState()[ids[0]!]).toBeUndefined()
+    oldest()
+    const recent = hold(ids[1]!)
+    expect(useChat.getState()[ids[1]!]).toEqual({ items: [message('m', ids[1]!)], before: null })
+    recent()
+  })
+
+  it('takes streamed text still waiting to flush into the snapshot', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection, conversations: { c5: conversation('c5') } })
+    const first = hold('c5')
+    rpc.answer(0, { items: [message('a', 'hi'), reply('r', 'half')], before: null })
+    await settled()
+    receiveChatDelta('c5', 'first', 'r', ' a reply')
+    first()
+
+    const second = hold('c5')
+    expect(useChat.getState().c5?.items.at(-1)).toMatchObject({ kind: 'assistant', text: 'half a reply' })
+    second()
   })
 })
