@@ -10771,4 +10771,5 @@ export const MESSAGES = {
   "MobileSettings.loadFailed": {"zh": "未能读取手机连接状态：{reason}", "en": "Could not read phone connection status: {reason}"},
   "ChatMentionMenu.loadFailed": {"zh": "未能加载，请重试。", "en": "Couldn’t load. Try again."},
   "Squads.draftConflict": {"zh": "团队已在其他窗口或设备上更新。保存已暂停，重新加载会丢弃你未保存的修改。", "en": "This team was updated elsewhere. Saving is paused; reloading discards your unsaved changes."},
+  "SettingsPage.closeBehaviorSaveFailed": {"zh": "修改关闭窗口时的行为失败，请重试。", "en": "Could not change what happens when the window closes. Try again."},
 } as const

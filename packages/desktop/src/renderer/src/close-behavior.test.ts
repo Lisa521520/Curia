@@ -99,12 +99,12 @@ describe('close behavior store', () => {
     await flushMicrotasks()
     expect(readState()).toBe('<div>true|ask</div>')
 
-    await mod.updateCloseBehavior('quit')
+    await expect(mod.updateCloseBehavior('quit')).resolves.toEqual({ ok: true })
     expect(bridge.setCloseBehavior).toHaveBeenCalledWith('quit')
     expect(readState()).toBe('<div>true|quit</div>')
 
     bridge.setCloseBehavior.mockResolvedValueOnce({ supported: false, behavior: DEFAULT_CLOSE_BEHAVIOR })
-    await mod.updateCloseBehavior('tray')
+    await expect(mod.updateCloseBehavior('tray')).resolves.toEqual({ ok: false, error: 'failed' })
     expect(readState()).toBe('<div>true|quit</div>')
   })
 
@@ -216,8 +216,109 @@ describe('close behavior store', () => {
     await flushMicrotasks()
     expect(readState()).toBe(`<div>false|${DEFAULT_CLOSE_BEHAVIOR}</div>`)
 
-    await mod.updateCloseBehavior('quit')
+    await expect(mod.updateCloseBehavior('quit')).resolves.toEqual({ ok: false, error: 'unsupported' })
     expect(bridge.setCloseBehavior).not.toHaveBeenCalled()
     expect(readState()).toBe(`<div>false|${DEFAULT_CLOSE_BEHAVIOR}</div>`)
+  })
+
+  it('reports success and clears an earlier failure', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const mod = await loadModule()
+    function readState() {
+      function Probe() {
+        return createElement('div', null, `${mod.useCloseBehavior()}|${mod.useCloseBehaviorSaving()}|${mod.useCloseBehaviorSaveFailed()}`)
+      }
+      return renderToStaticMarkup(createElement(Probe))
+    }
+
+    mod.startCloseBehavior()
+    await flushMicrotasks()
+    expect(readState()).toBe('<div>ask|false|false</div>')
+
+    bridge.setCloseBehavior.mockResolvedValueOnce({ supported: false, behavior: DEFAULT_CLOSE_BEHAVIOR })
+    await expect(mod.updateCloseBehavior('quit')).resolves.toEqual({ ok: false, error: 'failed' })
+    expect(readState()).toBe('<div>ask|false|true</div>')
+
+    await expect(mod.retryCloseBehavior()).resolves.toEqual({ ok: true })
+    expect(bridge.setCloseBehavior).toHaveBeenLastCalledWith('quit')
+    expect(readState()).toBe('<div>quit|false|false</div>')
+  })
+
+  it('rolls back and reports failure when the returned state is unsupported or mismatched, or the write rejects', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const mod = await loadModule()
+    function readState() {
+      function Probe() {
+        return createElement('div', null, `${mod.useCloseBehavior()}|${mod.useCloseBehaviorSaving()}|${mod.useCloseBehaviorSaveFailed()}`)
+      }
+      return renderToStaticMarkup(createElement(Probe))
+    }
+
+    mod.startCloseBehavior()
+    await flushMicrotasks()
+
+    bridge.setCloseBehavior.mockResolvedValueOnce({ supported: true, behavior: 'ask' })
+    await expect(mod.updateCloseBehavior('quit')).resolves.toEqual({ ok: false, error: 'failed' })
+    expect(readState()).toBe('<div>ask|false|true</div>')
+
+    bridge.setCloseBehavior.mockRejectedValueOnce(new Error('ipc failed'))
+    await expect(mod.updateCloseBehavior('tray')).resolves.toEqual({ ok: false, error: 'failed' })
+    expect(readState()).toBe('<div>ask|false|true</div>')
+
+    bridge.setCloseBehavior.mockResolvedValueOnce({ supported: true, behavior: 'tray' })
+    await expect(mod.updateCloseBehavior('tray')).resolves.toEqual({ ok: true })
+    expect(readState()).toBe('<div>tray|false|false</div>')
+  })
+
+  it('exposes saving while in flight, ignores a second update, and keeps the result pending until it settles', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const mod = await loadModule()
+    function readState() {
+      function Probe() {
+        return createElement('div', null, `${mod.useCloseBehavior()}|${mod.useCloseBehaviorSaving()}|${mod.useCloseBehaviorSaveFailed()}`)
+      }
+      return renderToStaticMarkup(createElement(Probe))
+    }
+
+    mod.startCloseBehavior()
+    await flushMicrotasks()
+    let settle: ((state: CloseBehaviorState) => void) | undefined
+    bridge.setCloseBehavior.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve }))
+
+    const first = mod.updateCloseBehavior('quit')
+    expect(readState()).toBe('<div>quit|true|false</div>')
+    await expect(mod.updateCloseBehavior('tray')).resolves.toEqual({ ok: false, error: 'busy' })
+    expect(bridge.setCloseBehavior).toHaveBeenCalledTimes(1)
+    expect(readState()).toBe('<div>quit|true|false</div>')
+
+    settle?.({ supported: true, behavior: 'quit' })
+    await expect(first).resolves.toEqual({ ok: true })
+    expect(readState()).toBe('<div>quit|false|false</div>')
+  })
+
+  it('lets a push from main supersede an in-flight save without showing a failure when it agrees', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const { createElement } = await import('react')
+    const mod = await loadModule()
+    function readState() {
+      function Probe() {
+        return createElement('div', null, `${mod.useCloseBehavior()}|${mod.useCloseBehaviorSaving()}|${mod.useCloseBehaviorSaveFailed()}`)
+      }
+      return renderToStaticMarkup(createElement(Probe))
+    }
+
+    mod.startCloseBehavior()
+    await flushMicrotasks()
+    let settle: ((state: CloseBehaviorState) => void) | undefined
+    bridge.setCloseBehavior.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve }))
+
+    const pending = mod.updateCloseBehavior('quit')
+    emitBehaviorChanged?.('quit')
+    settle?.({ supported: true, behavior: 'quit' })
+    await expect(pending).resolves.toEqual({ ok: true })
+    expect(readState()).toBe('<div>quit|false|false</div>')
   })
 })
