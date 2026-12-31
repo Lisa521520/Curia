@@ -12,7 +12,7 @@ import { perform, useCore } from '../core-store'
 import { askConfirm } from '../confirm-dialog'
 import { agentLabel } from '../labels'
 import { formatTokens, pickedIds } from '../provider-model-limits'
-import { blankRow, modelsOfRows, rowOf, rowProblems, withListedRows, withPastedRows, type ModelRow, type RowProblem } from '../provider-model-rows'
+import { blankRow, listingSelection, modelsOfRows, reconcileListing, rowOf, rowProblems, withListedRows, withPastedRows, type ListingSelection, type ModelRow, type RowProblem } from '../provider-model-rows'
 import { formatProviderHeaders, parseProviderHeaders } from '../provider-headers'
 import { Segmented, SettingsRow } from './SettingsControls'
 import { ChatPicker } from './ChatPicker'
@@ -168,7 +168,7 @@ function presetHost(preset: ModelProviderPresetId): string {
   }
 }
 
-type Listing = { result: ModelProviderModels; picked: ReadonlySet<string>; filter: string }
+type Listing = ListingSelection & { result: ModelProviderModels; filter: string }
 
 // The models the endpoints listed, to pick from: those already in the list start picked.
 function ModelListing({ listing, current, onChange, onTake }: { listing: Listing; current: readonly string[]; onChange: (next: Listing | null) => void; onTake: (taken: Listing) => void }) {
@@ -246,6 +246,9 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
   const [listing, setListing] = useState<Listing | 'running' | null>(null)
   const connected = useCore((s) => s.connection === 'connected')
   const listingRun = useRef(0)
+  // The rows as last rendered: a fetch that resolves after the table was edited starts from them.
+  const rowsRef = useRef(initial.rows)
+  rowsRef.current = draft.rows
   const invalidateListing = () => {
     listingRun.current += 1
     setListing(null)
@@ -308,7 +311,14 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
     invalidateListing()
     setDraft((current) => ({ ...draftOfChoice(next), apiKey: current.apiKey }))
   }
-  const setRows = (update: (rows: readonly ModelRow[]) => readonly ModelRow[]) => setDraft((current) => withRows(current, update(current.rows)))
+  const setRows = (update: (rows: readonly ModelRow[]) => readonly ModelRow[]) => {
+    const rows = update(rowsRef.current)
+    rowsRef.current = rows
+    setDraft((current) => withRows(current, rows))
+    // The listing stays open while the table is edited: its checks move with the table so taking
+    // it neither drops a row just added nor restores one just removed.
+    setListing((current) => (current && current !== 'running' ? reconcileListing(current, current.result.models.map((model) => model.id), rows) : current))
+  }
   const setCell = (key: string, patch: Partial<ModelRow>) => setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
   const addRow = () => { const row = blankRow(); setFocusKey(row.key); setRows((rows) => [...rows, row]) }
   // Focus a control that replaces the one just removed. The browser may reset focus to the body
@@ -338,12 +348,13 @@ function ProviderForm({ initial, onDone }: { initial: Draft; onDone: (saved: Mod
     setListing('running')
     const result = await perform((rpc) => rpc.call('modelProviders.fetchModels', { id: draft.id, preset: draft.preset, ...endpoints, apiKey: draft.apiKey.trim() || null, ...(canExtras ? { headers: typedHeaders } : {}) }))
     if (run !== listingRun.current) return
-    setListing(result ? { result, picked: new Set(result.models.filter((model) => ids.includes(model.id)).map((model) => model.id)), filter: '' } : null)
+    setListing(result ? { ...listingSelection(result.models.map((model) => model.id), rowsRef.current), result, filter: '' } : null)
   }
   const takeListed = (taken: Listing) => {
     setDraft((current) => {
       // What the endpoint tells fills a cell left empty, never one typed.
-      return withRows(current, withListedRows(current.rows, taken.result.models, taken.picked))
+      const ticks = reconcileListing(taken, taken.result.models.map((model) => model.id), current.rows)
+      return withRows(current, withListedRows(current.rows, taken.result.models, ticks.picked))
     })
     setListing(null)
     refocusIfLost(() => fetchButton.current)

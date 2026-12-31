@@ -81,6 +81,37 @@ export function withListedRows(rows: readonly ModelRow[], listed: readonly Provi
   })
 }
 
+// The ids the rows make, in table order: what the listing treats as the current models.
+const rowIds = (rows: readonly ModelRow[]): string[] => modelsOfRows(rows, false).map((model) => model.id)
+
+// A listing's checked models and the table's ids when those checks were last brought in line with
+// the table.
+export type ListingSelection = { picked: ReadonlySet<string>; table: ReadonlySet<string> }
+
+// What a listing opens with: the listed models already in the table start checked.
+export function listingSelection(listedIds: readonly string[], rows: readonly ModelRow[]): ListingSelection {
+  const table = rowIds(rows)
+  const current = new Set(table)
+  return { picked: new Set(listedIds.filter((id) => current.has(id))), table: current }
+}
+
+// The listing's checks after the table's rows changed: a listed model that entered the table is
+// checked and one that left is unchecked, so taking the listing cannot drop a row just added to the
+// table nor bring back one just removed. A listed model whose place in the table did not change
+// keeps the user's check, so unchecking one in the listing still removes it on take.
+export function reconcileListing<T extends ListingSelection>(listing: T, listedIds: readonly string[], rows: readonly ModelRow[]): T {
+  const table = new Set(rowIds(rows))
+  const listed = new Set(listedIds)
+  const picked = new Set<string>()
+  for (const id of listed) {
+    const had = listing.table.has(id)
+    const has = table.has(id)
+    const checked = had === has ? listing.picked.has(id) : has
+    if (checked) picked.add(id)
+  }
+  return { ...listing, picked, table }
+}
+
 // Ids pasted one a line (anything after a space or tab ignored), added as rows unless already there.
 export function withPastedRows(rows: readonly ModelRow[], text: string): ModelRow[] {
   const known = new Set(rows.map((row) => row.id.trim()).filter(Boolean))
