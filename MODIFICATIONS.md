@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 980 modified, 522 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 985 modified, 535 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (980)
+## Modified for Curia — M (985)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -487,6 +487,7 @@ M packages/desktop/src/main/wsl/wsl-smoke.ts
 M packages/desktop/src/main/wsl/wsl-target.ts
 M packages/desktop/src/preload/index.ts
 M packages/desktop/src/renderer/index.html
+M packages/desktop/src/renderer/src/agent-calls.test.ts
 M packages/desktop/src/renderer/src/agent-calls.ts
 M packages/desktop/src/renderer/src/agent-cli-text.ts
 M packages/desktop/src/renderer/src/agent-memories.test.ts
@@ -511,6 +512,7 @@ M packages/desktop/src/renderer/src/browser-state.test.ts
 M packages/desktop/src/renderer/src/browser-state.ts
 M packages/desktop/src/renderer/src/chat-mentions.test.ts
 M packages/desktop/src/renderer/src/chat-mentions.ts
+M packages/desktop/src/renderer/src/chat-motion.test.ts
 M packages/desktop/src/renderer/src/chat-motion.ts
 M packages/desktop/src/renderer/src/chat-notices.test.ts
 M packages/desktop/src/renderer/src/chat-notices.ts
@@ -767,8 +769,10 @@ M packages/desktop/src/renderer/src/confirm-dialog.test.ts
 M packages/desktop/src/renderer/src/confirm-dialog.ts
 M packages/desktop/src/renderer/src/conversation-list-items.test.ts
 M packages/desktop/src/renderer/src/conversation-list-items.ts
+M packages/desktop/src/renderer/src/conversation-record-feed.ts
 M packages/desktop/src/renderer/src/conversation-split.test.ts
 M packages/desktop/src/renderer/src/conversation-split.ts
+M packages/desktop/src/renderer/src/conversation-todos.ts
 M packages/desktop/src/renderer/src/core-store.test.ts
 M packages/desktop/src/renderer/src/core-store.ts
 M packages/desktop/src/renderer/src/delegation-particles.test.ts
@@ -846,6 +850,7 @@ M packages/desktop/src/renderer/src/styles.css
 M packages/desktop/src/renderer/src/support-report.test.ts
 M packages/desktop/src/renderer/src/support-report.ts
 M packages/desktop/src/renderer/src/task-starts.ts
+M packages/desktop/src/renderer/src/team-calls.ts
 M packages/desktop/src/renderer/src/wire-entries.ts
 M packages/desktop/src/shared/app-update.ts
 M packages/desktop/src/shared/backend-location.ts
@@ -995,7 +1000,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (522)
+## Added for Curia — A (535)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1338,7 +1343,9 @@ A packages/desktop/src/renderer/src/components/agent-profile-engine.test.ts
 A packages/desktop/src/renderer/src/components/agent-proxy-settings.css
 A packages/desktop/src/renderer/src/components/AgentAvatarPicker.tsx
 A packages/desktop/src/renderer/src/components/agents-account-settings.css
+A packages/desktop/src/renderer/src/components/AgentScanDialogs.test.ts
 A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
+A packages/desktop/src/renderer/src/components/BranchStatus.test.ts
 A packages/desktop/src/renderer/src/components/browser-start-page.css
 A packages/desktop/src/renderer/src/components/BrowserHistory.test.ts
 A packages/desktop/src/renderer/src/components/BrowserPanel.test.ts
@@ -1358,6 +1365,7 @@ A packages/desktop/src/renderer/src/components/conversation-header-context.ts
 A packages/desktop/src/renderer/src/components/conversation-rail.css
 A packages/desktop/src/renderer/src/components/conversation-workspace.css
 A packages/desktop/src/renderer/src/components/ConversationListToggle.tsx
+A packages/desktop/src/renderer/src/components/ConversationPeek.test.ts
 A packages/desktop/src/renderer/src/components/ConversationRail.test.ts
 A packages/desktop/src/renderer/src/components/ConversationRail.tsx
 A packages/desktop/src/renderer/src/components/credential-text.css
@@ -1379,6 +1387,7 @@ A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
 A packages/desktop/src/renderer/src/components/image-viewer-motion.css
 A packages/desktop/src/renderer/src/components/ImageViewer.test.ts
 A packages/desktop/src/renderer/src/components/inspector-motion.css
+A packages/desktop/src/renderer/src/components/InspectorLoading.test.ts
 A packages/desktop/src/renderer/src/components/InspectorMotionPane.tsx
 A packages/desktop/src/renderer/src/components/LayoutReveal.tsx
 A packages/desktop/src/renderer/src/components/lite-appearance-settings.css
@@ -1406,6 +1415,7 @@ A packages/desktop/src/renderer/src/components/SidebarNavigation.test.ts
 A packages/desktop/src/renderer/src/components/sliding-segments.css
 A packages/desktop/src/renderer/src/components/SlidingSegments.tsx
 A packages/desktop/src/renderer/src/components/squad-editor.css
+A packages/desktop/src/renderer/src/components/StatusBar.test.ts
 A packages/desktop/src/renderer/src/components/task-secondary.css
 A packages/desktop/src/renderer/src/components/task-setup.css
 A packages/desktop/src/renderer/src/components/task-workspace.css
@@ -1414,7 +1424,9 @@ A packages/desktop/src/renderer/src/components/TaskChat.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
 A packages/desktop/src/renderer/src/components/TerminalPanel.test.ts
+A packages/desktop/src/renderer/src/components/TodoPanel.test.ts
 A packages/desktop/src/renderer/src/components/turn-deliverables.css
+A packages/desktop/src/renderer/src/components/TurnDeliverables.test.ts
 A packages/desktop/src/renderer/src/components/TurnDeliverables.tsx
 A packages/desktop/src/renderer/src/components/utility-panel-dock-motion.css
 A packages/desktop/src/renderer/src/components/windows-caption.css
@@ -1424,6 +1436,9 @@ A packages/desktop/src/renderer/src/composer-predictions.ts
 A packages/desktop/src/renderer/src/composer-stats.test.ts
 A packages/desktop/src/renderer/src/composer-stats.ts
 A packages/desktop/src/renderer/src/conversation-export.ts
+A packages/desktop/src/renderer/src/conversation-page.test.ts
+A packages/desktop/src/renderer/src/conversation-page.ts
+A packages/desktop/src/renderer/src/conversation-todos.test.ts
 A packages/desktop/src/renderer/src/core-store-connection.test.ts
 A packages/desktop/src/renderer/src/credential-display.test.ts
 A packages/desktop/src/renderer/src/credential-display.ts
@@ -1476,6 +1491,7 @@ A packages/desktop/src/renderer/src/task-launch-provider.test.ts
 A packages/desktop/src/renderer/src/task-launch-provider.ts
 A packages/desktop/src/renderer/src/team-avatar-library.test.ts
 A packages/desktop/src/renderer/src/team-avatar-library.ts
+A packages/desktop/src/renderer/src/team-calls.test.ts
 A packages/desktop/src/renderer/src/team-planning-mentions.test.ts
 A packages/desktop/src/renderer/src/team-planning-mentions.ts
 A packages/desktop/src/renderer/src/terminal-close.test.ts
@@ -1520,6 +1536,8 @@ A scripts/release-gates.test.mjs
 A scripts/release-policy.mjs
 A scripts/smoke-dsh-catalog.test.mjs
 A scripts/vitest.config.mjs
+A scripts/windows-tests.mjs
+A scripts/windows-tests.test.mjs
 ```
 
 ## Removed from upstream — D (218)
