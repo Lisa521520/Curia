@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 986 modified, 542 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 991 modified, 546 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (986)
+## Modified for Curia — M (991)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -524,6 +524,8 @@ M packages/desktop/src/renderer/src/chat-tools.test.ts
 M packages/desktop/src/renderer/src/chat-tools.ts
 M packages/desktop/src/renderer/src/chat-watch.test.ts
 M packages/desktop/src/renderer/src/chat-watch.ts
+M packages/desktop/src/renderer/src/close-behavior.test.ts
+M packages/desktop/src/renderer/src/close-behavior.ts
 M packages/desktop/src/renderer/src/code-font.ts
 M packages/desktop/src/renderer/src/code-run.ts
 M packages/desktop/src/renderer/src/components/AccountPicker.tsx
@@ -819,6 +821,7 @@ M packages/desktop/src/renderer/src/panel-shortcuts.test.ts
 M packages/desktop/src/renderer/src/panel-shortcuts.ts
 M packages/desktop/src/renderer/src/panel-window-context.ts
 M packages/desktop/src/renderer/src/panel-window-host.test.ts
+M packages/desktop/src/renderer/src/panel-window-host.ts
 M packages/desktop/src/renderer/src/panel-window-page.test.ts
 M packages/desktop/src/renderer/src/panel-window-page.ts
 M packages/desktop/src/renderer/src/pinned-agents.test.ts
@@ -832,6 +835,8 @@ M packages/desktop/src/renderer/src/preferences.ts
 M packages/desktop/src/renderer/src/project-choices.test.ts
 M packages/desktop/src/renderer/src/project-choices.ts
 M packages/desktop/src/renderer/src/project-names.ts
+M packages/desktop/src/renderer/src/provider-model-rows.test.ts
+M packages/desktop/src/renderer/src/provider-model-rows.ts
 M packages/desktop/src/renderer/src/reading-style.test.ts
 M packages/desktop/src/renderer/src/reading-style.ts
 M packages/desktop/src/renderer/src/resumable-sessions.ts
@@ -1001,7 +1006,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (542)
+## Added for Curia — A (546)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1346,6 +1351,7 @@ A packages/desktop/src/renderer/src/components/AgentAvatarPicker.tsx
 A packages/desktop/src/renderer/src/components/agents-account-settings.css
 A packages/desktop/src/renderer/src/components/AgentScanDialogs.test.ts
 A packages/desktop/src/renderer/src/components/AgentScanEntries.test.ts
+A packages/desktop/src/renderer/src/components/AutostartSettings.test.ts
 A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
 A packages/desktop/src/renderer/src/components/BranchStatus.test.ts
 A packages/desktop/src/renderer/src/components/browser-start-page.css
@@ -1424,9 +1430,11 @@ A packages/desktop/src/renderer/src/components/squad-editor.css
 A packages/desktop/src/renderer/src/components/StatusBar.test.ts
 A packages/desktop/src/renderer/src/components/task-secondary.css
 A packages/desktop/src/renderer/src/components/task-setup.css
+A packages/desktop/src/renderer/src/components/task-start-options.ts
 A packages/desktop/src/renderer/src/components/task-workspace.css
 A packages/desktop/src/renderer/src/components/TaskBoard.test.ts
 A packages/desktop/src/renderer/src/components/TaskChat.test.ts
+A packages/desktop/src/renderer/src/components/TaskStarts.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
 A packages/desktop/src/renderer/src/components/TerminalPanel.test.ts
@@ -1493,6 +1501,7 @@ A packages/desktop/src/renderer/src/session-bell.test.ts
 A packages/desktop/src/renderer/src/session-bell.ts
 A packages/desktop/src/renderer/src/sidebar-material-transition.test.ts
 A packages/desktop/src/renderer/src/sidebar-material-transition.ts
+A packages/desktop/src/renderer/src/squad-drafts.ts
 A packages/desktop/src/renderer/src/startup-screen.test.ts
 A packages/desktop/src/renderer/src/startup-screen.ts
 A packages/desktop/src/renderer/src/task-launch-provider.test.ts
