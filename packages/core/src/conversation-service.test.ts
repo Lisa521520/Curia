@@ -1492,7 +1492,7 @@ describe('ConversationService', () => {
   it.each([
     ['already exited', 'accepted'], ['already exited', 'rejected'], ['already exited', 'reply lost'],
     ['still alive', 'accepted'], ['still alive', 'rejected'], ['still alive', 'reply lost']
-  ])('releases only the pending launch after a lost spawn reply (first list %s, release %s)', async (firstList, release) => {
+  ])('releases a pending launch after a lost spawn reply, then chat sessions no conversation holds (first list %s, release %s)', async (firstList, release) => {
     const original = await codexOpens(service.create('codex', []), 'original-thread')
     const prior = original.sessionId!
     daemon.print(prior, 'previous stage output\n')
@@ -1555,7 +1555,9 @@ describe('ConversationService', () => {
         await settle()
       }
       const snapshot = firstList === 'already exited' ? first : await listed()
-      expect(releaseAttempts).toEqual([lost])
+      // An accepted release settles the lost start at once, and with it the older sessions its
+      // conversation no longer holds; a pending launch still there keeps them for later.
+      expect(releaseAttempts).toEqual(firstList === 'already exited' && release === 'accepted' ? [lost, prior, legacy.sessionId] : [lost])
       expect(daemon.sessions.has(lost)).toBe(release === 'rejected')
       if (release === 'rejected') expect((await request('attach', { sessionId: lost })).buffer).toBe('failed launch output\n')
       if (release !== 'accepted') {
@@ -1564,13 +1566,16 @@ describe('ConversationService', () => {
         await service.reconcile(firstList === 'already exited' && release === 'reply lost' ? snapshot : await listed(), at)
       }
       await service.reconcile(await listed(), at)
-      expect(releaseAttempts).toEqual(release === 'accepted' || (firstList === 'still alive' && release === 'reply lost') ? [lost] : [lost, lost])
+      const pendingReleases = release === 'accepted' || (firstList === 'still alive' && release === 'reply lost') ? [lost] : [lost, lost]
+      // Once the lost start is settled, the older and legacy sessions of its conversation have no
+      // reader left either: the daemon releases them with their buffers.
+      expect(releaseAttempts).toEqual([...pendingReleases, prior, legacy.sessionId])
       expect(store.pendingLaunch(original.id)).toBeNull()
       expect(service.get(original.id).sessionId).toBeNull()
       expect(service.stages(original.id)).toEqual(originalStages)
       await expect(daemon.request('attach', { sessionId: lost })).rejects.toThrow('session-not-found')
-      expect((await request('attach', { sessionId: prior })).buffer).toContain('previous stage output\n')
-      expect((await request('attach', { sessionId: legacy.sessionId })).buffer).toBe('legacy output\n')
+      await expect(daemon.request('attach', { sessionId: prior })).rejects.toThrow('session-not-found')
+      await expect(daemon.request('attach', { sessionId: legacy.sessionId })).rejects.toThrow('session-not-found')
       expect(daemon.sessions.get(other.sessionId!)).toMatchObject({ exitCode: null, output: liveOutput })
       expect(daemon.killed).toEqual([])
 
@@ -1587,6 +1592,51 @@ describe('ConversationService', () => {
       for (const session of daemon.sessions.keys()) daemon.exit(session, 137)
       await settle()
     }
+  })
+
+  it('releases chat sessions no conversation holds, after killing a running one and for one that ended unseen', async () => {
+    const created = await service.create('claude', [])
+    const claimed = created.sessionId!
+    service = serve()
+    const owner = `conversation:${randomUUID()}`
+    const spawnUnclaimed = () => daemon.request('spawnPipe', {
+      command: 'claude', args: [], cwd: root, env: { [PROCESS_OWNER_ENV]: owner }
+    })
+    const ended = await spawnUnclaimed()
+    daemon.print(ended.sessionId, 'unclaimed output\n')
+    daemon.exit(ended.sessionId, 1)
+    const leaving = await spawnUnclaimed()
+    const running = await spawnUnclaimed()
+    daemon.print(leaving.sessionId, 'leaving output\n')
+    daemon.print(running.sessionId, 'running output\n')
+    const listed = (await daemon.request('list', {})).sessions.map((info) => ({
+      ...info, owner: daemon.spawns[Number(info.sessionId.slice(5)) - 1]?.env?.[PROCESS_OWNER_ENV]
+    }))
+    // It ended after the list was taken, so its exit event is already gone.
+    daemon.exit(leaving.sessionId, 0)
+
+    const request = daemon.request
+    const releases: string[] = []
+    vi.spyOn(daemon, 'request').mockImplementation(async (method, params) => {
+      if (method === 'release' && 'sessionId' in params) {
+        releases.push(params.sessionId)
+        const entry = daemon.sessions.get(params.sessionId)
+        if (!entry) throw new Rejection('session-not-found')
+        if (entry.exitCode === null) throw new Rejection('session-running')
+        daemon.sessions.delete(params.sessionId)
+      }
+      return request(method, params)
+    })
+    await service.reconcile(listed, Date.now() + 1)
+    await vi.waitFor(() => expect(releases).toEqual([ended.sessionId, leaving.sessionId, running.sessionId]))
+    expect(daemon.killed).toEqual([{ sessionId: leaving.sessionId, force: true }, { sessionId: running.sessionId, force: true }])
+    for (const sessionId of releases) expect(daemon.sessions.has(sessionId)).toBe(false)
+    await expect(daemon.request('attach', { sessionId: ended.sessionId })).rejects.toThrow('session-not-found')
+    await expect(daemon.request('attach', { sessionId: leaving.sessionId })).rejects.toThrow('session-not-found')
+    await expect(daemon.request('attach', { sessionId: running.sessionId })).rejects.toThrow('session-not-found')
+    expect(releases).not.toContain(claimed)
+    expect(daemon.killed.some(({ sessionId }) => sessionId === claimed)).toBe(false)
+    expect(daemon.sessions.get(claimed)).toMatchObject({ exitCode: null })
   })
 
   it('cleans up a definite spawn refusal without reserving a session', async () => {

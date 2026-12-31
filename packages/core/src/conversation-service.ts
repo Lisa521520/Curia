@@ -173,6 +173,12 @@ function settles(promise: Promise<void>, ms: number): Promise<boolean> {
   })
 }
 
+// A daemon that no longer knows a session says so by its stable reason; test doubles may only
+// carry the message.
+function sessionGone(error: unknown): boolean {
+  return error instanceof Rejection ? error.reason === 'session-not-found' : error instanceof Error && error.message === 'session-not-found'
+}
+
 // Each an existing directory, by its real path and as picked; `taken` are real paths already in use.
 async function resolveProjects(projectPaths: readonly string[], taken: readonly string[] = []): Promise<{ projects: string[]; picked: string[] }> {
   const projects: string[] = []
@@ -292,6 +298,10 @@ export class ConversationService {
   // Sessions readied for a message their caller sends next (continue), until one goes.
   private readonly readied = new Set<string>()
   private readonly exitWaiters = new Map<string, () => void>()
+  // Chat sessions no conversation holds, whose output no one will read: the daemon keeps an
+  // exited session and its buffer until released, so these go once their process has gone.
+  private readonly unclaimed = new Set<string>()
+  private readonly releasing = new Map<string, Promise<void>>()
   // The stage folder each running agent's launch wrote to, by its daemon session (stage-launch.ts),
   // and the stages whose launch is under way, before the daemon names a session for them.
   private readonly launches = new Map<string, StageRef & { at: number }>()
@@ -2239,6 +2249,39 @@ export class ConversationService {
     return release
   }
 
+  // Lets the daemon forget a chat session no conversation will read. Only an exited session can
+  // be released; a transient failure stays tracked for its exit event or a later reconcile.
+  private releaseSession(sessionId: string): Promise<void> {
+    if (!this.unclaimed.has(sessionId)) return Promise.resolve()
+    const releasing = this.releasing.get(sessionId)
+    if (releasing) return releasing
+    const release = this.daemon.request('release', { sessionId }).then(
+      () => { this.unclaimed.delete(sessionId) },
+      (error: unknown) => {
+        if (sessionGone(error)) {
+          this.unclaimed.delete(sessionId)
+          return
+        }
+        console.error(`[antumi-core] releasing unclaimed chat session ${sessionId} failed`, error)
+      }
+    ).finally(() => { this.releasing.delete(sessionId) })
+    this.releasing.set(sessionId, release)
+    return release
+  }
+
+  // A process that ended between the daemon's list and the kill has no exit event left to send.
+  private async releaseIfExited(sessionId: string): Promise<void> {
+    try {
+      if ((await this.daemon.request('attach', { sessionId })).exited) await this.releaseSession(sessionId)
+    } catch (error) {
+      if (sessionGone(error)) {
+        this.unclaimed.delete(sessionId)
+        return
+      }
+      console.error(`[antumi-core] checking unclaimed chat session ${sessionId} failed`, error)
+    }
+  }
+
   private failedLaunchRecovery(id: string, error: unknown): void {
     console.error(`[antumi-core] recovering pending launch of ${id} failed`, error)
   }
@@ -3597,6 +3640,7 @@ export class ConversationService {
       this.changed(this.store.update(current.id, { sessionId: null }))
     }
     this.exitWaiters.get(sessionId)?.()
+    if (this.unclaimed.has(sessionId)) void this.releaseSession(sessionId)
     if (current) this.capacityReleased?.()
   }
 
@@ -3621,12 +3665,32 @@ export class ConversationService {
       }
     }
     // A chat's process no conversation holds (its start failed, or its answer was lost, with the
-    // daemon away) has no one to stop it but this; one whose start is still under way is left to it.
+    // daemon away) has no one to stop it but this; one whose start is still under way is left to
+    // it. No one will read its output either, so the daemon is told to let it go once it has gone.
     const claimed = new Set(this.store.list().flatMap((conversation) => (conversation.sessionId ? [conversation.sessionId] : [])))
     for (const info of sessions) {
       const owner = info.owner ? parseProcessOwner(info.owner) : null
-      if (info.exited || owner?.kind !== 'conversation' || claimed.has(info.sessionId) || pending.has(owner.id) || this.launching.has(owner.id)) continue
-      await this.daemon.request('kill', { sessionId: info.sessionId, force: true }).catch((error: unknown) => console.error(`[antumi-core] stopping unclaimed agent ${info.sessionId} failed`, error))
+      if (owner?.kind !== 'conversation' || claimed.has(info.sessionId) || this.launching.has(owner.id) || this.chats.owns(info.sessionId)) continue
+      // A launch recovered above already owns the session it was listed with live; leaving it to
+      // that recovery keeps it from being killed twice. Older sessions go once it has settled.
+      if (pending.has(owner.id) && !info.exited) continue
+      // A start that began since the list was taken is still under way; leave it to its start.
+      if (this.store.pendingLaunch(owner.id)) continue
+      this.unclaimed.add(info.sessionId)
+      if (!info.exited) {
+        try {
+          await this.daemon.request('kill', { sessionId: info.sessionId, force: true })
+        } catch (error) {
+          if (sessionGone(error)) {
+            this.unclaimed.delete(info.sessionId)
+            continue
+          }
+          console.error(`[antumi-core] stopping unclaimed agent ${info.sessionId} failed`, error)
+        }
+      }
+      // The exit event releases a killed one when it comes. This covers one that had already
+      // ended, and skips one a settled launch has already let go of.
+      await this.releaseIfExited(info.sessionId)
     }
     // A launch whose process exited while core was away goes now; one the daemon no longer knows
     // (a daemon that restarted) is the sweep's to weigh, as the process may still be leaving.
