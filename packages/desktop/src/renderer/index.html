@@ -5,41 +5,135 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Curia</title>
-    <style>html[data-booting]{background:var(--bg,#eff5f2)}html[data-booting][data-boot-theme='dark']{background:var(--bg,#181818)}</style>
+    <style>html[data-booting]{background:var(--boot-fallback-bg,#eff5f2)}html[data-booting][data-boot-theme='light']{color-scheme:light;background:var(--boot-fallback-bg,#eff5f2)}html[data-booting][data-boot-theme='dark']{color-scheme:dark;background:var(--boot-fallback-bg,#181818)}</style>
     <script src="./boot-early.js"></script>
     <link rel="stylesheet" href="./boot.css" />
   </head>
   <body>
     <div id="boot" class="boot-screen" role="status" aria-label="正在加载 Curia">
       <div class="boot-layout" aria-hidden="true">
-        <aside class="boot-side">
-          <span class="boot-bar boot-bar-top boot-anim" style="--i: 0"></span>
-          <div class="boot-groups">
-            <div class="boot-group">
-              <span class="boot-bar boot-bar-label boot-anim" style="--i: 1"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 2"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 3"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 4"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 5"></span>
-            </div>
-            <div class="boot-group">
-              <span class="boot-bar boot-bar-label boot-anim" style="--i: 6"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 7"></span>
-              <span class="boot-bar boot-bar-row boot-anim" style="--i: 8"></span>
-            </div>
+        <header class="boot-top">
+          <div class="boot-brand">
+            <span class="boot-bar boot-brand-mark boot-anim" style="--i: 0"></span>
+            <span class="boot-bar boot-brand-name boot-anim" style="--i: 1"></span>
           </div>
-        </aside>
-        <main class="boot-main">
-          <div class="boot-stack">
-            <span class="boot-block boot-title boot-anim" style="--i: 1"></span>
-            <div class="boot-pills">
-              <span class="boot-block boot-pill boot-anim" style="--i: 2"></span>
-              <span class="boot-block boot-pill boot-anim" style="--i: 3"></span>
-              <span class="boot-block boot-pill boot-anim" style="--i: 4"></span>
-            </div>
-            <div class="boot-block boot-input boot-anim" style="--i: 5"></div>
+          <div class="boot-top-actions">
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 2"></span>
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 3"></span>
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 4"></span>
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 5"></span>
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 6"></span>
+            <span class="boot-bar boot-top-action boot-anim" style="--i: 7"></span>
           </div>
-        </main>
+        </header>
+        <div class="boot-workspace">
+          <aside class="boot-side">
+            <div class="boot-nav">
+              <span class="boot-nav-item boot-anim" style="--i: 0"></span>
+              <span class="boot-nav-item boot-anim" style="--i: 1"></span>
+              <span class="boot-nav-item boot-nav-current boot-anim" style="--i: 2"></span>
+              <span class="boot-nav-item boot-nav-footer boot-anim" style="--i: 3"></span>
+            </div>
+            <div class="boot-drawer">
+              <div class="boot-drawer-toolbar">
+                <span class="boot-bar boot-toolbar-toggle boot-anim" style="--i: 0"></span>
+                <span class="boot-toolbar-actions">
+                  <span class="boot-bar boot-toolbar-action boot-anim" style="--i: 1"></span>
+                  <span class="boot-bar boot-toolbar-action boot-anim" style="--i: 2"></span>
+                </span>
+              </div>
+              <div class="boot-groups">
+                <div class="boot-group">
+                  <span class="boot-bar boot-bar-label boot-anim" style="--i: 0"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 1"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 2"></span>
+                </div>
+                <div class="boot-group">
+                  <span class="boot-bar boot-bar-label boot-anim" style="--i: 3"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 4"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 5"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 6"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 7"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 8"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 9"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 10"></span>
+                  <span class="boot-bar boot-bar-row boot-anim" style="--i: 11"></span>
+                </div>
+              </div>
+              <div class="boot-rail">
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 0"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 1"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 2"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 3"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 4"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 5"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 6"></span>
+                <span class="boot-bar boot-rail-item boot-anim" style="--i: 7"></span>
+              </div>
+            </div>
+          </aside>
+          <main class="boot-main">
+            <div class="boot-pane-header">
+              <span class="boot-bar boot-pane-title boot-anim" style="--i: 0"></span>
+              <span class="boot-pane-mode boot-anim" style="--i: 1"></span>
+            </div>
+            <div class="boot-body">
+              <div class="boot-list">
+                <div class="boot-section-head">
+                  <span class="boot-bar boot-section-title boot-anim" style="--i: 2"></span>
+                </div>
+                <div class="boot-cards">
+                  <span class="boot-bar boot-card boot-anim" style="--i: 3"></span>
+                  <span class="boot-bar boot-card boot-anim" style="--i: 4"></span>
+                  <span class="boot-bar boot-card boot-anim" style="--i: 5"></span>
+                </div>
+                <div class="boot-history">
+                  <div class="boot-history-head">
+                    <span class="boot-bar boot-history-title boot-anim" style="--i: 6"></span>
+                    <span class="boot-bar boot-history-all boot-anim" style="--i: 7"></span>
+                  </div>
+                  <div class="boot-history-rows">
+                    <div class="boot-history-row boot-anim" style="--i: 8">
+                      <span class="boot-bar boot-history-icon"></span>
+                      <span class="boot-history-text">
+                        <span class="boot-bar boot-history-name"></span>
+                        <span class="boot-bar boot-history-meta"></span>
+                      </span>
+                      <span class="boot-bar boot-history-side"></span>
+                    </div>
+                    <div class="boot-history-row boot-anim" style="--i: 9">
+                      <span class="boot-bar boot-history-icon"></span>
+                      <span class="boot-history-text">
+                        <span class="boot-bar boot-history-name"></span>
+                        <span class="boot-bar boot-history-meta"></span>
+                      </span>
+                      <span class="boot-bar boot-history-side"></span>
+                    </div>
+                    <div class="boot-history-row boot-anim" style="--i: 10">
+                      <span class="boot-bar boot-history-icon"></span>
+                      <span class="boot-history-text">
+                        <span class="boot-bar boot-history-name"></span>
+                        <span class="boot-bar boot-history-meta"></span>
+                      </span>
+                      <span class="boot-bar boot-history-side"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="boot-dock">
+                <div class="boot-dock-head">
+                  <span class="boot-bar boot-dock-project boot-anim" style="--i: 11"></span>
+                </div>
+                <div class="boot-input boot-anim" style="--i: 12"></div>
+              </div>
+            </div>
+          </main>
+        </div>
+        <div class="boot-status">
+          <span class="boot-bar boot-status-bar boot-status-wide boot-anim" style="--i: 0"></span>
+          <span class="boot-bar boot-status-bar boot-anim" style="--i: 1"></span>
+          <span class="boot-bar boot-status-dot boot-anim" style="--i: 2"></span>
+        </div>
         <div class="boot-drag"></div>
       </div>
     </div>

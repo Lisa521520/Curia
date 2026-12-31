@@ -1,10 +1,73 @@
 /* Startup skeleton: lives beside index.html so the first paint has something to show before the
    app bundle and the first core connection are ready. main.tsx removes it once loaded. */
-/* The skeleton paints before styles.css exists, so each token falls back to the default work
-   palette and the motion fallbacks below; once the app loads, first frame and app share colours
-   and timing. */
-html[data-booting] { background: var(--bg, #eff5f2); }
-html[data-booting][data-boot-theme='dark'] { background: var(--bg, #181818); }
+/* The skeleton paints before styles.css exists, so each palette carries the same background,
+   surface, border and fill values styles.css gives it (light and dark in one pair); once the app
+   loads, the real tokens take over. The frame geometry follows the framed workbench: a 40px brand
+   row, the 56px navigation rail plus the conversation drawer, a rounded main pane, and the 30px
+   status bar. */
+html[data-booting] {
+  --boot-fallback-bg: light-dark(#eff5f2, #181818);
+  --boot-fallback-surface: light-dark(#f8f8f6, #202020);
+  --boot-fallback-border: light-dark(#e5e5e5, #373737);
+  --boot-fallback-fill: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 11%));
+  --boot-fallback-input: light-dark(#ffffff, #272727);
+  background: var(--bg, var(--boot-fallback-bg));
+}
+/* The saved theme beats the system's, as the app's data-theme does once appearance starts: a light
+   boot on a dark desktop must not let styles.css's prefers-color-scheme rule darken the frame. */
+html[data-booting],
+html[data-booting][data-boot-theme='light'] { color-scheme: light; }
+html[data-booting][data-boot-theme='dark'] { color-scheme: dark; }
+html[data-booting][data-palette='work'] {
+  --boot-fallback-bg: light-dark(#eff5f2, #181818);
+  --boot-fallback-surface: light-dark(#f8f8f6, #202020);
+  --boot-fallback-border: light-dark(#e5e5e5, #373737);
+  --boot-fallback-fill: light-dark(rgb(0 0 0 / 4%), rgb(255 255 255 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 11%));
+  --boot-fallback-input: light-dark(#ffffff, #272727);
+}
+html[data-booting][data-palette='terracotta'] {
+  --boot-fallback-bg: light-dark(#f8f8f8, #000000);
+  --boot-fallback-surface: light-dark(#ffffff, #0d0d0d);
+  --boot-fallback-border: light-dark(#eeeeee, #1a1a1a);
+  --boot-fallback-fill: light-dark(rgb(0 0 0 / 3%), rgb(255 255 255 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 10%));
+  --boot-fallback-input: light-dark(#ffffff, #0d0d0d);
+}
+html[data-booting][data-palette='indigo'] {
+  --boot-fallback-bg: light-dark(#fcfcfd, #08090a);
+  --boot-fallback-surface: light-dark(#ffffff, #0f1011);
+  --boot-fallback-border: light-dark(#ebebee, #1c1e22);
+  --boot-fallback-fill: light-dark(rgb(40 42 48 / 3%), rgb(247 248 248 / 5%));
+  --boot-fallback-fill-2: light-dark(rgb(40 42 48 / 6%), rgb(247 248 248 / 9%));
+  --boot-fallback-input: light-dark(#ffffff, #0f1011);
+}
+html[data-booting][data-palette='nord'] {
+  --boot-fallback-bg: light-dark(#eceff4, #2e3440);
+  --boot-fallback-surface: light-dark(#f8f9fb, #3b4252);
+  --boot-fallback-border: light-dark(#d8dee9, #434c5e);
+  --boot-fallback-fill: light-dark(rgb(46 52 64 / 4%), rgb(216 222 233 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(46 52 64 / 8%), rgb(216 222 233 / 11%));
+  --boot-fallback-input: light-dark(#f8f9fb, #3b4252);
+}
+html[data-booting][data-palette='paper'] {
+  --boot-fallback-bg: light-dark(#f4efe6, #1a1714);
+  --boot-fallback-surface: light-dark(#fbf8f2, #231f1a);
+  --boot-fallback-border: light-dark(#e8e1d4, #2f2a24);
+  --boot-fallback-fill: light-dark(rgb(60 45 20 / 4%), rgb(239 232 220 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(60 45 20 / 7%), rgb(239 232 220 / 10%));
+  --boot-fallback-input: light-dark(#fbf8f2, #231f1a);
+}
+html[data-booting][data-palette='catppuccin'] {
+  --boot-fallback-bg: light-dark(#e6e9ef, #181825);
+  --boot-fallback-surface: light-dark(#eff1f5, #1e1e2e);
+  --boot-fallback-border: light-dark(#dce0e8, #313244);
+  --boot-fallback-fill: light-dark(rgb(76 79 105 / 5%), rgb(205 214 244 / 6%));
+  --boot-fallback-fill-2: light-dark(rgb(76 79 105 / 9%), rgb(205 214 244 / 10%));
+  --boot-fallback-input: light-dark(#eff1f5, #1e1e2e);
+}
+
 html[data-boot-skip] #boot { display: none; }
 #boot { display: none; }
 html[data-booting] #boot {
@@ -19,69 +82,272 @@ html[data-booting] #boot {
   transition: opacity var(--motion-enter, 200ms) var(--motion-ease-out, cubic-bezier(0.2, 0.8, 0.2, 1));
   user-select: none;
   -webkit-user-select: none;
-  --boot-bg: var(--bg, light-dark(#eff5f2, #181818));
-  --boot-side: var(--bg, light-dark(#eff5f2, #181818));
-  --boot-main: var(--surface, light-dark(#f8f8f6, #202020));
-  --boot-bar: var(--fill-2, light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 11%)));
-  --boot-line: var(--border, light-dark(#e5e5e5, #373737));
-  --boot-input-bg: color-mix(in srgb, var(--composer-bg, light-dark(#ffffff, #272727)) 72%, transparent);
-  --boot-input-line: var(--border, light-dark(#e5e5e5, #373737));
+  --boot-bg: var(--bg, var(--boot-fallback-bg));
+  --boot-main: var(--surface, var(--boot-fallback-surface));
+  --boot-line: var(--border, var(--boot-fallback-border));
+  --boot-fill: var(--fill, var(--boot-fallback-fill));
+  --boot-bar: var(--fill-2, var(--boot-fallback-fill-2));
+  --boot-input-bg: var(--composer-bg, var(--surface, var(--boot-fallback-input)));
+  --boot-input-line: var(--border, var(--boot-fallback-border));
   --boot-input-shadow: var(--shadow-composer, 0 4px 18px light-dark(rgb(0 0 0 / 9%), rgb(0 0 0 / 40%)), 0 1px 3px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 28%)));
+  --boot-brand-height: 40px;
+  --boot-status-height: 30px;
+  --boot-pane-header: 49px;
+  --boot-nav-width: 56px;
+  --boot-radius: 14px;
 }
-html[data-boot-theme='dark'] #boot { color-scheme: dark; background: var(--bg, #181818); }
+html[data-boot-theme='dark'] #boot { color-scheme: dark; }
 html[data-booting] .windows-caption { z-index: 200; }
 html[data-windows-caption] #boot { top: var(--windows-caption-height, 30px); }
 html[data-windows-caption][data-caption-fullscreen] #boot { top: 0; }
 #boot[data-hidden] { opacity: 0; pointer-events: none; }
 html[data-boot-motion='off'] #boot { transition: none; }
 
-.boot-layout { position: relative; display: flex; width: 100%; height: 100%; min-width: 0; }
-.boot-side {
-  box-sizing: border-box;
-  flex: 0 0 var(--boot-side-width, 320px);
+.boot-layout {
+  position: relative;
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  padding: 24px 16px;
-  border-right: 1px solid var(--boot-line);
-  background: var(--boot-side);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  background: var(--boot-bg);
 }
 .boot-bar { display: block; flex: none; background: var(--boot-bar); }
-.boot-bar-top { width: 100%; height: 36px; border-radius: 8px; }
-.boot-groups { display: flex; flex-direction: column; gap: clamp(24px, 3.4vh, 40px); margin-top: clamp(100px, 21vh, 260px); min-height: 0; }
-.boot-group { display: flex; flex-direction: column; gap: 8px; }
-.boot-bar-label { width: 56%; height: 20px; border-radius: 5px; }
-.boot-bar-row { width: 82%; height: 20px; border-radius: 5px; }
-/* The collapsed drawer is a narrow icon rail; only its top placeholder belongs there. */
-html[data-boot-side='rail'] .boot-groups { display: none; }
 
+/* The framed window's brand row, above the workspace. */
+.boot-top {
+  flex: 0 0 var(--boot-brand-height, 40px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 12px;
+}
+.boot-brand { display: flex; align-items: center; gap: 8px; flex: none; }
+.boot-brand-mark { width: 28px; height: 28px; border-radius: 8px; }
+.boot-brand-name { width: 64px; height: 16px; border-radius: 5px; }
+.boot-top-actions { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.boot-top-action { width: 56px; height: 22px; border-radius: 6px; }
+.boot-top-action:nth-child(1) { width: 28px; }
+.boot-top-action:nth-child(2) { width: 60px; }
+.boot-top-action:nth-child(3) { width: 52px; }
+.boot-top-action:nth-child(4) { width: 68px; }
+.boot-top-action:nth-child(5) { width: 60px; }
+.boot-top-action:nth-child(6) { width: 60px; }
+
+.boot-workspace {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 8px;
+}
+
+/* 56px navigation rail + conversation drawer: 264px by default, the saved width when it fits,
+   44px when the list is collapsed. Both widths follow sidebar-width.ts. */
+.boot-side {
+  flex: 0 0 var(--boot-side-width, 320px);
+  width: var(--boot-side-width, 320px);
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.boot-nav {
+  flex: 0 0 var(--boot-nav-width, 56px);
+  width: var(--boot-nav-width, 56px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 8px;
+}
+.boot-nav-item { width: 36px; height: 36px; border-radius: 9px; background: var(--boot-fill); }
+.boot-nav-current { background: var(--boot-bar); }
+.boot-nav-footer { margin-top: auto; }
+.boot-drawer {
+  flex: 1 1 auto;
+  width: calc(var(--boot-side-width, 320px) - var(--boot-nav-width, 56px));
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0 8px;
+}
+.boot-drawer-toolbar {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.boot-toolbar-toggle { width: 24px; height: 24px; border-radius: 6px; }
+.boot-toolbar-actions { display: flex; align-items: center; gap: 4px; }
+.boot-toolbar-action { width: 24px; height: 24px; border-radius: 6px; }
+.boot-groups { display: flex; flex-direction: column; gap: 20px; margin-top: 8px; min-height: 0; }
+.boot-group { display: flex; flex-direction: column; gap: 16px; }
+.boot-bar-label { width: 52%; height: 16px; border-radius: 5px; }
+.boot-bar-row { width: 82%; height: 16px; border-radius: 5px; }
+.boot-rail { display: none; flex-direction: column; align-items: center; gap: 12px; margin-top: 8px; }
+.boot-rail-item { width: 20px; height: 20px; border-radius: 5px; }
+html[data-boot-side='rail'] .boot-groups,
+html[data-boot-side='rail'] .boot-toolbar-actions { display: none; }
+html[data-boot-side='rail'] .boot-rail { display: flex; }
+
+/* The main pane is a rounded surface card under the brand row, with the new-conversation page's
+   full-bleed 49px title bar and engine heading. */
 .boot-main {
+  position: relative;
   box-sizing: border-box;
   flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 12px;
+  border-radius: var(--boot-radius, 14px);
+  background: var(--boot-main);
+  overflow: hidden;
+}
+/* The engine heading's rule spans the pane, as conversation-draft-page::after does. */
+.boot-main::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--boot-pane-header, 49px) * 2);
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--boot-line);
+  pointer-events: none;
+}
+.boot-pane-header {
+  flex: 0 0 var(--boot-pane-header, 49px);
+  box-sizing: border-box;
+  height: var(--boot-pane-header, 49px);
+  margin: 0 -20px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 32px;
-  background: var(--boot-main);
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--boot-line);
 }
-.boot-stack { display: flex; flex-direction: column; align-items: center; width: min(800px, 100%); }
-.boot-block { background: var(--boot-bar); }
-.boot-title { width: min(240px, 46%); height: 36px; border-radius: 10px; }
-.boot-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, 1.2vw, 16px); margin-top: clamp(18px, 2.4vh, 28px); }
-.boot-pill { width: clamp(72px, 8vw, 100px); height: 36px; border-radius: 999px; }
+.boot-pane-title { width: min(112px, 42%); height: 22px; border-radius: 6px; }
+.boot-pane-mode { flex: none; width: 96px; height: 30px; border-radius: 8px; background: var(--boot-fill); }
+
+.boot-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+/* The new-conversation list: top-aligned at the reading width, with the scrollbar gutter the app's
+   chat-list reserves (both edges at 832px, or 1232px for the medium width). */
+.boot-list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  pointer-events: none;
+  padding: 0 max(16px, calc((100% - var(--boot-chat-width, 800px)) / 2)) 20px;
+}
+.boot-list::-webkit-scrollbar { width: 10px; height: 10px; }
+.boot-list::-webkit-scrollbar-track,
+.boot-list::-webkit-scrollbar-corner { background: transparent; }
+.boot-list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: padding-box;
+}
+@container (min-width: 832px) {
+  html:not([data-boot-chat-width='medium']):not([data-boot-chat-width='full']) .boot-list { scrollbar-gutter: stable both-edges; }
+}
+@container (min-width: 1232px) {
+  html[data-boot-chat-width='medium'] .boot-list { scrollbar-gutter: stable both-edges; }
+}
+.boot-section-head { height: var(--boot-pane-header, 49px); display: flex; align-items: center; }
+.boot-section-title { width: 84px; height: 18px; border-radius: 5px; }
+.boot-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13.5em, 100%), 1fr));
+  align-items: stretch;
+  gap: 4px 14px;
+  padding-top: 6px;
+  /* The app sizes the agent grid in em, so a larger interface font turns it into two columns. */
+  font-size: var(--boot-ui-font-size, 16px);
+}
+.boot-card { height: 48px; border-radius: 8px; }
+.boot-history { margin-top: 24px; }
+.boot-history-head {
+  box-sizing: border-box;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--boot-line);
+}
+.boot-history-title { width: 72px; height: 18px; border-radius: 5px; }
+.boot-history-all { width: 56px; height: 16px; border-radius: 5px; }
+.boot-history-rows { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.boot-history-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 55px;
+  padding: 8px 10px;
+}
+.boot-history-row + .boot-history-row { border-top: 1px solid var(--boot-line); }
+.boot-history-icon { width: 20px; height: 20px; border-radius: 50%; }
+.boot-history-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.boot-history-name { width: 42%; height: 12px; border-radius: 6px; }
+.boot-history-meta { width: 26%; height: 10px; border-radius: 5px; }
+.boot-history-side { width: 40px; height: 10px; border-radius: 5px; }
+
+/* The composer stays at the bottom of the pane, aligned to the same reading width. */
+.boot-dock {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px max(16px, calc((100% - var(--boot-chat-width, 800px)) / 2)) 4px;
+}
+.boot-dock-head { height: 34px; display: flex; align-items: center; }
+.boot-dock-project { width: 76px; height: 16px; border-radius: 5px; }
 .boot-input {
   box-sizing: border-box;
+  flex: none;
   width: 100%;
-  height: clamp(104px, 12.5vh, 148px);
-  margin-top: clamp(26px, 3.4vh, 40px);
+  height: 96px;
   border: 1px solid var(--boot-input-line);
-  border-radius: 16px;
+  border-radius: 21px;
   background: var(--boot-input-bg);
   box-shadow: var(--boot-input-shadow);
 }
 
-.boot-drag { position: absolute; inset: 0 0 auto; height: 44px; -webkit-app-region: drag; }
+/* The framed status bar under the workspace. */
+.boot-status {
+  flex: 0 0 var(--boot-status-height, 30px);
+  height: var(--boot-status-height, 30px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 12px;
+}
+.boot-status-bar { width: 46px; height: 10px; border-radius: 5px; }
+.boot-status-wide { width: 72px; }
+.boot-status-dot { width: 18px; height: 18px; border-radius: 50%; }
+
+.boot-drag { position: absolute; inset: 0 0 auto; height: var(--boot-brand-height, 40px); -webkit-app-region: drag; }
 
 /* Keep in step with the chat history skeleton in styles.css: same pulse, depth and stagger. */
 .boot-anim { animation: boot-breathe 1.5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 80ms); }
@@ -94,13 +360,15 @@ html[data-boot-motion='off'] .boot-anim { animation: none; }
   html:not([data-boot-motion='on']) .boot-anim { animation: none; }
 }
 
-@media (max-width: 760px) {
-  .boot-title { height: 30px; }
-  .boot-pill { width: 64px; height: 30px; }
-  .boot-input { border-radius: 14px; }
+/* The new-conversation page's narrow-pane rules: shorter agent cards and a tighter gap before
+   the history heading, both keyed to the reading column's width. */
+@container (max-width: 700px) {
+  .boot-card { height: 42px; }
+  .boot-history { margin-top: 16px; }
 }
-@media (max-height: 560px) {
-  .boot-side { padding-top: 16px; }
-  .boot-groups { margin-top: 48px; gap: 20px; }
-  .boot-input { height: 84px; margin-top: 20px; }
+@media (max-width: 760px) {
+  .boot-top-action:nth-child(n + 5) { display: none; }
+  .boot-pane-header { gap: 8px; }
+  .boot-pane-title { width: min(96px, 46%); }
+  .boot-pane-mode { width: 80px; height: 26px; }
 }
