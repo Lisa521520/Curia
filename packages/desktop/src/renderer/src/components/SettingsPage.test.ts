@@ -112,6 +112,10 @@ describe('Lite settings', () => {
       expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
       expect(generalTabForSearch(term)).toBe('session-bell')
     }
+    for (const term of ['托盘', '关闭窗口', '每次询问', '直接退出']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('autostart')
+    }
     expect(generalTabForSearch('后台')).toBe('autostart')
     setLocale('en')
     for (const term of ['Dark', 'Light', 'Gray green']) {
@@ -121,6 +125,10 @@ describe('Lite settings', () => {
     for (const term of ['In background', 'Always']) {
       expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
       expect(generalTabForSearch(term)).toBe('session-bell')
+    }
+    for (const term of ['tray', 'close window', 'quit']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('general')
+      expect(generalTabForSearch(term)).toBe('autostart')
     }
   })
 
@@ -135,7 +143,14 @@ describe('Lite settings', () => {
       ['阅读字号', 'appearance'],
       ['launch at startup', 'autostart'],
       ['session events', 'session-bell'],
-      ['visual style', 'appearance']
+      ['visual style', 'appearance'],
+      ['托盘', 'autostart'],
+      ['关闭窗口', 'autostart'],
+      ['每次询问', 'autostart'],
+      ['直接退出', 'autostart'],
+      ['tray', 'autostart'],
+      ['close window', 'autostart'],
+      ['quit', 'autostart']
     ] as const) {
       expect(matchingSettingsSections(query).map((section) => section.id)).toContain('general')
       expect(generalTabForSearch(query)).toBe(tab)

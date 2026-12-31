@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SHORTCUTS, SHORTCUT_GROUPS, SHORTCUT_GROUP_LABELS, reservedActionShortcut, shortcutBinding, shortcutBindings, shortcutConflict, withShortcut, type ShortcutAction } from '../../../shared/keyboard-shortcuts'
 import { useCore } from '../core-store'
-import { setMenuShortcutsIgnored } from '../desktop-bridge'
+import { setMenuShortcutHolder } from '../menu-shortcuts'
 import { currentShortcutLabel, SHORTCUT_PLATFORM } from '../keyboard-shortcuts'
 import { setPreference, usePreferences } from '../preferences'
 import { t, useLocale } from '../i18n'
@@ -23,11 +23,12 @@ export function ShortcutsSettings({ active = true }: { active?: boolean } = {}) 
   }, [visible])
 
   // The application menu's accelerators otherwise win over the page: Ctrl+R reloads the window
-  // instead of being offered to the recorder. Hold them off exactly while a binding is listening.
+  // instead of being offered to the recorder. Hold them off exactly while a binding is listening;
+  // the shared holders keep a browser/terminal hold alive when recording ends, and the other way.
   useEffect(() => {
     if (!listening) return
-    setMenuShortcutsIgnored(true)
-    return () => { setMenuShortcutsIgnored(false) }
+    setMenuShortcutHolder('recording', true)
+    return () => { setMenuShortcutHolder('recording', false) }
   }, [listening])
 
   useEffect(() => {

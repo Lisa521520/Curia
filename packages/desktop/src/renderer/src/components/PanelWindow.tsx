@@ -1,5 +1,6 @@
 import type { PanelKind } from '../../../shared/panel-window'
 import { useCore } from '../core-store'
+import { useLocale } from '../i18n'
 import { usePanelWindowShortcuts } from '../panel-shortcuts'
 import { BrowserSidePanel } from './BrowserSidePanel'
 import { FilesPanel } from './FilesPanel'
@@ -12,6 +13,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 
 // One panel, filling a window that can move to another display or become its own desktop.
 export function PanelWindow({ kind }: { kind: PanelKind }) {
+  useLocale((state) => state.locale)
   const search = useCore((state) => state.search)
   const error = useCore((state) => state.error)
   useOccludesBrowser(Boolean(error))

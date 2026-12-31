@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
-import { coalesce, PANEL_CLOSE_FALLBACK_MS, PanelWindows } from './panel-windows'
+import { coalesce, PANEL_CLOSE_FALLBACK_MS, panelWindowTitle, PanelWindows } from './panel-windows'
 import { panelWindowBounds, type PanelHandoff, type PanelWindowsMessage } from '../shared/panel-window'
 
 class Contents extends EventEmitter {
@@ -24,6 +24,7 @@ class Window extends EventEmitter {
   restore = vi.fn()
   show = vi.fn()
   focus = vi.fn()
+  setTitle = vi.fn()
   close(): void {
     let prevented = false
     this.emit('close', { preventDefault: () => { prevented = true } })
@@ -131,6 +132,33 @@ it('allows application quit without waiting on renderer close handlers', () => {
   panels.beginQuit()
   window.close()
   expect(window.destroyed).toBe(true)
+})
+
+it('retitles open panel windows in the selected interface language and skips closed ones', () => {
+  const files = new Window()
+  const browser = new Window()
+  const gone = new Window()
+  gone.destroyed = true
+  const created = [files, browser, gone]
+  let next = 0
+  const panels = new PanelWindows(() => created[next++]!, () => {})
+  panels.open('files', [])
+  panels.open('browser', [])
+  panels.open('terminal', [])
+
+  panels.retitle('en')
+  expect(files.setTitle).toHaveBeenLastCalledWith('Files')
+  expect(browser.setTitle).toHaveBeenLastCalledWith('Browser')
+  expect(gone.setTitle).not.toHaveBeenCalled()
+
+  panels.retitle('zh-CN')
+  expect(files.setTitle).toHaveBeenLastCalledWith('文件')
+  expect(browser.setTitle).toHaveBeenLastCalledWith('浏览器')
+  expect(gone.setTitle).not.toHaveBeenCalled()
+  expect(panelWindowTitle('terminal', 'en')).toBe('Terminal')
+  expect(panelWindowTitle('terminal', 'zh-CN')).toBe('终端')
+  expect(panelWindowTitle('git', 'en')).toBe('Git')
+  expect(panelWindowTitle('git', 'zh-CN')).toBe('Git')
 })
 
 it('closes a panel when its page never answers the close request, and lets it open again', () => {

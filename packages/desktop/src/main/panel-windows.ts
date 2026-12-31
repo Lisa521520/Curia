@@ -1,6 +1,19 @@
+import type { UiLocale } from '@antumi/protocol'
 import { PanelCommand, PanelDockPayload, PanelHandoff, PanelKind, type PanelCommand as PanelCommandValue, type PanelDockPayload as PanelDockPayloadValue, type PanelHandoff as PanelHandoffValue, type PanelKind as PanelKindValue, type PanelDelivery, type PanelWindowsMessage } from '../shared/panel-window'
 
 export const PANEL_CLOSE_FALLBACK_MS = 2_000
+
+const PANEL_TITLE: Record<PanelKindValue, { en: string; zh: string }> = {
+  browser: { en: 'Browser', zh: '浏览器' },
+  files: { en: 'Files', zh: '文件' },
+  git: { en: 'Git', zh: 'Git' },
+  terminal: { en: 'Terminal', zh: '终端' }
+}
+
+// The page's title stays the app name; this window is one panel, and says so in the interface language.
+export function panelWindowTitle(kind: PanelKindValue, locale: UiLocale): string {
+  return PANEL_TITLE[kind][locale === 'en' ? 'en' : 'zh']
+}
 
 interface PanelWindow {
   isDestroyed(): boolean
@@ -8,6 +21,7 @@ interface PanelWindow {
   restore(): void
   show(): void
   focus(): void
+  setTitle(title: string): void
   close(): void
   destroy(): void
   on(event: 'close', listener: (event: { preventDefault(): void }) => void): void
@@ -47,6 +61,14 @@ export class PanelWindows {
 
   kinds(): PanelKindValue[] {
     return [...this.windows.keys()]
+  }
+
+  // The interface language changed: open panel windows follow it without reopening.
+  retitle(locale: UiLocale): void {
+    for (const [kind, window] of this.windows) {
+      if (window.isDestroyed()) continue
+      window.setTitle(panelWindowTitle(kind, locale))
+    }
   }
 
   owns(contents: unknown): PanelKindValue | null {

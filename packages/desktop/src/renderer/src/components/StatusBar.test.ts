@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, type ComputerAwakeStatus, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { setLocale } from '../i18n'
 import { AwakeButton } from './StatusBar'
 
 vi.hoisted(() => {
@@ -25,6 +26,7 @@ const rpc = (features: RpcConnection['features']): RpcConnection => ({ ...create
 const render = () => renderToStaticMarkup(createElement(AwakeButton))
 
 beforeEach(() => {
+  setLocale('zh-CN')
   useCore.setState({ ...useCore.getInitialState(), rpc: rpc(['keep-awake']), awake: null }, true)
 })
 
@@ -52,5 +54,27 @@ describe('keep-awake status slot', () => {
   it('leaves no slot on a core without keep-awake', () => {
     useCore.setState({ rpc: rpc([]) })
     expect(render()).toBe('')
+  })
+
+  it('keeps the Chinese wording and punctuation in Chinese mode', () => {
+    useCore.setState({ awake: { ...awake, active: true, workingAgents: 2, scheduledRuns: 1 } })
+    const html = render()
+    expect(html).toContain('正在保持唤醒 · 2 个 Agent 工作中，1 个预约等着运行')
+    useCore.setState({ awake: { ...awake, mode: 'off', active: false, workingAgents: 0, scheduledRuns: 0 } })
+    expect(render()).toContain('保持唤醒：关闭')
+  })
+
+  it('names the off mode Off and separates awake reasons in English', () => {
+    setLocale('en')
+    useCore.setState({ awake: { ...awake, mode: 'auto', active: true, workingAgents: 2, scheduledRuns: 1 } })
+    const html = render()
+    expect(html).toContain('Keeping awake · 2 Agents working, 1 schedule pending')
+    expect(html).not.toContain('Close')
+    expect(html).not.toContain('，')
+    expect(html).toContain(', ')
+    useCore.setState({ awake: { ...awake, mode: 'off', active: false, workingAgents: 0, scheduledRuns: 0 } })
+    const off = render()
+    expect(off).toContain('Keep awake: Off')
+    expect(off).not.toContain('Keep awake: Close')
   })
 })

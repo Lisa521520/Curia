@@ -12,13 +12,26 @@ import { SlidingSegments } from './SlidingSegments'
 
 const DEFAULT_STATE: AutostartState = { supported: false, enabled: false }
 
+// The close row's wording is not in messages, so Settings search indexes it from here.
+const CLOSE_TEXT = {
+  title: ['关闭窗口时', 'When closing the window'],
+  description: ['托盘保留通知和浏览器；退出只关窗口，后台 Agent 继续运行。', 'Tray keeps notifications and the browser; Quit only closes the window — running agents keep going.'],
+  tray: ['最小化到托盘', 'Tray'],
+  ask: ['每次询问', 'Ask'],
+  quit: ['直接退出', 'Quit']
+} as const
+function closeText(key: keyof typeof CLOSE_TEXT, english: boolean): string {
+  return CLOSE_TEXT[key][english ? 1 : 0]
+}
+export const closeBehaviorSearchText = Object.values(CLOSE_TEXT).flat().join(' ')
+
 type CloseOption = { value: CloseBehavior; label: string }
 
 function closeOptions(english: boolean): readonly CloseOption[] {
   return [
-    { value: 'tray', label: english ? 'Tray' : '最小化到托盘' },
-    { value: 'ask', label: english ? 'Ask' : '每次询问' },
-    { value: 'quit', label: english ? 'Quit' : '直接退出' }
+    { value: 'tray', label: closeText('tray', english) },
+    { value: 'ask', label: closeText('ask', english) },
+    { value: 'quit', label: closeText('quit', english) }
   ]
 }
 
@@ -82,10 +95,8 @@ export function AutostartSettingsView({
     {failed && <p className="settings-row-description" role="alert">{english ? 'Could not change the startup setting. Try again.' : '修改开机自启动失败，请重试。'}</p>}
     {closeSupported && <>
       <SettingsRow
-        label={english ? 'When closing the window' : '关闭窗口时'}
-        description={english
-          ? 'Tray keeps notifications and the browser; Quit only closes the window — running agents keep going.'
-          : '托盘保留通知和浏览器；退出只关窗口，后台 Agent 继续运行。'}
+        label={closeText('title', english)}
+        description={closeText('description', english)}
         control={(labelId) => <CloseBehaviorControl labelId={labelId} value={closeBehavior} busy={closeSaving} options={options} onChange={onChooseClose} />}
       />
       {closeFailed && <p className="settings-row-description" role="alert">

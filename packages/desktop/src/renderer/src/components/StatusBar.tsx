@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { localized, t, tr } from '../i18n'
+import { getLocale, localized, t, tr } from '../i18n'
 import { useEffect, useState } from 'react'
 import { setAwakeMode, setSettingsOpen, setWorktreesOpen, toggleBrowserPanel, toggleGitPanel, toggleFilesPanel, togglePortsPanel, toggleTerminalPanel, useAwakeSupported, useFilesScope, useBrowserSupported, useCore, useWorktreesSupported, type ConnectionState } from '../core-store'
 import { ALL_TABS, useBrowserTabs } from '../browser-state'
@@ -225,7 +225,7 @@ export function UtilityPanelButtons({ side }: { side?: TooltipSide }) {
   )
 }
 
-const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('SettingsPage.whileAgentsWorkOrSchedulesArePending'), off: t('Common.close') } as const))
+const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('SettingsPage.whileAgentsWorkOrSchedulesArePending'), off: t('TitleNamingSettings.off') } as const))
 
 export function AwakeButton() {
   const supported = useAwakeSupported()
@@ -246,7 +246,7 @@ export function AwakeButton() {
   const reasons = [
     status.workingAgents > 0 && t('StatusBar.agentsWorking', { value1: status.workingAgents }),
     (status.scheduledRuns ?? 0) > 0 && t('StatusBar.schedulesPending', { value1: status.scheduledRuns })
-  ].filter(Boolean).join('，')
+  ].filter(Boolean).join(getLocale() === 'zh-CN' ? '，' : ', ')
   // Lit while there is work the computer should stay up for, even with keeping awake off; the dot
   // says whether it actually is.
   const busy = status.active || status.workingAgents + (status.scheduledRuns ?? 0) > 0

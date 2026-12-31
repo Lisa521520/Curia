@@ -13,6 +13,7 @@ import { autostartState, setAutostart, wasOpenedAtLogin } from './autostart'
 import { AUTOSTART_ARG, isAutostartLaunch, isLoginLaunch, shouldStartHidden } from '../shared/autostart'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
+import { menuShortcutSenderAllowed } from './menu-shortcut-sender'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
 import { appWindowWebPreferences } from './app-window-options'
 import { applyNativeWindowGlass, controlNativeWindow } from './native-window-glass'
@@ -25,7 +26,7 @@ import { DevRunner, validDevRunnerRequest } from './dev-runner'
 import { BackendLocation } from '../shared/backend-location'
 import { popupWindowOptions, RequestPopup } from './request-popup'
 import { defaultIslandMode, islandDisplay } from './popup-placement'
-import { PanelWindows, parseDockPayload, parseHandoff, parsePanelCommands, parsePanelKind } from './panel-windows'
+import { panelWindowTitle, PanelWindows, parseDockPayload, parseHandoff, parsePanelCommands, parsePanelKind } from './panel-windows'
 import { panelWindowBounds, panelWindowHash, type PanelKind } from '../shared/panel-window'
 import { PanelBrowserContext, PanelQuote, PanelReceipt } from '../shared/panel-window'
 import { startBrowserHost, type BrowserHost, type BrowserServer } from './browser/browser-host'
@@ -477,13 +478,6 @@ const requestPopup = new RequestPopup(() => {
   return win
 })
 
-const PANEL_TITLE: Record<PanelKind, { en: string; zh: string }> = {
-  browser: { en: 'Browser', zh: '浏览器' },
-  files: { en: 'Files', zh: '文件' },
-  git: { en: 'Git', zh: 'Git' },
-  terminal: { en: 'Terminal', zh: '终端' }
-}
-
 function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
   const win = new BrowserWindow({
     icon: windowIcon(),
@@ -491,7 +485,7 @@ function createPanelWindow(kind: PanelKind, slot: number): BrowserWindow {
     height: 760,
     minWidth: 720,
     minHeight: 480,
-    title: uiText(PANEL_TITLE[kind].en, PANEL_TITLE[kind].zh),
+    title: panelWindowTitle(kind, uiLocale),
     show: false,
     autoHideMenuBar: true,
     webPreferences: appWindowWebPreferences(PRELOAD)
@@ -821,14 +815,16 @@ ipcMain.handle('antumi:set-language', (event, locale: unknown) => {
   if (!parsed.success || parsed.data === uiLocale) return
   uiLocale = parsed.data
   refreshTrayMenu()
+  panelWindows.retitle(uiLocale)
   Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
 })
 
-// While a shortcut is being recorded in Settings, the application menu's own accelerators (reload,
-// close window, zoom, full screen…) would run instead of being captured. The recorder holds them
-// off for as long as it is listening, and a reload/crash below puts them back.
+// While a shortcut is being recorded in Settings, or the keyboard is in a panel window's browser
+// panel or terminal, the application menu's own accelerators (reload, close window, zoom, full
+// screen…) would run first. The main window and an open panel window hold them off for as long as
+// they are listening, and a reload/crash below puts them back.
 ipcMain.handle('antumi:set-menu-shortcuts-ignored', (event, ignored: unknown) => {
-  if (!fromMain(event.sender) || typeof ignored !== 'boolean') return false
+  if (!menuShortcutSenderAllowed(event.sender, mainWindow?.webContents, panelWindows) || typeof ignored !== 'boolean') return false
   event.sender.setIgnoreMenuShortcuts(ignored)
   return true
 })

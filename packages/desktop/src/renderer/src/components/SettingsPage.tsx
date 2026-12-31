@@ -23,7 +23,7 @@ import { useOccludesBrowser } from '../browser-occlusion'
 import { SettingsUpdateCount } from './SettingsUpdateCount'
 import { appearanceSearchText, LiteAppearanceSettings } from './LiteAppearanceSettings'
 import { SessionBellSettings } from './SessionBellSettings'
-import { AutostartSettings } from './AutostartSettings'
+import { AutostartSettings, closeBehaviorSearchText } from './AutostartSettings'
 import { HistorySessionsSettings } from './ResumableSessions'
 import { ShortcutsSettings } from './ShortcutsDialog'
 import { ComposerPredictionSetting } from './ComposerPredictionSetting'
@@ -306,7 +306,8 @@ function generalTabTerms(): Record<GeneralTab, string> {
       ...PALETTES.map((palette) => PALETTE_LABEL[palette].name)),
     'session-bell': terms('通知 铃声 回合 提问 审批 桌面通知 普通会话提醒事件 仅后台 始终 notification bell approval question desktop notifications session events in background always',
       t('SettingsPage.systemNotifications'), t('SessionBell.turnEnd'), t('SessionBell.question'), t('SessionBell.approval'), t('SessionBell.title')),
-    autostart: terms('后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 startup launch at login launch at startup autostart boot warm', t('SettingsPage.launchAtStartup'))
+    autostart: terms('后台 开机 自启动 启动项 后台预启动 预加载 秒开 启动 startup launch at login launch at startup autostart boot warm 托盘 关闭窗口 每次询问 直接退出 tray close window closing window quit ask minimize',
+      closeBehaviorSearchText, t('SettingsPage.launchAtStartup'))
   }
 }
 // A whole label or keyword outweighs the same text inside another word, so 后台 still opens 开机自启动

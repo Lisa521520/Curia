@@ -9,6 +9,7 @@ import { runBrowserShortcut, type BrowserShortcut } from './browser-state'
 import { usePreferences } from './preferences'
 import { chooseSearchFolder } from './search-folder'
 import { isShortcut, recordingShortcut, useShortcutLabel } from './keyboard-shortcuts'
+import { useMenuShortcutFocusYield } from './menu-shortcuts'
 
 export { SHORTCUT_PLATFORM } from './keyboard-shortcuts'
 
@@ -116,6 +117,7 @@ export function runShortcutChord(input: ShortcutInput): boolean {
 }
 
 export function usePanelWindowShortcuts(kind: PanelKind): void {
+  useMenuShortcutFocusYield()
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (recordingShortcut()) return
@@ -139,6 +141,7 @@ export function usePanelWindowShortcuts(kind: PanelKind): void {
 }
 
 export function usePanelShortcuts(): void {
+  useMenuShortcutFocusYield()
   const settings = usePreferences((state) => state.panelShortcuts)
   useEffect(() => { syncPanelShortcuts(settings) }, [settings])
   useEffect(() => {
