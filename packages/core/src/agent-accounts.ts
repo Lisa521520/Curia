@@ -395,7 +395,13 @@ export class AgentAccountStore {
   notePlan(agent: AgentKind, id: string, plan: string | null): void {
     const current = this.find(agent, id)
     if (!current || !plan || current.plan === plan) return
-    void this.serially(() => this.write(this.upsert({ ...current, plan }))).catch(() => {})
+    void this.serially(async () => {
+      // A reading can be queued while the account is being removed, whose turn comes before this one:
+      // look the account up again so a plan never puts a removed account back.
+      const latest = this.find(agent, id)
+      if (!latest || latest.plan === plan) return
+      await this.write(this.upsert({ ...latest, plan }))
+    }).catch(() => {})
   }
 
   // added: this is the sign-in an account was just added for. If it ends without the account signed in (the
@@ -474,10 +480,16 @@ export class AgentAccountStore {
     const signedIn = reading ?? known
     const { email } = await adapter.accounts?.identity(home).catch(() => ({ email: null })) ?? { email: null }
     const current = this.find(agent, id)
+    // Removed while it was being read: a reading does not put an account back.
+    if (!current) return reading
     const changed = this.signedIn.get(key(agent, id)) !== signedIn
     this.signedIn.set(key(agent, id), signedIn)
-    if (current && email && current.email !== email) {
-      await this.serially(() => this.write(this.upsert({ ...current, email }))).catch(() => {})
+    if (email && current.email !== email) {
+      await this.serially(async () => {
+        const latest = this.find(agent, id)
+        if (!latest || latest.email === email) return
+        await this.write(this.upsert({ ...latest, email }))
+      }).catch(() => {})
     } else if (changed) {
       this.deps.changed(this.list())
     }

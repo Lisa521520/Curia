@@ -625,4 +625,73 @@ describe('AgentAccountStore', () => {
     expect(touched.at(-1)).toEqual(['claude', 'work', true])
     await expect(accounts.remove('claude', 'default')).rejects.toMatchObject({ reason: 'account-default' })
   })
+
+  it('does not put an account back when a plan or a new email arrives while its removal is signing out', async () => {
+    const adapter = adapters.adapterOf('claude')
+    const readIdentity = adapter.accounts!.identity
+    let gate: Promise<void> | null = null
+    let releaseIdentity!: () => void
+    let reachIdentity!: () => void
+    const identityReached = new Promise<void>((resolve) => { reachIdentity = resolve })
+    vi.spyOn(adapters, 'adapterOf').mockImplementation((agent) => agent === 'claude'
+      ? { ...adapter, accounts: { ...adapter.accounts!, identity: async (home) => {
+          const reading = await readIdentity(home)
+          if (gate) {
+            reachIdentity()
+            await gate
+          }
+          return reading
+        } } }
+      : originalAdapterOf(agent))
+    let releaseSignOut!: () => void
+    let reachSignOut!: () => void
+    const signOutReached = new Promise<void>((resolve) => { reachSignOut = resolve })
+    const accounts = store({
+      signOut: async () => {
+        reachSignOut()
+        await new Promise<void>((resolve) => { releaseSignOut = resolve })
+      }
+    })
+    await accounts.load()
+    const work = (await accounts.add('claude', 'Work')).account
+    const spare = (await accounts.add('claude', 'Spare')).account
+    const home = path.join(root, 'agent-accounts', 'claude', work.id)
+    claudeSignedIn(work.id)
+    writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'old@work.com' } }))
+    exits.shift()?.()
+    await vi.waitFor(() => expect(touched).toContainEqual(['claude', work.id, false]))
+    const file = path.join(root, 'agent-accounts.json')
+    const before = changes.length
+    const removing = accounts.remove('claude', work.id)
+    await signOutReached
+    // While the CLI is signing out, a usage reading names a new plan and a new email for the account.
+    writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'new@work.com' } }))
+    gate = new Promise<void>((resolve) => { releaseIdentity = resolve })
+    const refreshing = accounts.refreshIdentity('claude', work.id)
+    await identityReached
+    releaseIdentity()
+    await new Promise((resolve) => setImmediate(resolve))
+    accounts.notePlan('claude', work.id, 'Max')
+    // Other accounts are still updated and added meanwhile, and are the only ones the queued writes touch.
+    const renaming = accounts.rename('claude', spare.id, 'Spare 2')
+    accounts.notePlan('claude', spare.id, 'Pro')
+    const adding = accounts.add('claude', 'Third')
+    releaseSignOut()
+    await removing
+    await refreshing
+    await renaming
+    const third = (await adding).account
+    await settled(accounts)
+    const after = changes.slice(before)
+    expect(after.length).toBeGreaterThan(0)
+    expect(after.every((list) => !list.accounts.some((each) => each.agent === 'claude' && each.id === work.id))).toBe(true)
+    expect(accounts.exists('claude', work.id)).toBe(false)
+    expect(accounts.list().accounts.some((each) => each.id === work.id)).toBe(false)
+    expect(existsSync(home)).toBe(false)
+    expect(touched.filter(([, id, removed]) => id === work.id && removed)).toEqual([['claude', work.id, true]])
+    expect(JSON.parse(readFileSync(file, 'utf8')).accounts).toEqual([
+      expect.objectContaining({ id: spare.id, agent: 'claude', label: 'Spare 2', plan: 'Pro' }),
+      expect.objectContaining({ id: third.id, agent: 'claude', label: 'Third' })
+    ])
+  })
 })

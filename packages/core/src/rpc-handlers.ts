@@ -786,6 +786,10 @@ export function createRpcHandlers(
     'accounts.activate': async ({ agent, id }) => {
       const accounts = await accountStore().activate(agent, id)
       conversations.invalidateCli(agent)
+      // A switch changes which account the environment's sign-in checks and the active usage speak
+      // for, as a sign-in or removal does; neither refresh holds up the answer or fails the switch.
+      void usage.readAccount(agent, id).catch(() => {})
+      void environment.check(true).catch(() => {})
       return accounts
     },
     'accounts.setAutoSwitch': ({ autoSwitch }) => accountStore().setAutoSwitch(autoSwitch),
