@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 1037 modified, 601 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 1044 modified, 610 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (1037)
+## Modified for Curia — M (1044)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -68,6 +68,7 @@ M packages/core/src/agent-cli-target.ts
 M packages/core/src/agent-command.ts
 M packages/core/src/agent-memory-note.test.ts
 M packages/core/src/agent-memory-note.ts
+M packages/core/src/agent-memory-service.test.ts
 M packages/core/src/agent-memory-service.ts
 M packages/core/src/agent-profile-service.test.ts
 M packages/core/src/agent-profile-service.ts
@@ -234,6 +235,8 @@ M packages/core/src/bridge-server.ts
 M packages/core/src/browser-service.test.ts
 M packages/core/src/browser-service.ts
 M packages/core/src/browser-tools.ts
+M packages/core/src/channel-output.test.ts
+M packages/core/src/channel-output.ts
 M packages/core/src/channel-prompt.ts
 M packages/core/src/channel-tools/platform.test.ts
 M packages/core/src/channel-tools/task.ts
@@ -357,6 +360,7 @@ M packages/core/src/quota-warmup.ts
 M packages/core/src/relay-config.test.ts
 M packages/core/src/relay-config.ts
 M packages/core/src/reset-announcements.ts
+M packages/core/src/routine-service.test.ts
 M packages/core/src/routine-service.ts
 M packages/core/src/rpc-handlers.ts
 M packages/core/src/rpc-server.ts
@@ -428,6 +432,8 @@ M packages/core/src/wechat-ilink.ts
 M packages/core/src/wechat-remote-store.ts
 M packages/core/src/wechat-remote.test.ts
 M packages/core/src/wechat-remote.ts
+M packages/core/src/wireproxy.test.ts
+M packages/core/src/wireproxy.ts
 M packages/core/src/workspace.test.ts
 M packages/core/src/workspace.ts
 M packages/core/src/worktree-leftovers.ts
@@ -783,6 +789,7 @@ M packages/desktop/src/renderer/src/components/TaskStarts.tsx
 M packages/desktop/src/renderer/src/components/TeamCalls.tsx
 M packages/desktop/src/renderer/src/components/terminal-links.test.ts
 M packages/desktop/src/renderer/src/components/terminal-links.ts
+M packages/desktop/src/renderer/src/components/terminal-session.ts
 M packages/desktop/src/renderer/src/components/terminal-surface.ts
 M packages/desktop/src/renderer/src/components/TerminalCommandsMenu.tsx
 M packages/desktop/src/renderer/src/components/TerminalPanel.tsx
@@ -1052,7 +1059,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (601)
+## Added for Curia — A (610)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1140,6 +1147,7 @@ A packages/desktop/src/main/linux-backend/backend-link.test.ts
 A packages/desktop/src/main/linux-backend/backend-session.test.ts
 A packages/desktop/src/main/linux-backend/bundled-archive.test.ts
 A packages/desktop/src/main/linux-backend/linux-backend.test.ts
+A packages/desktop/src/main/linux-backend/managed-node-install.test.ts
 A packages/desktop/src/main/menu-shortcut-sender.test.ts
 A packages/desktop/src/main/menu-shortcut-sender.ts
 A packages/desktop/src/main/native-window-glass.test.ts
@@ -1419,6 +1427,7 @@ A packages/desktop/src/renderer/src/components/agent-avatar.css
 A packages/desktop/src/renderer/src/components/agent-profile-engine.test.ts
 A packages/desktop/src/renderer/src/components/agent-proxy-settings.css
 A packages/desktop/src/renderer/src/components/AgentAvatarPicker.tsx
+A packages/desktop/src/renderer/src/components/AgentProfileEditor.test.ts
 A packages/desktop/src/renderer/src/components/AgentRequests.test.ts
 A packages/desktop/src/renderer/src/components/agents-account-settings.css
 A packages/desktop/src/renderer/src/components/AgentScanDialogs.test.ts
@@ -1427,6 +1436,7 @@ A packages/desktop/src/renderer/src/components/AutostartSettings.test.ts
 A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
 A packages/desktop/src/renderer/src/components/BranchStatus.test.ts
 A packages/desktop/src/renderer/src/components/browser-start-page.css
+A packages/desktop/src/renderer/src/components/BrowserDiagnostics.test.ts
 A packages/desktop/src/renderer/src/components/BrowserHistory.test.ts
 A packages/desktop/src/renderer/src/components/BrowserPanel.test.ts
 A packages/desktop/src/renderer/src/components/BrowserStartPage.test.ts
@@ -1499,7 +1509,10 @@ A packages/desktop/src/renderer/src/components/secondary-project-dialogs.css
 A packages/desktop/src/renderer/src/components/segment-navigation.test.ts
 A packages/desktop/src/renderer/src/components/segment-navigation.ts
 A packages/desktop/src/renderer/src/components/session-bell-settings.css
+A packages/desktop/src/renderer/src/components/session-terminal-lifecycle.test.ts
+A packages/desktop/src/renderer/src/components/session-terminal-lifecycle.ts
 A packages/desktop/src/renderer/src/components/SessionBellSettings.tsx
+A packages/desktop/src/renderer/src/components/SessionTerminal.test.ts
 A packages/desktop/src/renderer/src/components/SettingsPage.test.ts
 A packages/desktop/src/renderer/src/components/shortcuts-dialog.css
 A packages/desktop/src/renderer/src/components/ShortcutsDialog.tsx
@@ -1522,6 +1535,7 @@ A packages/desktop/src/renderer/src/components/TaskLaunch.test.ts
 A packages/desktop/src/renderer/src/components/TaskStarts.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
+A packages/desktop/src/renderer/src/components/terminal-session.test.ts
 A packages/desktop/src/renderer/src/components/TerminalPanel.test.ts
 A packages/desktop/src/renderer/src/components/TodoPanel.test.ts
 A packages/desktop/src/renderer/src/components/turn-deliverables.css
@@ -1592,6 +1606,8 @@ A packages/desktop/src/renderer/src/pinned-command-sends.ts
 A packages/desktop/src/renderer/src/project-remote.test.ts
 A packages/desktop/src/renderer/src/project-remote.ts
 A packages/desktop/src/renderer/src/provider-probes.test.ts
+A packages/desktop/src/renderer/src/pull-request-push.test.ts
+A packages/desktop/src/renderer/src/pull-request-push.ts
 A packages/desktop/src/renderer/src/recent-files.test.ts
 A packages/desktop/src/renderer/src/recent-files.ts
 A packages/desktop/src/renderer/src/resumable-sessions.test.ts
