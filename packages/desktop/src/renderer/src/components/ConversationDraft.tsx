@@ -8,14 +8,14 @@ import { useComposerPrediction } from '../composer-predictions'
 import { useShortcutLabel } from '../keyboard-shortcuts'
 import { getLocale, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ConversationConfiguration } from '@antumi/protocol'
+import { agentDescriptor, ChatPermissionMode, type AgentKind, type AgentProfile, type ChatCatalog, type ChatReference, type ConversationConfiguration } from '@antumi/protocol'
 import { perform, refreshEnvironment, reusableAgentAccount, reusableAgentProfile, type DraftCarry, setSettingsOpen, useChatImagesSupported, useChatOptionsSupported, useConversationWorktreesSupported, useCore, useDiscussionModelProvidersSupported, useFileMentionsSupported, usePastedTextSupported, useStartBranchSupported } from '../core-store'
-import { expandedPastes, hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
+import { keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
 import { OtherProjectsHint } from './OtherProjectsHint'
 import { defaultAgent } from '../default-agent'
 import { useInstalledAgents, useScannedAgents } from '../installed-agents'
 import { agentLabel, humanizeRpcError } from '../labels'
-import { agentEntries, antumiEntries, commandQuery } from '../chat-commands'
+import { agentEntries, antumiEntries, commandExpansionLayout, commandQuery, type CommandEntry } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
 import { cachedChatCatalog, useChatCatalog } from '../agent-models'
 import { confirmQuota, modelText, RecommendedMark, useRecommendation } from './AgentQuota'
@@ -27,7 +27,7 @@ import { ChatAddMenu, ChatImageStrip, useComposerImages } from './ChatImages'
 import { useChatCommandMenu } from './ChatCommandMenu'
 import { useChatMentionMenu } from './ChatMentionMenu'
 import { MentionField, useMentionedText } from './ChatMentionField'
-import { isHeldPaste, messageReferences, pathTarget, placeTargets, writeMentionedText, type MentionedText } from '../chat-mentions'
+import { expandedMentionedText, isHeldPaste, messageReferences, pathTarget, placeTargets, writeMentionedText, type MentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, PermissionPicker, permissionOptions, modeTone, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
 import { AgentIcon, SendIcon } from './icons'
@@ -114,6 +114,13 @@ export function carryConversationDraft(saved: ReturnType<typeof composerDraft>, 
   const targets = carry.files.filter((path) => !existing.has(path)).map((path) => pathTarget(path, 'file', carry.projects[0] ?? null))
   const next = placeTargets(remaining, remaining.text.length, remaining.text.length, targets).value
   return { ...base, ...next, images: carry.images ?? saved.images }
+}
+
+// The input after the user's own command expands in a new conversation: the prompt's text with the
+// arguments' mention labels kept where the prompt placed each copy. Null when no command expands.
+export function expandDraftInput(written: { text: string; references: readonly ChatReference[] }, entries: readonly CommandEntry[], shown: MentionedText): MentionedText | null {
+  const expansion = commandExpansionLayout(written.text, entries)
+  return expansion === null ? null : expandedMentionedText(expansion.text, written, expansion, shown)
 }
 
 // A new conversation while chats are the default: the agent and projects are picked on the page,
@@ -322,10 +329,9 @@ export function ConversationDraft({ home = false }: { home?: boolean }) {
       useCore.setState({ error: t('composerFiles.pasteLost') })
       return
     }
-    const expanded = commandMenu.expand(written)
+    const expanded = expandDraftInput(writtenMessage, commandEntries, value)
     if (expanded !== null) {
-      if (hasHeldPastes(value)) setValue(expandedPastes(expanded, value))
-      else setText(expanded)
+      setValue(expanded)
       return
     }
     if (!canSend || composerPending(composerId).uploading || composerPending(composerId).pasting) return

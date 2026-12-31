@@ -65,15 +65,37 @@ export function commandPick(entry: CommandEntry, complete: boolean, completeOnly
     : { kind: 'replace', text: selected.text }
 }
 
-// The prompt a message being sent expands into, or null when it is not the user's own command.
-// A command picked from the agent's menu goes as it stands, even when the user has one of the
-// same name: typing `/compact` still expands the user's macro, picking the agent's does not.
-export function commandExpansion(text: string, entries: readonly CommandEntry[], fromAgentMenu = false): string | null {
+// The prompt a user's command expands into, where the typed arguments start in the command text,
+// and where each copy of them begins in the expansion: a prompt can put $ARGUMENTS more than once,
+// at its end or in the middle, or take what follows the command as text appended after it.
+export type CommandExpansion = {
+  text: string
+  argsStart: number
+  argsLength: number
+  argCopies: readonly number[]
+}
+
+// The prompt a message being sent expands into, and where its arguments went, or null when it is
+// not the user's own command. A command picked from the agent's menu goes as it stands, even when
+// the user has one of the same name: typing `/compact` still expands the user's macro, picking the
+// agent's does not.
+export function commandExpansionLayout(text: string, entries: readonly CommandEntry[], fromAgentMenu = false): CommandExpansion | null {
   if (fromAgentMenu) return null
   const typed = typedAntumiCommand(text, entries)
   if (!typed) return null
-  const expanded = expandPrompt(typed.command.prompt, typed.args)
-  return expanded === text.trim() ? null : expanded
+  const expanded = expandPromptAt(typed.command.prompt, typed.args)
+  if (expanded.text === text.trim()) return null
+  const trimmed = text.trim()
+  return {
+    text: expanded.text,
+    argsStart: text.length - text.trimStart().length + trimmed.length - typed.args.length,
+    argsLength: typed.args.length,
+    argCopies: expanded.argCopies
+  }
+}
+
+export function commandExpansion(text: string, entries: readonly CommandEntry[], fromAgentMenu = false): string | null {
+  return commandExpansionLayout(text, entries, fromAgentMenu)?.text ?? null
 }
 
 export function takesArguments(command: Pick<SavedChatCommand, 'prompt'>): boolean {
@@ -103,11 +125,29 @@ export function matchCommands(entries: readonly CommandEntry[], query: string): 
     .map((each) => each.entry)
 }
 
+// A prompt with what followed the command's name in place of $ARGUMENTS, or after it when it has
+// none, and where each copy of those arguments starts in the result.
+function expandPromptAt(prompt: string, args: string): { text: string; argCopies: number[] } {
+  const typed = args.trim()
+  if (prompt.includes(CHAT_COMMAND_ARGUMENTS)) {
+    const parts = prompt.split(CHAT_COMMAND_ARGUMENTS)
+    const joined = parts.join(typed)
+    const lead = joined.length - joined.trimStart().length
+    const argCopies: number[] = []
+    let at = 0
+    for (let index = 0; index < parts.length - 1; index++) {
+      at += parts[index]!.length
+      if (typed) argCopies.push(at - lead)
+      at += typed.length
+    }
+    return { text: joined.trim(), argCopies }
+  }
+  return { text: typed ? `${prompt}\n\n${typed}` : prompt, argCopies: typed ? [prompt.length + 2] : [] }
+}
+
 // A prompt with what followed the command's name in place of $ARGUMENTS, or after it when it has none.
 export function expandPrompt(prompt: string, args: string): string {
-  const typed = args.trim()
-  if (prompt.includes(CHAT_COMMAND_ARGUMENTS)) return prompt.split(CHAT_COMMAND_ARGUMENTS).join(typed).trim()
-  return typed ? `${prompt}\n\n${typed}` : prompt
+  return expandPromptAt(prompt, args).text
 }
 
 // The user's own command a message names, with what follows it: `/name args`.

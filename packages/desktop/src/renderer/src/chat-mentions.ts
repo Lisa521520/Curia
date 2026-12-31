@@ -174,6 +174,51 @@ export function readMentionedText(text: string, references: readonly ChatReferen
   return { text: shown + text.slice(at), mentions }
 }
 
+// Where the arguments typed after a user's command start in the command text, and where each copy
+// of them starts once its prompt has been expanded (see commandExpansionLayout).
+export type ExpandedArguments = { argsStart: number; argsLength: number; argCopies: readonly number[] }
+
+// The prompt a user's command expands into, as the input shows it: every mention written out in the
+// arguments goes back under its short label at each copy the prompt made of them. Writing this value
+// again puts each target's path in once, whether $ARGUMENTS sits at the prompt's end or middle, or
+// the arguments were appended after it. `written` is the command as the agent reads it, and `shown`
+// the value the input held; the two differ when no agent is picked yet in a draft.
+export function expandedMentionedText(
+  expanded: string,
+  written: { text: string; references: readonly ChatReference[] },
+  layout: ExpandedArguments,
+  shown?: MentionedText
+): MentionedText {
+  // Without a written form the input's own text is what the command expanded from.
+  const source = written.references.length === 0 && shown && shown.text === written.text && shown.mentions.length > 0
+    ? { text: shown.text, references: shown.mentions }
+    : written
+  const sorted = [...source.references].sort((a, b) => a.start - b.start)
+  // Keep the input's own chip for a target the written form only rebased for its working folder.
+  // A held paste resolved to its kept file has another path, so it keeps the written one.
+  const chips = shown && shown.mentions.length === sorted.length ? [...shown.mentions].sort((a, b) => a.start - b.start) : []
+  const references: ChatReference[] = []
+  for (const [index, reference] of sorted.entries()) {
+    const start = reference.start - layout.argsStart
+    const end = reference.end - layout.argsStart
+    if (start < 0 || end > layout.argsLength) continue
+    const chip = chips[index]?.target
+    const target = chip && sameMentionTarget(chip, reference.target) ? chip : reference.target
+    for (const copy of layout.argCopies) references.push({ start: copy + start, end: copy + end, target })
+  }
+  return readMentionedText(expanded, references.sort((a, b) => a.start - b.start))
+}
+
+function sameMentionTarget(first: MentionTarget, second: MentionTarget): boolean {
+  if (first.kind === 'file' && second.kind === 'file') return first.path === second.path
+  if (first.kind === 'directory' && second.kind === 'directory') return first.path === second.path
+  if (first.kind === 'project' && second.kind === 'project') return first.path === second.path
+  if (first.kind === 'conversation' && second.kind === 'conversation') return first.id === second.id
+  if (first.kind === 'agent' && second.kind === 'agent') return first.id === second.id
+  if (first.kind === 'squad' && second.kind === 'squad') return first.id === second.id
+  return false
+}
+
 // Where a caret come to rest inside a mention (a click, a word's step) goes, as a mention is one
 // piece: to its nearer end.
 export function caretOutside(mentions: readonly Mention[], caret: number): number {

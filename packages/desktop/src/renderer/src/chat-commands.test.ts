@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavedChatCommand } from '@antumi/protocol'
-import { agentEntries, commandExpansion, commandPick, commandQuery, commandSelection, expandPrompt, antumiEntries, isAgentCommand, matchCommands, pinnedCommands, typedAntumiCommand } from './chat-commands'
+import { agentEntries, commandExpansion, commandExpansionLayout, commandPick, commandQuery, commandSelection, expandPrompt, antumiEntries, isAgentCommand, matchCommands, pinnedCommands, typedAntumiCommand } from './chat-commands'
 
 const saved = (name: string, prompt: string, projectPath: string | null = null): SavedChatCommand => ({
   id: `00000000-0000-4000-8000-${name.padStart(12, '0').slice(-12)}`,
@@ -116,6 +116,42 @@ describe('expandPrompt', () => {
   it('adds what was typed after a prompt that leaves no place for it', () => {
     expect(expandPrompt('Explain the code', 'in auth.ts')).toBe('Explain the code\n\nin auth.ts')
     expect(expandPrompt('Explain the code', '')).toBe('Explain the code')
+  })
+})
+
+describe('commandExpansionLayout', () => {
+  const entries = antumiEntries([
+    saved('review', 'Review $ARGUMENTS'),
+    saved('step', 'Fix $ARGUMENTS, then test $ARGUMENTS'),
+    saved('explain', 'Explain the code')
+  ], [])
+
+  it('locates the arguments where the prompt fills them in at its end or in the middle', () => {
+    expect(commandExpansionLayout('/review src/App.tsx', entries)).toEqual({
+      text: 'Review src/App.tsx', argsStart: 8, argsLength: 11, argCopies: [7]
+    })
+    expect(commandExpansionLayout('/step a.ts b.ts', entries)).toEqual({
+      text: 'Fix a.ts b.ts, then test a.ts b.ts', argsStart: 6, argsLength: 9, argCopies: [4, 25]
+    })
+  })
+
+  it('locates the arguments appended after a prompt with no place for them', () => {
+    expect(commandExpansionLayout('/explain src/App.tsx ', entries)).toEqual({
+      text: 'Explain the code\n\nsrc/App.tsx', argsStart: 9, argsLength: 11, argCopies: [18]
+    })
+  })
+
+  it('locates the arguments after leading whitespace in the command text', () => {
+    expect(commandExpansionLayout('  /review src/App.tsx \n', entries)).toMatchObject({
+      text: 'Review src/App.tsx', argsStart: 10, argsLength: 11, argCopies: [7]
+    })
+  })
+
+  it('leaves agent commands, picks from the agent menu and plain messages alone', () => {
+    const withAgent = [...entries, ...agentEntries([{ name: 'compact', description: '', argumentHint: null }])]
+    expect(commandExpansionLayout('/compact', withAgent)).toBeNull()
+    expect(commandExpansionLayout('/review src/App.tsx', entries, true)).toBeNull()
+    expect(commandExpansionLayout('please review', entries)).toBeNull()
   })
 })
 

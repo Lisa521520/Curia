@@ -211,5 +211,24 @@ it('sends an agent command picked from the menu without expanding a same-name us
   expect(menu).toContain('sendCommand(selected.text, selected.fromAgentMenu)')
   expect(menu).toContain('commandExpansion(value, entries, fromAgentMenu)')
   expect(composer).toContain('sendCommand: (command, fromAgentMenu) => void send(false, command, false, fromAgentMenu)')
-  expect(composer).toContain('commandMenu.expand(message, fromAgentMenu)')
+  expect(composer).toContain('commandExpansionLayout(message, commandEntries, fromAgentMenu)')
+})
+
+it('expands a user command over mention labels rather than the written message', () => {
+  const composer = readFileSync(new URL('./ChatComposer.tsx', import.meta.url), 'utf8')
+  const draft = readFileSync(new URL('./ConversationDraft.tsx', import.meta.url), 'utf8')
+  // The expansion's references are mapped back to the input's mention labels before it is set, so
+  // the next send writes each referenced path once. Both send and send-to-new-conversation do it,
+  // and the historical-message editor shares the same send through ComposerBody.
+  expect(composer.match(/expandedMentionedText\(expansion\.text, writtenMessage, expansion, value\)/g)).toHaveLength(2)
+  expect(composer.match(/commandExpansionLayout\(/g)).toHaveLength(2)
+  expect(composer).toContain('commandExpansionLayout(written, commandEntries)')
+  expect(composer).not.toContain('commandMenu.expand(')
+  expect(composer).not.toContain('setText(expanded)')
+  expect(composer).toContain('return <ComposerBody {...props} editing={editing} input={{')
+  // A new-conversation draft expands through the same mapping helper, held pastes included.
+  expect(draft).toContain('expandDraftInput(writtenMessage, commandEntries, value)')
+  expect(draft).toContain('expandedMentionedText(expansion.text, written, expansion, shown)')
+  expect(draft).not.toContain('expandedPastes')
+  expect(draft).not.toContain('setText(expanded)')
 })

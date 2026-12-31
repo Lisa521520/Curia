@@ -10,12 +10,12 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { chatReferencesIn, chatReferencesFor, hasLeadingChatReference, commandOf, agentDescriptor, canDelegate, canReuseConversation, type ChatImage, type ChatItem, type ChatQueued, type Conversation, type SavedChatCommand } from '@antumi/protocol'
 import { perform, useChatImagesSupported, useChatOptionsSupported, useCore, useFileMentionsSupported, usePastedTextSupported } from '../core-store'
 import { hasHeldPastes, keepHeldPastes, lostPastes, releaseHeldPastes, useComposerFiles } from '../composer-files'
-import { agentEntries, antumiEntries, commandQuery, expandPrompt, isAgentCommand, takesArguments } from '../chat-commands'
+import { agentEntries, antumiEntries, commandExpansionLayout, commandQuery, expandPrompt, isAgentCommand, takesArguments } from '../chat-commands'
 import { useAgentCommands } from '../agent-command-catalog'
 import { composeMessage, parseQuotes, readQuotes, removeQuote, replaceQuotes, setQuoteNote, setQuoteText, setQuotes, useQuotes, type ChatQuote } from '../chat-quotes'
 import { takeDraft } from '../chat-drafts'
 import { endMessageEdit, messageEditOf, setMessageEditSubmitting, setRestoreFiles, useMessageEdit, type MessageEdit } from '../message-edits'
-import { messageReferences, shiftMentions, readMentionedText, writeMentionedText } from '../chat-mentions'
+import { expandedMentionedText, messageReferences, readMentionedText, writeMentionedText } from '../chat-mentions'
 import { saidText, useChat } from '../chat-state'
 import { QuotePreview } from './ChatQuoteCards'
 import { agentLabel } from '../labels'
@@ -503,9 +503,11 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const send = (steer = false, command?: string, interrupting = false, fromAgentMenu = false) => withPastes(canTake, async (writtenMessage) => {
     const message = command ?? writtenMessage.text
     const startsWithReference = command === undefined && hasLeadingChatReference(message, writtenMessage.references)
-    const expanded = startsWithReference ? null : commandMenu.expand(message, fromAgentMenu)
-    if (expanded !== null) {
-      setText(expanded)
+    const expansion = startsWithReference ? null : commandExpansionLayout(message, commandEntries, fromAgentMenu)
+    if (expansion !== null) {
+      // Expand from what the input shows, with the arguments' mentions back under their labels, so
+      // the next send writes each referenced path once instead of beside its written form.
+      setValue(expandedMentionedText(expansion.text, writtenMessage, expansion, value))
       return
     }
     if (!canTake || submitting.current || (!editing && (composerPending(id).uploading || composerPending(id).pasting)) || !composerHasContent(message, quotes.length, attached.images.length) || (steer && !canSteer) || (interrupting && !canInterruptSend)) return
@@ -620,9 +622,9 @@ function ComposerBody({ conversation, state, onSendNow, compact = false, input, 
   const sendNew = () => withPastes(canSendNew, async (writtenMessage) => {
     const written = writtenMessage.text
     const startsWithReference = hasLeadingChatReference(written, writtenMessage.references)
-    const expanded = startsWithReference ? null : commandMenu.expand(written)
-    if (expanded !== null) {
-      setText(expanded)
+    const expansion = startsWithReference ? null : commandExpansionLayout(written, commandEntries)
+    if (expansion !== null) {
+      setValue(expandedMentionedText(expansion.text, writtenMessage, expansion, value))
       return
     }
     const quoting = shouldQuote(written, startsWithReference)

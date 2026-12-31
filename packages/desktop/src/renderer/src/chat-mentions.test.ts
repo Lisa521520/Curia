@@ -1,7 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
-import { caretOutside, fileTarget, insertMention, markedRuns, matchConversations, matchProjects, mentionBeside, mentionLabel, mentionQuery, mentionText, pathTarget, placeMention, placeTargets, shiftMentions, writeMentions, writeMentionedText, messageReferences, readMentionedText, type Mention, type MentionTarget } from './chat-mentions'
-import { conversationReference, type Conversation } from '@antumi/protocol'
+import { caretOutside, expandedMentionedText, fileTarget, insertMention, markedRuns, matchConversations, matchProjects, mentionBeside, mentionLabel, mentionQuery, mentionText, pathTarget, placeMention, placeTargets, shiftMentions, writeMentions, writeMentionedText, messageReferences, readMentionedText, type Mention, type MentionedText, type MentionTarget } from './chat-mentions'
+import { antumiEntries, commandExpansionLayout } from './chat-commands'
+import { conversationReference, type Conversation, type SavedChatCommand } from '@antumi/protocol'
 
 describe('mentionQuery', () => {
   it('reads the @word the caret is in, at the start or after a space', () => {
@@ -196,6 +197,114 @@ describe('writeMentions', () => {
   it('sets a mention apart from text running into it', () => {
     expect(writeMentions({ text: '看看font.ts的', mentions: [at(2, 9)] }, 'claude')).toBe('看看 @src/font.ts 的')
     expect(writeMentions({ text: 'font.tsfont.ts', mentions: [at(0, 7), at(7, 14)] }, 'claude')).toBe('@src/font.ts @src/font.ts')
+  })
+})
+
+describe('a user command expanding over mentions', () => {
+  const command = (prompt: string): SavedChatCommand => ({
+    id: '00000000-0000-4000-8000-000000000001', name: 'review', description: '', prompt, projectPath: null, createdAt: 1
+  })
+  const entries = (prompt: string) => antumiEntries([command(prompt)], [])
+  const rootFile: MentionTarget = { kind: 'file', path: '/repo/a.ts', relative: 'a.ts' }
+  const appFile: MentionTarget = { kind: 'file', path: '/repo/src/App.tsx', relative: 'src/App.tsx' }
+  const folder: MentionTarget = { kind: 'directory', path: '/repo/packages/desktop', relative: 'packages/desktop' }
+  const copiedFile: MentionTarget = { kind: 'file', path: '/other/lib/b.ts', relative: 'lib/b.ts' }
+  const paste: MentionTarget = { kind: 'file', path: 'antumi-held-paste:paste-1', relative: null, pasted: { lines: 20 } }
+
+  // The input as picking mentions after `/review ` leaves it.
+  const input = (targets: readonly MentionTarget[]): MentionedText =>
+    placeTargets({ text: '/review ', mentions: [] }, 8, 8, targets).value
+
+  // Expand the command as send does, then write the expanded input again as the next send does.
+  function expand(value: MentionedText, prompt: string, agent: 'dsh' | 'claude') {
+    const written = writeMentionedText(value, agent, '/repo')
+    const layout = commandExpansionLayout(written.text, entries(prompt))
+    if (!layout) throw new Error('the user command should expand')
+    const shown = expandedMentionedText(layout.text, written, layout, value)
+    return { shown, again: writeMentionedText(shown, agent, '/repo') }
+  }
+
+  it('writes each mentioned path once for both agents, wherever $ARGUMENTS sits', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const ending = expand(input([appFile]), 'Review $ARGUMENTS', agent)
+      expect(ending.shown.text).toBe('Review App.tsx')
+      expect(ending.again.text).toBe(`Review ${at}src/App.tsx`)
+      expect(ending.again.references.map((reference) => ending.again.text.slice(reference.start, reference.end))).toEqual([`${at}src/App.tsx`])
+      expect(ending.again.references[0]?.target).toEqual(appFile)
+      expect(readMentionedText(ending.again.text, ending.again.references)).toEqual(ending.shown)
+
+      const middle = expand(input([appFile]), 'Review $ARGUMENTS carefully', agent)
+      expect(middle.shown.text).toBe('Review App.tsx carefully')
+      expect(middle.again.text).toBe(`Review ${at}src/App.tsx carefully`)
+      expect(middle.again.references).toHaveLength(1)
+
+      const appended = expand(input([appFile]), 'Review the changes', agent)
+      expect(appended.shown.text).toBe('Review the changes\n\nApp.tsx')
+      expect(appended.again.text).toBe(`Review the changes\n\n${at}src/App.tsx`)
+      expect(appended.again.references).toHaveLength(1)
+    }
+  })
+
+  it('keeps root files, folders and several mentions under their labels', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const { shown, again } = expand(input([rootFile, appFile, folder]), 'Review $ARGUMENTS', agent)
+      expect(shown.text).toBe('Review a.ts App.tsx desktop/')
+      expect(shown.mentions.map(({ target }) => target)).toEqual([rootFile, appFile, folder])
+      expect(again.text).toBe(`Review ${at}a.ts ${at}src/App.tsx ${at}packages/desktop/`)
+      expect(again.references.map((reference) => again.text.slice(reference.start, reference.end))).toEqual([`${at}a.ts`, `${at}src/App.tsx`, `${at}packages/desktop/`])
+      expect(again.references.map(({ target }) => target)).toEqual([rootFile, appFile, folder])
+    }
+  })
+
+  it('keeps the source chip of a copied mention while writing it for the working folder', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const { shown, again } = expand(input([copiedFile]), 'Review $ARGUMENTS', agent)
+      expect(shown.text).toBe('Review b.ts')
+      expect(shown.mentions.map(({ target }) => target)).toEqual([copiedFile])
+      expect(again.text).toBe(`Review ${at}/other/lib/b.ts`)
+      expect(again.references).toHaveLength(1)
+    }
+  })
+
+  it('puts a mention under every copy a prompt makes of its arguments', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const { shown, again } = expand(input([appFile]), 'Review $ARGUMENTS then $ARGUMENTS', agent)
+      expect(shown.text).toBe('Review App.tsx then App.tsx')
+      expect(shown.mentions).toHaveLength(2)
+      expect(again.text).toBe(`Review ${at}src/App.tsx then ${at}src/App.tsx`)
+      expect(again.references.map((reference) => again.text.slice(reference.start, reference.end))).toEqual([`${at}src/App.tsx`, `${at}src/App.tsx`])
+    }
+  })
+
+  it('keeps a held paste and an ordinary mention together', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const { shown, again } = expand(input([paste, appFile]), 'Review $ARGUMENTS', agent)
+      expect(shown.text).toBe('Review 粘贴的文本 · 20 行 App.tsx')
+      expect(shown.mentions.map(({ target }) => target)).toEqual([paste, appFile])
+      expect(again.text).toBe(`Review antumi-held-paste:paste-1 ${at}src/App.tsx`)
+      expect(again.references.map(({ target }) => target)).toEqual([paste, appFile])
+    }
+  })
+
+  it('keeps plain arguments as text', () => {
+    const value = { text: '/review src/App.tsx', mentions: [] }
+    const written = writeMentionedText(value, 'claude', '/repo')
+    const layout = commandExpansionLayout(written.text, entries('Review $ARGUMENTS'))
+    expect(layout).not.toBeNull()
+    expect(expandedMentionedText(layout!.text, written, layout!, value)).toEqual({ text: 'Review src/App.tsx', mentions: [] })
+  })
+
+  it('keeps mention labels when a draft has no written form yet', () => {
+    const value = input([appFile])
+    const layout = commandExpansionLayout(value.text, entries('Review $ARGUMENTS'))
+    expect(layout).not.toBeNull()
+    const shown = expandedMentionedText(layout!.text, { text: value.text, references: [] }, layout!, value)
+    expect(shown).toEqual({ text: 'Review App.tsx', mentions: [{ start: 7, end: 14, target: appFile }] })
   })
 })
 

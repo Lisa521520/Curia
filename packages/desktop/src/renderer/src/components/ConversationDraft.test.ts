@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type ExternalSession, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type ExternalSession, type RpcConnection, type SavedChatCommand } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { useExternalSessions } from '../external-sessions'
 import { prefetchChatCatalog } from '../agent-models'
@@ -13,7 +13,10 @@ import { draftModeKey } from '../draft-choices'
 import { usePreferences } from '../preferences'
 import { EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
 import { DiscussionDraft } from './DiscussionDraft'
-import { ConversationDraft, carryConversationDraft, draftAgentAvailable, draftPlaceholder, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
+import { ConversationDraft, carryConversationDraft, draftAgentAvailable, draftPlaceholder, expandDraftInput, initialDraftPicks, resolveDraftModel, withoutFileMentions } from './ConversationDraft'
+import { antumiEntries } from '../chat-commands'
+import { hasHeldPastes, holdPaste } from '../composer-files'
+import { placeTargets, writeMentionedText } from '../chat-mentions'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -452,4 +455,44 @@ it('round-trips an in-sentence file mention and another mention without moving e
     text: group.text, projects: [], agent: 'codex', model: null, files: [file.target.path], images: []
   })
   expect(back).toEqual(saved)
+})
+
+describe('expanding a user command in a new-conversation draft', () => {
+  const saved: SavedChatCommand = {
+    id: '00000000-0000-4000-8000-000000000001', name: 'review', description: '',
+    prompt: 'Review $ARGUMENTS carefully', projectPath: null, createdAt: 1
+  }
+  const entries = antumiEntries([saved], [])
+  const appFile = { kind: 'file' as const, path: '/repo/src/App.tsx', relative: 'src/App.tsx' }
+
+  it('keeps mention labels through the expansion so the first message writes each path once', () => {
+    const value = placeTargets({ text: '/review ', mentions: [] }, 8, 8, [appFile]).value
+    for (const agent of ['dsh', 'claude'] as const) {
+      const written = writeMentionedText(value, agent, '/repo')
+      const expanded = expandDraftInput(written, entries, value)
+      expect(expanded?.text).toBe('Review App.tsx carefully')
+      expect(expanded?.mentions.map(({ target }) => target)).toEqual([appFile])
+      const again = writeMentionedText(expanded!, agent, '/repo')
+      expect(again.text).toBe(agent === 'claude' ? 'Review @src/App.tsx carefully' : 'Review src/App.tsx carefully')
+      expect(again.references).toHaveLength(1)
+      expect(again.references[0]?.target).toEqual(appFile)
+    }
+    expect(expandDraftInput({ text: 'plain text', references: [] }, entries, { text: 'plain text', mentions: [] })).toBeNull()
+  })
+
+  it('keeps a held paste and an ordinary mention together until the conversation exists', () => {
+    const paste = holdPaste('line\n'.repeat(20))
+    if (paste.kind !== 'file') throw new Error('a held paste is a file')
+    const value = placeTargets({ text: '/review ', mentions: [] }, 8, 8, [paste, appFile]).value
+    for (const agent of ['dsh', 'claude'] as const) {
+      const written = writeMentionedText(value, agent, '/repo')
+      const expanded = expandDraftInput(written, entries, value)
+      if (!expanded) throw new Error('the user command should expand')
+      expect(hasHeldPastes(expanded)).toBe(true)
+      expect(expanded.text).toContain('App.tsx')
+      const again = writeMentionedText(expanded, agent, '/repo')
+      expect(again.text).toBe(`Review ${paste.path} ${agent === 'claude' ? '@' : ''}src/App.tsx carefully`)
+      expect(again.references.map(({ target }) => target)).toEqual([paste, appFile])
+    }
+  })
 })
