@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { takeImageMarkers } from '@antumi/protocol'
 import { AttachmentStore } from './attachment-store'
 import { pngBytes } from './image-fixtures'
-import { checkPreviewFile, conversationToolLimits, createMcpHandler, storingPreview } from './mcp-server'
+import { checkPreviewFile, conversationReadOnly, conversationToolLimits, createMcpHandler, storingPreview } from './mcp-server'
 
 const frame = (method: string, params?: unknown) => JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
 const notification = (method: string) => JSON.stringify({ jsonrpc: '2.0', method })
@@ -31,6 +31,11 @@ describe('antumi MCP server', () => {
     const listed = await readOnly(frame('tools/list'))
     expect(initialized).toBe(false)
     expect(listed?.result).toMatchObject({ tools: expect.arrayContaining([expect.objectContaining({ name: 'show_preview' }), expect.objectContaining({ name: 'terminal_read' })]) })
+    const names = (listed?.result as { tools: { name: string }[] }).tools.map((tool) => tool.name)
+    expect(names).toEqual(expect.arrayContaining(['browser_snapshot', 'terminal_read']))
+    for (const name of ['terminal_run', 'terminal_stop', 'browser_navigate', 'browser_click', 'browser_type', 'browser_tabs']) {
+      expect(names).not.toContain(name)
+    }
     for (const name of ['terminal_run', 'terminal_stop', 'browser_navigate', 'browser_click', 'browser_type']) {
       expect((await readOnly(frame('tools/call', { name, arguments: {} })))?.error?.code).toBe(-32602)
     }
@@ -51,6 +56,75 @@ describe('antumi MCP server', () => {
     expect(conversationToolLimits({ discussionId: 'group' })).toEqual({ readOnly: true, todos: false })
     expect(conversationToolLimits({ workspaceReadOnly: true })).toEqual({ readOnly: true, todos: true })
     expect(conversationToolLimits({})).toEqual({ readOnly: false, todos: true })
+  })
+
+  it('treats a chat set to plan or read-only as read-only, without taking away its to-dos', () => {
+    for (const permissionMode of ['plan', 'readOnly']) {
+      expect(conversationToolLimits({ chatOptions: { permissionMode } })).toEqual({ readOnly: true, todos: true })
+      expect(conversationReadOnly({ chatOptions: { permissionMode } })).toBe(true)
+    }
+    for (const permissionMode of ['ask', 'auto', 'acceptEdits', 'bypass', null]) {
+      expect(conversationToolLimits({ chatOptions: { permissionMode } })).toEqual({ readOnly: false, todos: true })
+      expect(conversationReadOnly({ chatOptions: { permissionMode } })).toBe(false)
+    }
+    expect(conversationReadOnly({ planOnly: true })).toBe(true)
+    expect(conversationReadOnly({ discussionId: 'group' })).toBe(true)
+    expect(conversationReadOnly({ workspaceReadOnly: true })).toBe(true)
+    expect(conversationReadOnly({})).toBe(false)
+  })
+
+  it('blocks browser and terminal actions once a running chat turns to plan or read-only, while read-only tools keep working', async () => {
+    const calls: Array<[string, string]> = []
+    let restricted = true
+    let checks = 0
+    const server = createMcpHandler({
+      preview: checkPreviewFile,
+      restricted: async () => {
+        checks++
+        return restricted
+      },
+      browser: { call: async (kind) => { calls.push(['browser', kind]); return { text: `did ${kind}` } } },
+      terminal: { call: async (kind) => { calls.push(['terminal', kind]); return { text: `did ${kind}` } } }
+    })
+    // The chat was writable when the server started, so its acting tools are registered.
+    const listed = (await server(frame('tools/list')))?.result as { tools: { name: string }[] }
+    expect(listed.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(['browser_navigate', 'browser_click', 'browser_tabs', 'terminal_run', 'terminal_stop']))
+    const blocked: Array<[string, Record<string, unknown>]> = [
+      ['browser_navigate', { url: 'https://example.test/' }],
+      ['browser_click', { ref: 'e1' }],
+      // Opening, switching or closing a tab acts, so the specs do not mark browser_tabs read-only.
+      ['browser_tabs', { action: 'new', url: 'https://example.test/' }],
+      ['terminal_run', { command: 'rm -rf build' }],
+      ['terminal_stop', { id: '11111111-1111-4111-8111-111111111111' }]
+    ]
+    for (const [name, args] of blocked) {
+      const response = await server(frame('tools/call', { name, arguments: args }))
+      expect(response?.result).toEqual({ content: [{ type: 'text', text: expect.stringContaining('规划或只读模式') }], isError: true })
+    }
+    expect(calls).toEqual([])
+    expect(checks).toBe(blocked.length)
+    // Tools the specs mark read-only neither consult the restriction nor fail.
+    const snapshot = await server(frame('tools/call', { name: 'browser_snapshot', arguments: {} }))
+    expect(snapshot?.result).toEqual({ content: [{ type: 'text', text: 'did snapshot' }], isError: false })
+    const read = await server(frame('tools/call', { name: 'terminal_read', arguments: { id: '11111111-1111-4111-8111-111111111111' } }))
+    expect(read?.result).toEqual({ content: [{ type: 'text', text: 'did read' }], isError: false })
+    expect(checks).toBe(blocked.length)
+    expect(calls).toEqual([['browser', 'snapshot'], ['terminal', 'read']])
+    // Back in a writable mode the same tools act again.
+    restricted = false
+    const run = await server(frame('tools/call', { name: 'terminal_run', arguments: { command: 'npm test' } }))
+    expect(run?.result).toEqual({ content: [{ type: 'text', text: 'did run' }], isError: false })
+    const navigate = await server(frame('tools/call', { name: 'browser_navigate', arguments: { url: 'https://example.test/' } }))
+    expect(navigate?.result).toEqual({ content: [{ type: 'text', text: 'did navigate' }], isError: false })
+    expect(calls).toEqual([['browser', 'snapshot'], ['terminal', 'read'], ['terminal', 'run'], ['browser', 'navigate']])
+    // A check that cannot reach core blocks the action instead of letting it through.
+    const failing = createMcpHandler({
+      preview: checkPreviewFile,
+      restricted: async () => { throw new Error('core unavailable') },
+      terminal: { call: async () => ({ text: 'must not run' }) }
+    })
+    const refused = await failing(frame('tools/call', { name: 'terminal_run', arguments: { command: 'npm test' } }))
+    expect(refused?.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('规划或只读模式') }] })
   })
 
   it('answers the handshake with the client version and a tools capability', async () => {

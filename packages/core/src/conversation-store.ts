@@ -452,6 +452,24 @@ export class ConversationStore {
       .all(query, ...(range ? [range.from, range.to] : []), includeTasks ? 1 : 0).map((row) => ({ conversationId: String(row.conversationId), text: String(row.text) }))
   }
 
+  // Group chats' published posts, by the same query and range as searchMessages: the latest
+  // matching post per group (its highest sequence), newest group first. Group chats are free
+  // conversations, so includeTasks does not apply. A database from before group chats has no post
+  // table to read, and one whose group is gone keeps no hit.
+  searchDiscussionPosts(query: string, range?: { from: number; to: number }): Array<{ discussionId: string; text: string }> {
+    const tables = this.db.prepare(`SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('discussions', 'discussion_posts')`).get()
+    if (Number(tables?.count ?? 0) < 2) return []
+    const between = range ? 'AND created_at >= ? AND created_at <= ?' : ''
+    return this.db.prepare(`SELECT p.discussion_id AS discussionId, p.text
+      FROM discussion_posts p JOIN (
+        SELECT discussion_id, MAX(sequence) AS sequence FROM discussion_posts
+        WHERE state = 'done' AND instr(lower(text), lower(?)) > 0 ${between}
+        AND discussion_id IN (SELECT id FROM discussions) GROUP BY discussion_id
+      ) latest ON latest.discussion_id = p.discussion_id AND latest.sequence = p.sequence
+      ORDER BY p.created_at DESC, p.discussion_id`)
+      .all(query, ...(range ? [range.from, range.to] : [])).map((row) => ({ discussionId: String(row.discussionId), text: String(row.text) }))
+  }
+
   hasProviderMessages(conversationId: string, providerSessionId: string): boolean {
     return this.db.prepare(`SELECT 1 FROM conversation_messages m JOIN conversation_stages s ON s.id = m.stage_id
       WHERE m.conversation_id = ? AND s.provider_session_id = ? LIMIT 1`).get(conversationId, providerSessionId) !== undefined

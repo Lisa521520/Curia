@@ -1,9 +1,10 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { Conversation, Task, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { Conversation, Discussion, Task, createRpcClient, type RpcConnection } from '@antumi/protocol'
 import { forwardPanelShortcut } from '../desktop-bridge'
 import { openConversationDraft, openDiscussionDraft, setNewTaskOpen, useCore } from '../core-store'
 import { t } from '../i18n'
@@ -27,6 +28,39 @@ vi.hoisted(() => {
   vi.stubGlobal('localStorage', localStorage)
   vi.stubGlobal('matchMedia', matchMedia)
   vi.stubGlobal('navigator', { userAgent: 'Windows', platform: 'Win32', languages: ['en-US'] })
+})
+
+// No DOM here: the query a user would type is seeded into the panel's own state, and the message
+// search reply the RPC would give is handed to the panel as the map useMessageSearch builds from it.
+const searchHarness = vi.hoisted(() => ({
+  query: null as string | null,
+  first: false,
+  hits: [] as Array<{ conversationId: string; snippet: string }>
+}))
+
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>()
+  return {
+    ...actual,
+    useState: ((initial: unknown) => {
+      if (searchHarness.first && searchHarness.query !== null) {
+        searchHarness.first = false
+        return [searchHarness.query, () => {}]
+      }
+      return actual.useState(initial)
+    }) as unknown as typeof actual.useState
+  }
+})
+
+vi.mock('../search-requests', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../search-requests')>()
+  return {
+    ...actual,
+    useMessageSearch: (query: string) => ({
+      value: query ? new Map(searchHarness.hits.map((hit) => [hit.conversationId, hit.snippet])) : undefined,
+      pending: false, failed: false, disconnected: false, retry: () => {}
+    })
+  }
 })
 
 // Read the live store instead of Zustand's fixed SSR hydration snapshot.
@@ -241,5 +275,53 @@ describe('palette category tabs', () => {
 
   it('does not render category tabs in history mode', () => {
     expect(tabTags(renderHistory())).toEqual([])
+  })
+})
+
+describe('message search results', () => {
+  const discussion = (id: string, title: string) => Discussion.parse({
+    id, title, topic: title, projectPaths: [], members: [], chairId: '00000099-0000-4000-8000-000000000099',
+    maxRounds: 3, anonymous: false, state: 'done', step: null, round: 1, lastRound: 1, pinnedAt: null, archivedAt: null, createdAt: 1, updatedAt: 2
+  })
+  const bodyGroup = discussion('00000003-0000-4000-8000-000000000003', 'Release review')
+  const titleGroup = discussion('00000004-0000-4000-8000-000000000004', 'QL583 planning')
+  const snippet = '…The report confirms QL583…'
+  // Seed the query as if typed, then render the panel with the reply useMessageSearch would hold.
+  const renderQuery = (initial: 'all' | 'conversations' | 'text') => {
+    searchHarness.query = 'QL583'
+    searchHarness.first = true
+    try { return renderToStaticMarkup(createElement(SearchPalette, { initial })) }
+    finally { searchHarness.query = null; searchHarness.first = false }
+  }
+
+  beforeEach(() => {
+    searchHarness.hits = [{ conversationId: bodyGroup.id, snippet }]
+    useCore.setState({
+      ...useCore.getInitialState(), connection: 'connected', rpc: rpcWith(['discussions']), conversations: {},
+      discussions: { [bodyGroup.id]: bodyGroup, [titleGroup.id]: titleGroup }, tasks: {}
+    }, true)
+  })
+  afterEach(() => { searchHarness.hits = [] })
+
+  it('shows a group found only by a published post in history and all, with the post text as its detail', () => {
+    for (const initial of ['conversations', 'all'] as const) {
+      const html = renderQuery(initial)
+      expect(html).toContain(bodyGroup.title)
+      expect(html).toContain(snippet)
+    }
+  })
+
+  it('keeps only body matches in the text tab, including a group and dropping a title-only one', () => {
+    const html = renderQuery('text')
+    expect(html).toContain(bodyGroup.title)
+    expect(html).toContain(snippet)
+    expect(html).not.toContain(titleGroup.title)
+  })
+
+  it('passes the message snippets through to history, group rows and text matching', () => {
+    const source = readFileSync(new URL('./SearchPalette.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('historyEntries(allChats, allGroups, conversationProject, needle, snippets, includeArchived, external.entries, snippets)')
+    expect(source).toContain('discussionEntries(allGroups, needle, conversationProject, snippets)')
+    expect(source).toContain('textMatches(messageRows, snippets, snippets,')
   })
 })

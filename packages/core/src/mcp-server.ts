@@ -109,6 +109,9 @@ export type McpTools = {
   pullRequests?: ReturnType<typeof pullRequestToolsOverCore>
   // Before each call: why no tool may be called at all, or null (see processGate).
   gate?: () => Promise<string | null>
+  // Before a browser or terminal tool that acts: whether the conversation has since been set to
+  // planning or read-only. The user can switch a running chat's mode without restarting this server.
+  restricted?: () => Promise<boolean>
 }
 
 export type McpResponse = {
@@ -140,6 +143,8 @@ type ToolEntry = {
   spec: object & { name: string }
   // History does its own fresh, cancellable ownership check in core, scoped to the turn.
   history?: true
+  // A browser or terminal tool that acts, checked once more against `restricted` before it runs.
+  guarded?: boolean
   run(args: Record<string, unknown>, signal?: AbortSignal): Promise<McpResult>
 }
 
@@ -199,6 +204,7 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
       if (planOnly && !spec.annotations.readOnlyHint) continue
       entries.push({
         spec,
+        guarded: !spec.annotations.readOnlyHint,
         run: async (raw) => {
           const args = BROWSER_ARGUMENTS[kind].safeParse(raw)
           if (!args.success) return textResult(`参数不对：${args.error.issues.map((issue) => `${issue.path.join('.') || '参数'} ${issue.message}`).join('；')}`, true)
@@ -213,6 +219,7 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
       if (planOnly && !spec.annotations.readOnlyHint) continue
       entries.push({
         spec,
+        guarded: !spec.annotations.readOnlyHint,
         run: async (raw) => {
           const args = TERMINAL_ARGUMENTS[kind].safeParse(raw)
           if (!args.success) return textResult(`参数不对：${args.error.issues.map((issue) => `${issue.path.join('.') || '参数'} ${issue.message}`).join('；')}`, true)
@@ -238,9 +245,9 @@ function toolTable({ preview, previewDirectory, present, gate, browser, bookmark
   if (agents) entries.push(...agents)
   if (teams) entries.push(...teams)
   if (management) entries.push(...management.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
-  // Curia's list, not the checkout: a planning agent writes to it too.
+  // Curia's list, not the checkout: a planning or read-only agent writes to it too.
   if (todo) entries.push(...todo)
-  // Likewise what its agent keeps for next time: a read-only member writes to it too.
+  // Likewise what its agent keeps for next time: a planning or read-only agent writes to it too.
   if (memory) entries.push(...memory)
   if (pullRequests) entries.push(...pullRequests.filter((entry) => !planOnly || entry.spec.annotations.readOnlyHint))
   return entries
@@ -293,6 +300,16 @@ export function createMcpHandler(tools: McpTools) {
         if (entry.history && signal?.aborted) return null
         const refused = entry.history ? null : await tools.gate?.()
         if (refused) return reply(textResult(refused, true))
+        if (entry.guarded) {
+          let restricted = false
+          try {
+            restricted = await tools.restricted?.() ?? false
+          } catch {
+            // A check that fails counts as restricted: the chat may have been switched while it ran.
+            restricted = true
+          }
+          if (restricted) return reply(textResult('当前为规划或只读模式，不能执行会改动或打开网页的操作；可读工具仍可用。', true))
+        }
         const result = await entry.run(call.data.arguments ?? {}, entry.history ? signal : undefined)
         return entry.history && signal?.aborted ? null : reply(result)
       }
@@ -344,11 +361,23 @@ function scopedPreview(withCore: WithCore, attachments: Pick<AttachmentStore, 'p
   })
 }
 
+// A conversation is read-only when its workspace is, when it is a group chat member (it only talks),
+// when its stage may only plan, or when the user chose planning or read-only for the chat.
+type ConversationLimits = Pick<Conversation, 'workspaceReadOnly' | 'discussionId' | 'planOnly'> & {
+  chatOptions?: { permissionMode?: string | null }
+}
+
+export function conversationReadOnly(conversation: ConversationLimits): boolean {
+  return Boolean(conversation.workspaceReadOnly || conversation.discussionId || conversation.planOnly)
+    || ['plan', 'readOnly'].includes(conversation.chatOptions?.permissionMode ?? '')
+}
+
 // A group chat member only talks: like a read-only workspace it gets no tool that acts, and no to-dos,
-// since its findings go to the group's summary, not onto a list of the user's.
-export function conversationToolLimits(conversation: Pick<Conversation, 'workspaceReadOnly' | 'discussionId' | 'parentConversationId'>): { readOnly: boolean; todos: boolean } {
+// since its findings go to the group's summary, not onto a list of the user's. A chat set to planning
+// or read-only keeps its to-dos (and memory): they are the user's, not the workspace's.
+export function conversationToolLimits(conversation: ConversationLimits & Pick<Conversation, 'parentConversationId'>): { readOnly: boolean; todos: boolean } {
   const member = Boolean(conversation.discussionId)
-  return { readOnly: Boolean(conversation.workspaceReadOnly) || member, todos: !member && !conversation.parentConversationId }
+  return { readOnly: conversationReadOnly(conversation), todos: !member && !conversation.parentConversationId }
 }
 
 // A server started for a conversation has the browser tools, acting for that conversation alone;
@@ -373,14 +402,25 @@ export async function serveMcp(home: string | undefined, conversationId?: string
     const run = rpc.features.includes('squads') ? await rpc.call('squads.roster', { id: conversationId }) : null
     return { ...conversationToolLimits(conversation), run, features: rpc.features, delegate: rpc.features.includes('agent-profiles') && canDelegate(conversation, Boolean(run)), memory: await conversationMemory(rpc, conversationId) }
   }) : null
+  const readOnly = planOnly || Boolean(scope?.readOnly)
+  // Switching a running chat to planning or read-only may leave this server up: check the live
+  // conversation again before a browser or terminal tool that acts. If core cannot tell, assume restricted.
+  const restricted = conversationId ? async (): Promise<boolean> => {
+    try {
+      return conversationReadOnly(await withCore((rpc) => rpc.call('conversations.get', { id: conversationId })))
+    } catch {
+      return true
+    }
+  } : undefined
   const attachments = new AttachmentStore(antumiPaths(home).attachments)
   const previewDirectory = conversationId && scope?.features.includes('scoped-agent-previews')
     ? await withCore((rpc) => rpc.call('previews.directory', { conversationId }))
     : null
   const handle = createMcpHandler({
-    planOnly: planOnly || scope?.readOnly,
+    planOnly: readOnly,
+    ...(restricted ? { restricted } : {}),
     ...(conversationId ? { gate: processGate(() => withCore((rpc) => askOwnsProcess(rpc, conversationId, process.pid))) } : {}),
-    ...(conversationId ? { management: await managementToolsOverCore(withCore, conversationId, planOnly) } : {}),
+    ...(conversationId ? { management: await managementToolsOverCore(withCore, conversationId, readOnly) } : {}),
     ...(conversationId && scope?.run ? { squad: squadToolsOverCore(withCore, conversationId, scope.run) } : {}),
     ...(conversationId && scope?.delegate && scope.features.includes('squad-calls') ? { teams: teamToolsOverCore(withCore, conversationId) } : {}),
     ...(conversationId && scope?.delegate ? { agents: agentToolsOverCore(withCore, conversationId, scope.features) } : {}),

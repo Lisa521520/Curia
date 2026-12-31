@@ -856,9 +856,13 @@ export class ConversationService {
     return folderDiff(project, file)
   }
   // Tasks' chats are opt-in, as in list(): older clients have no row to show a hit on. A range
-  // narrows the search to messages written inside it, for history_list's approved dates.
+  // narrows the search to messages and group-chat posts written inside it, for history_list's
+  // approved dates. Group chats are free conversations: their published posts always count, under
+  // the group's own id, so a hit opens the group.
   search(query: string, includeTasks = false, range?: { from: number; to: number }): ConversationSearchHit[] {
-    return this.store.searchMessages(query, includeTasks, range).map(({ conversationId, text }) => ({ conversationId, snippet: searchSnippet(text, query) }))
+    const hits: Array<{ conversationId: string; text: string }> = this.store.searchMessages(query, includeTasks, range)
+    for (const { discussionId, text } of this.store.searchDiscussionPosts(query, range)) hits.push({ conversationId: discussionId, text })
+    return hits.map(({ conversationId, text }) => ({ conversationId, snippet: searchSnippet(text, query) }))
   }
 
   private reusableProfile(conversation: Conversation): AgentProfile | null {
@@ -2073,7 +2077,11 @@ export class ConversationService {
     }) ?? null
     let userMcp: AgentMcpServer[] = []
     try {
-      userMcp = locked ? [] : this.userMcpFor?.(agent, Boolean(current.discussionId || current.workspaceReadOnly || stage.planOnly), current.profile?.mcpServers) ?? []
+      // A chat the user set to planning or read-only gets only read-only user MCP servers, like a
+      // read-only workspace, a group chat member and a stage that may only plan.
+      const readOnly = Boolean(current.discussionId || current.workspaceReadOnly || stage.planOnly
+        || ['plan', 'readOnly'].includes(current.chatOptions?.permissionMode ?? ''))
+      userMcp = locked ? [] : this.userMcpFor?.(agent, readOnly, current.profile?.mcpServers) ?? []
     } catch (error) {
       this.wire?.record(id, stage.id, [{ dir: 'note', text: JSON.stringify({ event: 'user-mcp-unavailable', error: error instanceof Error ? error.message : String(error) }) }])
     }

@@ -186,6 +186,21 @@ describe('ConversationService', () => {
     expect(probe).toHaveBeenCalledTimes(2)
   })
 
+  it('starts the user’s MCP servers read-only in a plan or read-only chat, and writable when it asks', async () => {
+    const mcp = vi.fn(() => [])
+    service.setUserMcpProvider(mcp)
+    const latest = async (start: { permissionMode?: string; readOnly?: boolean }) => {
+      mcp.mockClear()
+      await codexOpens(service.create('codex', [], false, start))
+      return mcp.mock.calls.at(-1)
+    }
+    expect(await latest({ permissionMode: 'plan' })).toEqual(['codex', true, undefined])
+    expect(await latest({ permissionMode: 'readOnly' })).toEqual(['codex', true, undefined])
+    expect(await latest({ permissionMode: 'ask' })).toEqual(['codex', false, undefined])
+    // A read-only workspace stays restricted whatever the chat mode says.
+    expect(await latest({ permissionMode: 'ask', readOnly: true })).toEqual(['codex', true, undefined])
+  })
+
   it('cleans a probe’s launch files on failure and leaves a deferred worktree uncreated', async () => {
     const cwd = path.join(root, 'not-created-worktree')
     let files = ''
@@ -2257,6 +2272,56 @@ describe('ConversationService', () => {
     expect(service.search('login').map((hit) => hit.conversationId)).toEqual([free.id])
     expect(service.search('login', true).map((hit) => hit.conversationId).sort()).toEqual([free.id, own.id].sort())
     expect(service.get(own.id).taskId).toBe(owner.id)
+  })
+
+  it('finds published group-chat posts alongside chats, latest match first, within the requested range', async () => {
+    const chat = await service.create('claude', [root])
+    say(chat.id, 'user', 'QL583 in a chat')
+    const withPosts = randomUUID()
+    const pendingOnly = randomUUID()
+    const gone = randomUUID()
+    const at = Date.now()
+    const database = new DatabaseSync(path.join(root, 'antumi.db'))
+    try {
+      const addDiscussion = database.prepare(`INSERT INTO discussions (id, title, topic, chair_id, max_rounds, state, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 1, 'done', ?, ?)`)
+      const addPost = database.prepare(`INSERT INTO discussion_posts (id, discussion_id, sequence, round, kind, text, state, created_at, updated_at)
+        VALUES (?, ?, ?, 1, 'user', ?, ?, ?, ?)`)
+      addDiscussion.run(withPosts, 'Release review', 'Release review', randomUUID(), at - 10_000, at - 1_000)
+      addDiscussion.run(pendingOnly, 'Pending group', 'Pending group', randomUUID(), at - 10_000, at - 1_000)
+      addDiscussion.run(gone, 'Deleted group', 'Deleted group', randomUUID(), at - 10_000, at - 1_000)
+      // An older match, the latest match in the range, a later match outside it, and a pending match.
+      addPost.run(randomUUID(), withPosts, 1, 'QL583 older', 'done', at - 10_000, at - 10_000)
+      addPost.run(randomUUID(), withPosts, 2, 'The report confirms QL583', 'done', at - 500, at - 500)
+      addPost.run(randomUUID(), withPosts, 3, 'QL583 after the window', 'done', at + 5_000, at + 5_000)
+      addPost.run(randomUUID(), withPosts, 4, 'QL583 still pending', 'pending', at - 100, at - 100)
+      addPost.run(randomUUID(), pendingOnly, 1, 'QL583 pending only', 'pending', at - 100, at - 100)
+      addPost.run(randomUUID(), gone, 1, 'QL583 in a removed group', 'done', at - 100, at - 100)
+      database.prepare('DELETE FROM discussions WHERE id = ?').run(gone)
+    } finally { database.close() }
+    const expected = [chat.id, withPosts].sort()
+    expect(service.search('QL583')).toEqual(expect.arrayContaining([
+      { conversationId: chat.id, snippet: 'QL583 in a chat' },
+      { conversationId: withPosts, snippet: 'QL583 after the window' }
+    ]))
+    expect(service.search('QL583').map((hit) => hit.conversationId).sort()).toEqual(expected)
+    expect(service.search('QL583', true).map((hit) => hit.conversationId).sort()).toEqual(expected)
+    const range = { from: at - 2_000, to: at + 1_000 }
+    expect(service.search('QL583', false, range)).toEqual(expect.arrayContaining([
+      { conversationId: chat.id, snippet: 'QL583 in a chat' },
+      { conversationId: withPosts, snippet: 'The report confirms QL583' }
+    ]))
+    expect(service.search('QL583', false, range).map((hit) => hit.conversationId).sort()).toEqual(expected)
+    expect(service.search('QL583 nothing else')).toEqual([])
+  })
+
+  it('keeps finding chat messages when the database has no group-chat post table', async () => {
+    const chat = await service.create('claude', [root])
+    say(chat.id, 'user', 'old schema needle')
+    const database = new DatabaseSync(path.join(root, 'antumi.db'))
+    try { database.exec('DROP TABLE discussion_posts') } finally { database.close() }
+    expect(service.search('old schema needle')).toEqual([{ conversationId: chat.id, snippet: 'old schema needle' }])
+    expect(store.searchDiscussionPosts('old schema needle')).toEqual([])
   })
 
   it('deletes a conversation with its agent and files, but keeps the workspace Curia made for it', async () => {

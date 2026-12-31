@@ -183,7 +183,7 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     const allGroups = Object.values(discussions)
     const allTasks = Object.values(tasks)
     if (historyOnly || (category === 'conversations' && !needle)) {
-      const entries = historyEntries(allChats, allGroups, conversationProject, needle, snippets, includeArchived, external.entries)
+      const entries = historyEntries(allChats, allGroups, conversationProject, needle, snippets, includeArchived, external.entries, snippets)
       return entries.length ? [{ kind: 'conversations', entries }] : []
     }
     const folders: SearchEntry[] = (recentProjects.value ?? []).flatMap((path, index) => {
@@ -218,11 +218,11 @@ export function SearchPalette({ initial, allowSessionImport = false, fileWindow 
     if (!needle) return []
     const messageRows = [
       ...conversationEntries(allChats, needle, snippets, conversationProject),
-      ...discussionEntries(allGroups, needle, conversationProject),
+      ...discussionEntries(allGroups, needle, conversationProject, snippets),
       ...taskEntries(allTasks, needle, taskProject, snippets)
     ]
     const entries = textOnly
-      ? textMatches(messageRows, snippets, NO_SNIPPETS, new Map(allTasks.flatMap(task => {
+      ? textMatches(messageRows, snippets, snippets, new Map(allTasks.flatMap(task => {
           const snippet = task.conversationId ? snippets.get(task.conversationId) : undefined
           return snippet ? [[task.id, snippet] as const] : []
         })))
