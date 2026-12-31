@@ -13,13 +13,19 @@ function readOnly(tool: unknown): boolean {
   return isObject(tool) && isObject(tool.annotations) && tool.annotations.readOnlyHint === true
 }
 
+// A request for another page of a list names the cursor an earlier answer gave.
+function laterPage(message: Message): boolean {
+  return isObject(message.params) && typeof message.params.cursor === 'string' && message.params.cursor !== ''
+}
+
 export class ReadOnlyToolFilter {
-  private readonly listing = new Set<string>()
+  // tools/list requests in flight, by id, and whether each asks for a page after the first.
+  private readonly listing = new Map<string, boolean>()
   private readonly allowed = new Set<string>()
 
   // A message from the agent: passed on to the server, or answered straight back.
   fromAgent(message: Message): { forward: Message } | { reply: Message } | { drop: true } {
-    if (message.method === 'tools/list' && message.id !== undefined) this.listing.add(key(message.id))
+    if (message.method === 'tools/list' && message.id !== undefined) this.listing.set(key(message.id), laterPage(message))
     // A notification has no reply to carry an error; drop a blocked call instead of forwarding it.
     if (message.method === 'tools/call') {
       const name = isObject(message.params) ? message.params.name : undefined
@@ -33,17 +39,22 @@ export class ReadOnlyToolFilter {
 
   // A message from the server: a tool list answering the agent loses the tools that act.
   fromServer(message: Message): Message {
-    if (message.method !== undefined || message.id === undefined || !this.listing.delete(key(message.id))) return message
+    if (message.method !== undefined || message.id === undefined) return message
+    const page = this.listing.get(key(message.id))
+    if (page === undefined) return message
+    this.listing.delete(key(message.id))
     const result = message.result
     if (!isObject(result) || !Array.isArray(result.tools)) return message
     const tools = result.tools.filter(readOnly)
-    // The latest list is the whole truth: a tool it no longer offers or marks read-only must not
-    // stay callable from an earlier answer.
-    this.allowed.clear()
+    // The first page of a new list is the whole truth; a later page only adds to it, so a paginated
+    // answer does not take away what its earlier pages allowed. A tool a later page marks as acting
+    // is not allowed even if an earlier page marked it read-only.
+    if (!page) this.allowed.clear()
     for (const tool of result.tools) {
       const name = isObject(tool) ? tool.name : undefined
       if (typeof name !== 'string') continue
       if (readOnly(tool)) this.allowed.add(name)
+      else if (page) this.allowed.delete(name)
     }
     return { ...message, result: { ...result, tools } }
   }

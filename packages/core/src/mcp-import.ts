@@ -20,9 +20,9 @@ type Where = { env?: NodeJS.ProcessEnv; homedir?: string; codex?: () => Promise<
 const JsonEntry = z.looseObject({
   type: z.string().optional(),
   command: z.string().optional(),
-  args: z.array(z.string()).catch([]).optional(),
+  args: z.array(z.string()).optional(),
   cwd: z.string().optional(),
-  env: z.record(z.string(), z.string()).catch({}).optional(),
+  env: z.record(z.string(), z.string()).optional(),
   url: z.string().optional(),
   // Gemini's legacy name for a streamable HTTP endpoint.
   httpUrl: z.string().optional(),
@@ -31,8 +31,11 @@ const JsonEntry = z.looseObject({
   disabled: z.boolean().optional(),
   enabled: z.boolean().optional(),
   bearerTokenEnvVar: z.string().optional(),
-  headers: z.record(z.string(), z.string()).catch({}).optional()
+  headers: z.record(z.string(), z.string()).optional()
 })
+// Whether the user turned an entry off, read apart from the rest so a damaged field does not bring
+// a disabled server back into the list.
+const JsonEntryState = z.looseObject({ disabled: z.boolean().optional(), enabled: z.boolean().optional() })
 const JsonConfig = z.looseObject({ mcpServers: z.record(z.string(), z.unknown()).catch({}).optional() })
 
 function fromJson(source: AgentKind, name: string, raw: unknown): FoundMcpServer {
@@ -51,7 +54,7 @@ async function readJsonServers(source: AgentKind, file: string): Promise<FoundMc
   const parsed = JsonConfig.safeParse(await readJsonIfExists(file).catch(() => undefined))
   // What the user turned off is not in use.
   return Object.entries(parsed.data?.mcpServers ?? {}).filter(([, raw]) => {
-    const entry = JsonEntry.safeParse(raw).data
+    const entry = JsonEntryState.safeParse(raw).data
     return entry?.disabled !== true && entry?.enabled !== false
   }).map(([name, raw]) => fromJson(source, name, raw))
 }
@@ -79,20 +82,37 @@ const CodexEntry = z.looseObject({
   name: z.string(),
   enabled: z.boolean().catch(true),
   transport: z.discriminatedUnion('type', [
-    z.looseObject({ type: z.literal('stdio'), command: z.string(), args: z.array(z.string()).catch([]), env: z.record(z.string(), z.string()).nullish(), cwd: z.string().nullish() }),
+    z.looseObject({ type: z.literal('stdio'), command: z.string(), args: z.array(z.string()).optional(), env: z.record(z.string(), z.string()).nullish(), cwd: z.string().nullish() }),
     z.looseObject({ type: z.literal('streamable_http'), url: z.string(), http_headers: z.record(z.string(), z.string()).nullish(), bearer_token_env_var: z.string().nullish(), env_http_headers: z.record(z.string(), z.string()).nullish() })
-  ]).nullable().catch(null)
+  ]).nullable()
 })
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+// What Codex itself runs (the ChatGPT app and its plugins) is not the user's to import.
+function codexBundled(raw: Record<string, unknown>, codexHome: string): boolean {
+  const transport = raw.transport
+  if (!isRecord(transport) || transport.type !== 'stdio') return false
+  const { cwd, env } = transport
+  return (typeof cwd === 'string' && cwd.startsWith(codexHome)) || (isRecord(env) && env.CODEX_HOME !== undefined)
+}
 
 function fromCodex(raw: unknown, codexHome: string): FoundMcpServer | null {
   const parsed = CodexEntry.safeParse(raw)
-  if (!parsed.success) return null
+  if (!parsed.success) {
+    // A server entry that cannot be read stays in the list with why, unless the user turned it off
+    // or Codex itself runs it. Without a usable name it still has a place to show the problem.
+    if (!isRecord(raw) || raw.enabled === false || codexBundled(raw, codexHome)) return null
+    if (raw.name === undefined && raw.transport === undefined) return null
+    const name = typeof raw.name === 'string' && raw.name ? raw.name : typeof raw.name === 'number' ? String(raw.name) : '未命名'
+    return { source: 'codex', name, transport: null, problem: '读不懂这一项' }
+  }
   const { name, enabled, transport } = parsed.data
   // What the ChatGPT app and Codex's own plugins add are theirs to run, not the user's; what the
   // user turned off in Codex is not in use.
   if (!enabled || (transport?.type === 'stdio' && (transport.cwd?.startsWith(codexHome) || transport.env?.CODEX_HOME !== undefined))) return null
   if (!transport) return { source: 'codex', name, transport: null, problem: '读不懂这一项' }
-  if (transport.type === 'stdio') return { source: 'codex', name, transport: { type: 'stdio', command: transport.command, args: transport.args, cwd: transport.cwd ?? null, env: transport.env ?? {} }, problem: null }
+  if (transport.type === 'stdio') return { source: 'codex', name, transport: { type: 'stdio', command: transport.command, args: transport.args ?? [], cwd: transport.cwd ?? null, env: transport.env ?? {} }, problem: null }
   // A token Codex reads from its own environment has no value here to take.
   if (transport.bearer_token_env_var || Object.keys(transport.env_http_headers ?? {}).length) {
     return { source: 'codex', name, transport: null, problem: '令牌从环境变量读取，请在 Curia 里手动添加' }
