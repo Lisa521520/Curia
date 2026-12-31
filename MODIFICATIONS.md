@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 985 modified, 535 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 986 modified, 542 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (985)
+## Modified for Curia — M (986)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -531,6 +531,7 @@ M packages/desktop/src/renderer/src/components/agent-calls.css
 M packages/desktop/src/renderer/src/components/agent-memories.css
 M packages/desktop/src/renderer/src/components/agent-profile-editor.css
 M packages/desktop/src/renderer/src/components/agent-profiles.css
+M packages/desktop/src/renderer/src/components/AgentAccountSettings.test.ts
 M packages/desktop/src/renderer/src/components/AgentAccountSettings.tsx
 M packages/desktop/src/renderer/src/components/AgentAvatar.test.ts
 M packages/desktop/src/renderer/src/components/AgentAvatar.tsx
@@ -1000,7 +1001,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (535)
+## Added for Curia — A (542)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1344,6 +1345,7 @@ A packages/desktop/src/renderer/src/components/agent-proxy-settings.css
 A packages/desktop/src/renderer/src/components/AgentAvatarPicker.tsx
 A packages/desktop/src/renderer/src/components/agents-account-settings.css
 A packages/desktop/src/renderer/src/components/AgentScanDialogs.test.ts
+A packages/desktop/src/renderer/src/components/AgentScanEntries.test.ts
 A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
 A packages/desktop/src/renderer/src/components/BranchStatus.test.ts
 A packages/desktop/src/renderer/src/components/browser-start-page.css
@@ -1352,6 +1354,8 @@ A packages/desktop/src/renderer/src/components/BrowserPanel.test.ts
 A packages/desktop/src/renderer/src/components/BrowserStartPage.test.ts
 A packages/desktop/src/renderer/src/components/BrowserStartPage.tsx
 A packages/desktop/src/renderer/src/components/chat-history-panels.css
+A packages/desktop/src/renderer/src/components/chat-mention-menu.test.ts
+A packages/desktop/src/renderer/src/components/chat-mention-menu.ts
 A packages/desktop/src/renderer/src/components/chat-picker-avatar.css
 A packages/desktop/src/renderer/src/components/chat-quote-preview.css
 A packages/desktop/src/renderer/src/components/ChatCommandMenu.test.ts
@@ -1378,6 +1382,7 @@ A packages/desktop/src/renderer/src/components/DiscussionAttachments.test.ts
 A packages/desktop/src/renderer/src/components/DiscussionAttachments.tsx
 A packages/desktop/src/renderer/src/components/DiscussionModels.tsx
 A packages/desktop/src/renderer/src/components/DiscussionPermissionPicker.tsx
+A packages/desktop/src/renderer/src/components/DiscussionView.test.ts
 A packages/desktop/src/renderer/src/components/document-preview.css
 A packages/desktop/src/renderer/src/components/DocumentPreview.tsx
 A packages/desktop/src/renderer/src/components/FilesPanel.test.ts
@@ -1395,6 +1400,7 @@ A packages/desktop/src/renderer/src/components/LiteAppearanceSettings.tsx
 A packages/desktop/src/renderer/src/components/management-workspace.css
 A packages/desktop/src/renderer/src/components/message-motion.css
 A packages/desktop/src/renderer/src/components/mobile-settings.css
+A packages/desktop/src/renderer/src/components/MobileSettings.test.ts
 A packages/desktop/src/renderer/src/components/ModelBrandIcon.tsx
 A packages/desktop/src/renderer/src/components/OpenWithButton.test.ts
 A packages/desktop/src/renderer/src/components/primary-controls.css
@@ -1431,6 +1437,8 @@ A packages/desktop/src/renderer/src/components/TurnDeliverables.tsx
 A packages/desktop/src/renderer/src/components/utility-panel-dock-motion.css
 A packages/desktop/src/renderer/src/components/windows-caption.css
 A packages/desktop/src/renderer/src/components/WindowsCaption.tsx
+A packages/desktop/src/renderer/src/composer-keys.test.ts
+A packages/desktop/src/renderer/src/composer-keys.ts
 A packages/desktop/src/renderer/src/composer-predictions.test.ts
 A packages/desktop/src/renderer/src/composer-predictions.ts
 A packages/desktop/src/renderer/src/composer-stats.test.ts
