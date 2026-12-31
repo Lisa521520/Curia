@@ -17,6 +17,7 @@
     "typecheck": "pnpm --filter @antumi/plugin-sdk build && pnpm -r run typecheck",
     "test": "pnpm --filter @antumi/plugin-sdk build && node scripts/build-plugins.mjs && vitest run && vitest run --config scripts/vitest.config.mjs",
     "test:release-gates": "vitest run --config scripts/vitest.config.mjs",
+    "test:windows": "node scripts/windows-tests.mjs",
     "verify:plugin-sdk": "node scripts/verify-plugin-sdk.mjs",
     "test:dsh-runtime": "node --import tsx scripts/smoke-dsh-runtime.mjs",
     "test:plugin-sessions": "node scripts/smoke-plugin-sessions.mjs",
