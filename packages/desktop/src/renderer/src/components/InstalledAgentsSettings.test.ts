@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, initialAgentCliStatus, ModelProvider, type AgentCliStatus, type AgentKind, type Environment, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
-import { setLocale } from '../i18n'
+import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { isEnvironmentInstruction } from '../environment-text'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
@@ -39,6 +39,60 @@ beforeEach(() => {
 })
 
 describe('InstalledAgentsSettings', () => {
+  it('shows the scan in progress instead of an empty list until the environment answers', () => {
+    useCore.setState({ environment: null, environmentSettled: false, environmentError: null, rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain('class="agent-list-loading"')
+    expect(html).toContain('role="status"')
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain(t('InstalledAgentsSettings.scanningAgents'))
+    expect(html).toMatch(/<button[^>]*agent-list-refresh[^>]*disabled=""/)
+    expect(html).toContain(t('InstalledAgentsSettings.scanning'))
+    expect(html).not.toContain(t('InstalledAgentsSettings.notScannedYet'))
+    expect(html).not.toContain(t('InstalledAgentsSettings.noAgentsFound'))
+    expect(html).not.toContain('class="agent-group"')
+    expect(html).not.toContain('class="agent-list-count"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.guideNone'))
+  })
+
+  it('shows the empty prompt only after the environment scan returned nothing', () => {
+    useCore.setState({ environment: { checks: [], searchPath: [], checkedAt: 0 }, environmentSettled: true, environmentError: null, rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain(t('InstalledAgentsSettings.noAgentsFound'))
+    expect(html).not.toContain('class="agent-list-loading"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.scanningAgents'))
+    expect(html).not.toContain(t('InstalledAgentsSettings.notScannedYet'))
+  })
+
+  it('keeps cached groups visible while a fresh scan is in flight', () => {
+    useCore.setState({ environment: check('dsh'), environmentSettled: false, environmentError: null, rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain('class="agent-group"')
+    expect(html).toContain(t('InstalledAgentsSettings.scanning'))
+    expect(html).toMatch(/<button[^>]*agent-list-refresh[^>]*disabled=""/)
+    expect(html).not.toContain('class="agent-list-loading"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.noAgentsFound'))
+  })
+
+  it('reports a failed environment scan with a way to scan again instead of loading forever', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: 'scan failed', rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('InstalledAgentsSettings.scanFailed', { reason: 'scan failed' }))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain('class="agent-list-loading"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.notScannedYet'))
+    expect(html).not.toContain(t('InstalledAgentsSettings.noAgentsFound'))
+  })
+
+  it('keeps the not-scanned note for a core without environment scanning', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: null, rpc: connection([]) })
+    const html = render()
+    expect(html).toContain(t('InstalledAgentsSettings.notScannedYet'))
+    expect(html).not.toContain('class="agent-list-loading"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.noAgentsFound'))
+  })
+
   it('offers an explicit model check without labelling unverified DSH as signed out', () => {
     const html = render()
     expect(html).toContain('本机模型未验证')

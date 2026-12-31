@@ -6,7 +6,7 @@ import { AGENT_KINDS, AUTO_BACKEND, agentDescriptor, agentReadiness, backendChoi
 import { refreshAgentCli, upgradeAgentCli, cancelAgentCliUpgrade, selectConversation, installAgentCli, refreshEnvironment, showTerminal, setChatSettings, useCore, openTerminal, setSettingsOpen, signInAccount } from '../core-store'
 import { cliStatusText, cliErrorText, cliBackendOutdated, cliChannelText, cliCompatibilityText } from '../agent-cli-text'
 import { checkStatusText, isEnvironmentInstruction } from '../environment-text'
-import { agentLabel, reasonText } from '../labels'
+import { agentLabel, humanizeRpcError, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
 import { AgentIcon, ChevronDownIcon, RefreshIcon } from './icons'
@@ -417,6 +417,10 @@ function Group({ title, count, collapsible = false, defaultOpen = false, childre
 // run yet. Git, which is not an agent, is under 关于.
 export function InstalledAgentsSettings() {
   const environment = useCore((s) => s.environment)
+  const environmentSettled = useCore((s) => s.environmentSettled)
+  const environmentError = useCore((s) => s.environmentError)
+  const coreRpc = useCore((s) => s.rpc)
+  const scansEnvironment = coreRpc ? coreRpc.features.includes('environment') : true
   const installationSupported = useCore((s) => s.rpc?.features.includes('agent-cli-installation') ?? false)
   const maintenanceSupported = useCore((s) => s.rpc?.features.includes('agent-cli-maintenance') ?? false)
   const cliStatuses = useCore((s) => s.agentCli)
@@ -426,6 +430,13 @@ export function InstalledAgentsSettings() {
   const probes = useProviderProbes((s) => s.probes)
   const [checking, setChecking] = useState(false)
   const [guideOpen, setGuideOpen] = useState(true)
+  // Until this connection's scan answers, a cached environment is not the list to judge; a scan
+  // that failed is its own state, not an endless loading skeleton.
+  const scanningEnvironment = environment === null && (checking || (scansEnvironment && !environmentSettled && !environmentError))
+  const environmentFailed = environment === null && !scanningEnvironment && Boolean(environmentError)
+  // A cached environment stays on screen while this connection's fresh scan is still on its way.
+  const environmentRefreshing = coreRpc !== null && scansEnvironment && !environmentSettled && !environmentError
+  const scanning = checking || scanningEnvironment || environmentRefreshing
   const checkOf = (kind: AgentKind) => environment?.checks.find((each) => each.tool === kind)
   const found = AGENT_KINDS.flatMap((kind) => {
     const check = checkOf(kind)
@@ -448,9 +459,9 @@ export function InstalledAgentsSettings() {
   return (
     <div className="agent-list">
       <div className="agent-list-head">
-        <button type="button" className="button ghost agent-list-refresh" onClick={() => void recheck()} disabled={checking} title={t('InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn')}>
+        <button type="button" className="button ghost agent-list-refresh" onClick={() => void recheck()} disabled={scanning} title={t('InstalledAgentsSettings.scanAgainAfterInstallingOrSigningIn')}>
           <RefreshIcon />
-          {checking ? t('InstalledAgentsSettings.scanning') : t('InstalledAgentsSettings.scanAgain')}
+          {scanning ? t('InstalledAgentsSettings.scanning') : t('InstalledAgentsSettings.scanAgain')}
         </button>
       </div>
       <details className="agent-start-guide" open={guideOpen} onToggle={(event) => setGuideOpen(event.currentTarget.open)}>
@@ -469,38 +480,68 @@ export function InstalledAgentsSettings() {
           <li><strong>{t('InstalledAgentsSettings.guideStep3Title')}</strong><span>{t('InstalledAgentsSettings.guideStep3')}</span></li>
         </ol>
       </details>
-      {!environment && <p className="settings-row-description agent-list-note">{t('InstalledAgentsSettings.notScannedYet')}</p>}
-      {maintenanceSupported && found.some(({ kind }) => cliBackendOutdated(cliStatuses[kind]?.error ?? null)) && (
-        <div className="agent-cli-notice" role="status">
-          <p className="settings-row-description">{t('agentCli.backendNotice')}</p>
-          <details className="agent-cli-details">
-            <summary><span>{t('InstalledAgentsSettings.details')}</span><ChevronDownIcon /></summary>
-            <p className="settings-row-description">{t('agentCli.backendNoticeDetails')}</p>
-          </details>
+      {scanningEnvironment && (
+        <div className="agent-list-loading" role="status" aria-busy="true" aria-label={t('InstalledAgentsSettings.scanningAgents')}>
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="settings-row agent-row" aria-hidden="true">
+              <span className="agent-row-icon"><span className="chat-skeleton-row" style={{ width: 18, height: 18, borderRadius: '50%' }} /></span>
+              <div className="settings-row-text" style={{ flex: 1 }}>
+                <span className="chat-skeleton-row" style={{ display: 'block', width: '32%' }} />
+                <span className="chat-skeleton-row" style={{ display: 'block', width: '58%', marginTop: 8 }} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
-      <Group title={t('InstalledAgentsSettings.installed')} count={found.length}>
-        {found.map(({ kind, check }) => (
-          <AgentRow key={JSON.stringify([kind, check.path, check.version])} kind={kind} check={check} enabled={!disabled.includes(kind)} last={enabledCount <= 1} />
-        ))}
-      </Group>
-      <Group title={t('InstalledAgentsSettings.availableToInstall')} count={missing.length} collapsible={found.length > 0} defaultOpen>
-        {missing.map((kind) => <MissingAgentRow key={kind} kind={kind} installation={installationSupported ? environment?.cliInstallations?.find((each) => each.agent === kind) : undefined} />)}
-      </Group>
-      <Group title={t('InstalledAgentsSettings.notSupportedYet')} count={other.length}>
-        <p className="settings-row-description agent-list-note">{t('InstalledAgentsSettings.foundOnThisComputerButCannotRunIn')}</p>
-        {other.map((agent) => <DetectedAgentRow key={agent.id} agent={agent} />)}
-      </Group>
-      {environment && (
-        <details className="environment-search-path">
-          <summary><span>{tr('InstalledAgentsSettings.antumiSearchesTheseDirectoriesForCommands', { value1: environment.searchPath.length })}</span><ChevronDownIcon /></summary>
-          <p className="settings-row-description">{t('InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon')}</p>
-          <ul className="mono">
-            {environment.searchPath.map((dir) => (
-              <li key={dir}>{dir}</li>
+      {environmentFailed && (
+        <div className="agent-list-note" role="alert">
+          <p className="settings-row-description">{t('InstalledAgentsSettings.scanFailed', { reason: humanizeRpcError(environmentError ?? '') })}</p>
+          <div className="agent-install-actions">
+            <button type="button" className="button" onClick={() => void recheck()}>{t('InstalledAgentsSettings.scanAgain')}</button>
+          </div>
+        </div>
+      )}
+      {!scanningEnvironment && !environmentFailed && environment === null && (
+        <p className="settings-row-description agent-list-note">{t('InstalledAgentsSettings.notScannedYet')}</p>
+      )}
+      {!scanningEnvironment && !environmentFailed && (
+        <>
+          {maintenanceSupported && found.some(({ kind }) => cliBackendOutdated(cliStatuses[kind]?.error ?? null)) && (
+            <div className="agent-cli-notice" role="status">
+              <p className="settings-row-description">{t('agentCli.backendNotice')}</p>
+              <details className="agent-cli-details">
+                <summary><span>{t('InstalledAgentsSettings.details')}</span><ChevronDownIcon /></summary>
+                <p className="settings-row-description">{t('agentCli.backendNoticeDetails')}</p>
+              </details>
+            </div>
+          )}
+          <Group title={t('InstalledAgentsSettings.installed')} count={found.length}>
+            {found.map(({ kind, check }) => (
+              <AgentRow key={JSON.stringify([kind, check.path, check.version])} kind={kind} check={check} enabled={!disabled.includes(kind)} last={enabledCount <= 1} />
             ))}
-          </ul>
-        </details>
+          </Group>
+          <Group title={t('InstalledAgentsSettings.availableToInstall')} count={missing.length} collapsible={found.length > 0} defaultOpen>
+            {missing.map((kind) => <MissingAgentRow key={kind} kind={kind} installation={installationSupported ? environment?.cliInstallations?.find((each) => each.agent === kind) : undefined} />)}
+          </Group>
+          <Group title={t('InstalledAgentsSettings.notSupportedYet')} count={other.length}>
+            <p className="settings-row-description agent-list-note">{t('InstalledAgentsSettings.foundOnThisComputerButCannotRunIn')}</p>
+            {other.map((agent) => <DetectedAgentRow key={agent.id} agent={agent} />)}
+          </Group>
+          {environment && found.length === 0 && missing.length === 0 && other.length === 0 && (
+            <p className="settings-row-description agent-list-note" role="status">{t('InstalledAgentsSettings.noAgentsFound')}</p>
+          )}
+          {environment && (
+            <details className="environment-search-path">
+              <summary><span>{tr('InstalledAgentsSettings.antumiSearchesTheseDirectoriesForCommands', { value1: environment.searchPath.length })}</span><ChevronDownIcon /></summary>
+              <p className="settings-row-description">{t('InstalledAgentsSettings.pathUsedByCoreAndAgentsPlusCommon')}</p>
+              <ul className="mono">
+                {environment.searchPath.map((dir) => (
+                  <li key={dir}>{dir}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
       )}
     </div>
   )

@@ -4746,6 +4746,10 @@ export const MESSAGES = {
     "zh": "用系统默认应用打开",
     "en": "Open with system default app"
   },
+  "FileMenu.saveCopyAndOpen": {
+    "zh": "保存副本并打开",
+    "en": "Save a copy and open"
+  },
   "FileSource.fold": {
     "zh": "折叠",
     "en": "Fold"
@@ -10753,4 +10757,9 @@ export const MESSAGES = {
   "TitleNamingSettings.summarizeFirstTurn": {"zh": "首轮总结", "en": "Summarize first turn"},
   "TitleNamingSettings.updateEveryTurn": {"zh": "每轮更新", "en": "Update every turn"},
   "SettingsPage.groupRemote": {"zh": "远程接入", "en": "Remote access"},
+  "InstalledAgentsSettings.scanningAgents": {"zh": "正在扫描本机可用的智能体…", "en": "Scanning this computer for available agents…"},
+  "InstalledAgentsSettings.scanFailed": {"zh": "未能检测本机可用的智能体：{reason}", "en": "Could not check this computer for available agents: {reason}"},
+  "InstalledAgentsSettings.noAgentsFound": {"zh": "没有检测到可用的外部智能体。", "en": "No available external agents were found."},
+  "TaskChat.chatHistoryLoadFailed": {"zh": "未能读取聊天记录。", "en": "Could not load chat history."},
+  "TaskChat.memberConversationLoadFailed": {"zh": "未能读取成员会话。", "en": "Could not load the member conversation."},
 } as const

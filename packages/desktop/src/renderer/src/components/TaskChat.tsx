@@ -3,8 +3,8 @@ import './task-secondary.css'
 import { useAgentCallsSupported } from '../agent-calls'
 import { getLocale, t } from '../i18n'
 import { useHelperSupported } from '../helper-conversations'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { checkChatResume, type AgentKind, type Squad, type Task } from '@antumi/protocol'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { checkChatResume, type AgentKind, type Conversation, type Squad, type Task } from '@antumi/protocol'
 import { usePlans, type PlanItem } from '../chat-state'
 import { loadConversation, perform, setTaskStarting, showBrowserPanel, showInspectorFile, showTaskChanges, showTaskPlan, useChatOptionsSupported, useCore, useWireLogShown } from '../core-store'
 import { insideProjects, locateInspectorFile } from '../inspector-file'
@@ -100,6 +100,80 @@ function taskSurface(task: Task, dependencies: readonly Task[], planOnly: boolea
   }
 }
 
+export type ChatLoad = 'loading' | 'failed'
+export type ChatLoads = Readonly<Record<string, ChatLoad>>
+type ChatLoadAction = { kind: 'start'; id: string } | { kind: 'settled'; id: string; loaded: boolean }
+
+// A missing chat starts loading once; a failure stays failed until someone asks again, so the page
+// never loops on a request that keeps failing and never calls a chat loaded before the store has it.
+export function chatLoads(state: ChatLoads, action: ChatLoadAction): ChatLoads {
+  if (action.kind === 'start') return state[action.id] === 'loading' ? state : { ...state, [action.id]: 'loading' }
+  if (action.loaded) {
+    if (!(action.id in state)) return state
+    const { [action.id]: _settled, ...rest } = state
+    return rest
+  }
+  return state[action.id] === 'failed' ? state : { ...state, [action.id]: 'failed' }
+}
+
+// loadConversation reports failures through the shared toast and resolves either way; only a
+// conversation now in the store makes the attempt a success.
+export async function loadChatConversation(id: string, load: (id: string) => Promise<void> = loadConversation): Promise<boolean> {
+  try {
+    await load(id)
+  } catch {
+    // A read that failed after the conversation reached the store still counts as loaded.
+  }
+  return useCore.getState().conversations[id] !== undefined
+}
+
+export type TaskChatBody =
+  | { kind: 'member'; conversation: Conversation }
+  | { kind: 'member-loading' }
+  | { kind: 'member-failed' }
+  | { kind: 'conversation'; conversation: Conversation }
+  | { kind: 'starting' }
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+
+// Which chat the task page shows: a member's when one is open, otherwise its own; a missing one
+// is loading until its read fails, and the task's start keeps its own state until it finishes.
+export function taskChatBody({ conversationId, conversation, memberChatId, memberConversation, starting, loads }: {
+  conversationId: string | null
+  conversation: Conversation | undefined
+  memberChatId: string | null
+  memberConversation: Conversation | undefined
+  starting: boolean
+  loads: ChatLoads
+}): TaskChatBody {
+  if (memberChatId) {
+    if (memberConversation) return { kind: 'member', conversation: memberConversation }
+    return { kind: loads[memberChatId] === 'failed' ? 'member-failed' : 'member-loading' }
+  }
+  if (conversation) return { kind: 'conversation', conversation }
+  if (starting) return { kind: 'starting' }
+  return { kind: conversationId && loads[conversationId] === 'failed' ? 'failed' : 'loading' }
+}
+
+// The chat body while its conversation is being read or after that read failed. The task header
+// and the inspector stay above and beside it either way.
+export function TaskChatPendingNotice({ member, failed, onRetry }: { member: boolean; failed: boolean; onRetry: () => void }) {
+  if (!failed) {
+    return (
+      <div className="task-chat-starting" role="status" aria-busy="true">
+        <Spinner />
+        <span>{t(member ? 'TaskChat.loadingMemberConversation' : 'TaskChat.loadingChatHistory')}</span>
+      </div>
+    )
+  }
+  return (
+    <div className="task-chat-starting" role="alert">
+      <span>{t(member ? 'TaskChat.memberConversationLoadFailed' : 'TaskChat.chatHistoryLoadFailed')}</span>
+      <button type="button" className="button ghost" onClick={onRetry}>{t('Common.retry')}</button>
+    </div>
+  )
+}
+
 // A started task: its chat, the task's own header and toolbar above, and the task's inspector beside
 // it with the plans its agent proposed.
 export function TaskChat({ taskId }: { taskId: string }) {
@@ -124,11 +198,32 @@ export function TaskChat({ taskId }: { taskId: string }) {
   const handoff = useTaskHandoff(task)
   const { open: openHandoff } = handoff
   const handoffNow = handoff.available && handoff.blocker === null
+  const [loads, dispatchLoad] = useReducer(chatLoads, {})
+  const attempting = useRef(new Set<string>())
+  const attemptChat = useCallback(async (id: string) => {
+    if (attempting.current.has(id) || useCore.getState().conversations[id]) return
+    attempting.current.add(id)
+    dispatchLoad({ kind: 'start', id })
+    try {
+      dispatchLoad({ kind: 'settled', id, loaded: await loadChatConversation(id) })
+    } catch {
+      dispatchLoad({ kind: 'settled', id, loaded: false })
+    } finally {
+      attempting.current.delete(id)
+    }
+  }, [])
 
   useEffect(() => {
-    if (memberChatId && !memberConversation) void loadConversation(memberChatId)
-    if (conversationId && !conversation) void loadConversation(conversationId)
-  }, [conversationId, conversation, memberChatId, memberConversation])
+    if (memberChatId && !memberConversation && loads[memberChatId] === undefined) void attemptChat(memberChatId)
+    if (conversationId && !conversation && loads[conversationId] === undefined) void attemptChat(conversationId)
+  }, [conversationId, conversation, memberChatId, memberConversation, loads, attemptChat])
+
+  // A chat that arrived from elsewhere (a push notification) leaves no failed or loading entry behind.
+  useEffect(() => {
+    for (const loaded of [conversation, memberConversation]) {
+      if (loaded && loads[loaded.id] !== undefined) dispatchLoad({ kind: 'settled', id: loaded.id, loaded: true })
+    }
+  }, [conversation, memberConversation, loads])
 
   // Handed in for review, the task opens on what it changed.
   const status = task?.status
@@ -153,6 +248,10 @@ export function TaskChat({ taskId }: { taskId: string }) {
   if (!task || !surface) {
     return null
   }
+  const body = taskChatBody({ conversationId, conversation, memberChatId, memberConversation, starting, loads })
+  const shownMember = body.kind === 'member' ? body.conversation : null
+  const shownConversation = body.kind === 'conversation' ? body.conversation : null
+  const pendingMember = body.kind === 'member-loading' || body.kind === 'member-failed'
 
   return (
     <div className="conversation-split" ref={split}>
@@ -182,18 +281,20 @@ export function TaskChat({ taskId }: { taskId: string }) {
           </header>
           {memberChatId && <div className="squad-member-nav"><button type="button" className="button ghost" onClick={() => setMemberChatId(null)}>{t('TaskChat.backToLeader')}</button>{memberConversation && <span>{memberConversation.title}</span>}</div>}
           <div className="terminal-body">
-            {memberChatId ? (
-              memberConversation ? <ConversationChat conversation={memberConversation} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(memberConversation.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} /> : <p className="muted">{t('TaskChat.loadingMemberConversation')}</p>
-            ) : conversation ? (
-              <ConversationChat conversation={conversation} surface={surface} />
-            ) : starting ? (
+            {shownMember ? (
+              <ConversationChat conversation={shownMember} surface={{ ...surface, sourceUpdates: undefined, showBrowser: () => showBrowserPanel(shownMember.id), prepareSend: async () => false, sendBlocker: t('TaskChat.theLeaderCoordinatesMemberAssignmentsReturnToThe'), handoffPlan: undefined, savePlan: null, handoff: null }} />
+            ) : pendingMember ? (
+              <TaskChatPendingNotice member failed={body.kind === 'member-failed'} onRetry={() => { if (memberChatId) void attemptChat(memberChatId) }} />
+            ) : shownConversation ? (
+              <ConversationChat conversation={shownConversation} surface={surface} />
+            ) : body.kind === 'starting' ? (
               // Before core has the chat: it is getting the code and the agent ready, which can take a while.
               <div className="task-chat-starting" role="status">
                 <Spinner />
                 <span title={task.agent ? agentLabel(task.agent) : undefined}>{t('TaskChat.startingSyncingCodeAndPreparingWorkspaceThisMay')}</span>
               </div>
             ) : (
-              <p className="terminal-view-empty muted">{t('TaskChat.loadingChatHistory')}</p>
+              <TaskChatPendingNotice member={false} failed={body.kind === 'failed'} onRetry={() => { if (conversationId) void attemptChat(conversationId) }} />
             )}
           </div>
         </section>
