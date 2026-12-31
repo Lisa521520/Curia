@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { AgentProfileFields, AgentProfile, ModelProvider } from '@antumi/protocol'
 import { agentProfileTemplateSeed, type AgentProfileTemplate } from '../agent-profile-templates'
 import { perform, selectSquad, useCore } from '../core-store'
-import { useInstalledAgents } from '../installed-agents'
+import { useAgentChoices } from '../installed-agents'
 import { discussionModelId } from '../discussion-model-identity'
 import { providerFor } from '../model-provider-choice'
 import { agentLabel } from '../labels'
@@ -63,7 +63,8 @@ export function profileEngine(item: AgentProfile, providers: readonly ModelProvi
 }
 
 function ProfilesView() {
-  const installed = useInstalledAgents()
+  // Template seeds start from what the scan confirmed, as the editor's default does.
+  const { agents: installed } = useAgentChoices()
   const profiles = useCore((state) => state.agentProfiles)
   const providers = useCore((state) => state.modelProviders)
   const pinned = usePreferences((state) => state.pinnedAgentIds)

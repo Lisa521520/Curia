@@ -3,8 +3,8 @@ import { SupportActions } from './ContactAuthor'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { agentSupportsReadOnly, forChannels, AgentKind, SquadFields, resolveLinkedSquadMember, squadReadOnlyIssues, type Squad, type SquadMember } from '@antumi/protocol'
-import { perform, selectSquad, useCore, useSquadsSupported } from '../core-store'
-import { useInstalledAgents } from '../installed-agents'
+import { perform, refreshEnvironment, selectSquad, setSettingsOpen, useCore, useSquadsSupported } from '../core-store'
+import { useAgentChoices } from '../installed-agents'
 import { discussionModelId } from '../discussion-model-identity'
 import { providerFor } from '../model-provider-choice'
 import { agentLabel, reasonText } from '../labels'
@@ -44,6 +44,20 @@ export function SquadsEntry() {
 }
 
 const leaderOf = (squad: Pick<Squad, 'members' | 'leaderId'>) => squad.members.find((member) => member.id === squad.leaderId) ?? null
+
+// A new team starts only from agents the scan confirmed. defaultSquadMembers falls back to claude
+// for the read-only lead and reviewer when none of the scanned agents can take one; keep those
+// seats on a scanned agent instead, so the editor says why that agent cannot lead or review rather
+// than writing an unconfirmed engine. Only the developer seat takes a scanned agent as development.
+export function scannedSquadMembers(installed: readonly AgentKind[], providerFor: (agent: AgentKind) => string | null, labels: {
+  leader: string; leaderRole: string; developer: string; developerRole: string; reviewer: string; reviewerRole: string
+}, createId: () => string = () => crypto.randomUUID()): SquadMember[] {
+  if (installed.length === 0) return []
+  if (installed.some(agentSupportsReadOnly)) return defaultSquadMembers(installed, providerFor, labels, createId)
+  const agent = installed[0]!
+  const seat = (name: string, role: string, capability: 'readOnly' | 'develop'): SquadMember => ({ id: createId(), name, agent, modelProvider: providerFor(agent), model: null, effort: null, role, capability })
+  return [seat(labels.leader, labels.leaderRole, 'readOnly'), seat(labels.developer, labels.developerRole, 'develop'), seat(labels.reviewer, labels.reviewerRole, 'develop')]
+}
 
 function capabilityText(member: SquadMember, leader: boolean): string {
   if (leader) return t(member.capability === 'develop' ? 'Squads.leaderDevelop' : 'Squads.leaderReadOnly')
@@ -204,8 +218,8 @@ function MemberHeaders({ showProvider }: { showProvider: boolean }) {
   </li>
 }
 
-function MemberEditor({ member, leader, agents, providersSupported, showProvider, disabled, onChange, onLead, onRemove }: {
-  member: SquadMember; leader: boolean; agents: readonly AgentKind[]; providersSupported: boolean; showProvider: boolean; disabled: boolean
+function MemberEditor({ member, leader, agents, agentsConfirmed, providersSupported, showProvider, disabled, onChange, onLead, onRemove }: {
+  member: SquadMember; leader: boolean; agents: readonly AgentKind[]; agentsConfirmed: boolean; providersSupported: boolean; showProvider: boolean; disabled: boolean
   onChange(member: SquadMember): void; onLead(): void; onRemove(): void
 }) {
   const profiles = useCore((state) => state.agentProfiles)
@@ -261,7 +275,7 @@ function MemberEditor({ member, leader, agents, providersSupported, showProvider
               options={offered.map((agent) => {
                 const unavailable = leader && !agentSupportsReadOnly(agent)
                 return { value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={agent === effectiveAgent ? effectiveModel ?? catalog?.models.find((model) => model.isDefault)?.id : null} />, disabled: unavailable,
-                  description: unavailable ? t('Squads.leaderReadOnlyUnsupportedOption') : agents.includes(agent) ? null : t('AgentPicker.notInstalled') }
+                  description: unavailable ? t('Squads.leaderReadOnlyUnsupportedOption') : !agentsConfirmed || agents.includes(agent) ? null : t('AgentPicker.notInstalled') }
               })}
               onChange={(value) => {
                 const parsed = AgentKind.safeParse(value)
@@ -310,8 +324,8 @@ function currentSquadDraft(squad: Squad): SquadEditDraft | undefined {
   return draft
 }
 
-function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: boolean) => void }) {
-  const installed = useInstalledAgents()
+export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: boolean) => void }) {
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const defaultProvider = (agent: AgentKind) => agent === 'dsh' ? null : usePreferences.getState().defaultProviders[agent] ?? null
   const profiles = useCore((state) => state.agentProfiles)
@@ -330,12 +344,33 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
   const avatarPreview = isAvatarId(avatarId) ? avatarId : automaticAvatar
   const [description, setDescription] = useState(restored?.description ?? squad?.description ?? '')
   const [instructions, setInstructions] = useState(restored?.instructions ?? squad?.instructions ?? '')
-  const [members, setMembers] = useState<SquadMember[]>(() => restored?.members ?? squad?.members ?? defaultSquadMembers(installed, defaultProvider, {
+  const memberLabels = {
     leader: t('SquadWorkPanel.leader'), leaderRole: t('Squads.breakDownWorkCoordinateDevelopmentAndReviewSummarize'),
     developer: t('Squads.development'), developerRole: t('Squads.implementFeaturesAndRunRelevantChecksAndTests'),
     reviewer: t('ConversationChat.review'), reviewerRole: t('Squads.reviewCorrectnessEdgeCasesAndCodeQualityReport')
-  }))
-  const [leaderId, setLeaderId] = useState(restored?.leaderId ?? squad?.leaderId ?? members[0]!.id)
+  }
+  // A new team starts from the scan's agents; while the scan is unsettled no unconfirmed agent is
+  // written, and an existing team keeps its own members. A core that cannot scan keeps the old list.
+  const scanBlocksNewAgents = scansAgents && (scanning || failed || installed.length === 0)
+  const membersReady = !scansAgents || (!scanning && !failed && installed.length > 0)
+  const newTeamMembers = () => scansAgents ? scannedSquadMembers(installed, defaultProvider, memberLabels) : defaultSquadMembers(installed, defaultProvider, memberLabels)
+  const [members, setMembers] = useState<SquadMember[]>(() => {
+    if (squad) return restored?.members ?? squad.members
+    if (restored?.members.length) return restored.members
+    return membersReady ? newTeamMembers() : []
+  })
+  const [leaderId, setLeaderId] = useState(restored?.leaderId ?? squad?.leaderId ?? members[0]?.id ?? '')
+  const [seededMembers, setSeededMembers] = useState(() => Boolean(squad) || Boolean(restored?.members.length) || membersReady)
+  // A new team opened while the scan was running gets its defaults once the scan confirms agents;
+  // once seeded, removing every member stays the user's own doing rather than refilling the seats.
+  useEffect(() => {
+    if (seededMembers || !membersReady) return
+    const defaults = newTeamMembers()
+    if (defaults.length === 0) return
+    setSeededMembers(true)
+    setMembers(defaults)
+    setLeaderId(defaults[0]!.id)
+  }, [seededMembers, membersReady, installed])
   useEffect(() => {
     squadDrafts.set(key, { name, description, instructions, members, leaderId, avatarId, baseUpdatedAt: squad?.updatedAt ?? 0 })
   }, [key, name, description, instructions, members, leaderId, avatarId, squad?.updatedAt])
@@ -348,24 +383,28 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
   const readOnlyIssue = squadReadOnlyIssues(resolved)[0] ?? null
   const profileIssue = squadProfileIssues({ members }, profiles)[0] ?? null
   const rosterIssue = squadRosterIssueText(resolved)
-  const saveError = error ?? (profileIssue || readOnlyIssue ? t('Squads.checkSquadConfiguration') : rosterIssue)
+  // An empty new team while the scan is unsettled is not a roster error: its defaults are on the way.
+  const scanBlocksRoster = members.length === 0 && scanBlocksNewAgents
+  const saveError = error ?? (scanBlocksRoster ? null : profileIssue || readOnlyIssue ? t('Squads.checkSquadConfiguration') : rosterIssue)
+  const agentsConfirmed = !scansAgents || (!scanning && !failed)
   const change = (next: SquadMember) => {
     setMembers(members.map((each) => each.id === next.id ? next : each))
     setError(null)
   }
   const editor = (member: SquadMember) => (
-    <MemberEditor key={member.id} member={member} leader={member.id === leaderId} agents={installed} providersSupported={providersSupported} showProvider={showProviderColumn} disabled={busy}
+    <MemberEditor key={member.id} member={member} leader={member.id === leaderId} agents={installed} agentsConfirmed={agentsConfirmed} providersSupported={providersSupported} showProvider={showProviderColumn} disabled={busy}
       onChange={change}
       // Changing the host never changes either member's capability.
       onLead={() => { setLeaderId(member.id); setError(null) }}
       onRemove={() => { setError(null); setMembers(members.filter((each) => each.id !== member.id)) }} />
   )
   const add = () => {
+    if (scanBlocksNewAgents || busy) return
     const member = defaultAddedMember(installed, defaultProvider, nextSquadMemberName(effectiveMembers))
     setMembers([...members, member])
   }
   const save = async () => {
-    if (profileIssue || readOnlyIssue || rosterIssue) return
+    if (scanBlocksRoster || profileIssue || readOnlyIssue || rosterIssue) return
     const parsed = SquadFields.safeParse({ name, description, instructions, members: effectiveMembers, leaderId, ...(avatarId !== undefined ? { avatarId } : {}) })
     if (!parsed.success) {
       const issue = parsed.error.issues[0]
@@ -397,10 +436,13 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
       <section className="squad-block" aria-label={t('Squads.teamMembers')}>
         <h3>{t('Squads.teamMembers')}</h3>
         <p className="muted squad-block-hint">{t('Squads.memberRulesShort')}</p>
+        {scanning && <p className="muted squad-block-hint" role="status">{t('ConversationDraft.scanningAgents')}</p>}
+        {failed && <p className="muted squad-block-hint" role="alert">{t('ConversationDraft.agentsScanFailed')}<button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button></p>}
+        {!scanning && !failed && scansAgents && installed.length === 0 && <p className="muted squad-block-hint" role="status">{t('ConversationDraft.noAgentsFound')}<button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'agents')}>{t('ConversationDraft.checkAgentsInSettings')}</button></p>}
         <div className="squad-member-table">
           <ul className="squad-member-lines squad-editor-members" data-provider={showProviderColumn || undefined}><MemberHeaders showProvider={showProviderColumn} />{effectiveMembers.map(editor)}</ul>
         </div>
-        <button type="button" className="link-button squad-add" disabled={busy} onClick={add}>{t('Squads.addMember')}</button>
+        <button type="button" className="link-button squad-add" disabled={busy || scanBlocksNewAgents} onClick={add}>{t('Squads.addMember')}</button>
       </section>
       <section className="squad-block" aria-label={t('Squads.instructionsForTheLeader')}>
         <label className="squad-field"><span><b>{t('Squads.instructionsForTheLeader')}</b> <span className="muted">{t('Squads.optional')}</span></span>
@@ -411,7 +453,7 @@ function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: b
       {running && <p className="muted squad-footnote">{t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere')}</p>}
       <footer className="squad-editor-footer">
         <button type="button" className="button ghost" disabled={busy} onClick={() => { squadDrafts.delete(key); onDone(false) }}>{t('Common.cancel')}</button>
-        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || Boolean(readOnlyIssue || profileIssue || rosterIssue)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
+        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || Boolean(readOnlyIssue || profileIssue || rosterIssue || scanBlocksRoster)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
       </footer>
     </form>
   )

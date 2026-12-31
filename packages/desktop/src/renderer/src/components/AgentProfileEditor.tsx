@@ -3,9 +3,9 @@ import { SupportActions } from './ContactAuthor'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { agentDescriptor, agentSupportsReadOnly, AgentProfileFields, DELEGATION_MODES, forChannels, type AgentKind, type AgentProfile, type DelegationMode, type SkillRef, type SkillRepo } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
-import { agentProfileTemplateModel, type AgentProfileTemplate } from '../agent-profile-templates'
-import { perform, useAgentMemorySupported, useCore, useProfileDelegationModeSupported } from '../core-store'
-import { useInstalledAgents } from '../installed-agents'
+import { agentProfileTemplateModel, agentProfileTemplateSeed, type AgentProfileTemplate } from '../agent-profile-templates'
+import { perform, refreshEnvironment, setSettingsOpen, useAgentMemorySupported, useCore, useProfileDelegationModeSupported } from '../core-store'
+import { useAgentChoices } from '../installed-agents'
 import { discussionModelId } from '../discussion-model-identity'
 import { agentLabel } from '../labels'
 import { t } from '../i18n'
@@ -52,9 +52,13 @@ export type ProfileEditorSection = 'basics' | 'tools' | 'memory'
 // initialSection: the one to open on, for whatever leads here about one of them.
 export function AgentProfileEditor({ profile, seed, template, initialSection = 'basics', onSaved }: { profile: AgentProfile | null; seed: AgentProfileFields | null; template: AgentProfileTemplate | null; initialSection?: ProfileEditorSection; onSaved: (profile: AgentProfile) => void }) {
   const formId = useId()
-  const installed = useInstalledAgents()
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
+  // A saved profile or a conversation's own agent is kept as it is; a new profile's default and a
+  // template's pick only count once the scan has confirmed them.
+  const ownAgent = profile !== null || (seed !== null && template === null)
   const draft = useAgentProfileDraft(profile, seed, template?.id, installed[0] ?? 'claude')
   const { fields, setFields: applyFields } = draft
+  const scanBlocked = scansAgents && !ownAgent && !installed.includes(fields.agent)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Editing a field makes an earlier validation or save error stale.
@@ -77,17 +81,25 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const modeSupported = useProfileDelegationModeSupported()
   const readOnlyUnsupported = fields.capability !== 'develop' && !agentSupportsReadOnly(fields.agent)
-  const catalog = useAgentCatalog(readOnlyUnsupported ? null : fields.agent, true, provider, fields.agent === 'dsh' ? null : fields.modelProvider)
+  const catalog = useAgentCatalog(readOnlyUnsupported || scanBlocked ? null : fields.agent, true, provider, fields.agent === 'dsh' ? null : fields.modelProvider)
   const effectiveModel = fields.model ?? catalog?.models.find((model) => model.isDefault)?.id
   const quickPreference = usePreferences((state) => state.quickModels[fields.agent])
   const [modelPending, setModelPending] = useState(Boolean(template))
+  // Once the scan answers, a new profile or template seed it did not confirm takes an agent it did.
   useEffect(() => {
-    if (!template || !modelPending || catalog === undefined) return
+    if (scanning || failed || !scansAgents || ownAgent || installed.includes(fields.agent) || installed.length === 0) return
+    const next = template ? agentProfileTemplateSeed(template, installed).agent : installed[0]!
+    setFields((current) => ({ ...current, agent: next, model: null, effort: null, modelProvider: null, delegationMode: current.delegationMode && delegationModes(next).includes(current.delegationMode) ? current.delegationMode : null }))
+    if (template) setModelPending(true)
+  }, [scanning, failed, scansAgents, ownAgent, installed, fields.agent, template, setFields])
+  useEffect(() => {
+    // A blocked agent's null catalog is not an answer: wait until the scan confirms which agent runs.
+    if (!template || !modelPending || scanBlocked || catalog === undefined) return
     setFields((current) => ({ ...current, ...agentProfileTemplateModel(template, current.agent, catalog, provider?.smallModel ?? quickPreference, Boolean(provider)) }))
     setModelPending(false)
-  }, [template, modelPending, catalog, provider, quickPreference])
+  }, [template, modelPending, scanBlocked, catalog, provider, quickPreference])
   const save = async () => {
-    if (modelPending || readOnlyUnsupported || busy) return
+    if (modelPending || readOnlyUnsupported || scanBlocked || busy) return
     if (!fields.name.trim()) { setError(t('ProfileEditor.nameRequired')); setSection('basics'); requestAnimationFrame(() => document.getElementById(`${formId}-name`)?.focus()); return }
     const cleaned = fields.agent === 'dsh' && fields.modelProvider
       ? { ...fields, modelProvider: null, ...(fields.model?.startsWith('["antumi-') ? { model: null, effort: null } : {}) }
@@ -105,7 +117,18 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     if (unsupportedAvatar) setError(t('AgentAvatar.unsupported'))
     onSaved(saved)
   }
-  const agents = installed.includes(fields.agent) ? installed : [fields.agent, ...installed]
+  // A saved profile's own agent stays offered even when the scan did not find it; an unconfirmed
+  // default is not listed as a choice.
+  const agents = installed.includes(fields.agent) ? installed : ownAgent ? [fields.agent, ...installed] : installed
+  // A saved agent can still be edited while the scan answers; the status still says what the rest
+  // of the choices are waiting on.
+  const scanNotice = !scansAgents ? null
+    : scanning ? t('ConversationDraft.scanningAgents')
+    : failed ? t('ConversationDraft.agentsScanFailed')
+    : installed.length === 0 ? t('ConversationDraft.noAgentsFound')
+    : scanBlocked ? t('AgentPicker.chooseAgent')
+    : null
+  const engineLocked = scanBlocked && installed.length === 0
   const problem = error ?? (readOnlyUnsupported ? t('AgentTemplates.readOnlyUnsupported') : null)
   const remembering = useAgentMemorySupported() && profile !== null ? profile : null
   const memory = useAgentMemories(remembering?.id ?? null)
@@ -143,7 +166,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   return <div className="squad-page-body profile-editor" onKeyDown={(event) => { if (event.target instanceof HTMLElement && event.target.closest('dialog')) return; if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!busy && (draft.dirty || !profile)) event.currentTarget.querySelector('form')?.requestSubmit() } }}>
     <header className="profile-editor-summary">
       <span className="profile-editor-avatar"><AvatarGlyph index={avatarPreview} /></span>
-      <div><h3>{fields.name.trim() || t('AgentProfiles.create')}</h3><p>{[agentLabel(fields.agent), discussionModelId(fields.agent, fields.model)].filter(Boolean).join(' · ')}</p></div>
+      <div><h3>{fields.name.trim() || t('AgentProfiles.create')}</h3><p>{scanBlocked ? null : [agentLabel(fields.agent), discussionModelId(fields.agent, fields.model)].filter(Boolean).join(' · ')}</p></div>
       <AgentAvatarPicker profileId={profile?.id} selection={fields.avatarId} preview={automaticAvatar} disabled={busy}
         onChange={(avatarId) => setFields((current) => ({ ...current, avatarId }))} />
     </header>
@@ -163,17 +186,21 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
       <div className="squad-field"><label htmlFor={`${formId}-instructions`}>{t('AgentProfiles.instructions')}</label><textarea id={`${formId}-instructions`} className="input" rows={6} maxLength={20000} value={fields.instructions ?? ''} onChange={(event) => setFields({ ...fields, instructions: event.target.value })} /></div>
       </section>
       <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><SlidersIcon /></span><div><h3>{t('AgentProfiles.sectionRuntime')}</h3></div></header>
-      <div className="agent-profile-options"><div className="squad-field">{t('AgentProfiles.engine')}<ChatPicker label={t('AgentProfiles.engine')} value={fields.agent} placeholder="" size="field" placement="below" options={agents.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={agent === fields.agent ? effectiveModel : null} /> }))} onChange={(value) => { const agent = agents.find((item) => item === value); if (agent) { setFields({ ...fields, agent, model: null, effort: null, modelProvider: null, delegationMode: fields.delegationMode && delegationModes(agent).includes(fields.delegationMode) ? fields.delegationMode : null }); setModelPending(Boolean(template)) } }} /></div>
-        {hasProviders && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null }); setModelPending(Boolean(template)) }} /></div>}
-        <div className="squad-field">{t('AgentModelPicker.model')}{fields.agent === 'dsh' && providersSupported
+      <div className="agent-profile-options"><div className="squad-field">{t('AgentProfiles.engine')}<ChatPicker label={t('AgentProfiles.engine')} value={fields.agent} placeholder={scanBlocked ? scanNotice ?? '' : ''} disabled={engineLocked} size="field" placement="below" options={agents.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={agent === fields.agent ? effectiveModel : null} /> }))} onChange={(value) => { const agent = agents.find((item) => item === value); if (agent) { setFields({ ...fields, agent, model: null, effort: null, modelProvider: null, delegationMode: fields.delegationMode && delegationModes(agent).includes(fields.delegationMode) ? fields.delegationMode : null }); setModelPending(Boolean(template)) } }} /></div>
+        {hasProviders && !scanBlocked && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null }); setModelPending(Boolean(template)) }} /></div>}
+        {!scanBlocked && <div className="squad-field">{t('AgentModelPicker.model')}{fields.agent === 'dsh' && providersSupported
           ? <DiscussionModels agent={fields.agent} selection={{ modelProvider: fields.modelProvider ?? undefined, model: fields.model ?? undefined, effort: fields.effort ?? undefined }} catalog={catalog} providersSupported busy={busy} placement="below" size="field"
             onChange={(next) => { setModelPending(false); setFields({ ...fields, modelProvider: next.modelProvider ?? null, model: next.model ?? null, effort: next.effort ?? null }) }} />
-          : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null }) }} />}</div>
+          : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null }) }} />}</div>}
         <div className="squad-field">{t('Squads.capability_1905')}<ChatPicker label={t('Squads.capability_1905')} value={fields.capability ?? 'readOnly'} placeholder="" size="field" placement="below" options={[{ value: 'readOnly', label: t('Squads.readOnlyAnalysis') }, { value: 'develop', label: t('Squads.developmentTesting') }]} onChange={(value) => setFields({ ...fields, ...(value === 'develop' ? { capability: 'develop' } : { capability: 'readOnly', delegationMode: null }) })} /></div>
-        {modeSupported && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} hideHeading tone={modeTone(fields.delegationMode ?? null)} value={fields.delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
+        {!scanBlocked && modeSupported && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} hideHeading tone={modeTone(fields.delegationMode ?? null)} value={fields.delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
           options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...permissionOptions(fields.agent, delegationModes(fields.agent))]}
           onChange={(value) => setFields({ ...fields, delegationMode: delegationModes(fields.agent).find((mode) => mode === value) ?? null })} /></div>}
       </div>
+      {scanNotice && <p className="squad-block-hint muted" role={failed ? 'alert' : 'status'}>{scanNotice}
+        {failed && <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>}
+        {!scanning && !failed && scansAgents && installed.length === 0 && <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'agents')}>{t('ConversationDraft.checkAgentsInSettings')}</button>}
+      </p>}
       {template && <p className="squad-block-hint muted">{t('AgentTemplates.modelHint')}</p>}
       <p className="squad-block-hint muted" role={readOnlyUnsupported ? 'alert' : undefined}>{t(readOnlyUnsupported ? 'AgentTemplates.readOnlyUnsupported' : fields.capability !== 'develop' ? 'AgentTemplates.readOnlyHint'
         : !modeSupported || !fields.delegationMode ? 'AgentTemplates.developHint' : fields.delegationMode === 'bypass' ? 'AgentTemplates.developBypassHint' : 'AgentTemplates.developModeHint')}</p>
@@ -209,7 +236,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     <footer className="profile-editor-save">
       <div role="status">{problem ? <p className="modal-error" role="alert">{problem}<SupportActions error={problem} /></p> : draft.dirty ? <><strong>{t('ProfileEditor.unsaved')}</strong>{!draft.persisted && <p>{t('ProfileEditor.draftMemory')}</p>}</> : saved ? <strong>{t('ProfileEditor.saved')}</strong> : section === 'memory' ? <p className="muted">{t('ProfileEditor.memorySaveHint')}</p> : null}</div>
       {draft.dirty && <button type="button" className="button ghost" disabled={busy} onClick={() => void discard()}>{t('ProfileEditor.discard')}</button>}
-      <button type="submit" form={formId} className="button primary" data-tooltip={t(section === 'memory' ? 'ProfileEditor.memorySaveHint' : 'ProfileEditor.saveHint')} disabled={busy || modelPending || readOnlyUnsupported || (!draft.dirty && Boolean(profile))}>{t(busy ? 'ProfileEditor.saving' : 'FileEditor.save')}</button>
+      <button type="submit" form={formId} className="button primary" data-tooltip={t(section === 'memory' ? 'ProfileEditor.memorySaveHint' : 'ProfileEditor.saveHint')} disabled={busy || modelPending || readOnlyUnsupported || scanBlocked || (!draft.dirty && Boolean(profile))}>{t(busy ? 'ProfileEditor.saving' : 'FileEditor.save')}</button>
     </footer>
   </div>
 }
