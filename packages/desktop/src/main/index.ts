@@ -1,10 +1,9 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { existsSync, mkdirSync } from 'node:fs'
-import { createHash } from 'node:crypto'
-import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
-import { basename, dirname, extname, isAbsolute, join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type WebContents } from 'electron'
+import { dirname, extname, isAbsolute, join } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, screen, session, shell, Tray, type OpenDialogOptions, type SaveDialogOptions, type WebContents } from 'electron'
 import { z } from 'zod'
 import { AgentPreviewRef, connectRpc, coreUrl, resolveUiLocale, UiLocale } from '@antumi/protocol'
 import { AGENT_PREVIEW_SCHEME } from '../shared/agent-preview'
@@ -35,6 +34,7 @@ import { WindowSlot } from './browser/window-slot'
 import { findBookmarkSources, htmlBookmarks, readBookmarkSource, type BookmarkPlaces } from './browser/bookmark-import'
 import { defaultBrowserHomepage } from './browser/browser-homepage'
 import { installedApps, openWith, type InstalledApp } from './open-with'
+import { openServerFileCopy, SERVER_COPY_MAX_BYTES } from './server-file-copy'
 import { VisualizationPages } from './visualization-pages'
 import { AgentPreviewPages } from './agent-preview-pages'
 import { WallpaperStore } from './wallpaper-store'
@@ -909,24 +909,54 @@ ipcMain.handle('antumi:reveal-file', async (_event, candidates: unknown) => {
   return null
 })
 
-// A file of a backend this machine has no path to, opened here: a copy in this machine's temporary
-// folder, as VS Code's remote windows open one, so the default app shows it. Changes stay here.
-const SERVER_COPY_MAX_BYTES = 100 * 1024 * 1024
-async function openServerFile(named: string, read: Promise<BackendFileRead>): Promise<string> {
-  const found = await read
-  if (found.kind === 'not-a-file') return uiText('A folder on the server cannot be opened on this computer', '服务器上的文件夹不能在这台电脑上打开')
-  if (found.kind === 'too-large') return uiText('The file is over 100 MB, too large to open from the server', '文件超过 100 MB，不能从服务器上打开')
-  if (found.kind !== 'file') return uiText(`Cannot open file: ${named}`, `无法打开文件：${named}`)
-  const folder = join(app.getPath('temp'), 'antumi-server-files', createHash('sha256').update(found.real).digest('hex').slice(0, 16))
-  await mkdir(folder, { recursive: true })
-  const copy = join(folder, basename(found.real))
-  await writeFile(copy, found.bytes)
-  return shell.openPath(copy)
+// A file of a backend this machine has no path to: the user saves a copy here, and the default app
+// opens that copy. Edits stay in the saved file; nothing is written back to the server.
+function serverCopyFolder(): string {
+  try {
+    const downloads = app.getPath('downloads')
+    if (existsSync(downloads)) return downloads
+  } catch { /* fall back to the home folder */ }
+  return homedir()
 }
 
-ipcMain.handle('antumi:open-file', async (_event, named: unknown) => {
+async function openServerFile(named: string, read: Promise<BackendFileRead>, window: BrowserWindow | null): Promise<string> {
+  const outcome = await openServerFileCopy(read, {
+    chooseTarget: async (suggested) => {
+      const options: SaveDialogOptions = {
+        title: uiText('Save a server file copy (edits stay local)', '保存服务器文件副本（编辑不会写回服务器）'),
+        buttonLabel: uiText('Save copy and open', '保存副本并打开'),
+        defaultPath: join(serverCopyFolder(), suggested),
+        properties: ['showOverwriteConfirmation'],
+        ...(process.platform === 'darwin' ? { message: uiText('Edits are kept in the local copy; the server file is not changed.', '编辑只保存在本机副本，服务器上的文件不变。') } : {})
+      }
+      const result = window && !window.isDestroyed() ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options)
+      return result.canceled || !result.filePath ? null : result.filePath
+    },
+    write: (path, bytes) => writeFile(path, bytes),
+    open: (path) => shell.openPath(path)
+  })
+  switch (outcome.kind) {
+    case 'opened':
+    case 'canceled':
+      return ''
+    case 'not-a-file':
+      return uiText('A folder on the server cannot be opened on this computer', '服务器上的文件夹不能在这台电脑上打开')
+    case 'too-large':
+      return uiText('The file is over 100 MB, too large to open from the server', '文件超过 100 MB，不能从服务器上打开')
+    case 'invalid-target':
+      return uiText('Cannot save the copy: the chosen location is invalid', '无法保存副本：所选位置无效')
+    case 'write-failed':
+      return uiText(`Cannot save a copy of the server file: ${outcome.path} (${outcome.detail})`, `无法保存服务器文件副本：${outcome.path}（${outcome.detail}）`)
+    case 'open-failed':
+      return uiText(`Saved a copy, but cannot open it with the default app: ${outcome.path} (${outcome.detail})`, `已保存副本，但无法用默认应用打开：${outcome.path}（${outcome.detail}）`)
+    case 'unavailable':
+      return uiText(`Cannot open file: ${named}`, `无法打开文件：${named}`)
+  }
+}
+
+ipcMain.handle('antumi:open-file', async (event, named: unknown) => {
   const remote = typeof named === 'string' ? backend.files()?.read(named, SERVER_COPY_MAX_BYTES) : undefined
-  if (remote && typeof named === 'string') return openServerFile(named, remote).catch(() => uiText(`Cannot open file: ${named}`, `无法打开文件：${named}`))
+  if (remote && typeof named === 'string') return openServerFile(named, remote, BrowserWindow.fromWebContents(event.sender)).catch(() => uiText(`Cannot open file: ${named}`, `无法打开文件：${named}`))
   const file = typeof named === 'string' ? backend.fromBackendPath(named) : null
   if (!file || !isAbsolute(file) || file.includes('\0')) return uiText('Invalid file path', '文件路径无效')
   try {
