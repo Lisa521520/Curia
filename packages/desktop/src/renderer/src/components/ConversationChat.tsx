@@ -234,9 +234,10 @@ function EditButton({ conversationId, item }: { conversationId: string; item: Us
 }
 
 // The message back in the input, to change and send as a new one. icon: among a message's icons,
-// in place of the words a failed send's row shows.
+// in place of the words a failed send's row shows. The item's id or the delivery's ref names the
+// source, so pressing the button again while its text is still in the input adds no second copy.
 function EditInComposerButton({ conversationId, message, local = false, icon = false }: {
-  conversationId: string; message: Pick<UserItem, 'text' | 'images' | 'references'> & { ref?: string }; local?: boolean; icon?: boolean
+  conversationId: string; message: Pick<UserItem, 'text' | 'images' | 'references'> & { id?: string; ref?: string }; local?: boolean; icon?: boolean
 }) {
   const surface = useChatSurface()
   const editing = useMessageEdit(conversationId)

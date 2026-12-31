@@ -492,3 +492,25 @@ describe('chat find follow wiring', () => {
     expect(chatSource).toContain('onOpen={findOpened} onClose={findClosed}')
   })
 })
+
+// No clicks run here: these read the component and the insertion layer to keep every restore entry
+// named by its message, so pressing it again while the draft holds its text adds no second copy.
+describe('restore to composer wiring', () => {
+  const chatSource = readFileSync(new URL('./ConversationChat.tsx', import.meta.url), 'utf8')
+  const insertions = readFileSync(new URL('../composer-insertions.ts', import.meta.url), 'utf8')
+
+  it('hands the source message to editInComposer from the footer and both failed-send rows', () => {
+    expect(chatSource).toContain('<EditInComposerButton conversationId={conversationId} message={item} icon />')
+    expect(chatSource).toContain('<EditInComposerButton conversationId={conversationId} message={message} local />')
+    expect(chatSource).toContain('if (editInComposer(conversationId, message)) focusChatInput(conversationId)')
+    expect(chatSource).toContain('!editInComposer(id, current)')
+  })
+
+  it('names the source by message id or ref and remembers what that source restored', () => {
+    expect(insertions).toContain('message.id ?? (message.ref === undefined ? undefined : `u:${message.ref}`)')
+    expect(insertions).toContain('restoredSourcesIn(key, current, existing)')
+    expect(insertions).toContain('restored.set(key, sources)')
+    // The repeat path consumes a still-pending withdrawal without appending to the draft.
+    expect(insertions).toContain('if (prior !== undefined && textRestored && quotesRestored && imagesRestored)')
+  })
+})
