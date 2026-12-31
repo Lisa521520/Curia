@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 1019 modified, 576 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 1026 modified, 587 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (1019)
+## Modified for Curia — M (1026)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -410,6 +410,8 @@ M packages/core/src/usage-analytics.ts
 M packages/core/src/usage-events.ts
 M packages/core/src/usage-scan.test.ts
 M packages/core/src/usage-scan.ts
+M packages/core/src/usage-service.test.ts
+M packages/core/src/usage-service.ts
 M packages/core/src/usage-source.ts
 M packages/core/src/user-mcp-launch.test.ts
 M packages/core/src/user-mcp-launch.ts
@@ -425,6 +427,7 @@ M packages/core/src/worktree-roots.test.ts
 M packages/core/src/worktree-roots.ts
 M packages/core/src/worktree-service.test.ts
 M packages/core/src/worktree-service.ts
+M packages/core/src/worktree-setup.ts
 M packages/core/src/zstd-transcripts.test.ts
 M packages/core/src/zstd-transcripts.ts
 M packages/daemon/package.json
@@ -454,6 +457,8 @@ M packages/desktop/src/main/application-menu.ts
 M packages/desktop/src/main/backend.ts
 M packages/desktop/src/main/browser/bookmark-import.test.ts
 M packages/desktop/src/main/browser/bookmark-import.ts
+M packages/desktop/src/main/browser/browser-downloads.test.ts
+M packages/desktop/src/main/browser/browser-downloads.ts
 M packages/desktop/src/main/browser/browser-homepage.test.ts
 M packages/desktop/src/main/browser/browser-homepage.ts
 M packages/desktop/src/main/browser/browser-host.ts
@@ -789,8 +794,10 @@ M packages/desktop/src/renderer/src/components/WindowErrorBoundary.tsx
 M packages/desktop/src/renderer/src/components/WorktreeManager.tsx
 M packages/desktop/src/renderer/src/composer-drafts.test.ts
 M packages/desktop/src/renderer/src/composer-drafts.ts
+M packages/desktop/src/renderer/src/composer-edit.test.ts
 M packages/desktop/src/renderer/src/composer-files.test.ts
 M packages/desktop/src/renderer/src/composer-files.ts
+M packages/desktop/src/renderer/src/composer-insertions.ts
 M packages/desktop/src/renderer/src/composer-placeholder.test.ts
 M packages/desktop/src/renderer/src/composer-placeholder.ts
 M packages/desktop/src/renderer/src/confirm-dialog.test.ts
@@ -1034,7 +1041,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (576)
+## Added for Curia — A (587)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1102,6 +1109,8 @@ A packages/desktop/src/main/app-window-options.ts
 A packages/desktop/src/main/autostart.test.ts
 A packages/desktop/src/main/autostart.ts
 A packages/desktop/src/main/backend.test.ts
+A packages/desktop/src/main/browser-host-lifecycle.test.ts
+A packages/desktop/src/main/browser-host-lifecycle.ts
 A packages/desktop/src/main/browser/browser-shutdown.test.ts
 A packages/desktop/src/main/browser/browser-shutdown.ts
 A packages/desktop/src/main/browser/browser-zoom.ts
@@ -1119,6 +1128,8 @@ A packages/desktop/src/main/linux-backend/backend-session.test.ts
 A packages/desktop/src/main/linux-backend/bundled-archive.test.ts
 A packages/desktop/src/main/native-window-glass.test.ts
 A packages/desktop/src/main/native-window-glass.ts
+A packages/desktop/src/main/panel-shortcut-target.test.ts
+A packages/desktop/src/main/panel-shortcut-target.ts
 A packages/desktop/src/main/preview-allowlist.test.ts
 A packages/desktop/src/main/preview-allowlist.ts
 A packages/desktop/src/main/renderer-log.test.ts
@@ -1128,6 +1139,8 @@ A packages/desktop/src/main/server-file-copy.test.ts
 A packages/desktop/src/main/server-file-copy.ts
 A packages/desktop/src/main/sidebar-window-material.test.ts
 A packages/desktop/src/main/sidebar-window-material.ts
+A packages/desktop/src/main/system-notifications.test.ts
+A packages/desktop/src/main/system-notifications.ts
 A packages/desktop/src/main/wsl/wsl-folder-browser.test.ts
 A packages/desktop/src/main/wsl/wsl-folder-browser.ts
 A packages/desktop/src/main/wsl/wsl-folder-picker.test.ts
@@ -1140,6 +1153,8 @@ A packages/desktop/src/renderer/src/agent-avatar-assignment.test.ts
 A packages/desktop/src/renderer/src/agent-avatar-assignment.ts
 A packages/desktop/src/renderer/src/agent-avatar-library.test.ts
 A packages/desktop/src/renderer/src/agent-avatar-library.ts
+A packages/desktop/src/renderer/src/agent-memory-drafts.test.ts
+A packages/desktop/src/renderer/src/agent-memory-drafts.ts
 A packages/desktop/src/renderer/src/agent-models.test.ts
 A packages/desktop/src/renderer/src/appearance-motion.test.ts
 A packages/desktop/src/renderer/src/assets/agent-avatars/001.webp
@@ -1452,6 +1467,7 @@ A packages/desktop/src/renderer/src/components/message-motion.css
 A packages/desktop/src/renderer/src/components/mobile-settings.css
 A packages/desktop/src/renderer/src/components/MobileSettings.test.ts
 A packages/desktop/src/renderer/src/components/ModelBrandIcon.tsx
+A packages/desktop/src/renderer/src/components/ModelsUnavailableNote.test.ts
 A packages/desktop/src/renderer/src/components/OpenWithButton.test.ts
 A packages/desktop/src/renderer/src/components/primary-controls.css
 A packages/desktop/src/renderer/src/components/project-config-dialog.css
@@ -1482,6 +1498,7 @@ A packages/desktop/src/renderer/src/components/task-workspace.css
 A packages/desktop/src/renderer/src/components/TaskBoard.test.ts
 A packages/desktop/src/renderer/src/components/TaskChat.test.ts
 A packages/desktop/src/renderer/src/components/TaskDetail.test.ts
+A packages/desktop/src/renderer/src/components/TaskLaunch.test.ts
 A packages/desktop/src/renderer/src/components/TaskStarts.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
@@ -1543,6 +1560,7 @@ A packages/desktop/src/renderer/src/markdown-math.ts
 A packages/desktop/src/renderer/src/motion.test.ts
 A packages/desktop/src/renderer/src/motion.ts
 A packages/desktop/src/renderer/src/new-delegation-inspector.test.ts
+A packages/desktop/src/renderer/src/notifications-delivery.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.test.ts
 A packages/desktop/src/renderer/src/overlay-keyboard.ts
 A packages/desktop/src/renderer/src/panel-focus.ts
