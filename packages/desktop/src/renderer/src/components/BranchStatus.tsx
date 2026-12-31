@@ -68,6 +68,23 @@ function headLabel(head: ProjectHead): string {
   return head.detached ? t('BranchStatus.detachedHead', { value1: head.branch }) : head.branch
 }
 
+// The compact chip sits between the header's toolbar buttons. Until the first branch read settles,
+// hold its slot with a quiet, non-interactive disc so the buttons beside it do not move when the
+// chip arrives. A failed read and a non-compact chip keep their old absence.
+export function shouldReserveBranchSlot({ compact, loading, error }: { compact: boolean; loading: boolean; error: string | null }): boolean {
+  return compact && loading && error === null
+}
+
+// A `.tool-button` is 30px square, and branches use the app's quiet skeleton fill and pulse. The
+// box stays the same size as the chip; only the visible disc is smaller than the button.
+function BranchChipPlaceholder() {
+  return (
+    <span className="conversation-branch-placeholder" aria-hidden="true" style={{ display: 'inline-grid', placeItems: 'center', width: 30, height: 30, flex: 'none' }}>
+      <span className="chat-skeleton-row" style={{ width: 24, height: 24, borderRadius: '999px' }} />
+    </span>
+  )
+}
+
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
@@ -187,9 +204,11 @@ export function BranchStatus({ target, updatedAt, compact = false }: { target: B
   const [opened, setOpened] = useState(0)
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
-  const heads = useProjectHeads(target, updatedAt, opened)
+  const { heads, loading, error } = useProjectHeadsState(target, updatedAt, opened)
   const head = compact ? heads.find((each) => each.branch) : heads[0]
-  if (!head) return null
+  // The header mounts this only for a conversation with projects, so an unsettled first read holds a
+  // slot for the branch chip it is about to show.
+  if (!head) return shouldReserveBranchSlot({ compact, loading, error }) ? <BranchChipPlaceholder /> : null
   const dirty = heads.some((each) => (each.changes ?? 0) > 0)
   const label = compact
     ? [t('BranchStatus.gitStatus'), projectName(head.path), headLabel(head), dirty ? t('BranchStatus.withUncommittedChanges') : ''].filter(Boolean).join(' · ')

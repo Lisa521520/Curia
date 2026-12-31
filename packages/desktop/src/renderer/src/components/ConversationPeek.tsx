@@ -64,8 +64,10 @@ export function useConversationPeek(): { peek: Peek | null; rowProps: (id: strin
   }
 }
 
-// The branch its agent works on, asked for when the details open: no list keeps it.
-function useBranch(conversation: Conversation): ProjectBranches | null | undefined {
+// The branch its agent works on, asked for when the details open: no list keeps it. `branches` is
+// undefined until the answer arrives; `pending` says whether a project and a connection are asking
+// for it at all.
+function useBranch(conversation: Conversation): { branches: ProjectBranches | null | undefined; pending: boolean } {
   const rpc = useCore((s) => s.rpc)
   const path = conversation.projectPaths.length > 0 ? conversation.workspacePath : null
   const [found, setFound] = useState<ProjectBranches | null | undefined>(undefined)
@@ -76,7 +78,38 @@ function useBranch(conversation: Conversation): ProjectBranches | null | undefin
     rpc.call('projects.branches', { path }).then((next) => current && setFound(next), () => current && setFound(null))
     return () => { current = false }
   }, [rpc, path])
-  return found
+  return { branches: found, pending: Boolean(rpc && path && found === undefined) }
+}
+
+// A branch row the peek can show once it knows one: only for a pending read does the row stand in
+// with a quiet bar, holding the same line height as the branch it will become.
+export function shouldReservePeekBranchRow(branch: ProjectBranches | null | undefined, pending: boolean): boolean {
+  return pending && branch === undefined
+}
+
+export function PeekBranchRow({ branch, pending }: { branch: ProjectBranches | null | undefined; pending: boolean }) {
+  if (branch?.git) {
+    return (
+      <>
+        <dt>{t('ConversationPeek.branch')}</dt>
+        <dd>
+          <span className="conversation-peek-path" dir="ltr">{branch.branch ?? t('ConversationPeek.detached')}</span>
+          {branch.changes > 0 && <span className="muted">{t('ConversationPeek.changes', { count: branch.changes })}</span>}
+        </dd>
+      </>
+    )
+  }
+  if (!shouldReservePeekBranchRow(branch, pending)) return null
+  // `.conversation-peek` sets a 1.5 line-height; the minimum height keeps this row the same height
+  // as a one-line branch, so the rows after it do not move when the branch arrives.
+  return (
+    <>
+      <dt aria-hidden="true">{t('ConversationPeek.branch')}</dt>
+      <dd className="conversation-peek-branch-placeholder" aria-hidden="true" style={{ justifyContent: 'center', minHeight: '1.5em' }}>
+        <span className="chat-skeleton-row" style={{ width: '56%', height: 12 }} />
+      </dd>
+    </>
+  )
 }
 
 function when(at: number): string {
@@ -119,7 +152,7 @@ function ProjectPaths({ paths }: { paths: readonly string[] }) {
 // What a conversation's row leaves out: the whole title, who works where and on which branch, and
 // since when.
 export function ConversationPeek({ conversation, row }: { conversation: Conversation; row: DOMRect }) {
-  const branch = useBranch(conversation)
+  const { branches: branch, pending: branchPending } = useBranch(conversation)
   const activity = conversationActivity(conversation, conversation.agent)
   const state = activity?.detail ?? conversationState(conversation).label
   const worktree = !conversation.managedWorkspace && conversation.projectPaths.length > 0 && conversation.workspacePath !== conversation.projectPaths[0]
@@ -146,13 +179,7 @@ export function ConversationPeek({ conversation, row }: { conversation: Conversa
           <dt>{t('ConversationPeek.workspace')}</dt>
           <dd><span className="conversation-peek-path" dir="ltr">{conversation.workspacePath}</span></dd>
         </>}
-        {branch?.git && <>
-          <dt>{t('ConversationPeek.branch')}</dt>
-          <dd>
-            <span className="conversation-peek-path" dir="ltr">{branch.branch ?? t('ConversationPeek.detached')}</span>
-            {branch.changes > 0 && <span className="muted">{t('ConversationPeek.changes', { count: branch.changes })}</span>}
-          </dd>
-        </>}
+        <PeekBranchRow branch={branch} pending={branchPending} />
         <dt>{t('ConversationPeek.time')}</dt>
         <dd>{t('ConversationPeek.createdUpdated', { created: when(conversation.createdAt), updated: timeAgo(conversation.updatedAt, Date.now()) })}</dd>
       </dl>
