@@ -74,6 +74,12 @@ export type Spending = SpendPhase & { account: string }
 export type Spendings = Readonly<Record<string, Spending>>
 type SpendChoice = { phase: 'confirm'; creditId?: string }
 
+// Retrying a failed attempt asks about the same card under the same request id, so a reply that
+// was slow to fail can never spend a second one. A fresh confirmation gets a new id.
+export function spendRequest(spending: Exclude<SpendPhase, { phase: 'done' }>, freshRequestId: string): { requestId: string; creditId?: string } {
+  return { requestId: spending.phase === 'failed' ? spending.requestId : freshRequestId, creditId: spending.creditId }
+}
+
 export type SpendEvent =
   | { type: 'ask'; account: string; creditId?: string }
   | { type: 'begin'; account: string; requestId: string; creditId?: string }
@@ -146,7 +152,7 @@ function SpendSteps({ usage, credit, spending, onSpend, onChange }: SpendProps &
         {failed ? spending.error : spendNote(usage, credit?.clears ?? [])}
       </div>
       <div className="usage-card-spend">
-        <button type="button" className="button primary" onClick={() => onSpend(failed ? spending.requestId : crypto.randomUUID(), spending.creditId)}>
+        <button type="button" className="button primary" onClick={() => { const request = spendRequest(spending, crypto.randomUUID()); onSpend(request.requestId, request.creditId) }}>
           {failed ? t('ChatContextMenu.retry') : t('UsageBar.confirmUse')}
         </button>
         <button type="button" className="button" onClick={() => onChange(null)}>{t('Common.cancel')}</button>
@@ -156,62 +162,75 @@ function SpendSteps({ usage, credit, spending, onSpend, onChange }: SpendProps &
 }
 
 export function ResetCreditList({ usage, credits, now, spending, onSpend, onChange }: SpendProps & { usage: AgentUsage; credits: ResetCredits; now: number }) {
-  if (credits.blockedBy === 'cli_version') {
-    return <div className="usage-card-credits muted">{t('UsageBar.upgradeClaudeCodeToSeeAvailableResetCards')}</div>
-  }
+  const blocked = credits.blockedBy === 'cli_version'
+  // Still being asked, requested or reported; a finished outcome is shown on its own.
+  const active = spending !== null && spending.phase !== 'done' ? spending : null
   const unlisted = credits.available - credits.credits.length
-  const busy = spending !== null && spending.phase !== 'done'
-  const steps = (credit: ResetCredit | undefined) => spending && <SpendSteps usage={usage} credit={credit} spending={spending} onSpend={onSpend} onChange={onChange} />
   // Spent one by one where the service names them; where it does not, it picks the one to spend.
-  const byId = credits.usable === true && credits.credits.some((credit) => credit.id)
-  const unnamed = credits.usable === true && !byId && credits.available > 0
+  const byId = !blocked && credits.usable === true && credits.credits.some((credit) => credit.id)
+  const unnamed = !blocked && credits.usable === true && !byId && credits.available > 0
+  // An active spend normally shows under its credit's row or the unnamed button. A refresh can take
+  // that credit away (spent, expired, used in another window) while its failure or request is still
+  // here, so show it below the list rather than leave it without a place and the card without an
+  // answer. Another card can be picked once an attempt has failed; asking or waiting still holds
+  // the others back, so a second click cannot spend alongside the request in flight.
+  const shown = active !== null && byId && active.creditId !== undefined && credits.credits.some((credit) => credit.id === active.creditId)
+  const orphan = active !== null && !unnamed && !shown
+  const busy = active !== null && active.phase !== 'failed'
+  const steps = (credit: ResetCredit | undefined) => spending && <SpendSteps usage={usage} credit={credit} spending={spending} onSpend={onSpend} onChange={onChange} />
   const labels = byId ? [] : [...new Set(credits.credits.flatMap((credit) => (credit.label ? [credit.label] : [])))]
   return (
     <div className="usage-card-credits">
-      <div className="usage-card-credits-title">{tr('UsageBar.resetCardsAvailable', { value1: credits.available })}</div>
-      {labels.map((label) => (
-        <div key={label} className="usage-card-credit-label">
-          {label}
-        </div>
-      ))}
-      {credits.credits.map((credit, index) => {
-        const clears = clearsText(credit.clears)
-        if (byId && credit.id) {
-          const picked = spending !== null && spending.phase !== 'done' && spending.creditId === credit.id
-          return (
-            <div key={credit.id} className="usage-card-credit-item">
-              <div className="usage-card-credit-row">
-                <div className="usage-card-credit-text">
-                  <div className="usage-card-credit-label">{credit.label ?? (clears || t('UsageBar.resetCards'))}</div>
-                  <div className="usage-card-credit-expiry" data-soon={expiresSoon(credit.expiresAt, now) || undefined}>
-                    {expiryText(credit.expiresAt, now)}
+      {blocked ? (
+        <div className="muted">{t('UsageBar.upgradeClaudeCodeToSeeAvailableResetCards')}</div>
+      ) : <>
+        <div className="usage-card-credits-title">{tr('UsageBar.resetCardsAvailable', { value1: credits.available })}</div>
+        {labels.map((label) => (
+          <div key={label} className="usage-card-credit-label">
+            {label}
+          </div>
+        ))}
+        {credits.credits.map((credit, index) => {
+          const clears = clearsText(credit.clears)
+          if (byId && credit.id) {
+            const picked = active !== null && active.creditId === credit.id
+            return (
+              <div key={credit.id} className="usage-card-credit-item">
+                <div className="usage-card-credit-row">
+                  <div className="usage-card-credit-text">
+                    <div className="usage-card-credit-label">{credit.label ?? (clears || t('UsageBar.resetCards'))}</div>
+                    <div className="usage-card-credit-expiry" data-soon={expiresSoon(credit.expiresAt, now) || undefined}>
+                      {expiryText(credit.expiresAt, now)}
+                    </div>
                   </div>
+                  {!picked && (
+                    <button type="button" className="button" disabled={busy} onClick={() => onChange({ phase: 'confirm', creditId: credit.id })}>{t('Common.use')}</button>
+                  )}
                 </div>
-                {!picked && (
-                  <button type="button" className="button" disabled={busy} onClick={() => onChange({ phase: 'confirm', creditId: credit.id })}>{t('Common.use')}</button>
-                )}
+                {picked && steps(credit)}
               </div>
-              {picked && steps(credit)}
+            )
+          }
+          return (
+            <div key={index} className="usage-card-credit" data-soon={expiresSoon(credit.expiresAt, now) || undefined}>
+              {expiryText(credit.expiresAt, now)}
+              {clears && ` · ${clears}`}
             </div>
           )
-        }
-        return (
-          <div key={index} className="usage-card-credit" data-soon={expiresSoon(credit.expiresAt, now) || undefined}>
-            {expiryText(credit.expiresAt, now)}
-            {clears && ` · ${clears}`}
+        })}
+        {unlisted > 0 && <div className="usage-card-credit">{tr('UsageBar.moreWithoutExpirationDates', { unlisted: unlisted })}</div>}
+        {unnamed && (spending === null || spending.phase === 'done' ? (
+          <div className="usage-card-spend">
+            <button type="button" className="button" onClick={() => onChange({ phase: 'confirm' })}>{t('UsageBar.useOneResetCard')}</button>
           </div>
-        )
-      })}
-      {unlisted > 0 && <div className="usage-card-credit">{tr('UsageBar.moreWithoutExpirationDates', { unlisted: unlisted })}</div>}
-      {unnamed && (spending === null || spending.phase === 'done' ? (
-        <div className="usage-card-spend">
-          <button type="button" className="button" onClick={() => onChange({ phase: 'confirm' })}>{t('UsageBar.useOneResetCard')}</button>
-        </div>
-      ) : steps(credits.credits[0]))}
+        ) : steps(credits.credits[0]))}
+        {!credits.usable && <div className="usage-card-credits-hint">{agentDescriptor(usage.agent, getLocale()).usageWhere}</div>}
+      </>}
+      {/* A failure, question or request whose card left the list still has its place here. */}
+      {orphan && <div className="usage-card-credit-item">{steps(undefined)}</div>}
       {spending?.phase === 'done' && (
         <div className="usage-card-spend-note" role="status" data-outcome={spending.outcome}>{SPEND_OUTCOME_TEXT[spending.outcome]}</div>
       )}
-      {!credits.usable && <div className="usage-card-credits-hint">{agentDescriptor(usage.agent, getLocale()).usageWhere}</div>}
     </div>
   )
 }
@@ -383,11 +402,18 @@ const CARD_WIDTH = 340
 const CARD_DELAY_MS = 300
 const CARD_HIDE_DELAY_MS = 200
 
+// Asking or waiting keeps the card open however the pointer wanders, so a question is not lost and
+// an in-flight request still reports where it was asked. A failure or outcome is read while the
+// pointer stays and otherwise closes like any hover card.
+export function spendHoldsCard(spending: Pick<Spending, 'phase'> | null): boolean {
+  return spending?.phase === 'confirm' || spending?.phase === 'pending'
+}
+
 // A reset-card request can finish after the pointer has left: while it was pending, mouseleave
-// could not start the usual dismissal. Once the outcome is shown, the card goes back to the
-// ordinary hover rules unless it is pinned or the pointer is still over the trigger or card.
+// could not start the usual dismissal. Once the outcome (done or failed) is shown, the card goes
+// back to the ordinary hover rules unless it is pinned or the pointer is still over trigger or card.
 export function cardShouldDismissAfterSpend(spending: Pick<Spending, 'phase'> | null, pinned: boolean, pointerInside: boolean): boolean {
-  return spending?.phase === 'done' && !pinned && !pointerInside
+  return spending !== null && !spendHoldsCard(spending) && !pinned && !pointerInside
 }
 
 // Every window in full, above the segment. Rendered into <body> at a fixed position: inside the
@@ -534,8 +560,9 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
     previousAccount.current = currentAccount
     setSpendings((all) => spendReducer(all, { type: 'leave', account: left }))
   }, [currentAccount])
-  // Asking, waiting or failed: the card stays put however the pointer wanders.
-  const holding = spending !== null && spending.phase !== 'done'
+  // Asking or waiting: the card stays put however the pointer wanders. A failure can close with the
+  // pointer, so it never pins the card open after the error has been read.
+  const holding = spendHoldsCard(spending)
   // The pointer can leave while a reset request is pending; mouseleave then cannot close the
   // card, so remember whether it is still over either part when the outcome arrives.
   const pointerInside = useRef(false)

@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,7 @@ import type { StateCreator } from 'zustand'
 import type { AgentKind, AgentUsage, ResetCredits } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { ResetCreditList, UsageBar, cardShouldDismissAfterSpend, spendReducer, spendingForAccount, type Spending } from './UsageBar'
+import { ResetCreditList, UsageBar, cardShouldDismissAfterSpend, spendHoldsCard, spendReducer, spendRequest, spendingForAccount, type Spending } from './UsageBar'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -73,14 +74,25 @@ describe('status bar usage visibility', () => {
 })
 
 describe('dismissing the usage card after a reset card is spent', () => {
-  it('closes a hover card once the spend is done, unless it is pinned or the pointer stayed', () => {
+  it('closes a hover card once the spend is done or has failed, unless it is pinned or the pointer stayed', () => {
     expect(cardShouldDismissAfterSpend({ phase: 'done' }, false, false)).toBe(true)
     expect(cardShouldDismissAfterSpend({ phase: 'done' }, true, false)).toBe(false)
     expect(cardShouldDismissAfterSpend({ phase: 'done' }, false, true)).toBe(false)
     expect(cardShouldDismissAfterSpend({ phase: 'pending' }, false, false)).toBe(false)
     expect(cardShouldDismissAfterSpend({ phase: 'confirm' }, false, false)).toBe(false)
-    expect(cardShouldDismissAfterSpend({ phase: 'failed' }, false, false)).toBe(false)
+    // A failure is read while the pointer stays; leaving lets the ordinary hover dismissal run.
+    expect(cardShouldDismissAfterSpend({ phase: 'failed' }, false, false)).toBe(true)
+    expect(cardShouldDismissAfterSpend({ phase: 'failed' }, true, false)).toBe(false)
+    expect(cardShouldDismissAfterSpend({ phase: 'failed' }, false, true)).toBe(false)
     expect(cardShouldDismissAfterSpend(null, false, false)).toBe(false)
+  })
+
+  it('holds the card open only while asking or waiting, never after a failure', () => {
+    expect(spendHoldsCard({ phase: 'confirm' })).toBe(true)
+    expect(spendHoldsCard({ phase: 'pending' })).toBe(true)
+    expect(spendHoldsCard({ phase: 'failed' })).toBe(false)
+    expect(spendHoldsCard({ phase: 'done' })).toBe(false)
+    expect(spendHoldsCard(null)).toBe(false)
   })
 })
 
@@ -162,5 +174,92 @@ describe('reset-card spending stays with its account', () => {
     const asked = spendReducer({}, { type: 'ask', account: 'a', creditId: 'credit-a' })
     expect(spendReducer(asked, { type: 'cancel', account: 'a' })).toEqual({})
     expect(spendingForAccount(spendReducer(pending, { type: 'cancel', account: 'a' }), 'a')).toMatchObject({ phase: 'pending' })
+  })
+})
+
+describe('a reset card that has left the list while its spend is still showing', () => {
+  const credit = (id: string, label = 'Full reset') => ({ id, expiresAt: Date.now() + 86_400_000, label, clears: ['weekly' as const] })
+  const other: ResetCredits = { available: 1, credits: [credit('other')], blockedBy: null, usable: true }
+  const empty: ResetCredits = { available: 0, credits: [], blockedBy: null, usable: true }
+  const usageWith = (credits: ResetCredits): AgentUsage => ({ ...reading('codex'), account: 'a', resetCredits: credits })
+  const renderCredits = (credits: ResetCredits, spending: Spending | null) => renderToStaticMarkup(createElement(ResetCreditList, {
+    usage: usageWith(credits), credits, now: Date.now(), spending, onSpend: () => {}, onChange: () => {}
+  }))
+  const failed = (creditId: string): Spending => ({ phase: 'failed', creditId, requestId: 'r-failed', error: '请求超时', account: 'a' })
+  const useButton = (html: string) => /<button[^>]*>使用<\/button>/.exec(html)?.[0]
+
+  it('shows the failure and its retry below the list, and lets another card be picked', () => {
+    const html = renderCredits(other, failed('gone'))
+    expect(html).toContain('请求超时')
+    expect(html).toMatch(/role="alert"/)
+    expect(html).toMatch(/<button[^>]*>重试<\/button>/)
+    expect(html).toMatch(/<button[^>]*>取消<\/button>/)
+    // The other card is still offered, once, and usable: a failed attempt no longer holds it back.
+    expect(html.match(/>使用</g)).toHaveLength(1)
+    expect(useButton(html)).not.toContain('disabled')
+    expect(html.indexOf('请求超时')).toBeGreaterThan(html.indexOf('>使用</button>'))
+  })
+
+  it('keeps the failure visible even when no card at all is left to list', () => {
+    const html = renderCredits(empty, failed('gone'))
+    expect(html).toContain('请求超时')
+    expect(html).toContain('重试')
+    expect(html).not.toContain('>使用<')
+    // A finished outcome is also shown whether or not its card is still listed.
+    expect(renderCredits(empty, { phase: 'done', outcome: 'reset', account: 'a' })).toContain('已使用一张重置卡，额度已恢复')
+  })
+
+  it('keeps a vanished card\'s question or in-flight request visible and holds other cards meanwhile', () => {
+    const asked = renderCredits(other, { phase: 'confirm', creditId: 'gone', account: 'a' })
+    expect(asked).toContain('确认使用')
+    expect(asked).toContain('取消')
+    expect(asked).toContain('用掉一张，立即恢复额度')
+    expect(useButton(asked)).toContain('disabled=""')
+    const pending = renderCredits(other, { phase: 'pending', creditId: 'gone', requestId: 'r-in-flight', account: 'a' })
+    expect(pending).toContain('正在使用重置卡')
+    expect(pending).not.toContain('重试')
+    expect(pending).not.toContain('确认使用')
+    expect(useButton(pending)).toContain('disabled=""')
+  })
+
+  it('leaves the other cards held back while a listed card is asked about or in flight, and usable after it fails', () => {
+    const two: ResetCredits = { available: 2, credits: [credit('first'), credit('second')], blockedBy: null, usable: true }
+    const asked = renderCredits(two, { phase: 'confirm', creditId: 'first', account: 'a' })
+    expect(asked).toContain('确认使用')
+    expect(useButton(asked)).toContain('disabled=""')
+    const pending = renderCredits(two, { phase: 'pending', creditId: 'first', requestId: 'r-in-flight', account: 'a' })
+    expect(pending).toContain('正在使用重置卡')
+    expect(useButton(pending)).toContain('disabled=""')
+    const failedFirst = renderCredits(two, failed('first'))
+    expect(failedFirst).toContain('请求超时')
+    expect(failedFirst).toContain('重试')
+    expect(failedFirst.match(/>使用</g)).toHaveLength(1)
+    expect(useButton(failedFirst)).not.toContain('disabled')
+  })
+
+  it('keeps a vanished card\'s failure off another account\'s card, which stays usable', () => {
+    const failedOnA = failed('gone')
+    expect(spendingForAccount({ a: failedOnA }, 'b')).toBeNull()
+    const onB = renderCredits(other, spendingForAccount({ a: failedOnA }, 'b'))
+    expect(onB).not.toContain('请求超时')
+    expect(onB).not.toContain('重试')
+    expect(useButton(onB)).not.toContain('disabled')
+  })
+
+  it('retries with the failed request and card saved in the spending, and confirms new ones afresh', () => {
+    expect(spendRequest({ phase: 'failed', creditId: 'gone', requestId: 'r-failed', error: '超时' }, 'fresh')).toEqual({ requestId: 'r-failed', creditId: 'gone' })
+    expect(spendRequest({ phase: 'failed', requestId: 'r-unnamed', error: '超时' }, 'fresh')).toEqual({ requestId: 'r-unnamed', creditId: undefined })
+    expect(spendRequest({ phase: 'confirm', creditId: 'other' }, 'fresh')).toEqual({ requestId: 'fresh', creditId: 'other' })
+    expect(spendRequest({ phase: 'confirm' }, 'fresh')).toEqual({ requestId: 'fresh', creditId: undefined })
+    expect(spendRequest({ phase: 'pending', creditId: 'other', requestId: 'r-pending' }, 'fresh')).toEqual({ requestId: 'fresh', creditId: 'other' })
+  })
+
+  it('wires the card to hold only while asking or waiting, and to place a vanished card\'s steps below the list', () => {
+    // No DOM here: the segment's state and hover dismiss are pure helpers above; these guard the wiring.
+    const source = readFileSync(new URL('./UsageBar.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const holding = spendHoldsCard(spending)')
+    expect(source).toContain('if (anchor && cardShouldDismissAfterSpend(spending, pinned, pointerInside.current)) hide()')
+    expect(source).toContain('const orphan = active !== null && !unnamed && !shown')
+    expect(source).toContain('{orphan && <div className="usage-card-credit-item">{steps(undefined)}</div>}')
   })
 })
