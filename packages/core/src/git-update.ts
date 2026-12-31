@@ -149,5 +149,7 @@ export async function updateBranch(dir: string, status: GitStatus, ref: string, 
     if (stashed) await restoreUpdateStash(dir, branch.name)
     throw error
   }
-  return { state: 'done', branch: branch.name, incoming: behind, stash: stashed ? await restoreUpdateStash(dir, branch.name) : undefined }
+  // A conflict resolved in a terminal leaves an earlier update's stash behind; the next update may
+  // have nothing of its own to stash, so always look for the branch's stash to put back.
+  return { state: 'done', branch: branch.name, incoming: behind, stash: await restoreUpdateStash(dir, branch.name) }
 }

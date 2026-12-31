@@ -629,6 +629,65 @@ describe('Git management', () => {
       expect(git(repo, 'status', '--porcelain')).toBe('M tracked.txt\n?? notes.txt')
     })
 
+    it('puts the earlier update stash back when a later update succeeds after the remote moved on', async () => {
+      pushElsewhere('main', 'file.txt', 'remote\n')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'saved\n'); git(repo, 'add', '--', 'tracked.txt')
+      commit('file.txt', 'local\n', 'local commit')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'unsaved tracked change\n')
+      writeFileSync(path.join(repo, 'notes.txt'), 'unsaved\n')
+      expect(await service.execute(target, { kind: 'update', ref: main, method: 'merge' })).toMatchObject({ state: 'conflicts' })
+      expect(git(repo, 'stash', 'list', '--format=%gs')).toContain('antumi-update:main')
+      // As the conflict UI's terminal does: resolve and commit without the app's continue action.
+      writeFileSync(path.join(repo, 'file.txt'), 'both\n')
+      git(repo, 'add', '--', 'file.txt')
+      git(repo, 'commit', '-q', '--no-edit')
+      expect(git(repo, 'status', '--porcelain')).toBe('')
+      // The remote moves on again before the user presses Update a second time.
+      pushElsewhere('main', 'later.txt', 'later\n')
+      expect(await service.execute(target, { kind: 'update', ref: main, method: 'merge' })).toMatchObject({ state: 'done', incoming: 1, stash: 'restored' })
+      expect(git(repo, 'stash', 'list')).toBe('')
+      expect(readFileSync(path.join(repo, 'tracked.txt'), 'utf8').trim()).toBe('unsaved tracked change')
+      expect(readFileSync(path.join(repo, 'notes.txt'), 'utf8').trim()).toBe('unsaved')
+      expect(git(repo, 'status', '--porcelain')).toBe('M tracked.txt\n?? notes.txt')
+    })
+
+    it('stashes and puts back the changes it made itself when there is no earlier update stash', async () => {
+      pushElsewhere('main', 'remote.txt', 'remote\n')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'saved\n'); git(repo, 'add', '--', 'tracked.txt')
+      commit('local.txt', 'local\n', 'local commit')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'unsaved tracked change\n')
+      writeFileSync(path.join(repo, 'notes.txt'), 'unsaved\n')
+      expect(git(repo, 'stash', 'list')).toBe('')
+      expect(await service.execute(target, { kind: 'update', ref: main, method: 'merge' })).toMatchObject({ state: 'done', incoming: 1, stash: 'restored' })
+      expect(git(repo, 'stash', 'list')).toBe('')
+      expect(git(repo, 'status', '--porcelain')).toBe('M tracked.txt\n?? notes.txt')
+    })
+
+    it('leaves an unrelated stash on top alone even when an update stash is underneath it', async () => {
+      pushElsewhere('main', 'remote.txt', 'remote\n')
+      commit('local.txt', 'local\n', 'local commit')
+      writeFileSync(path.join(repo, 'earlier.txt'), 'from an earlier update\n')
+      git(repo, 'stash', 'push', '--include-untracked', '--message', 'antumi-update:main')
+      writeFileSync(path.join(repo, 'mine.txt'), 'my own work\n')
+      git(repo, 'stash', 'push', '--include-untracked', '--message', 'my own work')
+      const result = await service.execute(target, { kind: 'update', ref: main, method: 'merge' })
+      expect(result).toMatchObject({ state: 'done', incoming: 1 })
+      expect(result.stash).toBeUndefined()
+      expect(git(repo, 'stash', 'list', '--format=%gs')).toBe('On main: my own work\nOn main: antumi-update:main')
+      expect(git(repo, 'status', '--porcelain')).toBe('')
+    })
+
+    it("does not put back an update stash made for another branch", async () => {
+      pushElsewhere('main', 'remote.txt', 'remote\n')
+      writeFileSync(path.join(repo, 'topic.txt'), 'topic work\n')
+      git(repo, 'stash', 'push', '--include-untracked', '--message', 'antumi-update:topic')
+      const result = await service.execute(target, { kind: 'update', ref: main })
+      expect(result).toMatchObject({ state: 'done', incoming: 1 })
+      expect(result.stash).toBeUndefined()
+      expect(git(repo, 'stash', 'list', '--format=%gs')).toBe('On main: antumi-update:topic')
+      expect(git(repo, 'status', '--porcelain')).toBe('')
+    })
+
     it('refuses a branch with no upstream', async () => {
       git(repo, 'branch', 'loose')
       await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/loose' })).rejects.toMatchObject({ reason: 'git-no-upstream' })
