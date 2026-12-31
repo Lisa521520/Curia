@@ -53,4 +53,16 @@
   root.setAttribute('data-boot-side', side)
   root.setAttribute('data-boot-chat-width', chatWidth)
   window.__boot = [['boot:html', Math.round(performance.now())]]
+  // If the app bundle never starts, the skeleton would otherwise breathe forever. The app's own
+  // 8s reveal has run by now, so say what is happening and offer a reload; the button is wired
+  // here because React may never load.
+  setTimeout(function () {
+    var boot = document.getElementById('boot')
+    if (!boot || boot.hasAttribute('data-hidden')) return
+    boot.setAttribute('data-boot-stalled', '')
+    var notice = document.getElementById('boot-slow')
+    if (notice) notice.hidden = false
+    var retry = document.getElementById('boot-slow-retry')
+    if (retry) retry.addEventListener('click', function () { location.reload() })
+  }, 9000)
 })()

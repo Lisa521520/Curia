@@ -6,14 +6,28 @@ import { describe, expect, it } from 'vitest'
 
 const source = readFileSync(new URL('../packages/desktop/src/renderer/public/boot-early.js', import.meta.url), 'utf8')
 
-function runBoot({ saved, storageThrows = false, width = 1280, systemDark = false, reducedMotion = false, hash = '' } = {}) {
+function runBoot({ saved, storageThrows = false, width = 1280, systemDark = false, reducedMotion = false, hash = '', bootHidden = false, bootGone = false } = {}) {
   const attrs = new Map()
   const props = new Map()
+  const bootAttrs = new Map()
   const reads = []
   const writes = []
+  const timers = []
+  const retryListeners = []
+  const notice = { hidden: true }
+  let reloads = 0
   const root = {
     setAttribute(name, value) { attrs.set(name, String(value)) },
     style: { setProperty(name, value) { props.set(name, String(value)) } }
+  }
+  const boot = {
+    setAttribute(name, value) { bootAttrs.set(name, String(value)) },
+    hasAttribute(name) { return name === 'data-hidden' && bootHidden }
+  }
+  const elements = {
+    boot: bootGone ? null : boot,
+    'boot-slow': notice,
+    'boot-slow-retry': { addEventListener(type, listener) { if (type === 'click') retryListeners.push(listener) } }
   }
   const localStorage = {
     getItem(key) {
@@ -26,17 +40,24 @@ function runBoot({ saved, storageThrows = false, width = 1280, systemDark = fals
   }
   const window = { innerWidth: width }
   const context = {
-    document: { documentElement: root },
-    location: { hash },
+    document: { documentElement: root, getElementById(id) { return elements[id] ?? null } },
+    location: { hash, reload() { reloads += 1 } },
     localStorage,
     matchMedia(query) {
       return { matches: query === '(prefers-color-scheme: dark)' ? systemDark : query === '(prefers-reduced-motion: reduce)' ? reducedMotion : false }
     },
     performance: { now: () => 42.6 },
+    setTimeout(callback, ms) { timers.push({ callback, ms }); return timers.length },
     window
   }
   vm.runInNewContext(source, context, { filename: 'boot-early.js' })
-  return { attrs: Object.fromEntries(attrs), props: Object.fromEntries(props), boot: window.__boot, reads, writes }
+  return {
+    attrs: Object.fromEntries(attrs), props: Object.fromEntries(props), boot: window.__boot, reads, writes, timers, notice,
+    get bootAttrs() { return Object.fromEntries(bootAttrs) },
+    fireTimers() { for (const timer of timers) timer.callback() },
+    clickRetry() { for (const listener of retryListeners) listener() },
+    reloads: () => reloads
+  }
 }
 
 const size = (side, chat = '800px', font = '16px') => ({
@@ -147,5 +168,28 @@ describe('boot-early preferences', () => {
       expect(boot.props).toEqual(size(320))
       expect(boot.boot).toEqual([['boot:html', 43]])
     }
+  })
+})
+
+describe('boot-early stall notice', () => {
+  it('reports a stalled startup and wires the reload button without the app', () => {
+    const boot = runBoot()
+    expect(boot.timers.map((timer) => timer.ms)).toEqual([9000])
+    expect(boot.notice.hidden).toBe(true)
+    boot.fireTimers()
+    expect(boot.bootAttrs['data-boot-stalled']).toBe('')
+    expect(boot.notice.hidden).toBe(false)
+    boot.clickRetry()
+    expect(boot.reloads()).toBe(1)
+  })
+
+  it('stays quiet when the shared skeleton is already hidden or gone', () => {
+    const hidden = runBoot({ bootHidden: true })
+    hidden.fireTimers()
+    expect(hidden.notice.hidden).toBe(true)
+    expect(hidden.bootAttrs).toEqual({})
+    const gone = runBoot({ bootGone: true })
+    gone.fireTimers()
+    expect(gone.notice.hidden).toBe(true)
   })
 })

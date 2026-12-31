@@ -347,6 +347,44 @@ html[data-boot-side='rail'] .boot-rail { display: flex; }
 .boot-status-wide { width: 72px; }
 .boot-status-dot { width: 18px; height: 18px; border-radius: 50%; }
 
+/* Shown by boot-early.js when the app bundle has not started after 9s, so a failed load is not a
+   skeleton that breathes forever. Its reload button works without React. */
+.boot-slow {
+  position: absolute;
+  right: 16px;
+  bottom: 44px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 8px 12px;
+  border: 1px solid var(--boot-line);
+  border-radius: 10px;
+  background: var(--boot-main);
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.boot-slow[hidden] { display: none; }
+.boot-slow button {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--boot-line);
+  border-radius: 7px;
+  background: var(--boot-bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.boot-slow button:hover { background: var(--boot-fill); }
+.boot-slow button:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
+#boot[data-boot-stalled] .boot-anim { animation-play-state: paused; }
+
 .boot-drag { position: absolute; inset: 0 0 auto; height: var(--boot-brand-height, 40px); -webkit-app-region: drag; }
 
 /* Keep in step with the chat history skeleton in styles.css: same pulse, depth and stagger. */
