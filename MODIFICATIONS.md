@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 1003 modified, 572 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 1019 modified, 576 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (1003)
+## Modified for Curia — M (1019)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -276,6 +276,8 @@ M packages/core/src/environment-check.test.ts
 M packages/core/src/environment-check.ts
 M packages/core/src/fake-browser-host.ts
 M packages/core/src/file-transcript-source.ts
+M packages/core/src/gateway-ipc.ts
+M packages/core/src/gateway-main.ts
 M packages/core/src/gateway.ts
 M packages/core/src/git-push.ts
 M packages/core/src/git-service.test.ts
@@ -297,6 +299,7 @@ M packages/core/src/mcp-browser-tools.ts
 M packages/core/src/mcp-command.ts
 M packages/core/src/mcp-history-tools.test.ts
 M packages/core/src/mcp-history-tools.ts
+M packages/core/src/mcp-http.ts
 M packages/core/src/mcp-import.test.ts
 M packages/core/src/mcp-import.ts
 M packages/core/src/mcp-main.ts
@@ -310,6 +313,7 @@ M packages/core/src/mcp-pull-request-tools.test.ts
 M packages/core/src/mcp-pull-request-tools.ts
 M packages/core/src/mcp-read-only-filter.test.ts
 M packages/core/src/mcp-read-only-filter.ts
+M packages/core/src/mcp-server.test.ts
 M packages/core/src/mcp-server.ts
 M packages/core/src/mcp-setting-gate.ts
 M packages/core/src/mcp-source-tools.ts
@@ -318,6 +322,8 @@ M packages/core/src/mcp-team-tools.ts
 M packages/core/src/mcp-terminal-tools.ts
 M packages/core/src/mcp-todo-tools.ts
 M packages/core/src/mobile-link.test.ts
+M packages/core/src/mobile-relay.test.ts
+M packages/core/src/mobile-relay.ts
 M packages/core/src/mobile-service.test.ts
 M packages/core/src/mobile-service.ts
 M packages/core/src/model-provider-models.test.ts
@@ -374,6 +380,7 @@ M packages/core/src/source-rework.test.ts
 M packages/core/src/source-rework.ts
 M packages/core/src/source-run-events.ts
 M packages/core/src/source-service.test.ts
+M packages/core/src/source-service.ts
 M packages/core/src/source-updates.test.ts
 M packages/core/src/source-updates.ts
 M packages/core/src/source-writeback-store.ts
@@ -396,6 +403,7 @@ M packages/core/src/task-store.test.ts
 M packages/core/src/task-store.ts
 M packages/core/src/terminal-service.test.ts
 M packages/core/src/terminal-service.ts
+M packages/core/src/transcript-builder.ts
 M packages/core/src/unattended-answer.ts
 M packages/core/src/usage-analytics.test.ts
 M packages/core/src/usage-analytics.ts
@@ -489,6 +497,8 @@ M packages/desktop/src/main/wsl/wsl-backend.ts
 M packages/desktop/src/main/wsl/wsl-command.test.ts
 M packages/desktop/src/main/wsl/wsl-distros.ts
 M packages/desktop/src/main/wsl/wsl-link.test.ts
+M packages/desktop/src/main/wsl/wsl-paths.test.ts
+M packages/desktop/src/main/wsl/wsl-paths.ts
 M packages/desktop/src/main/wsl/wsl-session.test.ts
 M packages/desktop/src/main/wsl/wsl-session.ts
 M packages/desktop/src/main/wsl/wsl-smoke.ts
@@ -518,6 +528,8 @@ M packages/desktop/src/renderer/src/browser-context.ts
 M packages/desktop/src/renderer/src/browser-occlusion.ts
 M packages/desktop/src/renderer/src/browser-state.test.ts
 M packages/desktop/src/renderer/src/browser-state.ts
+M packages/desktop/src/renderer/src/chat-commands.test.ts
+M packages/desktop/src/renderer/src/chat-commands.ts
 M packages/desktop/src/renderer/src/chat-mentions.test.ts
 M packages/desktop/src/renderer/src/chat-mentions.ts
 M packages/desktop/src/renderer/src/chat-motion.test.ts
@@ -583,6 +595,7 @@ M packages/desktop/src/renderer/src/components/chat-mention-menu.css
 M packages/desktop/src/renderer/src/components/chat-reference.css
 M packages/desktop/src/renderer/src/components/chat-tool-parts.ts
 M packages/desktop/src/renderer/src/components/chat-visualization.css
+M packages/desktop/src/renderer/src/components/ChatBrowserCard.test.ts
 M packages/desktop/src/renderer/src/components/ChatBrowserCard.tsx
 M packages/desktop/src/renderer/src/components/ChatBrowserWindow.test.ts
 M packages/desktop/src/renderer/src/components/ChatBrowserWindow.tsx
@@ -686,6 +699,7 @@ M packages/desktop/src/renderer/src/components/HelperModelPicker.tsx
 M packages/desktop/src/renderer/src/components/HelperPanel.test.ts
 M packages/desktop/src/renderer/src/components/HelperPanel.tsx
 M packages/desktop/src/renderer/src/components/icons.tsx
+M packages/desktop/src/renderer/src/components/ImageStrip.tsx
 M packages/desktop/src/renderer/src/components/ImageViewer.tsx
 M packages/desktop/src/renderer/src/components/Inspector.tsx
 M packages/desktop/src/renderer/src/components/InstalledAgentsSettings.test.ts
@@ -886,6 +900,7 @@ M packages/harmony/AppScope/resources/base/element/string.json
 M packages/harmony/AppScope/resources/base/media/foreground.png
 M packages/harmony/entry/oh-package.json5
 M packages/harmony/entry/src/main/ets/link/connector.ts
+M packages/harmony/entry/src/main/ets/link/pairing.ts
 M packages/harmony/entry/src/main/ets/model/chat-text.ts
 M packages/harmony/entry/src/main/ets/model/chat.ts
 M packages/harmony/entry/src/main/ets/model/conversation.ts
@@ -901,6 +916,7 @@ M packages/harmony/hvigorfile.ts
 M packages/harmony/oh-package.json5
 M packages/harmony/scripts/collect-hap.mjs
 M packages/harmony/test/chat.test.ts
+M packages/harmony/test/fixture.ts
 M packages/harmony/test/gateway.test.ts
 M packages/harmony/test/mentions.test.ts
 M packages/harmony/test/session.test.ts
@@ -1018,7 +1034,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (572)
+## Added for Curia — A (576)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1060,6 +1076,7 @@ A packages/core/src/history-consent.ts
 A packages/core/src/history-reader.ts
 A packages/core/src/main-shutdown.test.ts
 A packages/core/src/main-shutdown.ts
+A packages/core/src/mcp-http.test.ts
 A packages/core/src/mcp-present.test.ts
 A packages/core/src/mcp-present.ts
 A packages/core/src/phone-frame.test.ts
@@ -1098,6 +1115,7 @@ A packages/desktop/src/main/dev-runner.test.ts
 A packages/desktop/src/main/dev-runner.ts
 A packages/desktop/src/main/document-preview.test.ts
 A packages/desktop/src/main/document-preview.ts
+A packages/desktop/src/main/linux-backend/backend-session.test.ts
 A packages/desktop/src/main/linux-backend/bundled-archive.test.ts
 A packages/desktop/src/main/native-window-glass.test.ts
 A packages/desktop/src/main/native-window-glass.ts
@@ -1368,6 +1386,7 @@ A packages/desktop/src/renderer/src/components/agent-avatar.css
 A packages/desktop/src/renderer/src/components/agent-profile-engine.test.ts
 A packages/desktop/src/renderer/src/components/agent-proxy-settings.css
 A packages/desktop/src/renderer/src/components/AgentAvatarPicker.tsx
+A packages/desktop/src/renderer/src/components/AgentRequests.test.ts
 A packages/desktop/src/renderer/src/components/agents-account-settings.css
 A packages/desktop/src/renderer/src/components/AgentScanDialogs.test.ts
 A packages/desktop/src/renderer/src/components/AgentScanEntries.test.ts
@@ -1420,6 +1439,7 @@ A packages/desktop/src/renderer/src/components/HistoryConsent.test.ts
 A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
 A packages/desktop/src/renderer/src/components/image-failure.test.ts
 A packages/desktop/src/renderer/src/components/image-viewer-motion.css
+A packages/desktop/src/renderer/src/components/ImageStrip.test.ts
 A packages/desktop/src/renderer/src/components/ImageViewer.test.ts
 A packages/desktop/src/renderer/src/components/inspector-motion.css
 A packages/desktop/src/renderer/src/components/InspectorLoading.test.ts
