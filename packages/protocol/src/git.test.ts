@@ -46,4 +46,13 @@ describe('Git operation policy', () => {
     delete status.taskId; status.readOnly = true
     expect(checkGitOperation('project', { kind: 'fetch' }, false, status)).toBe('git-read-only')
   })
+
+  it('refuses to push while unmerged entries remain, even without a Git operation in progress', () => {
+    const status = GitStatus.parse({ git: true, directory: '/repo', branch: 'feature', head: 'abc', upstream: 'refs/remotes/origin/feature', ahead: 1, behind: 0, changes: 1, branches: [], remotes: ['origin'], blocker: null, operation: null, conflicts: ['c.txt'] })
+    const push = { kind: 'push', remote: 'origin', name: 'feature' } as const
+    // A kept update stash leaves conflict entries behind without MERGE_HEAD or a rebase directory.
+    expect(checkGitOperation('project', push, false, status)).toBe('git-in-progress')
+    status.conflicts = []
+    expect(checkGitOperation('project', push, false, status)).toBeNull()
+  })
 })

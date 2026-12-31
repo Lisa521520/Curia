@@ -24,7 +24,7 @@ import { ChatPicker } from './ChatPicker'
 import { GitPushDialog, GitPushRejectedDialog } from './GitPushDialog'
 import { GitProblemDialog } from './GitProblemDialog'
 import { describeGitAction, handGitProblemToAgent } from '../git-handoff'
-import { pushRetryStep } from '../git-push-retry'
+import { pushRejectionPlan, pushRetryOutcome } from '../git-push-retry'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
 import { projectName } from './ProjectPicker'
@@ -149,11 +149,11 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
     const retriable = updateSupported && tracked?.remote === remote && tracked.name === name
     const pushed = await execute({ kind: 'push', remote, name, from: status?.branch ?? undefined, ...(force ? { force } : {}) }, async (error) => {
       if (!retriable || !(error instanceof RpcError) || error.reason !== 'git-push-rejected') return false
-      setDialog(null)
-      const method = usePreferences.getState().gitPushRejectedUpdate
-      if (method === 'ask') setRejected({ remote, name })
+      const plan = pushRejectionPlan(usePreferences.getState().gitPushRejectedUpdate)
+      setDialog(plan.dialog)
+      if (plan.action === 'ask') setRejected({ remote, name })
       // Await the retry inside execute so its busy state covers the update and the follow-up push.
-      else await updateAndPush(method, remote, name)
+      else await updateAndPush(plan.method, remote, name)
       return true
     })
     if (!pushed) return
@@ -162,14 +162,18 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
   }
   const updateAndPush = async (method: 'merge' | 'rebase', remote: string, name: string) => {
     setRejected(null)
+    // Close here as well: the remembered path and the rejected prompt's remembered choice both
+    // arrive here, and a stop or conflicts must not leave the Push dialog over their warning.
+    setDialog(null)
     if (!currentBranch) return
     const updated = await execute({ kind: 'update', ref: currentBranch.ref, method })
     if (!updated) return
-    const next = pushRetryStep(updated)
+    const outcome = pushRetryOutcome(updated)
     // 'stop' keeps execute's persistent stash-kept warning: the checkout holds conflict markers, so
     // nothing is pushed and the update is not reported as a successful push.
-    if (next === 'conflicts') setNote({ message: t('GitPush.updateStopped'), persistent: true })
-    else if (next === 'push') await pushTo(remote, name)
+    setDialog(outcome.dialog)
+    if (outcome.warning === 'stopped') setNote({ message: t('GitPush.updateStopped'), persistent: true })
+    else if (outcome.step === 'push') await pushTo(remote, name)
   }
   // Opened on the state as it is now, not as the page last read it: a branch switched elsewhere
   // would otherwise push from the wrong one.

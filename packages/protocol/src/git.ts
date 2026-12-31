@@ -108,6 +108,9 @@ export function checkGitOperation(kind: GitTarget['kind'], action: GitAction, bu
   const mergeAction = ['resolve', 'continue', 'abort'].includes(action.kind)
   if (status.operation && !mergeAction) return 'git-in-progress'
   if (mergeAction && status.operation !== 'merge' && !status.rebase && !status.picking) return 'git-in-progress'
+  // A stash that would not apply back leaves unmerged entries without a Git operation in progress;
+  // pushing now would report success over conflicts still in the checkout.
+  if (action.kind === 'push' && status.conflicts.length > 0) return 'git-in-progress'
   if (['switch', 'detach', 'pull', 'merge', 'rebase', 'cherryPick', 'revert'].includes(action.kind) && status.changes > 0) return 'uncommitted-changes'
   if (['commit', 'push', 'pull', 'merge', 'rebase', 'cherryPick', 'revert'].includes(action.kind) && !status.branch) return 'git-no-branch'
   if (action.kind === 'switch') {
