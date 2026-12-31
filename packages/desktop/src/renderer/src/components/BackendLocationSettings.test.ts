@@ -222,4 +222,18 @@ describe('backend location notice', () => {
   it('names the server when the one there did not start', () => {
     expect(notice(sshFailed({ kind: 'ssh-unreachable', detail: '' }))).toContain('服务器「dev@box」上的后端没能启动，现在显示的是本机的任务和会话。')
   })
+
+  it('shows WSL did not start when this build carries no Linux archive', () => {
+    // What AppBackend reports for a WSL choice in a build without the archive: it falls back here.
+    const state: BackendLocationState = {
+      wsl: false,
+      ssh: false,
+      chosen: { kind: 'wsl', distro: 'Ubuntu' },
+      running: 'local',
+      distros: [],
+      problem: { kind: 'install', detail: 'No Linux backend archive is available for WSL in this build.' }
+    }
+    expect(notStarted(state)).toEqual({ kind: 'wsl', distro: 'Ubuntu' })
+    expect(notice(state)).toContain('「Ubuntu」里的后端没能启动，现在显示的是本机的任务和会话。')
+  })
 })

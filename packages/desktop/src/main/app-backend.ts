@@ -76,33 +76,67 @@ export class AppBackend {
     return this.started
   }
 
-  // Which backend this is: the one in WSL once it runs, else this machine's.
+  // Which backend this is: the one in WSL once it runs, else this machine's. A decision that threw
+  // is not kept: the next start or state asks again, so a failed launch can retry, fall back to
+  // this machine, or both. Callers while a decision is in flight share it and start nothing twice.
   private decide(): Promise<void> {
-    this.decided ??= (async () => {
-      this.chosen = await readBackendLocation(this.options.locationFile)
-      const chosen = this.chosen
-      let session: BackendElsewhere
-      if (chosen.kind === 'wsl') {
-        const archive = await this.archive()
-        if (!archive) return
-        session = new WslSession({ distro: chosen.distro, version: this.options.version, archive, fetchNode: fetchNodeInto(this.options.nodeCache) })
-      } else if (chosen.kind === 'ssh') {
-        const real = nodeSshHost(join(antumiPaths().home, 'ssh'))
-        const config = this.options.packaged ? undefined : this.options.sshConfig
-        const host = config ? { ...real, spawn: (file: string, args: string[], spawnOptions: SpawnOptions) => real.spawn(file, ['-F', config, ...args], spawnOptions) } : real
-        session = new SshSession({ destination: chosen.host, version: this.options.version, archive: (arch) => this.linuxArchive(arch), host, fetchNode: fetchNodeInto(this.options.nodeCache) })
-      } else {
+    if (this.decided) return this.decided
+    const deciding = this.startChosen().catch((error: unknown) => {
+      // The next caller may try again as soon as this rejection is seen; nothing was decided.
+      this.decided = null
+      throw error
+    })
+    this.decided = deciding
+    return deciding
+  }
+
+  private async startChosen(): Promise<void> {
+    this.chosen = await readBackendLocation(this.options.locationFile)
+    const chosen = this.chosen
+    let session: BackendElsewhere
+    if (chosen.kind === 'wsl') {
+      const archive = await this.archive()
+      if (!archive) {
+        // The user chose WSL, but this build carries no Linux archive to run there: say so instead
+        // of silently looking like nothing happened, and let the local backend below take over.
+        this.problem = { kind: 'install', detail: 'No Linux backend archive is available for WSL in this build.' }
+        console.error(`[antumi] the backend at ${JSON.stringify(chosen)} did not start: ${JSON.stringify(this.problem)}`)
         return
       }
+      session = new WslSession({ distro: chosen.distro, version: this.options.version, archive, fetchNode: fetchNodeInto(this.options.nodeCache) })
+    } else if (chosen.kind === 'ssh') {
+      const real = nodeSshHost(join(antumiPaths().home, 'ssh'))
+      const config = this.options.packaged ? undefined : this.options.sshConfig
+      const host = config ? { ...real, spawn: (file: string, args: string[], spawnOptions: SpawnOptions) => real.spawn(file, ['-F', config, ...args], spawnOptions) } : real
+      session = new SshSession({ destination: chosen.host, version: this.options.version, archive: (arch) => this.linuxArchive(arch), host, fetchNode: fetchNodeInto(this.options.nodeCache) })
+    } else {
+      return
+    }
+    try {
       this.problem = await session.start()
-      if (!this.problem) {
-        this.session = session
-        return
-      }
-      console.error(`[antumi] the backend at ${JSON.stringify(chosen)} did not start: ${JSON.stringify(this.problem)}`)
+    } catch (error) {
+      // A launch that threw may have left a session half-started; let go of it just as when it
+      // reported a problem, and let the failure reach the caller so the next attempt can run.
+      this.stopSession(session)
+      console.error(`[antumi] the backend at ${JSON.stringify(chosen)} did not start: ${error instanceof Error ? error.message : String(error)}`)
+      throw error
+    }
+    if (!this.problem) {
+      this.session = session
+      return
+    }
+    console.error(`[antumi] the backend at ${JSON.stringify(chosen)} did not start: ${JSON.stringify(this.problem)}`)
+    this.stopSession(session)
+  }
+
+  // A session that did not start is let go of; a failure to stop it must not hide why it did not
+  // start, nor leave a decision cached.
+  private stopSession(session: BackendElsewhere): void {
+    try {
       session.stop()
-    })()
-    return this.decided
+    } catch (error) {
+      console.error(`[antumi] the backend that did not start could not be stopped: ${String(error)}`)
+    }
   }
 
   // Re-read on every call: core rewrites its endpoint with a new port/token on restart. Nothing
