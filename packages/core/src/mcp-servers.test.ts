@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -74,5 +74,50 @@ describe('MCP server store', () => {
     await store.remove('github')
     expect(store.list()).toEqual([])
     expect(credentials.get('mcp', 'github')).toBeNull()
+  })
+
+  it('keeps the old secrets when saving without them cannot write the list', async () => {
+    await store.save(github)
+    const file = path.join(dir, 'mcp-servers.json')
+    const backup = path.join(dir, 'mcp-servers.backup.json')
+    renameSync(file, backup)
+    mkdirSync(file)
+
+    await expect(store.save({ ...github, previousName: 'github', transport: { ...command, env: [] } })).rejects.toThrow()
+    expect(credentials.get('mcp', 'github')?.payload).toEqual({ 'env:GITHUB_TOKEN': 'ghp_secret' })
+    expect(store.resolve('github')?.transport).toEqual({ type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], cwd: null, env: { GITHUB_TOKEN: 'ghp_secret' } })
+    expect(store.list().map((server) => server.name)).toEqual(['github'])
+    expect(readFileSync(backup, 'utf8')).toContain('GITHUB_TOKEN')
+
+    // Once the list can be written again, dropping the key updates both the list and the record.
+    rmSync(file, { recursive: true, force: true })
+    renameSync(backup, file)
+    await store.save({ ...github, previousName: 'github', transport: { ...command, env: [] } })
+    expect(store.resolve('github')?.transport).toEqual({ type: 'stdio', command: 'npx', args: ['-y', '@modelcontextprotocol/server-github'], cwd: null, env: {} })
+    expect(credentials.get('mcp', 'github')).toBeNull()
+    expect(changes).toHaveLength(2)
+  })
+
+  it('keeps the old secrets when a list write fails after adding a key or renaming', async () => {
+    await store.save(github)
+    const file = path.join(dir, 'mcp-servers.json')
+    const backup = path.join(dir, 'mcp-servers.backup.json')
+    renameSync(file, backup)
+    mkdirSync(file)
+
+    // The old list names only GITHUB_TOKEN, so it must still resolve to the value it was saved with.
+    await expect(store.save({
+      ...github, previousName: 'github',
+      transport: { ...command, env: [{ key: 'GITHUB_TOKEN', value: 'ghp_rotated' }, { key: 'GITHUB_HOST', value: 'github.com' }] }
+    })).rejects.toThrow()
+    expect(credentials.get('mcp', 'github')?.payload).toEqual({ 'env:GITHUB_TOKEN': 'ghp_secret' })
+    expect(store.resolve('github')?.transport).toMatchObject({ env: { GITHUB_TOKEN: 'ghp_secret' } })
+
+    // A rename writes its record under the new name before the list; a failed list leaves none there.
+    await expect(store.save({ ...github, name: 'gh', previousName: 'github', transport: { ...command, env: [{ key: 'GITHUB_TOKEN', value: null }] } })).rejects.toThrow()
+    expect(credentials.get('mcp', 'gh')).toBeNull()
+    expect(credentials.get('mcp', 'github')?.payload).toEqual({ 'env:GITHUB_TOKEN': 'ghp_secret' })
+    expect(store.list().map((server) => server.name)).toEqual(['github'])
+    expect(changes).toHaveLength(1)
   })
 })

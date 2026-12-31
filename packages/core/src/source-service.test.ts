@@ -227,6 +227,40 @@ describe('SourceService', () => {
     await expect(service.saveWriteback('demo', 'default', own, [...lanes, ...lanes])).rejects.toThrow()
   })
 
+  it('keeps settings, rules and responders saved at the same time', async () => {
+    await service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://demo.test' } })
+    Object.assign(demo, { writeback: 1 })
+    demo.transitions = async () => ({ status: 'Open', statusCategory: 'todo', options: [] })
+    demo.transition = async () => ({ status: 'Doing', statusCategory: 'doing' })
+    demo.comment = async () => ({ id: '7', url: null })
+    const own = { start: { status: 'Doing' }, review: { status: '', comment: true }, done: { status: '', comment: false }, guidance: 'old' }
+    const lanes = [{ typeId: 'bug', name: 'Bug', mode: 'on' as const, review: { status: 'Resolved', comment: true } }]
+    await Promise.all([
+      service.saveWriteback('demo', 'default', { ...own, guidance: 'new' }, lanes),
+      service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://demo.test', query: 'all' } })
+    ])
+    expect(config.get('demo', 'default')).toMatchObject({
+      settings: { site: 'https://demo.test', query: 'all' },
+      writeback: { guidance: 'new' },
+      writebackLanes: lanes
+    })
+    // A rule save and a reply permission saved together keep both, and the options neither replaces.
+    await service.saveWriteback('demo', 'default', own, lanes, { dryRun: false, sharedCounts: false, askOnIssue: true, responders: [] })
+    await Promise.all([
+      service.saveWriteback('demo', 'default', { ...own, guidance: 'newer' }, lanes),
+      service.allowReplies('demo', 'default', { id: 'qa', name: 'QA' })
+    ])
+    const reloaded = new SourceConfigStore(path.join(dir, 'sources.json'))
+    await reloaded.load()
+    expect(reloaded.get('demo', 'default')).toMatchObject({
+      settings: { query: 'all' },
+      writeback: { guidance: 'newer' },
+      writebackLanes: lanes,
+      writebackOptions: { askOnIssue: true, responders: [{ id: 'qa', name: 'QA' }] }
+    })
+    expect(service.writebackFor('demo', 'default', { type: { id: 'bug', name: 'Bug' } }).options).toMatchObject({ askOnIssue: true, responders: [{ id: 'qa', name: 'QA' }] })
+  })
+
   it('persists independent type rules and leaves unconfigured types off after reloading', async () => {
     await service.saveSettings({ provider: 'demo', instance: 'default', settings: { site: 'https://demo.test' } })
     Object.assign(demo, { writeback: 1 })

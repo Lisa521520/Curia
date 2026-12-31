@@ -2,7 +2,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import { McpServer, type AgentKind, type McpImportCandidate, type McpImportItem, type McpProbe, type McpSecretInput, type McpServerInput, type McpTransport } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
-import type { CredentialStore } from './credential-store'
+import type { CredentialRecord, CredentialStore } from './credential-store'
 import { findAgentMcpServers, importCandidate, importInput, type FoundMcpServer } from './mcp-import'
 import { probeMcpServer } from './mcp-probe'
 import { Rejection } from './rejection'
@@ -118,6 +118,17 @@ export class McpServerStore {
     this.changed(servers)
   }
 
+  // A list write that failed left the old list in place, so the secrets it names must still be
+  // the ones it needs: put back what this save replaced, or remove what it wrote under a new name.
+  private async restoreSecrets(name: string, renamed: boolean, wrote: boolean, previous: CredentialRecord | null): Promise<void> {
+    if (!wrote) return
+    if (!renamed && previous) {
+      await this.credentials.set(PROVIDER, name, previous)
+    } else if (this.credentials.get(PROVIDER, name)) {
+      await this.credentials.delete(PROVIDER, name)
+    }
+  }
+
   save(input: McpServerInput): Promise<McpServer> {
     return this.serially(async () => {
       const previous = input.previousName === null ? null : this.require(input.previousName)
@@ -145,17 +156,35 @@ export class McpServerStore {
       }
       const now = Date.now()
       const server: McpServer = { name: input.name, enabled: input.enabled, agents: [...new Set(input.agents)], transport, createdAt: previous?.createdAt ?? now, updatedAt: now }
-      // Secrets first: a list that names a server whose secrets were not written would start it without them.
-      if (Object.keys(secrets).length > 0) {
-        await this.credentials.set(PROVIDER, server.name, { kind: 'mcp', payload: secrets, account: null, updatedAt: now })
-      } else if (this.credentials.get(PROVIDER, server.name)) {
-        await this.credentials.delete(PROVIDER, server.name)
+      const previousCredentials = previous ? this.credentials.get(PROVIDER, previous.name) : null
+      const previousSecrets = previousCredentials?.payload ?? {}
+      const renamed = previous !== null && previous.name !== server.name
+      const named = Object.keys(secrets).length > 0
+      // Secrets the new list names come first: a list naming a server without them would start it
+      // without them. Keys only the old list names stay until the new list lands, so a failed write
+      // leaves the old list with the secrets it needs.
+      if (named) {
+        await this.credentials.set(PROVIDER, server.name, {
+          kind: 'mcp', payload: renamed ? secrets : { ...previousSecrets, ...secrets }, account: null, updatedAt: now
+        })
       }
       const rest = this.servers.filter((each) => each.name !== previous?.name && each.name !== server.name)
       const at = previous ? this.servers.indexOf(previous) : this.servers.length
-      await this.write([...rest.slice(0, at), server, ...rest.slice(at)])
-      if (previous && previous.name !== server.name && this.credentials.get(PROVIDER, previous.name)) {
+      try {
+        await this.write([...rest.slice(0, at), server, ...rest.slice(at)])
+      } catch (error) {
+        await this.restoreSecrets(server.name, renamed, named, previousCredentials).catch(() => {})
+        throw error
+      }
+      // The list decides which secrets are still needed; only now drop the rest.
+      if (named && !renamed && Object.keys(previousSecrets).some((key) => secrets[key] === undefined)) {
+        await this.credentials.set(PROVIDER, server.name, { kind: 'mcp', payload: secrets, account: null, updatedAt: now })
+      }
+      if (renamed && this.credentials.get(PROVIDER, previous.name)) {
         await this.credentials.delete(PROVIDER, previous.name)
+      }
+      if (!named && this.credentials.get(PROVIDER, server.name)) {
+        await this.credentials.delete(PROVIDER, server.name)
       }
       return server
     })
