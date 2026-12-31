@@ -27,6 +27,7 @@ import { AutostartSettings } from './AutostartSettings'
 import { HistorySessionsSettings } from './ResumableSessions'
 import { ShortcutsSettings } from './ShortcutsDialog'
 import { ComposerPredictionSetting } from './ComposerPredictionSetting'
+import { TitleNamingSettings } from './TitleNamingSettings'
 import { MobileSettings } from './MobileSettings'
 import { BackendLocationSettings } from './BackendLocationSettings'
 import './mobile-settings.css'
@@ -46,6 +47,7 @@ function RunSettings() {
   return (
     <>
       <ComposerPredictionSetting />
+      <TitleNamingSettings />
       {chatSettings?.maxConcurrentAgents !== undefined && (
         <SettingsRow
           label={t('SettingsPage.maximumConcurrentAgents')}
@@ -289,8 +291,8 @@ function searchTerms(): Record<string, string> {
     accounts: terms('账号 登录 额度 切换 account login quota', t('AgentAccounts.autoSwitch'), t('AgentAccounts.optionalName'), t('AgentAccounts.apiKey')),
     'agent-proxy': terms('代理 连接 网络 系统 手动 proxy network connection 配置方式 Configuration HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY',
       t('AgentProxy.globalTitle'), t('AgentProxy.mode'), t('AgentProxy.systemDetected'), t('AgentProxy.address'), t('AgentProxy.testTitle'), t('AgentProxy.cliTitle')),
-    permissions: terms('权限 并发 运行 读取记录 网站 输入预测 permission concurrency run websites prediction',
-      t('ComposerPredictions.setting'), t('SettingsPage.maximumConcurrentAgents'), t('SettingsPage.perAgentLimits'),
+    permissions: terms('权限 并发 运行 读取记录 网站 输入预测 会话标题 标题 命名 首轮 每轮 自动标题 permission concurrency run websites prediction title naming',
+      t('ComposerPredictions.setting'), t('TitleNamingSettings.conversationTitleNaming'), t('TitleNamingSettings.summarizeFirstTurn'), t('TitleNamingSettings.updateEveryTurn'), t('SettingsPage.maximumConcurrentAgents'), t('SettingsPage.perAgentLimits'),
       t('SettingsPage.letClaudeCodeUseYourChrome'), t('SettingsPage.letAgentsReadYourAntumiRecords'), t('SettingsPage.alwaysAllowedSites')),
     'backend-location': terms('运行位置 远程 Linux SSH WSL 服务器 backend remote',
       t('BackendLocation.running'), t('BackendLocation.choose'), t('BackendLocation.sshHost')),

@@ -700,6 +700,7 @@ export const MESSAGES = {
   "Readiness.providerReady": {"zh": "服务商已配置", "en": "Provider configured"},
   "ModelsUnavailable.text": {"zh": "选不了模型：{reason}", "en": "No models to pick: {reason}"},
   "ModelsUnavailable.openSettings": {"zh": "去设置", "en": "Open settings"},
+  "ModelsUnavailable.providerNoModels": {"zh": "这个服务商没有为当前智能体提供模型", "en": "This provider offers no model for this agent"},
   "labels.dshRuntimeInstallFailed": {"zh": "DeepSeek Harness 初始化失败。请检查 pnpm 和网络后重试。", "en": "DeepSeek Harness could not prepare; it needs pnpm and a network connection, then try again"},
   "labels.dshRuntimeMissing": {"zh": "缺少 DeepSeek Harness 运行时，请重装 Curia。", "en": "Curia is missing the DeepSeek Harness runtime; reinstall Curia"},
   "labels.skillSelectionInvalid": { "zh": "技能或 Agent 选择无效", "en": "Invalid skill or agent selection" },
@@ -3561,6 +3562,14 @@ export const MESSAGES = {
   "ConversationChat.loadEarlierMessages": {
     "zh": "加载更早的聊天记录",
     "en": "Load earlier messages"
+  },
+  "ConversationChat.loadingEarlierMessages": {
+    "zh": "正在加载更早的消息…",
+    "en": "Loading earlier messages…"
+  },
+  "ConversationChat.failedToLoadEarlierMessages": {
+    "zh": "未能加载更早的消息。{value1}",
+    "en": "Couldn't load earlier messages. {value1}"
   },
   "ConversationChat.jumpToLatest": {
     "zh": "{value1}回到最新",
@@ -10738,5 +10747,10 @@ export const MESSAGES = {
   "MobileSettings.openReleases": {"zh": "打开下载页", "en": "Open downloads"},
   "MobileSettings.clientSource": {"zh": "客户端源码", "en": "Client source"},
   "MobileSettings.harmonyBuildDescription": {"zh": "需构建并签名。", "en": "Build and sign the client."},
+  "TitleNamingSettings.conversationTitleNaming": {"zh": "会话标题命名", "en": "Conversation title naming"},
+  "TitleNamingSettings.description": {"zh": "关闭时沿用首条消息；开启后由会话所选模型在后台总结，手动重命名优先，每次计入用量。DeepSeek Harness 仅首轮生成。", "en": "Off keeps the first message. Otherwise the conversation's selected model summarizes in the background; manual names win and each summary counts toward usage. DeepSeek Harness titles only the first turn."},
+  "TitleNamingSettings.off": {"zh": "关闭", "en": "Off"},
+  "TitleNamingSettings.summarizeFirstTurn": {"zh": "首轮总结", "en": "Summarize first turn"},
+  "TitleNamingSettings.updateEveryTurn": {"zh": "每轮更新", "en": "Update every turn"},
   "SettingsPage.groupRemote": {"zh": "远程接入", "en": "Remote access"},
 } as const

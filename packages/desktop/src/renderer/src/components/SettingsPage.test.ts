@@ -202,6 +202,27 @@ describe('Lite settings', () => {
     expect(page).not.toContain(t('SettingsPage.keepComputerAwake'))
   })
 
+  it('offers conversation title naming in run settings and finds it by label, options and keywords', () => {
+    useCore.setState({ settingsSection: 'permissions', chatSettings: { promptSuggestions: true, maxConcurrentAgents: 20, titleNaming: 'first' } })
+    const page = render()
+    expect(page).toContain(t('TitleNamingSettings.conversationTitleNaming'))
+    expect(page).toContain(t('TitleNamingSettings.description'))
+    expect(page).toMatch(/aria-checked="true"[^>]*>首轮总结/)
+    for (const label of ['关闭', '首轮总结', '每轮更新']) expect(page).toContain(`>${label}<`)
+    for (const term of ['会话标题', '标题命名', '首轮总结', '每轮更新', '自动标题']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('permissions')
+    }
+    setLocale('en')
+    for (const term of ['title naming', 'conversation title', 'summarize first turn', 'update every turn']) {
+      expect(matchingSettingsSections(term).map((section) => section.id)).toContain('permissions')
+    }
+  })
+
+  it('hides title naming on cores that do not report it', () => {
+    useCore.setState({ settingsSection: 'permissions' })
+    expect(render()).not.toContain(t('TitleNamingSettings.conversationTitleNaming'))
+  })
+
   it('does not offer Claude-only controls when that runner is missing or disabled', () => {
     useCore.setState({ settingsSection: 'permissions', environment: { checks: [{ tool: 'claude', status: 'missing', version: null, path: null, signedIn: null }], searchPath: [], checkedAt: 0 } })
     expect(render()).not.toContain(t('SettingsPage.letClaudeCodeUseYourChrome'))
