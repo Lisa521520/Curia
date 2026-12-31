@@ -934,13 +934,20 @@ export class ChatHost {
     this.tap(live, [{ dir: 'stdin', text: line }])
     return this.daemon.request('write', { sessionId: live.sessionId, data: `${line}\n` }).then((result) => {
       if (ref && !message.answered) {
+        // An acknowledgement that arrives only after this stage closed proves nothing: a daemon
+        // may have answered an already exited session with ok. Keep it retryable instead.
+        if (this.lives.get(live.sessionId) !== live && live.driver.items.delivery(ref) !== 'submitted') {
+          throw new Rejection('session-exited')
+        }
         this.record(live, { dir: 'receipt', at: this.now(), ref })
         this.flush(live)
       }
       return result
     }).catch((error: unknown) => {
-      // Only this rejection proves the handler never reached the process. A lost reply does not.
+      // Only these rejections prove the handler never reached the process. A lost reply does not.
       const missing = error instanceof Rejection && error.reason === 'session-not-found'
+      const notWritable = error instanceof Rejection && (error.reason === 'session-exited' || error.reason === 'session-not-writable')
+      const notDelivered = missing || notWritable
       if (ref && message.answered) {
         // A failed write of a message sent again since says nothing of the new one.
         const latest = live.log.read().records.findLast((record) => record.dir === 'out' && record.ref === ref)
@@ -950,17 +957,19 @@ export class ChatHost {
         if (missing) this.loseSession(live)
         return
       }
-      if (missing && ref) this.record(live, { dir: 'undelivered', at: this.now(), ref })
+      if (notDelivered && ref) this.record(live, { dir: 'undelivered', at: this.now(), ref })
       if (queued) this.holdQueued(live, queued, queue)
       this.record(live, {
         dir: 'note', at: this.now(), id: `send-failed:${ref ?? this.rpcId(message.logged) ?? 'control'}`, level: 'error',
-        text: missing ? 'Agent 会话已失效，这条消息没有送达。请重新连接后重试。' : '提交结果未能确认，消息可能已经送达。请先停止或检查当前回合，避免重复执行。',
-        ...(missing && ref && live.driver.items.get(`u:${ref}`) ? { action: { kind: 'retryTurn', userItemId: `u:${ref}` } } : {})
+        text: missing ? 'Agent 会话已失效，这条消息没有送达。请重新连接后重试。'
+          : notWritable ? 'Agent 会话已退出或无法接收消息，这条消息没有送达。请重试。'
+            : '提交结果未能确认，消息可能已经送达。请先停止或检查当前回合，避免重复执行。',
+        ...(notDelivered && ref && live.driver.items.get(`u:${ref}`) ? { action: { kind: 'retryTurn', userItemId: `u:${ref}` } } : {})
       })
       // The process may have exited before its write rejection arrived; still publish the failure.
       this.flush(live)
       if (missing) this.loseSession(live)
-      if (missing) throw error
+      if (notDelivered) throw error
       throw new Rejection('delivery-uncertain', error instanceof Error ? error.message : String(error))
     })
   }

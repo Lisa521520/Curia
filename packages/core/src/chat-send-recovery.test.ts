@@ -259,4 +259,32 @@ describe('provider agents share reliable failure handling', () => {
       expect(daemon.killed).toHaveLength(0)
     } finally { cleanup(); vi.useRealTimers() }
   })
+
+  it.each(['ack', 'reject'] as const)('keeps a write that finishes after the session exits retryable (%s)', async (outcome) => {
+    const { root, stage, initial, daemon, host, sessionId, cleanup } = await opened('claude')
+    try {
+      const request = daemon.request
+      vi.spyOn(daemon, 'request').mockImplementationOnce(async (method, params) => {
+        if (method !== 'write') return request(method, params)
+        host.handleExit(sessionId, 143)
+        if (outcome === 'reject') throw new Rejection('session-exited')
+        return { ok: true }
+      })
+      await expect(host.send(stage.conversationId, 'late', [], false, false, 'late')).rejects.toMatchObject({ reason: 'session-exited' })
+      expect(host.submitted(stage, 'late')).toBe(false)
+      expect(host.undelivered(stage, 'late')).toBe(true)
+      expect(host.items(stage).find((item) => item.id === 'send-failed:late')).toMatchObject({ kind: 'notice', level: 'error', action: { kind: 'retryTurn', userItemId: 'u:late' } })
+      expect(host.items(stage).find((item) => item.id === 'u:late')).toMatchObject({ delivery: 'undelivered' })
+      // The same ref can go out again on the stage that replaces the exited one.
+      const next = { ...stage, stageId: 'next' }
+      ChatLog.of(root, stage.conversationId, next.stageId).append(initial)
+      const spawned = await daemon.request('spawnPipe', { command: 'test', args: [], cwd: root, env: {} })
+      await host.open(next, spawned.sessionId, 0, true)
+      const writes = daemon.written(spawned.sessionId).length
+      await host.send(stage.conversationId, 'late', [], false, false, 'late')
+      expect(daemon.written(spawned.sessionId)).toHaveLength(writes + 1)
+      expect(host.undelivered(next, 'late')).toBe(false)
+      host.forget(spawned.sessionId, next.stageId)
+    } finally { cleanup() }
+  })
 })

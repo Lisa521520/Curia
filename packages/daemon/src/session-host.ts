@@ -25,6 +25,7 @@ const PIPE_STDERR_CHARS = 64 * 1024
 // A running process as the registry drives it, whether it sits behind a PTY or plain pipes.
 export type HostedProcess = {
   pid?: number
+  // Throws when the process can no longer take input.
   write(data: string): void
   resize(cols: number, rows: number): void
   kill(force: boolean): void
@@ -205,9 +206,9 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     },
     write({ sessionId, data }) {
       const session = getSession(sessionId)
-      if (session.exitCode === null) {
-        session.process.write(data)
-      }
+      // A process that has exited cannot receive input; an ok here would tell core it was delivered.
+      if (session.exitCode !== null) throw new Error('session-exited')
+      session.process.write(data)
       return { ok: true }
     },
     resize({ sessionId, cols, rows }) {

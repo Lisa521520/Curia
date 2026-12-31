@@ -129,9 +129,44 @@ describe('pipe sessions', () => {
     const { host, until, spawn, exited } = pipeHost()
     const sessionId = spawn(`process.stdin.destroy(); setTimeout(() => {}, 300)`)
     await new Promise((resolve) => setTimeout(resolve, 100))
-    for (let i = 0; i < 20; i++) host.handlers.write({ sessionId, data: 'x'.repeat(64 * 1024) })
+    for (let i = 0; i < 20; i++) {
+      try { host.handlers.write({ sessionId, data: 'x'.repeat(64 * 1024) }) }
+      catch (error) { expect(error).toMatchObject({ message: 'session-not-writable' }) }
+    }
     await until(() => exited(sessionId))
   })
+
+  it('refuses a write once the session has exited instead of reporting it delivered', async () => {
+    const { host, until, spawn, exited } = pipeHost()
+    const sessionId = spawn('process.exit(0)')
+    await until(() => exited(sessionId))
+    expect(() => host.handlers.write({ sessionId, data: 'late\n' })).toThrow('session-exited')
+    expect(host.handlers.attach({ sessionId })).toMatchObject({ exited: true })
+  })
+
+  it('refuses a write in the exit flush window, before the exit is reported', async () => {
+    const { host, until, spawn, stdout, exited } = pipeHost()
+    // The root exits at once; its detached child keeps the inherited pipes open, so the exit stays
+    // in its flush window until the grace passes.
+    const sessionId = spawn(
+      `const g = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', detached: true }); g.unref(); process.stdout.write(JSON.stringify({ root: process.pid, grandchild: g.pid }) + '\\n'); process.exit(0)`
+    )
+    let grandchild = 0
+    try {
+      await until(() => stdout(sessionId).some((event) => event.data.includes('\n')), 10_000)
+      const pids = JSON.parse(stdout(sessionId).map((event) => event.data).join('').trim().split('\n')[0] ?? '{}') as { root?: number; grandchild?: number }
+      grandchild = pids.grandchild ?? 0
+      await until(() => {
+        try { process.kill(pids.root ?? 0, 0); return false } catch { return true }
+      }, 3_000)
+      // The process is gone while the output is still draining: the exit has not been reported yet.
+      expect(host.handlers.attach({ sessionId }).exited).toBe(false)
+      expect(() => host.handlers.write({ sessionId, data: 'late\n' })).toThrow('session-exited')
+      await until(() => exited(sessionId), 6_000)
+    } finally {
+      if (grandchild) { try { process.kill(grandchild) } catch { /* already gone */ } }
+    }
+  }, 20_000)
 
   it.skipIf(process.platform === 'win32')('kills what the agent started along with it', async () => {
     const { host, until, spawn, stdout, exited } = pipeHost()

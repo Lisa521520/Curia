@@ -72,6 +72,10 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   // Its own process group on POSIX, so a kill also reaches what the agent started (a background shell).
   const group = process.platform !== 'win32'
   const child = spawn(launch.file, launch.args, { cwd, env: launch.env, stdio: 'pipe', detached: group, windowsHide: true })
+  // The child cannot take input any more. Set as soon as it exits, before the output drain ends:
+  // a write racing an exit must fail, not vanish into a pipe nobody reads.
+  let dead = false
+  let stdinClosed = false
   let exited = false
   let flushTimer: ReturnType<typeof setTimeout> | undefined
   let wake: (() => void) | undefined
@@ -81,6 +85,7 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   const forwardError = (data: string) => { if (!exited) events.errorOutput(data) }
   const finish = (exitCode: number) => {
     if (exited) return
+    dead = true
     exited = true
     if (flushTimer) clearTimeout(flushTimer)
     child.stdout.off('data', forwardOutput)
@@ -98,7 +103,8 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   child.stdout.on('data', forwardOutput)
   child.stderr.on('data', forwardError)
   // A write racing the exit fails with EPIPE; unhandled, it would take the daemon and every PTY with it.
-  child.stdin.on('error', ignore)
+  child.stdin.on('error', () => { stdinClosed = true })
+  child.stdin.on('close', () => { stdinClosed = true })
   child.stdout.on('error', ignore)
   child.stderr.on('error', ignore)
   // Without a pid the spawn itself failed (EACCES, say), and nothing else will report it.
@@ -109,6 +115,7 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   // the session "running" forever, blocking retire and upgrades. Output already on its way gets
   // a bounded grace to drain, so the last lines still arrive before the exit is reported.
   child.on('exit', (code, signal) => {
+    dead = true
     const exitCode = code ?? signalExitCode(signal)
     const drained = () => child.stdout.readableEnded && child.stderr.readableEnded
     if (drained()) {
@@ -127,7 +134,9 @@ export function startPipe({ command, args, cwd, env, unsetEnv }: DaemonParsedPar
   return {
     get pid() { return child.exitCode === null && child.signalCode === null ? child.pid : undefined },
     write(data) {
-      if (!exited && child.stdin.writable) child.stdin.write(data)
+      if (dead || exited || child.exitCode !== null || child.signalCode !== null) throw new Error('session-exited')
+      if (stdinClosed || !child.stdin.writable) throw new Error('session-not-writable')
+      child.stdin.write(data)
     },
     resize() {},
     kill(force) {
