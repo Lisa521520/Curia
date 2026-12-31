@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { agentDescriptor, agentSupportsReadOnly, AgentProfileFields, DELEGATION_MODES, forChannels, type AgentKind, type AgentProfile, type DelegationMode, type SkillRef, type SkillRepo } from '@antumi/protocol'
+import { agentDescriptor, agentSupportsReadOnly, AgentProfileFields, DELEGATION_MODES, forChannels, startModes, type AgentKind, type AgentProfile, type ChatModel, type DelegationMode, type SkillRef, type SkillRepo } from '@antumi/protocol'
 import { useAgentCatalog } from '../agent-models'
 import { agentProfileTemplateModel, agentProfileTemplateSeed, type AgentProfileTemplate } from '../agent-profile-templates'
 import { perform, refreshEnvironment, setSettingsOpen, useAgentMemorySupported, useCore, useProfileDelegationModeSupported } from '../core-store'
@@ -43,8 +43,10 @@ function skillRefs(ids: readonly string[], repos: readonly SkillRepo[], current:
   return ids.flatMap((id) => known.get(id) ?? [])
 }
 
-// The modes a developing profile can be delegated in: those of its agent's that Curia may pick for it.
-const delegationModes = (agent: AgentKind): DelegationMode[] => DELEGATION_MODES.filter((mode) => mode in agentDescriptor(agent).modes)
+// The modes a developing profile can be delegated in: those of its agent's that Curia may pick for
+// it, with auto only where the model it would run on takes it (Claude's auto is the model's).
+const delegationModes = (agent: AgentKind, model?: ChatModel | null): DelegationMode[] =>
+  DELEGATION_MODES.filter((mode) => mode in agentDescriptor(agent).modes && (mode !== 'auto' || startModes(agent, model ?? undefined).includes('auto')))
 const CALLER_MODE = 'caller'
 
 export type ProfileEditorSection = 'basics' | 'tools' | 'memory'
@@ -83,6 +85,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const readOnlyUnsupported = fields.capability !== 'develop' && !agentSupportsReadOnly(fields.agent)
   const catalog = useAgentCatalog(readOnlyUnsupported || scanBlocked ? null : fields.agent, true, provider, fields.agent === 'dsh' ? null : fields.modelProvider)
   const effectiveModel = fields.model ?? catalog?.models.find((model) => model.isDefault)?.id
+  const effectiveChatModel = catalog?.models.find((model) => model.id === effectiveModel)
   const quickPreference = usePreferences((state) => state.quickModels[fields.agent])
   const [modelPending, setModelPending] = useState(Boolean(template))
   // Once the scan answers, a new profile or template seed it did not confirm takes an agent it did.
@@ -187,15 +190,15 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
       </section>
       <section className="profile-editor-section"><header className="agent-card-head"><span className="agent-card-icon"><SlidersIcon /></span><div><h3>{t('AgentProfiles.sectionRuntime')}</h3></div></header>
       <div className="agent-profile-options"><div className="squad-field">{t('AgentProfiles.engine')}<ChatPicker label={t('AgentProfiles.engine')} value={fields.agent} placeholder={scanBlocked ? scanNotice ?? '' : ''} disabled={engineLocked} size="field" placement="below" options={agents.map((agent) => ({ value: agent, label: agentLabel(agent), icon: <ModelBrandIcon agent={agent} model={agent === fields.agent ? effectiveModel : null} /> }))} onChange={(value) => { const agent = agents.find((item) => item === value); if (agent) { setFields({ ...fields, agent, model: null, effort: null, modelProvider: null, delegationMode: fields.delegationMode && delegationModes(agent).includes(fields.delegationMode) ? fields.delegationMode : null }); setModelPending(Boolean(template)) } }} /></div>
-        {hasProviders && !scanBlocked && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null }); setModelPending(Boolean(template)) }} /></div>}
+        {hasProviders && !scanBlocked && <div className="squad-field">{t('ProviderPicker.provider')}<ProviderPicker agent={fields.agent} value={fields.modelProvider ?? null} size="field" placement="below" onChange={(modelProvider) => { setFields({ ...fields, modelProvider, model: null, effort: null, ...(modelProvider && fields.delegationMode === 'auto' ? { delegationMode: null } : {}) }); setModelPending(Boolean(template)) }} /></div>}
         {!scanBlocked && <div className="squad-field">{t('AgentModelPicker.model')}{fields.agent === 'dsh' && providersSupported
           ? <DiscussionModels agent={fields.agent} selection={{ modelProvider: fields.modelProvider ?? undefined, model: fields.model ?? undefined, effort: fields.effort ?? undefined }} catalog={catalog} providersSupported busy={busy} placement="below" size="field"
             onChange={(next) => { setModelPending(false); setFields({ ...fields, modelProvider: next.modelProvider ?? null, model: next.model ?? null, effort: next.effort ?? null }) }} />
-          : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null }) }} />}</div>}
+          : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); const picked = choice.model == null ? catalog?.models.find((model) => model.isDefault) : catalog?.models.find((model) => model.id === choice.model); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null, delegationMode: fields.delegationMode && delegationModes(fields.agent, picked).includes(fields.delegationMode) ? fields.delegationMode : null }) }} />}</div>}
         <div className="squad-field">{t('Squads.capability_1905')}<ChatPicker label={t('Squads.capability_1905')} value={fields.capability ?? 'readOnly'} placeholder="" size="field" placement="below" options={[{ value: 'readOnly', label: t('Squads.readOnlyAnalysis') }, { value: 'develop', label: t('Squads.developmentTesting') }]} onChange={(value) => setFields({ ...fields, ...(value === 'develop' ? { capability: 'develop' } : { capability: 'readOnly', delegationMode: null }) })} /></div>
         {!scanBlocked && modeSupported && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} hideHeading tone={modeTone(fields.delegationMode ?? null)} value={fields.delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
-          options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...permissionOptions(fields.agent, delegationModes(fields.agent))]}
-          onChange={(value) => setFields({ ...fields, delegationMode: delegationModes(fields.agent).find((mode) => mode === value) ?? null })} /></div>}
+          options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...permissionOptions(fields.agent, delegationModes(fields.agent, effectiveChatModel))]}
+          onChange={(value) => setFields({ ...fields, delegationMode: delegationModes(fields.agent, effectiveChatModel).find((mode) => mode === value) ?? null })} /></div>}
       </div>
       {scanNotice && <p className="squad-block-hint muted" role={failed ? 'alert' : 'status'}>{scanNotice}
         {failed && <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>}

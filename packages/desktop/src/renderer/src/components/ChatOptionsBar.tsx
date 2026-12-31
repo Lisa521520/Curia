@@ -67,10 +67,14 @@ export function useAgentBackend(agent: AgentKind | null): string | null {
 
 // What a stopped conversation can start in next: keeps its last stage's modes (existing stages
 // stay on their own backend), or follows the active backend's modes when no stage has run yet.
-export function nextStartModes(agent: AgentKind, stateModes: readonly string[], defaultModel: ChatModel | undefined, backend: string | null, planOnly: boolean): string[] {
+export function nextStartModes(agent: AgentKind, stateModes: readonly string[], model: ChatModel | undefined, backend: string | null, planOnly: boolean): string[] {
   if (planOnly) return ['plan']
   const backendModes = backend ? agentDescriptor(agent).backendModes?.[backend] : undefined
-  const base = stateModes.length > 0 ? stateModes : startModes(agent, defaultModel, backend)
+  // Auto is the model's to take unless the agent or one of its backends offers it itself: a
+  // stopped conversation keeps its last stage's modes, without auto once the model picked lacks it.
+  const agentAuto = startModes(agent, undefined, backend).includes('auto') || Object.values(agentDescriptor(agent).backendModes ?? {}).some((modes) => modes.includes('auto'))
+  const modelAuto = startModes(agent, model, backend).includes('auto')
+  const base = stateModes.length > 0 ? stateModes.filter((mode) => mode !== 'auto' || agentAuto || modelAuto) : startModes(agent, model, backend)
   const canBypass = stateModes.length === 0 && backendModes
     ? backendModes.includes('bypass')
     : agentDescriptor(agent).capabilities.bypass
@@ -169,11 +173,11 @@ export function ChatOptionsBar({ conversation, state }: { conversation: Conversa
   // A model picked since takes its own default effort unless one was picked for it too.
   const effort = (nativeHarness && legacyDshModel ? null : (conversation.providerChangePending ? next?.effort : running ? state?.effort : next?.effort ?? (next?.model && next.model !== state?.model ? null : state?.effort))) ?? null
   // Running stages offer exactly what the runtime reported; stopped ones follow the active backend.
+  const model = availableModels.find((each) => each.id === modelId)
   const offered = (running
     ? (state?.permissionModes ?? [])
-    : nextStartModes(agent, state?.permissionModes ?? [], availableModels.find((each) => each.isDefault), activeBackend, Boolean(conversation.planOnly))
+    : nextStartModes(agent, state?.permissionModes ?? [], model, activeBackend, Boolean(conversation.planOnly))
   ).filter((mode) => !isHelper(conversation) || helperAllowsMode(mode))
-  const model = availableModels.find((each) => each.id === modelId)
   const modes = memberMode ? [memberMode] : withCurrent(offered, permissionMode)
   const models = model || !modelId
     ? availableModels

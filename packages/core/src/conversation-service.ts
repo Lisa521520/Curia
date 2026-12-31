@@ -929,7 +929,7 @@ export class ConversationService {
       const parentStage = this.store.stages(parent.id).at(-1)
       const modelProvider = parentStage ? parentStage.route?.providerId ?? null : parent.modelProvider ?? null
       const helperProvider = modelProvider !== null && this.routeFor({ id, modelProvider }, agent).kind === 'provider' ? modelProvider : undefined
-      await this.validateStartOptions(agent, { ...start, permissionMode }, helperProvider)
+      const effectiveMode = await this.validateStartOptions(agent, { ...start, permissionMode }, helperProvider)
       // Recheck after catalog discovery: concurrent creates must not open two helpers.
       const currentParent = this.get(parent.id)
       if (this.retiring.has(parent.id) || !canHaveHelper(currentParent) || this.store.helper(parent.id)) throw new Rejection('invalid-params', '不能创建小助手或已有小助手')
@@ -937,7 +937,7 @@ export class ConversationService {
       this.store.setModelProvider(id, modelProvider)
       // On the account its parent keeps, where it is the same agent's.
       const account = this.store.chatOptions(parent.id)[agent]?.account
-      this.store.setChatOptions(id, { permissionMode, allowBypass: allowBypass ?? false, [agent]: { model: start.model, effort: start.effort, ...(account ? { account } : {}) } })
+      this.store.setChatOptions(id, { permissionMode: effectiveMode ?? permissionMode, allowBypass: allowBypass ?? false, [agent]: { model: start.model, effort: start.effort, ...(account ? { account } : {}) } })
       this.changed(this.get(id))
       return start.deferStart ? this.get(id) : this.start(id, agent, '', false)
     }
@@ -953,7 +953,7 @@ export class ConversationService {
       throw new Rejection('agent-read-only-unsupported', `${agentDescriptor(agent).label} 不支持只读模式，请选择支持只读的外部智能体`)
     }
     const deferredWorkspace = Boolean(start.deferStart && start.deferWorkspace)
-    if (!deferredWorkspace) await this.validateStartOptions(agent, { permissionMode, model, effort }, start.modelProvider)
+    const effectiveMode = deferredWorkspace ? undefined : await this.validateStartOptions(agent, { permissionMode, model, effort }, start.modelProvider)
     if (start.account) this.requireAccount(agent, start.account, start.modelProvider ?? null)
     const resolved = deferredWorkspace
       ? { projects: projectPaths.map(normalizeRepoPath), picked: projectPaths.map(normalizeRepoPath) }
@@ -1002,7 +1002,8 @@ export class ConversationService {
     if (squad) this.store.setSquad(id, squad.runId, squad.readOnly)
     if (squad?.referencePaths?.length) this.store.setReferencePaths(id, squad.referencePaths)
     if (allowBypass !== undefined) this.store.setChatOptions(id, { allowBypass })
-    if (permissionMode) this.store.setChatOptions(id, { permissionMode })
+    const storedMode = effectiveMode ?? permissionMode
+    if (storedMode) this.store.setChatOptions(id, { permissionMode: storedMode })
     if (model || effort || start.account) this.store.setChatOptions(id, { [agent]: { model, effort, ...(start.account ? { account: start.account } : {}) } })
     // The paths as picked, not resolved: the same strings a task stores for them. Not a worktree
     // Curia laid out for a delegated member (start.unlisted): no one picks that again.
@@ -1091,7 +1092,10 @@ export class ConversationService {
     return this.store.chatOptions(id).allowBypass ?? false
   }
 
-  async validateStartOptions(agent: AgentKind, options: { permissionMode?: string; model?: string | null; effort?: string | null }, providerId?: string): Promise<void> {
+  // Returns the mode to record: auto is the model's to take (Claude's auto is a model capability),
+  // so where the actual model does not take it the fallback a run nobody watches would use is
+  // recorded instead of auto. A mode the agent or backend has no notion of is still refused.
+  async validateStartOptions(agent: AgentKind, options: { permissionMode?: string; model?: string | null; effort?: string | null }, providerId?: string): Promise<string | undefined> {
     const { permissionMode, model, effort } = options
     const adapter = adapterOf(agent)
     const backend = adapter.resolveBackend ? await adapter.resolveBackend() : undefined
@@ -1102,7 +1106,8 @@ export class ConversationService {
     if (permissionMode && !allowedModes.includes(permissionMode) && !(permissionMode === 'bypass' && agentDescriptor(agent).capabilities.bypass)) {
       throw new Rejection('chat-option-invalid', `${agent} has no permission mode ${permissionMode}`)
     }
-    if (model || effort) {
+    let effective = permissionMode
+    if (permissionMode === 'auto' || model || effort) {
       // An agent the provider does not serve runs on its own account (decideRoute).
       const provider = providerId === undefined ? null : this.providers?.get(providerId)
       const onProvider = Boolean(provider && providerEndpoint(provider, agent))
@@ -1112,7 +1117,27 @@ export class ConversationService {
         : models.find((each) => each.id === model) ?? (onProvider ? adapter.matchProviderModel?.(model, models) : undefined)
       if (model && !picked) throw new Rejection('chat-option-invalid', `${agent} lists no model ${model}`)
       if (effort && !picked?.efforts.includes(effort)) throw new Rejection('chat-option-invalid', `the model takes no effort ${effort}`)
+      if (permissionMode === 'auto') {
+        const offered = startModes(agent, picked, backend)
+        if (!offered.includes('auto')) effective = unattendedPermission(agent, 'acceptEdits', offered) ?? adapter.fallbackMode ?? 'ask'
+      }
     }
+    return effective
+  }
+
+  // The mode a conversation left in auto falls to when the model it is about to run on does not
+  // take auto; null where auto still stands (or the mode is not auto).
+  private async autoFallbackFor(agent: AgentKind, model: string | null | undefined, providerId?: string, backend?: string | null): Promise<string | null> {
+    const adapter = adapterOf(agent)
+    const resolvedBackend = backend === undefined ? (adapter.resolveBackend ? await adapter.resolveBackend() : undefined) : backend
+    const provider = providerId === undefined ? null : this.providers?.get(providerId)
+    const onProvider = Boolean(provider && providerEndpoint(provider, agent))
+    const models = (await this.chatCatalog(agent, onProvider ? providerId : undefined))?.models ?? []
+    const picked = model == null
+      ? models.find((each) => each.isDefault)
+      : models.find((each) => each.id === model) ?? (onProvider ? adapter.matchProviderModel?.(model, models) : undefined)
+    const offered = startModes(agent, picked, resolvedBackend)
+    return offered.includes('auto') ? null : (unattendedPermission(agent, 'acceptEdits', offered) ?? adapter.fallbackMode ?? 'ask')
   }
 
   // A task's chat: made on the task's first start, then moved to wherever its agent works next.
@@ -1418,7 +1443,7 @@ export class ConversationService {
     if (current.squadRunId || current.parentConversationId) throw new Rejection('squad-managed')
     if (current.discussionId) throw new Rejection('discussion-member', 'a group chat member keeps its agent')
     if (agent === current.agent) throw new Rejection('conversation-same-agent')
-    await this.validateStartOptions(agent, choice, this.handoffProvider(current, agent, choice.modelProvider))
+    const effectiveMode = await this.validateStartOptions(agent, choice, this.handoffProvider(current, agent, choice.modelProvider))
     if (allowBypass !== undefined) this.store.setChatOptions(id, { allowBypass })
     if (this.launching.has(id)) throw new Rejection('conversation-running')
     if (current.sessionId && !stopRunning && !this.chats.idle(id)) throw new Rejection('conversation-running')
@@ -1428,7 +1453,8 @@ export class ConversationService {
     if (current.sessionId) await this.stop(id)
     this.pickModel(id, agent, choice)
     // After the stop, which may leave the old agent's last mode in the options.
-    if (choice.permissionMode) this.store.setChatOptions(id, { permissionMode: choice.permissionMode })
+    const nextMode = effectiveMode ?? choice.permissionMode
+    if (nextMode) this.store.setChatOptions(id, { permissionMode: nextMode })
     const rerouted = choice.modelProvider !== undefined
     if (rerouted) this.store.setModelProvider(id, choice.modelProvider ?? null)
     return this.start(id, agent, note, true, { references: choice.references, images, rerouted })
@@ -1488,10 +1514,10 @@ export class ConversationService {
       }
       if (start.readOnly) this.store.setWorkspaceReadOnly(existing.id, true)
       if (!existing.sessionId && this.store.stages(existing.id).length === 0) {
-        await this.validateStartOptions(agent, start, start.modelProvider)
+        const effectiveMode = await this.validateStartOptions(agent, start, start.modelProvider)
         if (start.readOnly === false) this.store.setWorkspaceReadOnly(existing.id, false)
         this.store.setModelProvider(existing.id, start.modelProvider ?? null)
-        this.store.setChatOptions(existing.id, { allowBypass: allowBypass ?? false, permissionMode: start.permissionMode ?? agentDescriptor(agent).discussionMode,
+        this.store.setChatOptions(existing.id, { allowBypass: allowBypass ?? false, permissionMode: effectiveMode ?? start.permissionMode ?? agentDescriptor(agent).discussionMode,
           [agent]: { model: start.model, effort: start.effort } })
       }
       return this.get(existing.id)
@@ -1842,7 +1868,8 @@ export class ConversationService {
     const options = this.store.chatOptions(id)
     const decision = this.routeFor(current, agent)
     if (decision.kind === 'unavailable') throw new Rejection('model-provider-unavailable', decision.message)
-    await this.validateStartOptions(agent, { ...options[agent], permissionMode: options.permissionMode }, this.catalogProvider(current, agent))
+    const effectiveMode = await this.validateStartOptions(agent, { ...options[agent], permissionMode: options.permissionMode }, this.catalogProvider(current, agent))
+    if (effectiveMode && effectiveMode !== options.permissionMode) this.store.setChatOptions(id, { permissionMode: effectiveMode })
     const { projects } = await resolveProjects(plan.projects)
     const setups = plan.worktree && !skipSetup && this.worktreeSetup ? await this.worktreeSetup.requireTrusted(projects) : []
     let paths = projects
@@ -1962,6 +1989,13 @@ export class ConversationService {
       ? launch.backend
       : prevBackend ?? ((await adapter.resolveBackend?.()) ?? null)
     const nextBackend = backend ?? agentDescriptor(agent).legacyBackend ?? null
+    // Auto is the model's to take: a stage about to run in it takes the fallback where its model
+    // or route does not, recorded so the chat never shows a mode its driver will not offer.
+    const remembered = this.store.chatOptions(id)
+    if (remembered.permissionMode === 'auto') {
+      const fallback = await this.autoFallbackFor(agent, remembered[agent]?.model, route?.providerId, backend)
+      if (fallback) this.store.setChatOptions(id, { permissionMode: fallback })
+    }
     const accountChoice = launch.account !== undefined
       ? (launch.account && this.accounts?.exists(agent, launch.account) ? launch.account : undefined)
       : this.keptAccount(current.id, agent)
@@ -2020,6 +2054,12 @@ export class ConversationService {
     const decision = this.routeFor(current, agent)
     if (decision.kind === 'unavailable') throw new Rejection('model-provider-unavailable', decision.message)
     const route = decision.kind === 'provider' ? decision.route : null
+    // Auto is the model's to take: a fork runs in the fallback where its model does not take auto.
+    const remembered = this.store.chatOptions(current.id)
+    if (remembered.permissionMode === 'auto') {
+      const fallback = await this.autoFallbackFor(agent, remembered[agent]?.model, route?.providerId, backend)
+      if (fallback) this.store.setChatOptions(current.id, { permissionMode: fallback })
+    }
     const takeover = forkTakeover(agent, fork, decision)
     const whole = takeover === 'whole'
     const native = takeover !== null
@@ -2469,15 +2509,18 @@ export class ConversationService {
     const { agent } = conversation
     if (isHelper(conversation) && this.chats.activity(id) === null && this.store.stages(id).length === 0) {
       if (option === 'permissionMode') {
-        await this.validateStartOptions(conversation.agent, { permissionMode: value })
-        this.store.setChatOptions(id, { permissionMode: value })
+        const effective = await this.validateStartOptions(conversation.agent, { permissionMode: value })
+        this.store.setChatOptions(id, { permissionMode: effective ?? value })
         this.changed(this.get(id))
         return
       }
       const chosen = this.store.chatOptions(id)[conversation.agent] ?? {}
       const choice = option === 'model' ? { model: value } : { ...chosen, effort: value }
-      await this.validateStartOptions(conversation.agent, choice, this.catalogProvider(conversation, conversation.agent))
-      this.store.setChatOptions(id, { [conversation.agent]: choice })
+      const providerId = this.catalogProvider(conversation, conversation.agent)
+      await this.validateStartOptions(conversation.agent, choice, providerId)
+      const fallback = option === 'model' && this.store.chatOptions(id).permissionMode === 'auto'
+        ? await this.autoFallbackFor(conversation.agent, value, providerId) : null
+      this.store.setChatOptions(id, { [conversation.agent]: choice, ...(fallback ? { permissionMode: fallback } : {}) })
       this.changed(this.get(id))
       return
     }
@@ -2577,24 +2620,30 @@ export class ConversationService {
     const backend = stage?.agent === agent
       ? (stage.backend ?? agentDescriptor(agent).legacyBackend ?? null)
       : ((await adapter.resolveBackend?.()) ?? null)
-    const backendModes: readonly string[] | undefined = backend ? agentDescriptor(agent).backendModes?.[backend] : undefined
-    const permissionModes = !backendModes && state?.permissionModes.length
-      ? state.permissionModes
-      : conversation.planOnly ? ['plan'] : startModes(agent, models.find((each) => each.isDefault), backend)
-    const canBypass = backendModes ? backendModes.includes('bypass') : agentDescriptor(agent).capabilities.bypass
     const chosen = this.store.chatOptions(id)
     const current = chosen[agent] ?? {}
     const model = (name: string | null | undefined) => models.find((each) => each.id === name)
+    // What this conversation would actually start on: a model picked since, else the last stage's.
+    const selected = model(current.model) ?? model(state?.model) ?? models.find((each) => each.isDefault)
+    const backendModes: readonly string[] | undefined = backend ? agentDescriptor(agent).backendModes?.[backend] : undefined
+    // Auto is the model's to take: the modes offered follow the model picked, not only the last stage.
+    const permissionModes = conversation.planOnly ? ['plan'] : startModes(agent, selected, backend)
+    const canBypass = backendModes ? backendModes.includes('bypass') : agentDescriptor(agent).capabilities.bypass
     if (option === 'permissionMode') {
       // Bypass is for the start to allow, which asks the user's setting again.
       if ((value !== 'bypass' || !canBypass) && !permissionModes.includes(value)) throw new Rejection('chat-option-invalid', `${agent} offers no permission mode ${value}`)
+      // A stage's last list may predate a model picked since: auto follows the model.
+      if (value === 'auto' && !startModes(agent, selected, backend).includes('auto')) throw new Rejection('chat-option-invalid', `${agent} takes no auto with this model`)
       this.store.setChatOptions(id, { permissionMode: value })
     } else if (option === 'model') {
       const picked = model(value)
       if (!picked) throw new Rejection('chat-option-invalid', `${agent} lists no model ${value}`)
       // An effort the new model does not take would stop it from starting.
       const effort = current.effort && picked.efforts.includes(current.effort) ? current.effort : undefined
-      this.store.setChatOptions(id, { [agent]: { ...current, model: value, effort } })
+      // Auto is the model's to take: a model without it leaves the mode in the fallback.
+      const fallback = chosen.permissionMode === 'auto'
+        ? await this.autoFallbackFor(agent, value, this.catalogProvider(conversation, agent), backend) : null
+      this.store.setChatOptions(id, { [agent]: { ...current, model: value, effort }, ...(fallback ? { permissionMode: fallback } : {}) })
     } else {
       const effortModel = legacyDsh(current.model) ? undefined : current.model
       const stateModel = legacyDsh(state?.model) ? undefined : state?.model
@@ -2668,7 +2717,9 @@ export class ConversationService {
     }
   }
 
-  invalidateCli(agent: AgentKind): void { this.catalogs.delete(agent); this.freshCatalogs.add(agent) }
+  // What the agent last listed goes with its CLI, account or proxy: cached commands too, so a
+  // newly installed CLI or switched account is asked again rather than served the old list.
+  invalidateCli(agent: AgentKind): void { this.catalogs.delete(agent); this.freshCatalogs.add(agent); this.commandReads.clear() }
 
   // What a new chat can pick from before its agent starts: the models the agent listed last,
   // kept as each chat stage reports them, read back from the newest stage after a restart, and

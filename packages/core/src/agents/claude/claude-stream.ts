@@ -650,7 +650,7 @@ export class ClaudeStream implements ChatDriver {
   setOption(option: ChatOption, value: string): unknown[] {
     if (!this.ready()) throw new Rejection('chat-starting', 'the agent is still starting')
     const state = this.state.current
-    const request = (body: Record<string, unknown>) => [{ type: 'control_request', request_id: `${OPTION_PREFIX}${this.optionsSent + 1}`, request: body }]
+    const request = (body: Record<string, unknown>, offset = 0) => [{ type: 'control_request', request_id: `${OPTION_PREFIX}${this.optionsSent + 1 + offset}`, request: body }]
     if (option === 'permissionMode') {
       // A mode switch mid-turn is fine: it governs the calls still to come.
       const mode = CLAUDE_MODE_NAMES[value]
@@ -659,8 +659,14 @@ export class ClaudeStream implements ChatDriver {
     }
     if (this.turn) throw new Rejection('chat-busy', 'the model and effort change between turns')
     if (option === 'model') {
-      if (!state.models.some((model) => model.id === value)) throw new Rejection('chat-option-invalid', `Claude Code lists no model ${value}`)
-      return request({ subtype: 'set_model', model: value })
+      const picked = state.models.find((model) => model.id === value)
+      if (!picked) throw new Rejection('chat-option-invalid', `Claude Code lists no model ${value}`)
+      const frames = request({ subtype: 'set_model', model: value })
+      // Auto is the model's to take: switching to a model without it drops to the fallback mode
+      // too, so the stage never reports auto while its driver cannot offer it.
+      const fallback = CLAUDE_MODE_NAMES.acceptEdits
+      if (this.permissionMode === 'auto' && !picked.autoMode && fallback) frames.push(...request({ subtype: 'set_permission_mode', mode: fallback }, 1))
+      return frames
     }
     const model = state.models.find((each) => each.id === state.model)
     if (!model?.efforts.includes(value)) throw new Rejection('chat-option-invalid', `the model takes no effort ${value}`)

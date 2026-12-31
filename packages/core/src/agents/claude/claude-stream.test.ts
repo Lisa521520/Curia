@@ -550,6 +550,34 @@ describe('ClaudeStream options', () => {
     expect(() => driver.setOption('model', 'haiku')).toThrow(expect.objectContaining({ reason: 'chat-busy' }))
   })
 
+  it('drops auto to acceptEdits when switching to a model that does not take it', () => {
+    const driver = new ClaudeStream('stage-1', OPTIONS)
+    driver.apply({ dir: 'out', at: 1, frame: { type: 'control_request', request_id: 'antumi-init', request: { subtype: 'initialize' } } })
+    driver.apply({ dir: 'in', at: 2, frame: { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-init', response: {
+      current_permission_mode: 'auto',
+      models: [
+        { value: 'default', resolvedModel: 'claude-sonnet-5', displayName: 'Default', supportedEffortLevels: [], supportsAutoMode: true },
+        { value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet', supportedEffortLevels: [], supportsAutoMode: true },
+        { value: 'haiku', resolvedModel: 'claude-haiku-4-5', displayName: 'Haiku' }
+      ]
+    } } } })
+    const state = () => ofKind(driver.items.list(), 'state')[0]
+    expect(state()).toMatchObject({ permissionMode: 'auto', permissionModes: ['ask', 'acceptEdits', 'plan', 'auto'] })
+    // A model that still takes auto keeps it.
+    const sonnet = driver.setOption('model', 'sonnet')
+    expect(sonnet).toEqual([{ type: 'control_request', request_id: 'antumi-option-1', request: { subtype: 'set_model', model: 'sonnet' } }])
+    driver.apply({ dir: 'out', at: 2, frame: sonnet[0] })
+    driver.apply({ dir: 'in', at: 3, frame: { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-option-1' } } })
+    const [model, mode] = driver.setOption('model', 'haiku')
+    expect(model).toEqual({ type: 'control_request', request_id: 'antumi-option-2', request: { subtype: 'set_model', model: 'haiku' } })
+    expect(mode).toEqual({ type: 'control_request', request_id: 'antumi-option-3', request: { subtype: 'set_permission_mode', mode: 'acceptEdits' } })
+    driver.apply({ dir: 'out', at: 4, frame: model })
+    driver.apply({ dir: 'out', at: 4, frame: mode })
+    driver.apply({ dir: 'in', at: 5, frame: { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-option-2' } } })
+    driver.apply({ dir: 'in', at: 6, frame: { type: 'control_response', response: { subtype: 'success', request_id: 'antumi-option-3' } } })
+    expect(state()).toMatchObject({ model: 'haiku', permissionMode: 'acceptEdits', permissionModes: ['ask', 'acceptEdits', 'plan'] })
+  })
+
   it('says so when the CLI refuses a switch', () => {
     const driver = live()
     driver.apply({ dir: 'out', at, frame: driver.setOption('model', 'sonnet')[0] })

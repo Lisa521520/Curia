@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CredentialStore } from './credential-store'
+import { ModelProviderStore } from './model-providers'
 import { ConversationStore } from './conversation-store'
 import { ConversationService } from './conversation-service'
 import { ProjectRegistry } from './project-registry'
@@ -163,6 +165,45 @@ describe('delegation inherits the calling conversation\'s permission mode', () =
     const call = await profiles.dispatch(autoParent, developer.id, 'Implement it')
     expect(call.permissionMode).toBe('auto')
     await profiles.cancelForParent(autoParent)
+  })
+
+  it('falls to acceptEdits for a Haiku developer whose model does not take auto', async () => {
+    daemon.models = [
+      { value: 'default', resolvedModel: 'claude-sonnet-5', displayName: 'Default', supportedEffortLevels: ['low', 'high'], supportsAutoMode: true },
+      { value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet', supportedEffortLevels: ['low', 'high'], supportsAutoMode: true },
+      { value: 'haiku', resolvedModel: 'claude-haiku-4-5', displayName: 'Haiku' }
+    ]
+    const autoParent = (await chats.create('claude', chats.get(parentId).projectPaths, true, { permissionMode: 'ask' })).id
+    const developer = profiles.save({ name: 'Haiku Developer', agent: 'claude', capability: 'develop', delegationMode: 'auto', model: 'haiku' })
+    await chats.setOption(autoParent, 'permissionMode', 'auto')
+    await waitFor(() => chats.get(autoParent).chatOptions?.permissionMode === 'auto')
+    const call = await profiles.dispatch(autoParent, developer.id, 'Implement it')
+    expect(call.permissionMode).toBe('acceptEdits')
+    await waitFor(() => store.call(call.id).state === 'running')
+    expect(chats.get(call.conversationId).chatOptions?.permissionMode).toBe('acceptEdits')
+    expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--model', 'haiku', '--permission-mode', 'acceptEdits']))
+    expect(daemon.spawns.at(-1)?.args).not.toContain('auto')
+    await profiles.cancelForParent(autoParent)
+  })
+
+  it('falls to acceptEdits for a developer on a provider whose models do not take auto', async () => {
+    const credentials = new CredentialStore(path.join(root, 'credentials.json'))
+    await credentials.load()
+    const providers = new ModelProviderStore(path.join(root, 'model-providers.json'), credentials)
+    await providers.load()
+    chats.setModelProviders(providers)
+    const provider = await providers.save({
+      id: null, name: 'Gateway', preset: 'custom', agents: ['claude'], apiKey: 'sk-test',
+      anthropic: { baseUrl: 'http://127.0.0.1:4000', auth: 'auth_token', env: {} }, openai: null,
+      models: [{ id: 'gw-model', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: 'gw-model', smallModel: 'gw-model'
+    })
+    const developer = profiles.save({ name: 'Provider Developer', agent: 'claude', capability: 'develop', delegationMode: 'auto', modelProvider: provider.id, model: 'gw-model' })
+    const call = await profiles.dispatch(parentId, developer.id, 'Implement it')
+    expect(call.permissionMode).toBe('acceptEdits')
+    await waitFor(() => store.call(call.id).state === 'running')
+    expect(chats.get(call.conversationId).chatOptions?.permissionMode).toBe('acceptEdits')
+    await profiles.cancelForParent(parentId)
   })
 
   it('does not widen to bypass for a parent that never allowed it', async () => {

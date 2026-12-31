@@ -2,7 +2,7 @@
 import type { DelegationResultSource } from './delegation-delivery-service'
 import { randomUUID } from 'node:crypto'
 import { adapterOf } from './agents'
-import { AGENT_CALL_NOT_STARTED, AGENT_KINDS, agentCallOpen, agentDescriptor, agentSupportsReadOnly, forChannels, allowsChannels, canDelegate, callerReadOnly, checkRedirectAgentCall, checkResumeAgentCall, type AgentCallRedirectBlocker, type AgentCallResumeCheck, agentReadiness, AgentCall, AgentProfile, quotaVerdict, resolveLinkedSquadMember, type AgentCallWorkspace, type AgentCallWorktree, type AgentKind, type AgentProfileFields, type AgentUsage, type ChatItem, type Conversation, type DelegationQuota, type DelegationTarget, type DirectAgentCall, type Environment, type ModelProvider, type Squad, type SquadMember, type TeamMemberRef, type TeamMemberIdentity } from '@antumi/protocol'
+import { AGENT_CALL_NOT_STARTED, AGENT_KINDS, agentCallOpen, agentDescriptor, agentSupportsReadOnly, forChannels, allowsChannels, canDelegate, callerReadOnly, checkRedirectAgentCall, checkResumeAgentCall, startModes, type AgentCallRedirectBlocker, type AgentCallResumeCheck, agentReadiness, AgentCall, AgentProfile, quotaVerdict, resolveLinkedSquadMember, type AgentCallWorkspace, type AgentCallWorktree, type AgentKind, type AgentProfileFields, type AgentUsage, type ChatItem, type Conversation, type DelegationQuota, type DelegationTarget, type DirectAgentCall, type Environment, type ModelProvider, type Squad, type SquadMember, type TeamMemberRef, type TeamMemberIdentity } from '@antumi/protocol'
 import type { ConversationService } from './conversation-service'
 import { AgentProfileStore } from './agent-profile-store'
 import { delegationScopeNote, overlapping, resolveDelegationScope, sameScope } from './delegation-scope'
@@ -14,7 +14,7 @@ import type { WorktreeSetup } from './worktree-setup'
 import { worktreeRoots, type WorktreeRootsInput } from './worktree-roots'
 import { delegationConversationTitle } from './delegation-title'
 
-type Chats = Pick<ConversationService, 'get' | 'listAll' | 'create' | 'continue' | 'resumeDelegation' | 'send' | 'stop' | 'interrupt' | 'chatPage' | 'messages' | 'capacityAvailable' | 'validateStartOptions' | 'turnOver' | 'agentIdle' | 'allowsBypass' | 'steerUnsettled' | 'steer'>
+type Chats = Pick<ConversationService, 'get' | 'listAll' | 'create' | 'continue' | 'resumeDelegation' | 'send' | 'stop' | 'interrupt' | 'chatPage' | 'messages' | 'capacityAvailable' | 'validateStartOptions' | 'chatCatalog' | 'turnOver' | 'agentIdle' | 'allowsBypass' | 'steerUnsettled' | 'steer'>
 // The message each go of a call is sent as: a call taken up again is sent anew, and its turn is the
 // one after that message, not one of an earlier go.
 const refOf = (call: Pick<AgentCall, 'id' | 'attempt'>) => call.attempt > 0 ? `agent-call:${call.id}#${call.attempt}` : `agent-call:${call.id}`
@@ -359,16 +359,30 @@ export class AgentProfileService {
       const backend = adapter.resolveBackend ? await adapter.resolveBackend() : undefined
       const callerAllowsBypass = this.chats.allowsBypass(id)
       const adapterModes = adapter.permissionModesFor?.(backend) ?? adapter.permissionModes
+      // Auto is the model's to take (Claude's is a model capability): where the agent/backend does
+      // not always offer it, ask the model the member would actually run on, and leave auto out
+      // where it lacks it, so delegation falls to the next mode down instead of starting in auto.
+      let memberModes: readonly string[] = adapterModes
+      if (adapterModes.includes('auto') && !startModes(profile.agent, undefined, backend).includes('auto')) {
+        const providerId = profile.modelProvider ?? undefined
+        const models = (await this.chats.chatCatalog(profile.agent, providerId))?.models ?? []
+        const picked = profile.model == null
+          ? models.find((each) => each.isDefault)
+          : models.find((each) => each.id === profile.model) ?? (providerId !== undefined ? adapter.matchProviderModel?.(profile.model, models) : undefined)
+        const offered = startModes(profile.agent, picked, backend)
+        memberModes = adapterModes.filter((mode) => mode !== 'auto' || offered.includes('auto'))
+      }
       // Bypass is the member's to run in when the caller allowed it and the agent can: a mode list
       // that leaves it out does not narrow what the user allowed there. The registry keeps each
       // adapter's list in step with its capabilities (agent-registry.test.ts), so this only guards
       // a list that drifted; without bypass allowed, nothing is added and the caller's mode falls
       // no wider than acceptEdits.
-      const memberModes = callerAllowsBypass && agentDescriptor(profile.agent).capabilities.bypass && !adapterModes.includes('bypass')
-        ? [...adapterModes, 'bypass'] : adapterModes
-      const permissionMode = readOnly ? agentDescriptor(profile.agent).readOnlyMode
+      if (callerAllowsBypass && agentDescriptor(profile.agent).capabilities.bypass && !adapterModes.includes('bypass')) memberModes = [...memberModes, 'bypass']
+      const pickedMode = readOnly ? agentDescriptor(profile.agent).readOnlyMode
         : delegatedMode(parent.chatOptions?.permissionMode, callerAllowsBypass, memberModes, profile.delegationMode)
-      await this.chats.validateStartOptions(profile.agent, { permissionMode, model: profile.model, effort: profile.effort }, profile.modelProvider ?? undefined)
+      const validatedMode = await this.chats.validateStartOptions(profile.agent, { permissionMode: pickedMode, model: profile.model, effort: profile.effort }, profile.modelProvider ?? undefined)
+      // The call, its child chat and the actual start all use the mode the model really takes.
+      const permissionMode = validatedMode ?? pickedMode
       if (workspace === 'worktree') await this.checkWorktreeSource(parent, readOnly)
       const at = Date.now()
       const call = AgentCall.parse({ id: randomUUID(), parentId: id, conversationId: randomUUID(), profile, ...(team ? { teamMember: team.identity } : {}), instruction, workspace, worktree: null,

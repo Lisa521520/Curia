@@ -186,6 +186,15 @@ describe('ConversationService', () => {
     expect(probe).toHaveBeenCalledTimes(2)
   })
 
+  it('asks again for an agent’s commands after its CLI, account or proxy changed', async () => {
+    const commands = [{ name: 'review', description: '', argumentHint: null, kind: 'skill' as const }]
+    const probe = vi.spyOn(chatCatalog, 'probeChatCommands').mockResolvedValue(commands)
+    expect(await service.chatCommands('codex', [root])).toEqual(commands)
+    service.invalidateCli('codex')
+    expect(await service.chatCommands('codex', [root])).toEqual(commands)
+    expect(probe).toHaveBeenCalledTimes(2)
+  })
+
   it('starts the user’s MCP servers read-only in a plan or read-only chat, and writable when it asks', async () => {
     const mcp = vi.fn(() => [])
     service.setUserMcpProvider(mcp)
@@ -1849,7 +1858,7 @@ describe('ConversationService', () => {
   it('opens a normal conversation before model discovery and directory preparation', async () => {
     let finish = () => {}
     const waiting = new Promise<void>((resolve) => { finish = resolve })
-    const validate = vi.spyOn(service, 'validateStartOptions').mockImplementation(() => waiting)
+    const validate = vi.spyOn(service, 'validateStartOptions').mockImplementation(async () => { await waiting })
     const created = await service.create('claude', [], undefined, { model: 'chosen', deferStart: true, deferWorkspace: true })
     expect(validate).not.toHaveBeenCalled()
     expect(existsSync(created.workspacePath)).toBe(false)
@@ -2752,6 +2761,25 @@ describe('ConversationService', () => {
     expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--effort', 'high']))
     await expect(service.create('claude', [], false, { model: 'opus' })).rejects.toMatchObject({ reason: 'chat-option-invalid' })
     await expect(service.create('claude', [], false, { model: 'haiku', effort: 'low' })).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+  })
+
+  it('runs auto only on a model that takes it, falling back to acceptEdits otherwise', async () => {
+    daemon.models = [
+      { value: 'default', resolvedModel: 'claude-sonnet-5', displayName: 'Default', supportedEffortLevels: ['low', 'high'], supportsAutoMode: true },
+      { value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet', supportedEffortLevels: ['low', 'high'], supportsAutoMode: true },
+      { value: 'haiku', resolvedModel: 'claude-haiku-4-5', displayName: 'Haiku' }
+    ]
+    // A stage that has run is where the catalog comes from.
+    await service.create('claude', [])
+    await expect(service.validateStartOptions('claude', { permissionMode: 'auto', model: 'haiku' })).resolves.toBe('acceptEdits')
+    await expect(service.validateStartOptions('claude', { permissionMode: 'auto', model: 'sonnet' })).resolves.toBe('auto')
+    const haiku = await service.create('claude', [], false, { permissionMode: 'auto', model: 'haiku' })
+    expect(haiku.chatOptions).toMatchObject({ permissionMode: 'acceptEdits' })
+    expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--model', 'haiku', '--permission-mode', 'acceptEdits']))
+    expect(daemon.spawns.at(-1)?.args).not.toContain('auto')
+    const sonnet = await service.create('claude', [], false, { permissionMode: 'auto' })
+    expect(sonnet.chatOptions).toMatchObject({ permissionMode: 'auto' })
+    expect(daemon.spawns.at(-1)?.args).toEqual(expect.arrayContaining(['--permission-mode', 'auto']))
   })
 
   it('uses a complete Antigravity catalog across restarts and live updates, and starts with its saved model and effort', async () => {
@@ -4048,6 +4076,15 @@ describe('ConversationService', () => {
       expect((await service.chatCatalog('claude', providerId))?.models.map((model) => [model.id, model.isDefault])).toEqual([['gw-big', true], ['gw-small', false]])
       expect(await service.chatCatalog('codex', providerId)).toBeNull()
       await expect(service.create('claude', [root], undefined, { modelProvider: providerId, model: 'sonnet' })).rejects.toMatchObject({ reason: 'chat-option-invalid' })
+    })
+
+    it('never starts auto on a provider whose models do not take it, falling back to acceptEdits', async () => {
+      const { id: providerId } = await providers.save(gateway())
+      await expect(service.validateStartOptions('claude', { permissionMode: 'auto' }, providerId)).resolves.toBe('acceptEdits')
+      const created = await service.create('claude', [root], undefined, { modelProvider: providerId, permissionMode: 'auto' })
+      expect(created.chatOptions).toMatchObject({ permissionMode: 'acceptEdits' })
+      expect(lastSpawn().args).toEqual(expect.arrayContaining(['--permission-mode', 'acceptEdits']))
+      expect(lastSpawn().args).not.toContain('auto')
     })
 
     it('forks onto the same provider, taking the session over only on its route', async () => {
