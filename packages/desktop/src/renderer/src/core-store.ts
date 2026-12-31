@@ -1746,10 +1746,39 @@ export function useEnvironmentSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('environment') ?? false)
 }
 
+// The readable message perform() shows; the environment state keeps the same words so a retry
+// notice and a failed scan name the failure the same way.
+function rpcErrorMessage(error: unknown): string {
+  return error instanceof RpcError && error.reason
+    ? reasonText(error.reason, error.message)
+    : error instanceof Error
+      ? error.message
+      : String(error)
+}
+
+// Only the newest environment request may settle the store. A slow reply from an earlier scan, or
+// from an earlier connection, must not overwrite what a later scan already reported.
+let environmentScanSeq = 0
+
 // Looks at the machine again, for the user who has just installed something.
 export async function refreshEnvironment(): Promise<void> {
-  const environment = await perform((rpc) => rpc.call('system.environment', { refresh: true }))
-  if (environment) useCore.setState({ environment, environmentSettled: true, environmentError: null })
+  const targetRpc = useCore.getState().rpc
+  const scan = ++environmentScanSeq
+  // A refresh cannot settle without a connection; say so instead of leaving the scan pending.
+  if (!targetRpc) {
+    const message = t('coreStore.notConnectedToAntumiCore')
+    useCore.setState({ error: message, environmentSettled: true, environmentError: message })
+    return
+  }
+  try {
+    const environment = await targetRpc.call('system.environment', { refresh: true })
+    if (useCore.getState().rpc !== targetRpc || scan !== environmentScanSeq) return
+    useCore.setState({ environment, environmentSettled: true, environmentError: null })
+  } catch (error) {
+    if (useCore.getState().rpc !== targetRpc || scan !== environmentScanSeq) return
+    const message = rpcErrorMessage(error)
+    useCore.setState({ error: message, environmentSettled: true, environmentError: message })
+  }
 }
 
 export function useAwakeSupported(): boolean {
@@ -1810,13 +1839,7 @@ export async function perform<T>(action: (rpc: RpcConnection) => Promise<T>): Pr
     return await withProjectTrust(rpc, action)
   } catch (error) {
     if (error === DECLINED) return null
-    const message =
-      error instanceof RpcError && error.reason
-        ? reasonText(error.reason, error.message)
-        : error instanceof Error
-          ? error.message
-          : String(error)
-    useCore.setState({ error: message })
+    useCore.setState({ error: rpcErrorMessage(error) })
     return null
   }
 }
@@ -2134,15 +2157,16 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         if (full && rpc.features.includes('plugins')) void rpc.call('plugins.list', {}).then((plugins) => { if (active && !pluginsChanged) receivePlugins(plugins) }).catch(() => {})
         const accounts = full && rpc.features.includes('agent-accounts') ? await rpc.call('accounts.list', {}).catch(() => null) : null
         if (full && rpc.features.includes('environment')) {
+          const scan = ++environmentScanSeq
           bootMark('env:start')
           void rpc.call('system.environment', {}).then((environment) => {
-            if (!active || activeRpc !== rpc) return
+            if (!active || activeRpc !== rpc || scan !== environmentScanSeq) return
             bootMark('env:end')
             useCore.setState({ environment, environmentSettled: true, environmentError: null })
           }).catch((error) => {
-            if (!active || activeRpc !== rpc) return
+            if (!active || activeRpc !== rpc || scan !== environmentScanSeq) return
             bootMark('env:failed')
-            useCore.setState({ environmentSettled: true, environmentError: error instanceof Error ? error.message : String(error) })
+            useCore.setState({ environmentSettled: true, environmentError: rpcErrorMessage(error) })
           })
         }
         // A stop while the lists were loading must not publish a dead connection as connected.

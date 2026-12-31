@@ -99,6 +99,31 @@ describe('startup screen', () => {
     expect(boot.removed).toBe(true)
   })
 
+  it('does not wait for an environment scan on a core without that feature', () => {
+    const { boot } = setupBoot()
+    startStartupScreen()
+    useCore.setState({ connection: 'connected', rpc: { features: [] } as never, environmentSettled: false })
+    vi.advanceTimersByTime(MIN_STARTUP_SCREEN_MS)
+    expect(boot.attrs.get('data-hidden')).toBe('')
+    vi.advanceTimersByTime(300)
+    expect(boot.removed).toBe(true)
+  })
+
+  it('keeps the boot timeout as an escape hatch while the environment scan is still pending', () => {
+    const { boot } = setupBoot()
+    startStartupScreen()
+    useCore.setState({ connection: 'connected', rpc: { features: ['environment'] } as never, environment: {} as never, environmentSettled: false })
+    vi.advanceTimersByTime(STARTUP_SCREEN_TIMEOUT_MS - 1)
+    expect(boot.attrs.has('data-hidden')).toBe(false)
+
+    vi.advanceTimersByTime(1)
+    expect(boot.attrs.get('data-hidden')).toBe('')
+    // The timeout reveals the app without pretending this connection's scan has answered.
+    expect(useCore.getState().environmentSettled).toBe(false)
+    vi.advanceTimersByTime(300)
+    expect(boot.removed).toBe(true)
+  })
+
   it('removes the skeleton immediately in utility windows', () => {
     const { boot, rootAttrs } = setupBoot()
     rootAttrs.add('data-boot-skip')
