@@ -7,16 +7,16 @@ import { useHelper, useHelperSupported } from '../helper-conversations'
 import { SquadWorkPanel } from './SquadWorkPanel'
 import { GitInspector } from './GitInspector'
 import { useEffect, useState } from 'react'
-import { openTodoCount, type RepoChanges, type Task, type SquadRun } from '@antumi/protocol'
+import type { AgentCall, RepoChanges, SquadRun, Task } from '@antumi/protocol'
 import { pathShortener, type PlanItem } from '../chat-state'
 import { clearInspectorFile, setInspectorOpen, setTaskInspectorTab, showInspectorFile, showTaskPlan, useCore } from '../core-store'
 import { ProjectGroups, ProjectRow, loadErrorText, useProjectHeadsState } from './BranchStatus'
 import { ChatPlanView } from './ChatPlan'
-import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, useFocusCount, type InspectorTab } from './Inspector'
+import { ChangedFiles, CommitList, FileDiffView, GIT_TABS, InspectorPanel, inspectorFileCount, useFocusCount, type InspectorTab } from './Inspector'
 import { TodoPanel } from './TodoPanel'
 import { PullRequestPanel } from './PullRequestPanel'
 import { usePullRequests } from '../pull-requests'
-import { useConversationTodos, useTodosShown } from '../conversation-todos'
+import { todoTabCount, useConversationTodosState, useTodosShown } from '../conversation-todos'
 import { projectName } from './ProjectPicker'
 import { WireLogView } from './WireLogView'
 import { DiffCommentConversation } from './DiffComments'
@@ -82,6 +82,36 @@ function ChangeList({ changes, error, onRetry, onOpen }: { changes: RepoChanges[
 // review before accepting it.
 // A chat task's inspector also shows the plans its agent proposed, and has no git to show while the
 // task only plans.
+// The helper and plan tabs depend on reads that start with the task's chat: while the record list
+// is still out they wait for it, so the strip settles once instead of growing tab by tab.
+export function taskInspectorTabs(input: {
+  helper: boolean
+  calls: readonly AgentCall[] | null
+  callsError: string | null
+  delegationSupported: boolean
+  squadRuns: number
+  worktree: boolean
+  pullRequests: number
+  plans: number
+  todosShown: boolean
+  wire: boolean
+  conversationId: string | null
+  // A tab the user or a card already asked for does not wait for the record list.
+  wanted?: InspectorTab
+}): InspectorTab[] {
+  const recordsPending = input.delegationSupported && input.calls === null && input.callsError === null
+  return [
+    ...(input.helper && (!recordsPending || input.wanted === 'helper') ? ['helper' as const] : []),
+    ...(input.calls?.length ? ['delegation' as const] : []),
+    ...(input.squadRuns > 0 ? ['squad' as const] : []),
+    ...(input.worktree ? GIT_TABS : []),
+    ...(input.pullRequests > 0 ? ['pullRequest' as const] : []),
+    ...(input.plans > 0 && (!recordsPending || input.wanted === 'plan') ? ['plan' as const] : []),
+    ...(input.todosShown ? ['todos' as const] : []),
+    ...(input.wire && input.conversationId ? ['wire' as const] : [])
+  ]
+}
+
 export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = [], planNote, wire = false, squadRuns = [], onMemberConversation, shown = true }: {
   shown?: boolean
   task: Task
@@ -97,7 +127,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const conversationId = task.conversationId ?? ''
   const parent = useCore((state) => state.conversations[conversationId])
   const delegationSupported = useAgentCallsSupported(parent)
-  const { calls } = useAgentCalls(delegationSupported ? conversationId : null)
+  const { calls, error: callsError } = useAgentCalls(delegationSupported ? conversationId : null)
   const helperSupported = useHelperSupported(parent)
   const helper = useHelper(helperSupported ? conversationId : null)
   const gitRevision = useCore((state) => state.gitRevision)
@@ -106,9 +136,9 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const selectedPlan = useCore((state) => state.taskInspectorPlan)
   const worktree = task.repos.some((repo) => repo.worktreePath !== null)
   const todosShown = useTodosShown() && task.conversationId !== null
-  const todos = useConversationTodos(todosShown ? task.conversationId : null)
+  const todos = useConversationTodosState(todosShown ? task.conversationId : null)
   const pullRequests = usePullRequests(task.id)
-  const tabs: InspectorTab[] = [...(helper ? ['helper' as const] : []), ...(calls?.length ? ['delegation' as const] : []),...(squadRuns.length ? ['squad' as const] : []),...(worktree ? GIT_TABS : []), ...(pullRequests.length > 0 ? ['pullRequest' as const] : []), ...(plans.length > 0 ? ['plan' as const] : []), ...(todosShown ? ['todos' as const] : []), ...(wire && task.conversationId ? ['wire' as const] : [])]
+  const tabs = taskInspectorTabs({ helper: helper !== null, calls, callsError, delegationSupported, squadRuns: squadRuns.length, worktree, pullRequests: pullRequests.length, plans: plans.length, todosShown, wire, conversationId: task.conversationId ?? null, wanted })
   const tab = tabs.includes(wanted) ? wanted : (tabs[0] ?? 'changes')
   const [refreshCount, setRefreshCount] = useState(0)
   const [gitMaximized, setGitMaximized] = useState(false)
@@ -118,7 +148,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
   const selectedFolder = task.repos.find((repo) => repo.path === selected?.project)?.worktreePath
   const { changes, error: changesError } = useTaskChanges(task.id, task.updatedAt, refreshCount)
   const { heads, error: headsError, loading: headsLoading } = useProjectHeadsState({ kind: 'task', id: task.id }, task.updatedAt, refreshCount)
-  const fileCount = changes?.reduce((sum, repo) => sum + repo.files.length, 0) ?? 0
+  const fileCount = inspectorFileCount(changes, changesError)
   const retry = () => setRefreshCount((count) => count + 1)
   return (
     <InspectorPanel
@@ -133,7 +163,7 @@ export function TaskInspector({ task, widthRatio, onWidthRatioChange, plans = []
       onTab={setTaskInspectorTab}
       helperAwaiting={helper?.chat?.turn === 'awaiting'}
       fileCount={fileCount}
-      todoCount={openTodoCount(todos)}
+      todoCount={todoTabCount(todos)}
       onRefresh={retry}
       onClose={() => setInspectorOpen(false)}
     >

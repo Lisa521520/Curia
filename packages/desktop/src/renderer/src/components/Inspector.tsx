@@ -67,7 +67,23 @@ const TAB_LABEL: Record<InspectorTab, string> = localized(() => ({ changes: t('I
 const TAB_ICON: Record<InspectorTab, () => ReactNode> = { changes: FileChangesIcon, branch: BranchIcon, pullRequest: MergeIcon, source: InboxIcon, plan: DocumentIcon, todos: CheckIcon, wire: CodeIcon, squad: SquadIcon, helper: SparkIcon, delegation: HandoffIcon }
 export const GIT_TABS: readonly InspectorTab[] = ['changes', 'branch']
 
-export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWidth, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = 0, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, headerTitle, children }: {
+// A tab's count is unknown while its read is out (null/undefined): keep its place at a digit's
+// width instead of claiming zero, so the tab neither grows when the answer lands nor flashes a 0.
+export function InspectorTabCount({ value }: { value: number | null | undefined }) {
+  if (value === null || value === undefined) {
+    return <span className="count" data-loading="" style={{ minWidth: '2ch' }} aria-hidden="true" />
+  }
+  return <span className="count" data-empty={value === 0 || undefined} aria-hidden={value === 0 || undefined} style={value > 0 ? { minWidth: '2ch' } : undefined}>{value > 0 ? value : ''}</span>
+}
+
+// The number of changed files read so far; null while the first read is out, and 0 once it failed
+// (a failed read has nothing to count, and the body says why).
+export function inspectorFileCount(changes: readonly { files: readonly unknown[] }[] | null, error: string | null): number | null {
+  if (changes === null) return error === null ? null : 0
+  return changes.reduce((sum, folder) => sum + folder.files.length, 0)
+}
+
+export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWidth, tabs = GIT_TABS, tab, onTab, fileCount, todoCount = null, sourceCount = 0, sourceUnread = 0, helperAwaiting = false, onRefresh, onClose, shown = true, maximized = false, owner, headerTitle, children }: {
   shown?: boolean
   maximized?: boolean
   // Above the tabs, whose it is where that is not plain: a split's column.
@@ -82,11 +98,13 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
   tabs?: readonly InspectorTab[]
   tab: InspectorTab
   onTab: (tab: InspectorTab) => void
-  fileCount: number
+  // Unknown while the read is out: the tab holds a count's width rather than showing zero.
+  fileCount: number | null
   // To-dos not done yet, counted on their tab.
   helperAwaiting?: boolean
-  todoCount?: number
-  sourceCount?: number
+  // Unknown until the to-dos are loaded; null keeps the zero off the tab.
+  todoCount?: number | null
+  sourceCount?: number | null
   sourceUnread?: number
   onRefresh: () => void
   onClose: () => void
@@ -138,9 +156,9 @@ export function InspectorPanel({ label, ratio, onRatioChange, onReset, minChatWi
                 <button key={each} type="button" role="tab" aria-label={TAB_LABEL[each]} id={`${baseId}-tab-${each}`} data-inspector-tab={each} data-tooltip={TAB_LABEL[each]} aria-selected={tab === each} aria-controls={panelId} tabIndex={tab === each ? 0 : -1} onClick={() => onTab(each)}>
                   <Icon />
                   <span className="inspector-tab-label">{TAB_LABEL[each]}</span>
-                  {each === 'helper' && helperAwaiting && <span className="helper-attention-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}{each === 'changes' && <span className="count" data-empty={fileCount === 0 || undefined} aria-hidden={fileCount === 0 || undefined}>{fileCount > 0 ? fileCount : ''}</span>}
-                  {each === 'todos' && <span className="count" data-empty={todoCount === 0 || undefined} aria-hidden={todoCount === 0 || undefined}>{todoCount > 0 ? todoCount : ''}</span>}
-                  {each === 'source' && <span className="count" data-empty={sourceCount === 0 || undefined} aria-hidden={sourceCount === 0 || undefined}>{sourceCount > 0 ? sourceCount : ''}</span>}
+                  {each === 'helper' && helperAwaiting && <span className="helper-attention-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}{each === 'changes' && <InspectorTabCount value={fileCount} />}
+                  {each === 'todos' && <InspectorTabCount value={todoCount} />}
+                  {each === 'source' && <InspectorTabCount value={sourceCount} />}
                   {each === 'source' && sourceUnread > 0 && <span className="source-updates-unread" role="img" aria-label={t('SourceUpdates.newComments', { count: sourceUnread })} />}
                 </button>
               )

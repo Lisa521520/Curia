@@ -4,7 +4,7 @@ import { isShortcut } from '../keyboard-shortcuts'
 import { useRef, useState } from 'react'
 import { openTodoCount, todoGroupDone, type RpcMethod, type RpcParams, type TodoGroup, type TodoItem, type TodoOwner } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
-import { receiveTodos, useConversationTodos } from '../conversation-todos'
+import { receiveTodos, todoPanelStatus, useConversationTodosState } from '../conversation-todos'
 import { perform } from '../core-store'
 import { PencilIcon, PlusIcon, QuoteIcon, TrashIcon } from './icons'
 import { TitleEditor } from './TitleEditor'
@@ -42,7 +42,9 @@ async function change<M extends TodoMethod>(method: M, params: RpcParams<M>): Pr
 // The inspector's to-dos: what the agent wrote down for later, and what the user added. A group's
 // box ticks every item; one finished goes under 已完成.
 export function TodoPanel({ conversationId }: { conversationId: string }) {
-  const groups = useConversationTodos(conversationId)
+  const todos = useConversationTodosState(conversationId)
+  const groups = todos.groups
+  const status = todoPanelStatus(todos)
   const [adding, setAdding] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
   // The new-group form is removed on save/cancel; keep the keyboard on the add link instead of
@@ -58,13 +60,14 @@ export function TodoPanel({ conversationId }: { conversationId: string }) {
   const finished = groups.filter(todoGroupDone)
   const left = openTodoCount(groups)
   return (
-    <div className="todo-panel" ref={panel}>
+    <div className="todo-panel" ref={panel} aria-busy={status === 'loading' || undefined}>
       <div className="todo-panel-head">
         <span>{left > 0 ? t('TodoPanel.incompleteGroups', { left: left, value2: open.length }) : groups.length > 0 ? t('OverviewView.allDone') : t('chatTools.toDos')}</span>
         <button type="button" className="todo-link" onClick={() => setAdding(true)}>{t('TodoPanel.add')}</button>
       </div>
       {adding && <NewGroup conversationId={conversationId} onDone={finishAdding} />}
-      {groups.length === 0 && !adding && (
+      {status === 'loading' && !adding && <TodoSkeleton />}
+      {status === 'empty' && !adding && (
         <p className="todo-empty">{t('TodoPanel.noToDosYetWhenAgentListsThings')}</p>
       )}
       {open.map((group) => <Group key={group.id} conversationId={conversationId} group={group} />)}
@@ -74,6 +77,20 @@ export function TodoPanel({ conversationId }: { conversationId: string }) {
           {finished.map((group) => <Group key={group.id} conversationId={conversationId} group={group} />)}
         </details>
       )}
+    </div>
+  )
+}
+
+// While core has not answered for this conversation yet: the shape of a group or two, shown with
+// the same quiet rows as the chat skeleton. The chat skeleton's reveal already waits out a local
+// read; this uses the 120ms token instead of its 150ms so the panel appears with the other delayed
+// skeletons (history, model picker) rather than after them.
+function TodoSkeleton() {
+  return (
+    <div className="chat-skeleton todo-panel-skeleton" role="status" aria-label={t('DashboardPanel.loading')} style={{ animationDelay: 'var(--motion-tint)' }}>
+      {[0, 1, 2].map((index) => (
+        <span key={index} className="chat-skeleton-row" data-row={index === 2 ? 'short' : 'line'} style={{ animationDelay: `${index * 80}ms` }} aria-hidden="true" />
+      ))}
     </div>
   )
 }

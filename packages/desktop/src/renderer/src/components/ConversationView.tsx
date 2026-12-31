@@ -21,7 +21,7 @@ import { useShortcutLabel } from '../keyboard-shortcuts'
 import { DEFAULT_SIDE_PANEL_RATIO } from './side-panel-size'
 import { useInspectorConversationListRoom } from './ConversationListToggle'
 import { TitleEditor } from './TitleEditor'
-import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
+import { useOpenTodoCountState, useTodosShown } from '../conversation-todos'
 import { CONVERSATION_DRAG_TYPE, draggedConversation } from '../conversation-drag'
 import { canSplit } from '../conversation-split'
 import type { ConversationPane } from './conversation-pane'
@@ -36,22 +36,38 @@ function ForkOrigin({ id }: { id: string }) {
   return <button type="button" className="tool-button conversation-origin-icon" aria-label={label} data-tooltip={label} onClick={() => selectConversation(id)}><ForkIcon /></button>
 }
 
+// What the header's inspector button should show as an entry: panels known from the conversation
+// itself (its projects, raw log, to-dos) are there at once; a panel that only exists once records
+// or plans are read waits for the record list to settle, so the button and those tabs appear
+// together instead of one by one.
+export function conversationPanelHasContent(state: { inspectable: boolean; wire: boolean; todosShown: boolean; helper: boolean; calls: boolean; plans: boolean; delegationPending: boolean; requested?: boolean }): boolean {
+  if (state.inspectable || state.wire || state.todosShown || state.requested) return true
+  if (state.delegationPending) return false
+  return state.helper || state.calls || state.plans
+}
+
 // Whether the conversation has anything for the inspector to show, and what its button says.
 export function useConversationPanel(conversation: Conversation | undefined) {
   const id = conversation?.id ?? ''
   const delegationSupported = useAgentCallsSupported(conversation)
-  const { calls } = useAgentCalls(delegationSupported ? id : null)
+  const { calls, error: callsError } = useAgentCalls(delegationSupported ? id : null)
   const helperSupported = useHelperSupported(conversation)
   const helper = useHelper(helperSupported ? id : null)
   const plans = usePlans(id)
   const wire = useWireLogShown()
   const todosShown = useTodosShown()
-  const todoLeft = useOpenTodoCount(todosShown && conversation ? id : null)
+  const { count: todoLeft } = useOpenTodoCountState(todosShown && conversation ? id : null)
+  const wanted = useCore((state) => state.conversationInspectorTab)
   // A managed workspace is Curia's own scratch folder: nothing of the user's to compare, but the
   // inspector still shows the agent's plans.
   const inspectable = (conversation?.projectPaths.length ?? 0) > 0
-  const hasPanel = Boolean(calls?.length || helper || inspectable || plans.length > 0 || wire || todosShown)
-  const hint = todoLeft > 0 ? t('ConversationView.inspectorToDos', { todoLeft: todoLeft }) : inspectable ? t('ConversationView.viewChanges') : plans.length > 0 ? t('ConversationView.viewPlan') : wire ? t('ConversationView.viewRawData') : t('chatTools.listToDos')
+  const delegationPending = delegationSupported && calls === null && callsError === null
+  // A helper or plan the user just opened must not wait for the record list; that hold is only
+  // for deciding what the header offers before anything is asked for.
+  const requested = (wanted === 'helper' && helper !== null) || (wanted === 'plan' && plans.length > 0)
+  const hasPanel = conversationPanelHasContent({ inspectable, wire, todosShown, helper: helper !== null, calls: (calls?.length ?? 0) > 0, plans: plans.length > 0, delegationPending, requested })
+  const openTodos = todoLeft ?? 0
+  const hint = openTodos > 0 ? t('ConversationView.inspectorToDos', { todoLeft: openTodos }) : inspectable ? t('ConversationView.viewChanges') : plans.length > 0 ? t('ConversationView.viewPlan') : wire ? t('ConversationView.viewRawData') : t('chatTools.listToDos')
   return { hasPanel, wire, todoLeft, hint }
 }
 
@@ -182,7 +198,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
           <button
             type="button"
             className="tool-button"
-            aria-label={todoLeft > 0 ? t('ConversationView.inspectorToDos_739', { todoLeft: todoLeft }) : t('ConversationView.inspector')}
+            aria-label={todoLeft != null && todoLeft > 0 ? t('ConversationView.inspectorToDos_739', { todoLeft: todoLeft }) : t('ConversationView.inspector')}
             aria-pressed={inspecting}
             data-tooltip={inspecting ? t('ConversationView.collapseInspector') : hint}
             data-pane-inspector=""
@@ -197,7 +213,7 @@ export function ConversationView({ id, pane }: { id: string; pane?: Conversation
           >
             <InspectorIcon />
             {helper?.chat?.turn === 'awaiting' && <span className="helper-attention-dot tool-button-dot" role="img" aria-label={t('ConversationView.helperNeedsYourResponse')} />}
-            {!inspecting && todoLeft > 0 && <span className="tool-button-badge" aria-hidden="true">{todoLeft}</span>}
+            {!inspecting && todoLeft != null && todoLeft > 0 && <span className="tool-button-badge" aria-hidden="true">{todoLeft}</span>}
           </button>
         )}
         <span className="toolbar-separator" aria-hidden="true" />
