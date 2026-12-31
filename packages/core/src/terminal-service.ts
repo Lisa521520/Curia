@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { agentDescriptor, PROCESS_OWNER_ENV, processOwner, Terminal, type AgentKind, type AgentCliInstallation, type ProcessOwner, type TerminalOutput } from '@antumi/protocol'
-import { nodeLaunchHost, resolveCommand, type LaunchHost, type SessionInfo } from '@antumi/protocol/node'
+import { nodeLaunchHost, resolveCommand, type DaemonResult, type LaunchHost, type SessionInfo } from '@antumi/protocol/node'
 import type { SessionHost } from './daemon-client'
 import { Rejection } from './rejection'
 import { terminalEnv, type ShellPrompt } from './shell-prompt'
@@ -79,6 +79,12 @@ type TerminalPurpose = NonNullable<Terminal['purpose']>
 
 // A command Curia runs for a project rather than for the agent: its own tab title and environment.
 export type RunOptions = { title?: string; env?: Record<string, string>; purpose?: TerminalPurpose }
+
+// Only a session the daemon no longer has is over; a disconnected or failing daemon says nothing
+// about the command, so its error is reported rather than taken for an exit.
+function sessionMissing(error: unknown): boolean {
+  return error instanceof Rejection ? error.reason === 'session-not-found' : error instanceof Error && error.message === 'session-not-found'
+}
 
 // Rows live in `terminals`, which TaskStore's migrations create. They outlive a core restart
 // because the daemon keeps the shells running; reconcile drops the ones it no longer has.
@@ -167,11 +173,16 @@ export class TerminalService {
     const id = randomUUID()
     const env = { ...terminalEnv(), ...prompt, ...ownedBy({ kind: 'terminal', id }) }
     const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd: folder, env, cols: 100, rows: 30 })
-    this.owned.add(sessionId)
     const terminal = { id, sessionId, cwd: folder, title: path.basename(folder) || folder, createdAt: this.now() }
-    this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt)
-    this.changed()
+    try {
+      this.owned.add(sessionId)
+      this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt)
+      this.changed()
+    } catch (error) {
+      await this.discardSpawn(sessionId)
+      throw error
+    }
     return terminal
   }
 
@@ -195,13 +206,18 @@ export class TerminalService {
     // Owned by the conversation rather than the tab: a server it starts outlives a closed tab.
     const env = { ...terminalEnv(), ...options.env, ...ownedBy({ kind: 'conversation', id: conversationId }) }
     const { sessionId } = await this.daemon.request('spawn', { command: shell.command, args: shell.args, cwd: folder, env, cols: 120, rows: 32 })
-    this.owned.add(sessionId)
     const title = options.title ?? (command.length > 60 ? `${command.slice(0, 59)}…` : command)
     const purpose = options.purpose ?? null
     const terminal = { id: randomUUID(), sessionId, cwd: folder, title, createdAt: this.now(), conversationId, command, purpose }
-    this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, conversation_id, command, purpose) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt, conversationId, command, purpose)
-    this.changed()
+    try {
+      this.owned.add(sessionId)
+      this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, conversation_id, command, purpose) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(terminal.id, terminal.sessionId, terminal.cwd, terminal.title, terminal.createdAt, conversationId, command, purpose)
+      this.changed()
+    } catch (error) {
+      await this.discardSpawn(sessionId)
+      throw error
+    }
     // A command that fails at once can end before the spawn reply reaches core.
     const attached = await this.daemon.request('attach', { sessionId }).catch(() => null)
     if (attached?.exited) this.handleExit(sessionId, attached.exitCode)
@@ -249,12 +265,17 @@ export class TerminalService {
   }
 
   async adoptUpgrade(agent: AgentKind, id: string, sessionId: string, command: string): Promise<Terminal> {
-    this.owned.add(sessionId)
-    this.db.prepare('INSERT OR IGNORE INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(id, sessionId, os.homedir(), `升级 ${agentDescriptor(agent).label} CLI`, this.now(), command)
+    try {
+      this.owned.add(sessionId)
+      this.db.prepare('INSERT OR IGNORE INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, sessionId, os.homedir(), `升级 ${agentDescriptor(agent).label} CLI`, this.now(), command)
+      this.changed()
+    } catch (error) {
+      await this.discardSpawn(sessionId)
+      throw error
+    }
     const attached = await this.daemon.request('attach', { sessionId })
     if (attached.exited) this.handleExit(sessionId, attached.exitCode)
-    this.changed()
     const terminal = this.list().find((each) => each.id === id)
     if (!terminal) throw new Rejection('terminal-not-found')
     return terminal
@@ -268,21 +289,37 @@ export class TerminalService {
       if (unsetEnv.length) throw new Rejection('daemon-outdated', '当前运行的 Curia 后台版本过旧，无法安全隔离环境变量，请重启后台后重试')
     }
     const { sessionId } = await this.daemon.request('spawn', { ...argv, agent, cwd, env: { ...terminalEnv(), ...env, ...ownedBy({ kind: 'terminal', id }) }, ...(unsetEnv?.length ? { unsetEnv: [...unsetEnv] } : {}), cols: 120, rows: 32 })
-    this.owned.add(sessionId)
     const terminal = { id, sessionId, cwd, title, createdAt: this.now(), command }
-    this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(terminal.id, sessionId, cwd, terminal.title, terminal.createdAt, terminal.command)
-    this.changed()
+    try {
+      this.owned.add(sessionId)
+      this.db.prepare('INSERT INTO terminals (id, session_id, cwd, title, created_at, command) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(terminal.id, sessionId, cwd, terminal.title, terminal.createdAt, terminal.command)
+      this.changed()
+    } catch (error) {
+      await this.discardSpawn(sessionId)
+      throw error
+    }
     // A missing shell or download tool can end before the spawn reply reaches core.
     const attached = await this.daemon.request('attach', { sessionId }).catch(() => null)
     if (attached?.exited) this.handleExit(sessionId, attached.exitCode)
     return this.list().find((each) => each.id === terminal.id) ?? { ...terminal, exited: attached?.exited ?? false, exitCode: attached?.exitCode ?? null }
   }
 
+  // What the daemon holds for a session, or null once it no longer has it. Only that says the
+  // session is over; any other failure is the caller's to report, never taken for an exit.
+  private async attach(sessionId: string): Promise<DaemonResult<'attach'> | null> {
+    try {
+      return await this.daemon.request('attach', { sessionId })
+    } catch (error) {
+      if (sessionMissing(error)) return null
+      throw error
+    }
+  }
+
   // The end of what an agent's command printed, as plain text, and whether it still runs.
   async read(conversationId: string, id: string, tail = DEFAULT_TAIL): Promise<TerminalOutput> {
     const row = this.agentTerminal(conversationId, id)
-    const attached = await this.daemon.request('attach', { sessionId: row.sessionId }).catch(() => null)
+    const attached = await this.attach(row.sessionId)
     const output = plainOutput(attached?.buffer ?? '').replace(/\n+$/, '')
     const exited = row.exited === 1 || attached?.exited === true
     return {
@@ -301,7 +338,7 @@ export class TerminalService {
   async firstWebAddress(id: string): Promise<string | null> {
     const row = this.rows().find((each) => each.id === id)
     if (!row) return null
-    const attached = await this.daemon.request('attach', { sessionId: row.sessionId }).catch(() => null)
+    const attached = await this.attach(row.sessionId)
     return webAddressIn(attached?.buffer ?? '')
   }
 
@@ -323,7 +360,7 @@ export class TerminalService {
     if (!stopping) {
       stopping = this.daemon.request('kill', { sessionId }).then(() => {}, (error: unknown) => {
         this.stopping.delete(sessionId)
-        if (error instanceof Error && error.message === 'session-not-found') this.handleExit(sessionId)
+        if (sessionMissing(error)) this.handleExit(sessionId)
         else throw error
       })
       this.stopping.set(sessionId, stopping)
@@ -343,10 +380,7 @@ export class TerminalService {
         while (!settled) {
           const row = this.rows().find((terminal) => terminal.sessionId === sessionId)
           if (row?.exited === 1) return
-          const attached = await this.daemon.request('attach', { sessionId }).catch((error: unknown) => {
-            if (error instanceof Error && error.message === 'session-not-found') return null
-            throw error
-          })
+          const attached = await this.attach(sessionId)
           if (settled) return
           if (!attached || attached.exited) {
             this.handleExit(sessionId, attached?.exitCode ?? null)
@@ -449,6 +483,21 @@ export class TerminalService {
       if (!session) this.remove(row.sessionId)
       else if (session.exited) this.handleExit(row.sessionId, session.exitCode)
     }
+    // A tab closed while its command ran has no row: the daemon's list is the only word on whether
+    // that command is still running, including when it ended while core was offline.
+    for (const sessionId of [...this.closedCommands.keys()]) {
+      const session = known.get(sessionId)
+      if (!session || session.exited) this.handleExit(sessionId, session?.exitCode ?? null)
+    }
+  }
+
+  // A spawn whose tab could not be recorded must not outlive the attempt: no tab would ever show or
+  // close it. A release the daemon refuses while the process is still dying is retried when its exit
+  // arrives, as the session stays owned until then.
+  private async discardSpawn(sessionId: string): Promise<void> {
+    try { this.remove(sessionId) } catch { /* report the failure that started this instead */ }
+    await this.daemon.request('kill', { sessionId, force: true }).catch(() => {})
+    await this.releaseSession(sessionId)
   }
 
   // Forgets what the daemon keeps for a terminal once its process is confirmed gone and no tab
@@ -461,7 +510,7 @@ export class TerminalService {
     const release = this.daemon.request('release', { sessionId }).then(
       () => { this.owned.delete(sessionId) },
       (error: unknown) => {
-        if (error instanceof Error && error.message === 'session-not-found') this.owned.delete(sessionId)
+        if (sessionMissing(error)) this.owned.delete(sessionId)
       }
     ).finally(() => { this.releasing.delete(sessionId) })
     this.releasing.set(sessionId, release)

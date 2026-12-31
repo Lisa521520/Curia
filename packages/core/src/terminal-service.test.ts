@@ -2,19 +2,22 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Terminal } from '@antumi/protocol'
 import type { DaemonMethod, DaemonParams, DaemonResult } from '@antumi/protocol/node'
 import type { SessionHost } from './daemon-client'
+import { Rejection } from './rejection'
 import { TaskStore } from './task-store'
 import { commandShell, plainOutput, TerminalService, userShell, webAddressIn } from './terminal-service'
 
 type Handlers = { [M in DaemonMethod]: (params: DaemonParams<M>) => DaemonResult<M> }
 
-function fakeDaemon(): SessionHost & { features: string[]; spawns: DaemonParams<'spawn'>[]; killed: string[]; released: string[]; buffers: Map<string, string>; exited: Map<string, number> } {
+function fakeDaemon(): SessionHost & { features: string[]; spawns: DaemonParams<'spawn'>[]; killed: string[]; kills: DaemonParams<'kill'>[]; released: string[]; buffers: Map<string, string>; exited: Map<string, number> } {
   const features = ['agent-cli-maintenance', 'clean-pipe', 'unset-env']
   const spawns: DaemonParams<'spawn'>[] = []
   const killed: string[] = []
+  const kills: DaemonParams<'kill'>[] = []
   const released: string[] = []
   const buffers = new Map<string, string>()
   const exited = new Map<string, number>()
@@ -29,7 +32,9 @@ function fakeDaemon(): SessionHost & { features: string[]; spawns: DaemonParams<
     },
     write: () => ({ ok: true }),
     resize: () => ({ ok: true }),
-    kill: ({ sessionId }) => {
+    kill: (params) => {
+      kills.push(params)
+      const { sessionId } = params
       killed.push(sessionId)
       return { ok: true }
     },
@@ -46,7 +51,14 @@ function fakeDaemon(): SessionHost & { features: string[]; spawns: DaemonParams<
     info: () => ({ version: '0.0.0', pid: process.pid, features }),
     retire: () => ({ retired: false, live: 0 })
   }
-  return { features, spawns, killed, released, buffers, exited, request: async (method, params) => handlers[method](params), onEvent: () => () => {} }
+  return { features, spawns, killed, kills, released, buffers, exited, request: async (method, params) => handlers[method](params), onEvent: () => () => {} }
+}
+
+// Every INSERT into the terminals table fails, as on a full disk or a closed database.
+function rejectTerminalInserts(database: string): DatabaseSync {
+  const admin = new DatabaseSync(database)
+  admin.exec("CREATE TRIGGER reject_terminal_insert BEFORE INSERT ON terminals BEGIN SELECT RAISE(ABORT, 'terminal insert failed'); END")
+  return admin
 }
 
 describe('TerminalService', () => {
@@ -156,6 +168,32 @@ describe('TerminalService', () => {
     await service.kill(run.id)
     expect(daemon.released).toEqual([run.sessionId])
     expect(service.list()).toEqual([])
+  })
+
+  it('reports a daemon or transport failure instead of taking a running command for ended', async () => {
+    const run = await service.run('conv-1', root, 'pnpm dev')
+    daemon.buffers.set(run.sessionId, 'still building')
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('daemon-unavailable', 'daemon disconnected'))
+    await expect(service.read('conv-1', run.id)).rejects.toMatchObject({ reason: 'daemon-unavailable' })
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Error('socket closed'))
+    await expect(service.read('conv-1', run.id)).rejects.toThrow('socket closed')
+    // Only the daemon no longer having the session says it ended.
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('session-not-found'))
+    expect(await service.read('conv-1', run.id)).toMatchObject({ output: '', running: false, exitCode: null })
+    // Reaching the daemon again shows the command as it was, and a real exit still says so.
+    expect(await service.read('conv-1', run.id)).toMatchObject({ output: 'still building', running: true, exitCode: null })
+    daemon.exited.set(run.sessionId, 7)
+    expect(await service.read('conv-1', run.id)).toMatchObject({ output: 'still building', running: false, exitCode: 7 })
+  })
+
+  it('takes a sign-in address only from a daemon that answered, not from a failed request', async () => {
+    const run = await service.run('conv-1', root, 'claude login')
+    daemon.buffers.set(run.sessionId, 'open https://a.test/signin\r\n')
+    expect(await service.firstWebAddress(run.id)).toBe('https://a.test/signin')
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Rejection('daemon-unavailable', 'daemon disconnected'))
+    await expect(service.firstWebAddress(run.id)).rejects.toMatchObject({ reason: 'daemon-unavailable' })
+    vi.spyOn(daemon, 'request').mockRejectedValueOnce(new Error('session-not-found'))
+    expect(await service.firstWebAddress(run.id)).toBeNull()
   })
 
   it('runs a project command with its own title and environment, and says when it ends', async () => {
@@ -364,6 +402,95 @@ describe('TerminalService', () => {
     expect(service.list()).toEqual([expect.objectContaining({ id: run.id, exited: true, exitCode: 1 })])
     service.reconcile([])
     expect(service.list()).toEqual([])
+  })
+
+  it('forgets a closed command the daemon lost or reports exited, freeing its worktree', async () => {
+    const worktree = path.join(root, 'worktree')
+    mkdirSync(worktree)
+    const gone = await service.run('c1', worktree, 'pnpm dev', { purpose: 'setup' })
+    const ended = await service.run('c2', worktree, 'pnpm test', { purpose: 'check' })
+    await service.stop('c1', gone.id, true)
+    await service.stop('c2', ended.id, true)
+    expect(service.list()).toEqual([])
+    expect(service.runningIn(worktree)).toBe(true)
+    expect([...service.runningConversations()].sort()).toEqual(['c1', 'c2'])
+    // Still running when the daemon is asked: both stay in use.
+    service.reconcile([
+      { sessionId: gone.sessionId, exited: false, exitCode: null },
+      { sessionId: ended.sessionId, exited: false, exitCode: null }
+    ])
+    expect(service.runningIn(worktree)).toBe(true)
+    expect([...service.runningConversations()].sort()).toEqual(['c1', 'c2'])
+    expect(daemon.released).toEqual([])
+
+    // One ended while core was offline, though the daemon still lists it as exited.
+    service.reconcile([
+      { sessionId: gone.sessionId, exited: false, exitCode: null },
+      { sessionId: ended.sessionId, exited: true, exitCode: 130 }
+    ])
+    expect([...service.runningConversations()]).toEqual(['c1'])
+    expect(service.runningIn(worktree)).toBe(true)
+    expect(daemon.released).toEqual([ended.sessionId])
+    // The other's daemon kept no record of it at all (a daemon restart).
+    service.reconcile([])
+    expect([...service.runningConversations()]).toEqual([])
+    expect(service.runningIn(worktree)).toBe(false)
+    expect(daemon.released).toEqual([ended.sessionId, gone.sessionId])
+  })
+
+  it('kills a shell whose tab could not be recorded, leaving no row and no orphan', async () => {
+    const admin = rejectTerminalInserts(database)
+    try {
+      await expect(service.open(root)).rejects.toThrow('terminal insert failed')
+    } finally {
+      admin.exec('DROP TRIGGER reject_terminal_insert')
+      admin.close()
+    }
+    expect(daemon.kills).toEqual([{ sessionId: 'session-1', force: true }])
+    expect(daemon.released).toEqual(['session-1'])
+    expect(service.list()).toEqual([])
+    expect(emitted.flat()).toEqual([])
+    // The failed spawn was forgotten, not released a second time when its exit arrives.
+    service.handleExit('session-1', 0)
+    expect(daemon.released).toEqual(['session-1'])
+    // The next shell opens normally.
+    expect((await service.open(root)).sessionId).toBe('session-2')
+    expect(service.list().map((terminal) => terminal.sessionId)).toEqual(['session-2'])
+  })
+
+  it('kills a conversation command whose tab could not be recorded', async () => {
+    const admin = rejectTerminalInserts(database)
+    try {
+      await expect(service.run('conv-1', root, 'pnpm install')).rejects.toThrow('terminal insert failed')
+    } finally {
+      admin.close()
+    }
+    expect(daemon.kills).toEqual([{ sessionId: 'session-1', force: true }])
+    expect(daemon.released).toEqual(['session-1'])
+    expect(service.list()).toEqual([])
+    expect([...service.runningConversations()]).toEqual([])
+    expect(service.runningIn(root)).toBe(false)
+    service.handleExit('session-1', 130)
+    expect(daemon.released).toEqual(['session-1'])
+  })
+
+  it('kills a finite command or adopted upgrade whose tab could not be recorded', async () => {
+    const admin = rejectTerminalInserts(database)
+    try {
+      await expect(service.signIn({ command: 'claude', args: ['login'] }, {}, 'Claude login', 'claude', root)).rejects.toThrow('terminal insert failed')
+      await expect(service.adoptUpgrade('claude', '00000000-0000-4000-8000-000000000009', 'upgrade-session', 'claude update')).rejects.toThrow('terminal insert failed')
+    } finally {
+      admin.close()
+    }
+    expect(daemon.kills).toEqual([
+      { sessionId: 'session-1', force: true },
+      { sessionId: 'upgrade-session', force: true }
+    ])
+    expect(daemon.released).toEqual(['session-1', 'upgrade-session'])
+    expect(service.list()).toEqual([])
+    service.handleExit('session-1', 0)
+    service.handleExit('upgrade-session', 0)
+    expect(daemon.released).toEqual(['session-1', 'upgrade-session'])
   })
 
   it.each(['bash', 'powershell'] as const)('keeps a user installer in its own %s tab across exit and core restart', async (shell) => {
