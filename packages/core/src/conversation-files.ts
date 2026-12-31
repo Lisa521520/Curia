@@ -124,8 +124,11 @@ export class ConversationFiles {
     return { entries: entries.slice(0, MAX_DIRECTORY_ENTRIES), truncated: entries.length > MAX_DIRECTORY_ENTRIES }
   }
 
-  // Overwrites an existing project file in place, so its mode and hard links survive; `expected` is the
-  // mtime the editor read, and a different one means someone else (usually the agent) wrote it since.
+  // Replaces an existing project file atomically: the text goes to a synced sibling temporary and is
+  // renamed over the target, so a failed or interrupted save leaves the original bytes and mode intact.
+  // `expected` is the mtime the editor read; a different one, or any change while the temporary is
+  // being written, means someone else (usually the agent) wrote it since. Symlinks are resolved first,
+  // so the link stays and its in-project target is replaced; the new inode does not keep hard links.
   async write(scope: FileScope, file: string, text: string, expected: number | null): Promise<FileWrite> {
     const roots = this.roots(scope)
     if (!path.isAbsolute(file)) throw new Rejection('file-path-invalid', '保存文件需要绝对路径')
@@ -142,19 +145,71 @@ export class ConversationFiles {
       return this.recreate(realRoots, file, text)
     }
     if (projectLocation(real, realRoots).root === null) throw new Rejection('file-outside-project', '只能保存项目里的文件')
-    const handle = await open(real, constants.O_WRONLY | constants.O_NONBLOCK).catch(() => {
-      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
-    })
+    let before
     try {
-      const before = await handle.stat()
-      if (!before.isFile()) throw new Rejection('file-unwritable', `无法写入文件：${file}`)
-      if (expected !== null && before.mtimeMs !== expected) return { kind: 'conflict', mtimeMs: before.mtimeMs }
-      await handle.truncate(0)
-      await handle.writeFile(text, 'utf8')
-      return { kind: 'saved', mtimeMs: (await handle.stat()).mtimeMs }
-    } finally {
-      await handle.close()
+      const handle = await open(real, constants.O_WRONLY | constants.O_NONBLOCK)
+      try {
+        before = await handle.stat()
+      } finally {
+        await handle.close()
+      }
+    } catch {
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
     }
+    if (!before.isFile()) throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    if (expected !== null && before.mtimeMs !== expected) return { kind: 'conflict', mtimeMs: before.mtimeMs }
+
+    // Opening the target above keeps read-only files rejected as before and gives us the mode to carry.
+    // Write to a sibling on the same filesystem, sync it, then replace the target in one rename.
+    const temporary = path.join(path.dirname(real), `.antumi-save-${randomUUID()}.tmp`)
+    let mtimeMs: number
+    try {
+      const handle = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NONBLOCK, before.mode & 0o777)
+      try {
+        await handle.writeFile(text, 'utf8')
+        // chmod after creation so the umask cannot drop bits the original had.
+        await handle.chmod(before.mode & 0o777)
+        await handle.sync()
+        mtimeMs = (await handle.stat()).mtimeMs
+      } finally {
+        await handle.close()
+      }
+    } catch {
+      await unlink(temporary).catch(() => {})
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    }
+
+    // Re-check after staging: an edit or deletion that happened while we wrote the temporary must not
+    // be silently overwritten. Only the overwrite the user chose for a vanished file may recreate it.
+    let current
+    try {
+      current = await stat(real)
+    } catch (error) {
+      if (!missing(error)) {
+        await unlink(temporary).catch(() => {})
+        throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+      }
+      current = null
+    }
+    if (current === null) {
+      if (expected !== null) {
+        await unlink(temporary).catch(() => {})
+        return { kind: 'conflict', mtimeMs: null }
+      }
+    } else if (!current.isFile()) {
+      await unlink(temporary).catch(() => {})
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    } else if (current.mtimeMs !== before.mtimeMs || current.ino !== before.ino || current.dev !== before.dev) {
+      await unlink(temporary).catch(() => {})
+      return { kind: 'conflict', mtimeMs: current.mtimeMs }
+    }
+    try {
+      await rename(temporary, real)
+    } catch {
+      await unlink(temporary).catch(() => {})
+      throw new Rejection('file-unwritable', `无法写入文件：${file}`)
+    }
+    return { kind: 'saved', mtimeMs }
   }
 
   // Puts a deleted project file back where its editor's folder is, and only inside the project: the

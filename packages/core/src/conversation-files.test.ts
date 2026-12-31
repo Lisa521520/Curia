@@ -2,15 +2,55 @@ import { execFileSync } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_PREVIEW_BYTES } from '@antumi/protocol'
 import { ConversationFiles, fileScope, projectLocation } from './conversation-files'
+
+// Faults injected into the atomic save's temporary file, so failure tests work on Windows without
+// relying on permissions or a full disk.
+const saveFault = vi.hoisted(() => ({
+  open: false,
+  write: false,
+  rename: false,
+  duringWrite: null as (() => Promise<void>) | null
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  const temporary = (target: Parameters<typeof real.open>[0]): boolean => typeof target === 'string' && target.includes('.antumi-save-')
+  return {
+    ...real,
+    open: async (target: Parameters<typeof real.open>[0], flags: string | number, mode?: number) => {
+      if (saveFault.open && temporary(target)) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      const handle = await real.open(target, flags, mode)
+      if (!temporary(target) || (!saveFault.write && !saveFault.duringWrite)) return handle
+      return {
+        writeFile: async (data: string, encoding: BufferEncoding) => {
+          if (saveFault.write) {
+            await handle.writeFile(data.slice(0, Math.ceil(data.length / 2)), encoding)
+            throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+          }
+          await handle.writeFile(data, encoding)
+          await saveFault.duringWrite?.()
+        },
+        chmod: (next: number) => handle.chmod(next),
+        sync: () => handle.sync(),
+        stat: () => handle.stat(),
+        close: () => handle.close()
+      }
+    },
+    rename: async (from: Parameters<typeof real.rename>[0], to: Parameters<typeof real.rename>[1]) => {
+      if (saveFault.rename) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      return real.rename(from, to)
+    }
+  }
+})
 
 describe('conversation files', () => {
   let root: string
   let primary: string
   let extra: string
   let files: ConversationFiles
+  const saveTemporaries = async (): Promise<string[]> => (await readdir(primary)).filter((name) => name.startsWith('.antumi-save-'))
   beforeEach(async () => {
     root = await mkdtemp(path.join(tmpdir(), 'antumi-preview-'))
     primary = path.join(root, 'primary')
@@ -19,7 +59,13 @@ describe('conversation files', () => {
     execFileSync('git', ['init', '-q'], { cwd: primary })
     files = new ConversationFiles(() => ({ workspacePath: primary, projectPaths: [primary, extra] }))
   })
-  afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+  afterEach(async () => {
+    saveFault.open = false
+    saveFault.write = false
+    saveFault.rename = false
+    saveFault.duringWrite = null
+    await rm(root, { recursive: true, force: true })
+  })
 
   it('resolves exact paths in project order, including an extra worktree and spaced Unicode names', async () => {
     await Promise.all([writeFile(path.join(primary, '同名 文件.ts'), 'primary'), writeFile(path.join(extra, '同名 文件.ts'), 'extra'), writeFile(path.join(extra, 'only.md'), '')])
@@ -109,7 +155,7 @@ describe('conversation files', () => {
     await expect(files.list('chat', path.join(primary, 'missing'))).rejects.toThrow('无法读取目录')
   })
 
-  it('saves a project file in place when it has not changed since it was read', async () => {
+  it('atomically saves a project file with its mode when it has not changed since it was read', async () => {
     const file = path.join(primary, 'edit.ts')
     await writeFile(file, 'before')
     await chmod(file, 0o640)
@@ -119,6 +165,64 @@ describe('conversation files', () => {
     expect(saved).toEqual({ kind: 'saved', mtimeMs: (await stat(file)).mtimeMs })
     expect(await readFile(file, 'utf8')).toBe('之后')
     if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o640)
+    expect(await saveTemporaries()).toEqual([])
+  })
+
+  it('keeps the original bytes and mode when the replacement cannot be opened, written, or renamed into place', async () => {
+    for (const fault of ['open', 'write', 'rename'] as const) {
+      const file = path.join(primary, `edit-${fault}.ts`)
+      await writeFile(file, 'before\n内容')
+      await chmod(file, 0o640)
+      const original = await stat(file)
+      saveFault[fault] = true
+      try {
+        await expect(files.write('chat', file, 'after\n内容', original.mtimeMs)).rejects.toThrow('无法写入')
+      } finally {
+        saveFault[fault] = false
+      }
+      expect(await readFile(file, 'utf8'), fault).toBe('before\n内容')
+      const after = await stat(file)
+      if (process.platform !== 'win32') expect(after.mode & 0o777, fault).toBe(0o640)
+      expect(after.mtimeMs, fault).toBe(original.mtimeMs)
+      expect(await saveTemporaries(), fault).toEqual([])
+    }
+  })
+
+  it('does not overwrite an edit or a deletion that happens while the replacement is being written', async () => {
+    const edited = path.join(primary, 'edited.ts')
+    await writeFile(edited, 'before')
+    const editedMtime = (await stat(edited)).mtimeMs
+    saveFault.duringWrite = async () => {
+      await writeFile(edited, 'external')
+      await utimes(edited, new Date(), new Date(editedMtime + 5000))
+    }
+    try {
+      expect(await files.write('chat', edited, 'mine', editedMtime)).toEqual({ kind: 'conflict', mtimeMs: (await stat(edited)).mtimeMs })
+    } finally {
+      saveFault.duringWrite = null
+    }
+    expect(await readFile(edited, 'utf8')).toBe('external')
+    expect(await saveTemporaries()).toEqual([])
+
+    for (const overwrite of [false, true]) {
+      const removed = path.join(primary, `removed-${overwrite ? 'overwrite' : 'normal'}.ts`)
+      await writeFile(removed, 'before')
+      const mtimeMs = (await stat(removed)).mtimeMs
+      saveFault.duringWrite = () => rm(removed, { force: true })
+      try {
+        const result = await files.write('chat', removed, '重建\n内容', overwrite ? null : mtimeMs)
+        if (overwrite) {
+          expect(result).toEqual({ kind: 'saved', mtimeMs: (await stat(removed)).mtimeMs })
+          expect(await readFile(removed, 'utf8')).toBe('重建\n内容')
+        } else {
+          expect(result).toEqual({ kind: 'conflict', mtimeMs: null })
+          await expect(stat(removed)).rejects.toThrow()
+        }
+      } finally {
+        saveFault.duringWrite = null
+      }
+      expect(await saveTemporaries()).toEqual([])
+    }
   })
 
   it('reports a conflict when the file changed or vanished after it was read, and recreates a vanished file only on overwrite', async () => {
