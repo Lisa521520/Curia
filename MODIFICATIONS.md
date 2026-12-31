@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 971 modified, 506 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 978 modified, 513 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (971)
+## Modified for Curia — M (978)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -300,6 +300,8 @@ M packages/core/src/mcp-process-gate.test.ts
 M packages/core/src/mcp-process-gate.ts
 M packages/core/src/mcp-pull-request-tools.test.ts
 M packages/core/src/mcp-pull-request-tools.ts
+M packages/core/src/mcp-read-only-filter.test.ts
+M packages/core/src/mcp-read-only-filter.ts
 M packages/core/src/mcp-server.ts
 M packages/core/src/mcp-setting-gate.ts
 M packages/core/src/mcp-source-tools.ts
@@ -519,6 +521,7 @@ M packages/desktop/src/renderer/src/chat-state.ts
 M packages/desktop/src/renderer/src/chat-tools.test.ts
 M packages/desktop/src/renderer/src/chat-tools.ts
 M packages/desktop/src/renderer/src/code-font.ts
+M packages/desktop/src/renderer/src/code-run.ts
 M packages/desktop/src/renderer/src/components/AccountPicker.tsx
 M packages/desktop/src/renderer/src/components/agent-calls.css
 M packages/desktop/src/renderer/src/components/agent-memories.css
@@ -673,6 +676,7 @@ M packages/desktop/src/renderer/src/components/ManagedComposer.tsx
 M packages/desktop/src/renderer/src/components/MarkdownThemePicker.tsx
 M packages/desktop/src/renderer/src/components/MobileSettings.tsx
 M packages/desktop/src/renderer/src/components/ModelProviderSettings.tsx
+M packages/desktop/src/renderer/src/components/ModelsUnavailableNote.tsx
 M packages/desktop/src/renderer/src/components/NewTaskDialog.tsx
 M packages/desktop/src/renderer/src/components/OpenWithButton.tsx
 M packages/desktop/src/renderer/src/components/PanelSeparator.tsx
@@ -738,6 +742,8 @@ M packages/desktop/src/renderer/src/components/terminal-surface.ts
 M packages/desktop/src/renderer/src/components/TerminalCommandsMenu.tsx
 M packages/desktop/src/renderer/src/components/TerminalPanel.tsx
 M packages/desktop/src/renderer/src/components/TitleBar.tsx
+M packages/desktop/src/renderer/src/components/TitleNamingSettings.test.ts
+M packages/desktop/src/renderer/src/components/TitleNamingSettings.tsx
 M packages/desktop/src/renderer/src/components/TodoPanel.tsx
 M packages/desktop/src/renderer/src/components/UpdatesButton.tsx
 M packages/desktop/src/renderer/src/components/UsageBar.test.ts
@@ -806,6 +812,7 @@ M packages/desktop/src/renderer/src/panel-shortcuts.test.ts
 M packages/desktop/src/renderer/src/panel-shortcuts.ts
 M packages/desktop/src/renderer/src/panel-window-context.ts
 M packages/desktop/src/renderer/src/panel-window-host.test.ts
+M packages/desktop/src/renderer/src/panel-window-page.test.ts
 M packages/desktop/src/renderer/src/panel-window-page.ts
 M packages/desktop/src/renderer/src/pinned-agents.test.ts
 M packages/desktop/src/renderer/src/pinned-agents.ts
@@ -986,7 +993,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (506)
+## Added for Curia — A (513)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1068,6 +1075,8 @@ A packages/desktop/src/main/preview-allowlist.ts
 A packages/desktop/src/main/renderer-log.test.ts
 A packages/desktop/src/main/renderer-log.ts
 A packages/desktop/src/main/request-popup.test.ts
+A packages/desktop/src/main/server-file-copy.test.ts
+A packages/desktop/src/main/server-file-copy.ts
 A packages/desktop/src/main/sidebar-window-material.test.ts
 A packages/desktop/src/main/sidebar-window-material.ts
 A packages/desktop/src/main/wsl/wsl-folder-browser.test.ts
@@ -1319,6 +1328,7 @@ A packages/desktop/src/renderer/src/chat-link-roots.test.ts
 A packages/desktop/src/renderer/src/chat-link-roots.ts
 A packages/desktop/src/renderer/src/chat-scroll-follow.test.ts
 A packages/desktop/src/renderer/src/chat-scroll-follow.ts
+A packages/desktop/src/renderer/src/code-run.test.ts
 A packages/desktop/src/renderer/src/components/agent-avatar-picker.css
 A packages/desktop/src/renderer/src/components/agent-avatar.css
 A packages/desktop/src/renderer/src/components/agent-profile-engine.test.ts
@@ -1460,6 +1470,8 @@ A packages/desktop/src/renderer/src/team-planning-mentions.test.ts
 A packages/desktop/src/renderer/src/team-planning-mentions.ts
 A packages/desktop/src/renderer/src/terminal-close.test.ts
 A packages/desktop/src/renderer/src/terminal-close.ts
+A packages/desktop/src/renderer/src/terminal-typing.test.ts
+A packages/desktop/src/renderer/src/terminal-typing.ts
 A packages/desktop/src/renderer/src/tooltip-layer.test.ts
 A packages/desktop/src/renderer/src/tooltip-layer.ts
 A packages/desktop/src/renderer/src/trailing-debounce.test.ts
@@ -1489,15 +1501,17 @@ A packages/protocol/src/node/web-port.ts
 A packages/protocol/src/session-stats.ts
 A packages/protocol/src/tool-calls.test.ts
 A scripts/check-modifications.mjs
+A scripts/check-modifications.test.mjs
 A scripts/check-release-privacy.mjs
 A scripts/check-release-versions.mjs
 A scripts/package-windows.mjs
 A scripts/release-gates.test.mjs
 A scripts/release-policy.mjs
+A scripts/smoke-dsh-catalog.test.mjs
 A scripts/vitest.config.mjs
 ```
 
-## Removed from upstream — D (220)
+## Removed from upstream — D (218)
 
 ```text
 D .github/workflows/android-release.yml
@@ -1647,8 +1661,6 @@ D packages/desktop/src/renderer/src/components/StorageSettings.tsx
 D packages/desktop/src/renderer/src/components/SupportSettings.tsx
 D packages/desktop/src/renderer/src/components/TaskChannelSourceCard.tsx
 D packages/desktop/src/renderer/src/components/TaskQuickAdd.tsx
-D packages/desktop/src/renderer/src/components/TitleNamingSettings.test.ts
-D packages/desktop/src/renderer/src/components/TitleNamingSettings.tsx
 D packages/desktop/src/renderer/src/components/UpdateNotice.tsx
 D packages/desktop/src/renderer/src/components/UsageAutomationSettings.tsx
 D packages/desktop/src/renderer/src/components/UsageDays.tsx
