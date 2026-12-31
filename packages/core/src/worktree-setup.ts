@@ -1,15 +1,41 @@
-import { cp, lstat, realpath } from 'node:fs/promises'
+import { cp, lstat, realpath, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ProjectConfig } from '@antumi/protocol'
 import type { ProjectConfigStore, ProjectSetup, TrustedSetup } from './project-config'
 import type { TerminalService } from './terminal-service'
+import { execFileAsync } from './hidden-exec'
 
 // What a run hands an agent of a failure: the end of the output, where the tab has the rest.
 const FAILURE_TAIL = 2000
+// A worktree's record that its project setup finished, kept in the worktree's own git directory:
+// outside the checkout, so it never looks like work, and gone with the worktree.
+const SETUP_MARKER = 'antumi-setup'
 
 function inside(root: string, target: string): boolean {
   const relative = path.relative(root, target)
   return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+async function worktreeGitDir(dir: string): Promise<string | null> {
+  try {
+    const { stdout } = await execFileAsync('git', ['-C', dir, 'rev-parse', '--absolute-git-dir'])
+    const gitDir = stdout.trim()
+    return gitDir ? path.normalize(gitDir) : null
+  } catch {
+    return null
+  }
+}
+
+// Whether this worktree's project setup has finished. One laid out before this record existed, or
+// whose setup failed or was interrupted, has none and is set up again.
+export async function worktreeSetupDone(dir: string): Promise<boolean> {
+  const gitDir = await worktreeGitDir(dir)
+  return gitDir !== null && await lstat(path.join(gitDir, SETUP_MARKER)).then((info) => info.isFile(), () => false)
+}
+
+async function markWorktreeSetupDone(dir: string): Promise<void> {
+  const gitDir = await worktreeGitDir(dir)
+  if (gitDir !== null) await writeFile(path.join(gitDir, SETUP_MARKER), '')
 }
 
 // Copies the paths the project lists from its checkout into a new worktree. A path missing from
@@ -102,6 +128,8 @@ export class WorktreeSetup {
     const failures = await Promise.all(worktrees.map(async ({ topLevel, dir }) => {
       const setup = setups.find((each) => each.topLevel === topLevel)
       if (!setup) return null
+      // Setup runs once in a worktree, however often a start or resume finds it already there.
+      if (await worktreeSetupDone(dir)) return null
       try {
         await copyListed(topLevel, dir, setup.config.copy)
       } catch (error) {
@@ -110,10 +138,13 @@ export class WorktreeSetup {
       if (signal?.aborted) return null
       try {
         const run = await runProjectCommand(this.terminals, conversationId, setup, dir, 'setup', signal)
-        return runFailed(run) && setup.config.setup ? describeFailedRun(setup.config.setup, dir, run) : null
+        if (runFailed(run)) return setup.config.setup ? describeFailedRun(setup.config.setup, dir, run) : null
       } catch (error) {
         return `在 ${dir} 启动 setup 失败：${error instanceof Error ? error.message : String(error)}`
       }
+      // Written only once copy and setup both passed, so a failed or stopped setup is retried.
+      if (!signal?.aborted) await markWorktreeSetupDone(dir).catch(() => {})
+      return null
     }))
     return failures.flatMap((failure) => (failure ? [failure] : []))
   }

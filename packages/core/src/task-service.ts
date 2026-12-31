@@ -61,7 +61,7 @@ import { Rejection } from './rejection'
 import { fileDiff, repoChanges } from './task-changes'
 import type { TaskPatch, TaskStore } from './task-store'
 import type { TrustedSetup } from './project-config'
-import type { WorktreeSetup } from './worktree-setup'
+import { worktreeSetupDone, type WorktreeSetup } from './worktree-setup'
 import { normalizeRepoPath, prepareRefineWorkspace, prepareWorkspace, projectHead, removePlanningCheckouts, restartBranches, startOptions, withKnownWorktrees } from './workspace'
 import { worktreeRoots, type WorktreeRoots, type WorktreeRootsInput } from './worktree-roots'
 import { FREED_ATTACHMENT_GRACE_MS, type AttachmentSweeper } from './attachment-sweep'
@@ -825,7 +825,10 @@ export class TaskService {
       const workspace = await prepareWorkspace(await this.withSlug(this.get(task.id)), dependencies, await this.taskRoot(task), Date.now(), this.workspaceStarts(task.id))
       checkDependenciesNow()
       this.store.update(task.id, { repos: workspace.repos })
-      const setupWorktrees = workspace.entries.filter((entry) => entry.created && entry.topLevel).map((entry) => entry.dir)
+      // A worktree this start laid out, or one it found without its setup finished, is set up now.
+      const setupWorktrees = (await Promise.all(workspace.entries.map(async (entry) =>
+        entry.topLevel && !entry.reference && path.normalize(entry.dir) !== path.normalize(entry.source) && (entry.created || (this.setup !== null && !(await worktreeSetupDone(entry.dir)))) ? [entry.dir] : []
+      ))).flat()
       const setupAbort = new AbortController()
       const setupEntry = { key: hooks?.setupKey ?? null, controller: setupAbort }
       const canLaunch = () => !setupAbort.signal.aborted && hooks?.shouldSendInitial?.() !== false
@@ -1038,23 +1041,34 @@ export class TaskService {
     if (entry && (key === undefined || entry.key === key)) entry.controller.abort()
   }
 
-  // The config of each project whose worktree this start lays out, refused before anything is laid
-  // out when the user has yet to trust its commands; going on in worktrees already there asks nothing.
+  // The config of each project whose worktree this start sets up, refused before anything is laid
+  // out when the user has yet to trust its commands. A worktree whose setup did not finish (a start
+  // that failed, or one from before setup recorded completion) is set up again, not taken as done.
   private async trustedSetups(task: Task, pendingWorktrees?: ReadonlySet<string>): Promise<TrustedSetup[]> {
     if (!this.setup) return []
-    if (pendingWorktrees) {
-      const paths = task.repos.flatMap((repo) => !repo.reference && repo.worktreePath && pendingWorktrees.has(repo.worktreePath) ? [repo.path] : [])
-      return paths.length ? this.setup.requireTrusted(paths) : []
-    }
-    // A reference project is only read, where it is, so setup never runs there.
-    const laidOut = await Promise.all(task.repos.map(async (repo) => repo.reference || (repo.worktreePath !== null && (await stat(repo.worktreePath).catch(() => null))?.isDirectory() === true)))
-    return this.setup.requireTrusted(task.repos.filter((_, index) => !laidOut[index]).map((repo) => repo.path))
+    // A reference project is only read, where it is, so setup never runs there; nor in a project's
+    // own checkout, which is not a worktree this task laid out.
+    const needsSetup = await Promise.all(task.repos.map(async (repo) => {
+      if (repo.reference) return false
+      if (pendingWorktrees) {
+        // A resumed opening only owes setup to the worktrees it recorded as awaiting it.
+        if (repo.worktreePath === null || !pendingWorktrees.has(repo.worktreePath)) return false
+        return !(await worktreeSetupDone(repo.worktreePath))
+      }
+      if (repo.worktreePath === null) return true
+      if (path.normalize(repo.worktreePath) === path.normalize(repo.path)) return false
+      if (!(await stat(repo.worktreePath).catch(() => null))?.isDirectory()) return true
+      return !(await worktreeSetupDone(repo.worktreePath))
+    }))
+    return this.setup.requireTrusted(task.repos.filter((_, index) => needsSetup[index]).map((repo) => repo.path))
   }
 
-  private async setUp(conversationId: string, workspace: { entries: readonly { topLevel: string | null; dir: string; created: boolean }[] }, setups: readonly TrustedSetup[], signal?: AbortSignal): Promise<string[]> {
+  private async setUp(conversationId: string, workspace: { entries: readonly { source: string; topLevel: string | null; dir: string; created: boolean; reference: boolean }[] }, setups: readonly TrustedSetup[], signal?: AbortSignal): Promise<string[]> {
     if (!this.setup || setups.length === 0) return []
-    const made = workspace.entries.flatMap(({ topLevel, dir, created }) => (created && topLevel ? [{ topLevel, dir }] : []))
-    return made.length ? this.setup.setUp(conversationId, made, setups, signal) : []
+    // Only task worktrees are set up, never a reference project or a project's own checkout. The
+    // worktree itself decides whether it still needs setup, so one left by a failed start is not skipped.
+    const worktrees = workspace.entries.flatMap(({ source, topLevel, dir, reference }) => (topLevel && !reference && path.normalize(dir) !== path.normalize(source) ? [{ topLevel, dir }] : []))
+    return worktrees.length ? this.setup.setUp(conversationId, worktrees, setups, signal) : []
   }
 
   // A chat task is handed in for review by the user: its agent does not end with the work. A squad

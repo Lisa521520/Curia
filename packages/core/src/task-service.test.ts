@@ -1672,5 +1672,134 @@ describe('TaskService', () => {
       service.move(task.id, 'done')
       expect(deliveries()).toHaveLength(2)
     })
+
+    it('sets up a worktree left by a failed start on retry, keeping what is already in it', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+      const repo = configured('app')
+      await configs.trust(repo, (await configs.info(repo))?.hash ?? '')
+      const task = readyTask('Retry setup', [repo])
+
+      const startForTask = vi.spyOn(conversations, 'startForTask').mockRejectedValueOnce(new Error('start failed'))
+      await expect(service.start(task.id)).rejects.toThrow('start failed')
+      startForTask.mockRestore()
+      const worktree = service.get(task.id).repos[0]?.worktreePath ?? ''
+      expect(existsSync(worktree)).toBe(true)
+      expect(existsSync(path.join(worktree, '.env'))).toBe(false)
+      expect(terminals.ran).toEqual([])
+      // The worktree is kept, not rolled back: a retry lays its setup out in place.
+      writeFileSync(path.join(worktree, 'mine.txt'), 'keep me')
+
+      await expect(service.start(task.id)).resolves.toMatchObject({ status: 'running' })
+      expect(service.get(task.id).repos[0]?.worktreePath).toBe(worktree)
+      expect(readFileSync(path.join(worktree, '.env'), 'utf8')).toBe('TOKEN=1')
+      expect(readFileSync(path.join(worktree, 'mine.txt'), 'utf8')).toBe('keep me')
+      expect(terminals.ran).toEqual([{ cwd: worktree, command: 'pnpm install', purpose: 'setup' }])
+    })
+
+    it('sets up every repo after a multi-repo start fails while laying out a later worktree', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+      const first = configured('app')
+      const second = configured('api')
+      await configs.trust(first, (await configs.info(first))?.hash ?? '')
+      await configs.trust(second, (await configs.info(second))?.hash ?? '')
+      const task = readyTask('Two repos', [first, second])
+      const shortId = task.id.slice(0, 8)
+      const blocked = path.join(dir, 'worktrees', shortId, 'api')
+      mkdirSync(blocked, { recursive: true })
+      writeFileSync(path.join(blocked, 'mine.txt'), 'mine')
+
+      await expect(service.start(task.id)).rejects.toMatchObject({ reason: 'worktree-failed' })
+      expect(existsSync(path.join(dir, 'worktrees', shortId, 'app'))).toBe(true)
+      expect(existsSync(path.join(blocked, 'mine.txt'))).toBe(true)
+      expect(terminals.ran).toEqual([])
+      rmSync(blocked, { recursive: true, force: true })
+
+      const started = await service.start(task.id)
+      const [app, api] = started.repos.map((repo) => repo.worktreePath ?? '')
+      expect(app).toBe(path.join(dir, 'worktrees', shortId, 'app'))
+      expect(api).toBe(path.join(dir, 'worktrees', shortId, 'api'))
+      expect(readFileSync(path.join(app ?? '', '.env'), 'utf8')).toBe('TOKEN=1')
+      expect(readFileSync(path.join(api ?? '', '.env'), 'utf8')).toBe('TOKEN=1')
+      expect(terminals.ran).toEqual(expect.arrayContaining([
+        { cwd: app, command: 'pnpm install', purpose: 'setup' },
+        { cwd: api, command: 'pnpm install', purpose: 'setup' }
+      ]))
+      expect(terminals.ran.filter((run) => run.purpose === 'setup')).toHaveLength(2)
+    })
+
+    it('sets a new worktree up once and does not run setup again when the task goes on', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+      const repo = configured('app')
+      await configs.trust(repo, (await configs.info(repo))?.hash ?? '')
+      const task = readyTask('Set up once', [repo])
+
+      const started = await service.start(task.id)
+      await settle()
+      const worktree = started.repos[0]?.worktreePath ?? ''
+      expect(terminals.ran).toEqual([{ cwd: worktree, command: 'pnpm install', purpose: 'setup' }])
+
+      await service.resumeChat(task.id)
+      await settle()
+      expect(terminals.ran).toEqual([{ cwd: worktree, command: 'pnpm install', purpose: 'setup' }])
+    })
+
+    it('runs a failed setup again on the next attempt and records it only once it passes', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+      const repo = configured('app')
+      await configs.trust(repo, (await configs.info(repo))?.hash ?? '')
+      const task = readyTask('Setup fails', [repo])
+      terminals.codes['pnpm install'] = 1
+
+      const started = await service.start(task.id)
+      await settle()
+      const worktree = started.repos[0]?.worktreePath ?? ''
+      expect(readFileSync(path.join(worktree, '.env'), 'utf8')).toBe('TOKEN=1')
+      expect(told(task.id)).toContain('退出码 1')
+      expect(terminals.ran.filter((run) => run.purpose === 'setup')).toHaveLength(1)
+
+      terminals.codes['pnpm install'] = 0
+      await service.resumeChat(task.id)
+      await settle()
+      expect(terminals.ran.filter((run) => run.purpose === 'setup')).toHaveLength(2)
+      expect(terminals.ran.at(-1)).toEqual({ cwd: worktree, command: 'pnpm install', purpose: 'setup' })
+
+      await service.resumeChat(task.id)
+      await settle()
+      expect(terminals.ran.filter((run) => run.purpose === 'setup')).toHaveLength(2)
+    })
+
+    it('sets up a worktree laid out before setup was recorded, then leaves it alone', async () => {
+      const configs = new ProjectConfigStore(path.join(dir, 'project-trust.json'))
+      const terminals = projectTerminals()
+      const repo = initRepo('legacy')
+      const task = readyTask('Legacy worktree', [repo])
+      const started = await service.start(task.id)
+      await settle()
+      const worktree = started.repos[0]?.worktreePath ?? ''
+      expect(existsSync(path.join(worktree, '.env'))).toBe(false)
+
+      mkdirSync(path.join(repo, '.antumi'))
+      writeFileSync(path.join(repo, '.antumi', 'project.json'), JSON.stringify({ copy: ['.env'], setup: 'pnpm install' }))
+      writeFileSync(path.join(repo, '.env'), 'TOKEN=1')
+      await configs.trust(repo, (await configs.info(repo))?.hash ?? '')
+      service.setWorktreeSetup(new WorktreeSetup(configs, terminals))
+
+      await service.resumeChat(task.id)
+      await settle()
+      expect(readFileSync(path.join(worktree, '.env'), 'utf8')).toBe('TOKEN=1')
+      expect(terminals.ran).toEqual([{ cwd: worktree, command: 'pnpm install', purpose: 'setup' }])
+
+      await service.resumeChat(task.id)
+      await settle()
+      expect(terminals.ran).toHaveLength(1)
+    })
   })
 })
