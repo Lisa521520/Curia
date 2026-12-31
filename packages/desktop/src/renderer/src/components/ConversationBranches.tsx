@@ -10,6 +10,7 @@ import { folderName, heldBranchText, HeldBranchNote, holderLabel } from './Branc
 import { CommitMessageButton } from './CommitMessageButton'
 import { BranchIcon, CheckIcon, CommitIcon, PlusIcon, PushIcon } from './icons'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
+import { registerKeyboardOverlay } from '../overlay-keyboard'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { commitSubject, commitWithWrittenMessage, useCanWriteCommitMessage, useWritingCommit } from '../written-commits'
 
@@ -166,18 +167,30 @@ type BranchAction = 'switch' | 'create' | 'commit' | 'push'
 
 const ACTION_TITLE: Record<BranchAction, string> = localized(() => ({ switch: t('ConversationBranches.switchBranch'), create: t('ConversationBranches.newBranch'), commit: t('GitInspector.commit'), push: t('GitInspector.push') }))
 
+// Opens the action dialog as its own keyboard layer above the popover: Escape closes only it, and
+// the popover stays open underneath showing how the action went.
+export function openBranchActionDialog(element: HTMLDialogElement, onClose: () => void): () => void {
+  element.showModal()
+  // showModal takes the focus to the first button, the close; the action's field wants it.
+  element.querySelector<HTMLElement>('input, textarea, .button.primary')?.focus()
+  const releaseKeyboard = registerKeyboardOverlay(element, onClose)
+  return () => {
+    releaseKeyboard()
+    element.close()
+  }
+}
+
 // One branch action in a dialog of its own, over the popover. It stays inside the popover's DOM, so
-// pressing in it is not a click outside, and keeps Escape to itself, so the popover stays open
-// under it and shows how the action went.
+// pressing in it is not a click outside.
 function BranchActionDialog({ action, head, onClose, children }: { action: BranchAction; head: ProjectHead; onClose: () => void; children: ReactNode }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
   useEffect(() => {
     const element = dialog.current
-    element?.showModal()
-    // showModal takes the focus to the first button, the close; the action's field wants it.
-    element?.querySelector<HTMLElement>('input, textarea, .button.primary')?.focus()
-    return () => element?.close()
+    if (!element) return
+    return openBranchActionDialog(element, () => close.current())
   }, [])
   return (
     <dialog

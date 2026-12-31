@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { COMPOSER_MENUS, findShortcutLayers, KEY_LAYERS, ownsFindShortcut, type FindShortcutLayers, type FindShortcutTarget } from '../chat-find-shortcut'
 import { hasKeyboardOverlay } from '../overlay-keyboard'
 import { t, tr } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
@@ -18,10 +19,14 @@ export function useChatFindState(id: string) {
   return { open, query, searching: open && Boolean(query.trim()), setOpen, setQuery }
 }
 
-function ownsShortcut(scope: HTMLElement | null, target: EventTarget | null): boolean {
-  if (!scope?.getClientRects().length) return false
-  if (target instanceof Element && target.closest('.side-panel, .utility-panel-dock, .xterm, dialog, [role="dialog"], [role="menu"]')) return false
-  return ![...document.querySelectorAll('dialog[open], [role="dialog"], [role="menu"]')].some((element) => element.getClientRects().length > 0)
+function shortcutTarget(target: EventTarget | null): FindShortcutTarget | null {
+  // With nothing focused the keys target the page body; they belong to the chat in front.
+  if (target === document.body) return { body: true }
+  return target instanceof Element ? { body: false, element: target } : null
+}
+
+function shortcutLayers(): FindShortcutLayers {
+  return findShortcutLayers(hasKeyboardOverlay(), document.querySelectorAll(KEY_LAYERS), document.querySelectorAll(COMPOSER_MENUS))
 }
 
 export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder = false }: {
@@ -84,7 +89,7 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
-      if (!owns || event.defaultPrevented || event.isComposing || recordingShortcut() || !ownsShortcut(scope.current, event.target)) return
+      if (!owns || event.defaultPrevented || event.isComposing || recordingShortcut() || !ownsFindShortcut(shortcutTarget(event.target), scope.current, shortcutLayers())) return
       const previous = isShortcut('find-previous', event)
       if (isShortcut('find-content', event)) {
         event.preventDefault()
@@ -100,7 +105,7 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
         onOpen()
         setOpen(true)
         requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
-      } else if (open && event.key === 'Escape' && !hasKeyboardOverlay()) {
+      } else if (open && event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
         close()
