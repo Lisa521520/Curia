@@ -464,7 +464,7 @@ export function ConversationDraft({ home = false }: { home?: boolean } = {}) {
                   <>
                     <span className="chat-dock-spacer" />
                 {catalog === undefined && <span className="chat-options-loading" role="status" aria-label={t('AgentModelPicker.loadingModels')}><span aria-hidden="true" /></span>}
-                    {catalog === null && !provider && <ModelsUnavailableNote agent={agent} />}
+                    {catalog === null && <ModelsUnavailableNote agent={agent} provider={providerId} />}
                     {catalog && (
                       <ChatModelPicker
                         models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, suffix: modelMeta(each), efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}

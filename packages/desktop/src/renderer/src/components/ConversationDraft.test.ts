@@ -3,8 +3,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { StateCreator } from 'zustand'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, createRpcClient, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
+import { AgentProfile, createRpcClient, ModelProvider, type ChatCatalog, type ConversationConfiguration, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { prefetchChatCatalog } from '../agent-models'
 import { t } from '../i18n'
 import { agentLabel } from '../labels'
 import { draftModeKey } from '../draft-choices'
@@ -155,6 +156,31 @@ describe('draft agent availability', () => {
     const html = renderToStaticMarkup(createElement(ConversationDraft))
     expect(html).toContain('沿用配置')
     expect(sendButton(html)).not.toContain('disabled=""')
+  })
+})
+
+describe('model catalog failure with a picked provider', () => {
+  it('explains why models are missing instead of leaving the picker blank', async () => {
+    const gateway = ModelProvider.parse({
+      id: 'gateway', name: 'Gateway', preset: 'custom', anthropic: null,
+      openai: { chatUrl: 'https://gateway.example.com/v1/chat/completions', responsesUrl: 'https://gateway.example.com/v1/responses' },
+      models: [{ id: 'gw', label: null, contextWindow: null, maxOutput: null, efforts: [] }],
+      defaultModel: 'gw', smallModel: 'gw', agents: ['codex'], hasKey: true, revision: 1, createdAt: 0, updatedAt: 0
+    })
+    const client = createRpcClient((raw) => {
+      const request = JSON.parse(raw)
+      if (request.method === 'conversations.chatCatalog') client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, error: { code: -32000, message: '模型目录不可用' } }))
+    })
+    const rpc: RpcConnection = { ...client, features: ['environment', 'chat-options', 'chat-catalog-problem', 'chat-images'], close() {}, closed: new Promise(() => {}) }
+    useCore.setState({
+      rpc, modelProviders: [gateway], environment: environment(check('codex', 'ok')), conversationDraftIssue: null,
+      conversationDraftCarry: { text: '你好', projects: [], agent: 'codex', model: null, modelProvider: 'gateway' }
+    })
+    prefetchChatCatalog(rpc, 'codex|gateway|1', 'codex', 'gateway')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const html = renderToStaticMarkup(createElement(ConversationDraft))
+    expect(html).toContain('models-unavailable')
+    expect(html).toContain(t('ModelsUnavailable.providerNoModels'))
   })
 })
 
