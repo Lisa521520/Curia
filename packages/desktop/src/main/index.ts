@@ -9,8 +9,8 @@ import { AgentPreviewRef, connectRpc, coreUrl, resolveUiLocale, UiLocale } from 
 import { AGENT_PREVIEW_SCHEME } from '../shared/agent-preview'
 import { CloseBehavior, CloseConfirmResponse, DEFAULT_CLOSE_BEHAVIOR, supportsSystemTray } from '../shared/close-behavior'
 import { readCloseBehavior, writeCloseBehavior } from './close-behavior-store'
-import { autostartState, setAutostart } from './autostart'
-import { AUTOSTART_ARG, isAutostartLaunch } from '../shared/autostart'
+import { autostartState, setAutostart, wasOpenedAtLogin } from './autostart'
+import { AUTOSTART_ARG, isAutostartLaunch, isLoginLaunch, shouldStartHidden } from '../shared/autostart'
 import { trayIconPath, trayMenuTemplate, WindowCloseController } from './system-tray'
 import { applicationMenu } from './application-menu'
 import { createSidebarWindow, hasSidebarWindowMaterial } from './sidebar-window-material'
@@ -82,9 +82,13 @@ const PRELOAD = join(__dirname, '../preload/index.js')
 
 let tray: Tray | null = null
 let appQuitting = false
-// Signed in: warm the whole app in the tray, so the first click on Curia only has to show it.
-const autostartLaunch = isAutostartLaunch(process.argv)
+// Signed in: warm the whole app out of sight, so the first click on Curia only has to show it.
+// Windows carries --autostart; a macOS login item carries no arguments and is recognized in whenReady.
+let autostartLaunch = isAutostartLaunch(process.argv)
 let mainWindowInitialized = false
+let mainWindowReady = false
+// Only the window created at launch can start hidden; one the user opens later always shows.
+let launchWindowPending = true
 // A second launch during an autostart start asks for the window even before it is ready to show.
 let revealWhenReady = false
 const traySupported = supportsSystemTray(process.platform)
@@ -273,6 +277,8 @@ const TRAFFIC_LIGHTS = { x: 20, y: 19 }
 const COMPACT_TRAFFIC_LIGHTS = { x: 20, y: 13 }
 
 function createWindow(): void {
+  const launchWindow = launchWindowPending
+  launchWindowPending = false
   // On macOS the sidebar and pane headers take the title bar's place; the renderer
   // mirrors this check (desktop-bridge applyTitleBar) to lay out around the lights.
   const insetTitleBar = process.platform === 'darwin'
@@ -294,6 +300,7 @@ function createWindow(): void {
     webPreferences: appWindowWebPreferences(PRELOAD)
   }), process.platform, release())
   mainWindow = win
+  mainWindowReady = false
   mainRendererReady = false
   // DWM composes the acrylic accent behind the transparent custom-caption surface. Applying it
   // as soon as the HWND exists (and again before the first show) keeps startup free of a flash.
@@ -356,8 +363,10 @@ function createWindow(): void {
     if (hasSidebarWindowMaterial(win)) {
       applyNativeWindowGlass(win, { onError: (error) => console.warn('[antumi] native window glass unavailable', error) })
     }
-    // A login launch warms the app in the tray; the tray icon or a second launch shows this window.
-    if (autostartLaunch && isTrayActive() && !revealWhenReady) return
+    mainWindowReady = true
+    // A login launch warms the app out of sight; on Windows and Linux the tray icon shows this
+    // window, on macOS the Dock or a second launch does.
+    if (launchWindow && shouldStartHidden(process.platform, autostartLaunch, isTrayActive(), revealWhenReady)) return
     revealWhenReady = false
     win.show()
   })
@@ -390,7 +399,7 @@ function createWindow(): void {
   // The card is the window's: it goes with it, so a closed window leaves nothing on screen.
   win.once('closed', () => {
     closeController.cancelPrompt()
-    if (mainWindow === win) { mainRendererReady = false; mainWindow = null }
+    if (mainWindow === win) { mainWindowReady = false; mainRendererReady = false; mainWindow = null }
     requestPopup.destroy()
   })
   loadRenderer(win)
@@ -1109,6 +1118,25 @@ app.on('second-instance', () => {
   if (mainWindowInitialized) revealMainWindow()
 })
 
+// macOS has no tray: a Dock click or reopening the app brings back the window a login launch left
+// hidden, and creates one when it was closed. Before the window is ready, ask for it on ready.
+app.on('activate', () => {
+  if (appQuitting) return
+  if (!mainWindowInitialized) {
+    revealWhenReady = true
+    return
+  }
+  if (!mainWindow) {
+    createWindow()
+    return
+  }
+  if (!mainWindowReady) {
+    revealWhenReady = true
+    return
+  }
+  revealMainWindow()
+})
+
 void app.whenReady().then(async () => {
   if (!primary) return
   protocol.handle(PREVIEW_SCHEME, servePreview)
@@ -1131,6 +1159,8 @@ void app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(applicationMenu(uiLocale, process.platform, app.getName())))
   closeBehavior = await readCloseBehavior(closeBehaviorFile)
   if (appQuitting) return
+  // A macOS login item starts the app without --autostart; ask the login item service once ready.
+  autostartLaunch = isLoginLaunch(process.platform, process.argv, wasOpenedAtLogin())
   createSystemTray()
   mainWindowInitialized = true
   createWindow()
@@ -1156,11 +1186,6 @@ void app.whenReady().then(async () => {
     () => void backend.replaceOldDaemon().catch((error: unknown) => console.error('[antumi] the old daemon was not replaced', error)),
     OLD_DAEMON_CHECK_MS
   ).unref()
-  app.on('activate', () => {
-    if (!mainWindow) {
-      createWindow()
-    }
-  })
 })
 
 // The tabs go with the app, and the host file with them, so core sees the browser as closed
