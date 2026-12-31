@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 978 modified, 513 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 980 modified, 522 added, 218 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (978)
+## Modified for Curia — M (980)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -520,6 +520,8 @@ M packages/desktop/src/renderer/src/chat-state.test.ts
 M packages/desktop/src/renderer/src/chat-state.ts
 M packages/desktop/src/renderer/src/chat-tools.test.ts
 M packages/desktop/src/renderer/src/chat-tools.ts
+M packages/desktop/src/renderer/src/chat-watch.test.ts
+M packages/desktop/src/renderer/src/chat-watch.ts
 M packages/desktop/src/renderer/src/code-font.ts
 M packages/desktop/src/renderer/src/code-run.ts
 M packages/desktop/src/renderer/src/components/AccountPicker.tsx
@@ -993,7 +995,7 @@ M scripts/verify-source-plugin.ts
 M templates/source-plugin/README.md
 ```
 
-## Added for Curia — A (513)
+## Added for Curia — A (522)
 
 ```text
 A .github/workflows/android-candidate.yml
@@ -1052,6 +1054,7 @@ A packages/desktop/src/main/app-quit.test.ts
 A packages/desktop/src/main/app-quit.ts
 A packages/desktop/src/main/app-window-options.test.ts
 A packages/desktop/src/main/app-window-options.ts
+A packages/desktop/src/main/autostart.test.ts
 A packages/desktop/src/main/autostart.ts
 A packages/desktop/src/main/backend.test.ts
 A packages/desktop/src/main/browser/browser-shutdown.test.ts
@@ -1338,6 +1341,7 @@ A packages/desktop/src/renderer/src/components/agents-account-settings.css
 A packages/desktop/src/renderer/src/components/AutostartSettings.tsx
 A packages/desktop/src/renderer/src/components/browser-start-page.css
 A packages/desktop/src/renderer/src/components/BrowserHistory.test.ts
+A packages/desktop/src/renderer/src/components/BrowserPanel.test.ts
 A packages/desktop/src/renderer/src/components/BrowserStartPage.test.ts
 A packages/desktop/src/renderer/src/components/BrowserStartPage.tsx
 A packages/desktop/src/renderer/src/components/chat-history-panels.css
@@ -1368,6 +1372,7 @@ A packages/desktop/src/renderer/src/components/DiscussionModels.tsx
 A packages/desktop/src/renderer/src/components/DiscussionPermissionPicker.tsx
 A packages/desktop/src/renderer/src/components/document-preview.css
 A packages/desktop/src/renderer/src/components/DocumentPreview.tsx
+A packages/desktop/src/renderer/src/components/FilesPanel.test.ts
 A packages/desktop/src/renderer/src/components/GitPanel.test.ts
 A packages/desktop/src/renderer/src/components/history-consent.css
 A packages/desktop/src/renderer/src/components/HistoryConsent.tsx
@@ -1382,11 +1387,13 @@ A packages/desktop/src/renderer/src/components/management-workspace.css
 A packages/desktop/src/renderer/src/components/message-motion.css
 A packages/desktop/src/renderer/src/components/mobile-settings.css
 A packages/desktop/src/renderer/src/components/ModelBrandIcon.tsx
+A packages/desktop/src/renderer/src/components/OpenWithButton.test.ts
 A packages/desktop/src/renderer/src/components/primary-controls.css
 A packages/desktop/src/renderer/src/components/project-config-dialog.css
 A packages/desktop/src/renderer/src/components/project-picker-summary.css
 A packages/desktop/src/renderer/src/components/provider-settings.css
 A packages/desktop/src/renderer/src/components/ResumableSessions.test.ts
+A packages/desktop/src/renderer/src/components/SearchPalette.test.ts
 A packages/desktop/src/renderer/src/components/secondary-project-dialogs.css
 A packages/desktop/src/renderer/src/components/session-bell-settings.css
 A packages/desktop/src/renderer/src/components/SessionBellSettings.tsx
@@ -1402,8 +1409,11 @@ A packages/desktop/src/renderer/src/components/squad-editor.css
 A packages/desktop/src/renderer/src/components/task-secondary.css
 A packages/desktop/src/renderer/src/components/task-setup.css
 A packages/desktop/src/renderer/src/components/task-workspace.css
+A packages/desktop/src/renderer/src/components/TaskBoard.test.ts
+A packages/desktop/src/renderer/src/components/TaskChat.test.ts
 A packages/desktop/src/renderer/src/components/team-avatar-run.css
 A packages/desktop/src/renderer/src/components/terminal-commands-menu.css
+A packages/desktop/src/renderer/src/components/TerminalPanel.test.ts
 A packages/desktop/src/renderer/src/components/turn-deliverables.css
 A packages/desktop/src/renderer/src/components/TurnDeliverables.tsx
 A packages/desktop/src/renderer/src/components/utility-panel-dock-motion.css
@@ -1500,6 +1510,7 @@ A packages/protocol/src/node/web-port.test.ts
 A packages/protocol/src/node/web-port.ts
 A packages/protocol/src/session-stats.ts
 A packages/protocol/src/tool-calls.test.ts
+A scripts/boot-early.test.mjs
 A scripts/check-modifications.mjs
 A scripts/check-modifications.test.mjs
 A scripts/check-release-privacy.mjs
