@@ -13,6 +13,7 @@ import { MAX_FEEDBACK, actionsJob, checksPrompt, chosenFeedback, reviewsPrompt }
 import type { PullRequestStore } from './pull-request-store'
 import { Rejection } from './rejection'
 import type { TaskService } from './task-service'
+import { projectHead } from './workspace'
 
 const execFileAsync = promisify(execFile)
 // Asking the remote what branches it has can hang on a credential prompt or a dead network.
@@ -76,13 +77,41 @@ export function baseOfStart(start: TaskRepo['start'], remote = 'origin'): string
 }
 
 async function remoteHasBranch(dir: string, remote: string, branch: string): Promise<boolean> {
+  let stdout: string
+  try {
+    ({ stdout } = await execFileAsync('git', ['-C', dir, 'ls-remote', '--heads', '--', remote, `refs/heads/${branch}`], {
+      timeout: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+    }))
+  } catch {
+    // Not knowing the remote's branches is not the same as the branch being absent: a base chosen
+    // because a lookup failed would open the pull request against the wrong branch.
+    throw new Rejection('pull-request-branches-failed', '无法读取 origin 的分支，请重试。')
+  }
+  return stdout.trim().length > 0
+}
+
+// Whether the branch's upstream branch is known to be gone from its remote. A tracking ref that was
+// pruned, or a remote that says the branch is absent, means the branch must be pushed again; a
+// remote that cannot be asked is treated the same way, so commits are never taken as up to date
+// because nobody could tell.
+async function upstreamGone(dir: string, upstream: string, trackedRef?: string | null): Promise<boolean> {
+  const full = /^refs\/remotes\/([^/]+)\/(.+)$/.exec(trackedRef ?? '')
+  const slash = upstream.indexOf('/')
+  const remote = full?.[1] ?? (slash > 0 ? upstream.slice(0, slash) : null)
+  const branch = full?.[2] ?? (slash > 0 ? upstream.slice(slash + 1) : null)
+  if (!remote || !branch) return true
+  try {
+    await execFileAsync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`], { timeout: REMOTE_TIMEOUT_MS })
+  } catch {
+    return true
+  }
   try {
     const { stdout } = await execFileAsync('git', ['-C', dir, 'ls-remote', '--heads', '--', remote, `refs/heads/${branch}`], {
       timeout: REMOTE_TIMEOUT_MS, maxBuffer: 64 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
     })
-    return stdout.trim().length > 0
+    return stdout.trim().length === 0
   } catch {
-    return false
+    return true
   }
 }
 
@@ -95,6 +124,9 @@ export class PullRequestService {
   private readonly chat: PullRequestChat | null
   private readonly accepting: PullRequestAccepting | null
   private readonly refreshing = new Map<string, Promise<PullRequestLink>>()
+  // Bumped whenever a link for a task's repo is cut loose or replaced, so a lookup or fetch that
+  // started before cannot write its stale answer back over what is there now.
+  private readonly generations = new Map<string, number>()
   private readonly watchers = new Map<string, Set<Watcher>>()
   private readonly cadence = new Map<string, Cadence>()
   private readonly discovered = new Map<string, number>()
@@ -216,9 +248,9 @@ export class PullRequestService {
   }
 
   // Whether each repo the task writes to can have a pull request opened, and the one it has.
-  async check(taskId: string, repoPath?: string): Promise<PullRequestEligibility[]> {
+  async check(taskId: string, repoPath?: string, baseOverride?: string): Promise<PullRequestEligibility[]> {
     const task = this.tasks.get(taskId)
-    return Promise.all(this.writableRepos(task, repoPath).map((repo) => this.checkRepo(task, repo)))
+    return Promise.all(this.writableRepos(task, repoPath).map((repo) => this.checkRepo(task, repo, baseOverride)))
   }
 
   // Ask origin directly: tracking refs may omit new branches or still hold deleted ones.
@@ -271,6 +303,7 @@ export class PullRequestService {
       throw this.rejection(error)
     }
     // A closed pull request the branch had before is left behind, never to be picked up again.
+    this.invalidate(task.id, repo.path)
     if (this.store.get(task.id, repo.path)) this.store.unlink(task.id, repo.path)
     return this.keep({ taskId: task.id, repoPath: repo.path, repo: eligibility.repo, number: pull.number, url: pull.url, headBranch: pull.headRef, base: pull.base, status: statusOf(pull, EMPTY_PARTS), problem: null, fetchedAt: this.now(), refreshing: false })
   }
@@ -288,14 +321,26 @@ export class PullRequestService {
     const existing = eligibility.existing
     if (eligibility.blocker !== 'existing-pr' || !existing) throw new Rejection('pull-request-not-found', '任务在这个项目里没有 PR。')
     if (eligibility.headBranch !== existing.headBranch) throw new Rejection('git-branch-changed', `当前分支是 ${eligibility.headBranch ?? '（无）'}，不是 PR #${existing.number} 的 ${existing.headBranch}。`)
-    if (!eligibility.needsPush) return existing
-    const fresh = await this.refreshLink(existing, true)
+    // Ask the host before deciding there is nothing to push: one merged or closed since the last
+    // poll must not be returned as if it still took commits.
+    const current = this.store.get(task.id, repo.path)
+    if (!current || current.number !== existing.number) throw new Rejection('pull-request-not-found', '任务在这个项目里没有 PR。')
+    const fresh = await this.refreshLink(current, true)
+    if (fresh.number !== current.number) throw new Rejection('pull-request-not-found', '任务在这个项目里没有 PR。')
+    if (this.store.get(task.id, repo.path)?.number !== current.number) throw new Rejection('pull-request-not-found', '任务在这个项目里没有 PR。')
     if (fresh.problem || !fresh.status) throw new Rejection('pull-request-status-unknown', `读不到 PR #${existing.number} 现在的状态，稍后再推送：${fresh.problem?.message ?? '还没有读到'}`)
     const state = fresh.status.state
+    // A merged pull request with nothing committed since it has nothing to push and no commits for
+    // a new one, even when its remote branch was deleted after the merge; it stays what it is.
+    if (state === 'merged') {
+      const head = repo.worktreePath ? await gitOrNull(repo.worktreePath, ['rev-parse', 'HEAD']) : null
+      if (head !== null && head === fresh.status.headSha) return fresh
+    }
     if (state !== 'open') {
       if (!opening) throw new Rejection(state === 'merged' ? 'pull-request-merged' : 'pull-request-not-open', `PR #${existing.number} 已经${state === 'merged' ? '合并' : '关闭'}，新的提交需要另开 PR。`)
       return this.openAfter(task, repo, fresh, opening, verify)
     }
+    if (!eligibility.needsPush) return fresh
     await verify?.()
     await this.git.execute({ kind: 'task', id: task.id, project: repo.path }, { kind: 'push', from: existing.headBranch })
     return this.refreshLink(fresh, true)
@@ -314,6 +359,7 @@ export class PullRequestService {
       await verify?.()
       const pull = await this.client.createPull(gone.repo, { title: opening.title, body: opening.body, head: gone.headBranch, base: gone.base, draft: opening.draft })
       // The merged one is kept out of the task's way, as one the user cut loose is.
+      this.invalidate(task.id, repo.path)
       this.store.unlink(task.id, repo.path)
       return this.keep({ taskId: task.id, repoPath: repo.path, repo: gone.repo, number: pull.number, url: pull.url, headBranch: pull.headRef, base: pull.base, status: statusOf(pull, EMPTY_PARTS), problem: null, fetchedAt: this.now(), refreshing: false })
     } catch (error) {
@@ -327,7 +373,10 @@ export class PullRequestService {
   async refresh(taskId: string, repoPath?: string, force = false): Promise<PullRequestLink[]> {
     const task = this.tasks.get(taskId)
     const links = this.store.list(task.id).filter((link) => !repoPath || link.repoPath === repoPath)
-    const fresh = await Promise.all(links.map((link) => this.refreshLink(link, force)))
+    // A link cut loose or replaced while asking is dropped (or given as the one there now), never
+    // handed back to a client as if it were still the task's.
+    const fresh = (await Promise.all(links.map((link) => this.refreshLink(link, force))))
+      .filter((link) => this.store.get(link.taskId, link.repoPath)?.number === link.number)
     // Asked for by the user, as after a push: what they wait on (checks rerunning) is about to
     // change, so a pull request they look at is followed closely again rather than at the pace
     // it had slowed to.
@@ -356,6 +405,8 @@ export class PullRequestService {
 
   unlink(taskId: string, repoPath: string): void {
     const task = this.tasks.get(taskId)
+    // Anything already asking the host about the old link must not put it back.
+    this.invalidate(task.id, repoPath)
     this.store.unlink(task.id, repoPath)
     this.cadence.delete(`${task.id}\0${repoPath}`)
     this.changed(task.id, this.store.list(task.id))
@@ -364,6 +415,20 @@ export class PullRequestService {
 
   private keyOf(link: Pick<PullRequestLink, 'taskId' | 'repoPath'>): string {
     return `${link.taskId}\0${link.repoPath}`
+  }
+
+  private generationOf(taskId: string, repoPath: string): number {
+    return this.generations.get(`${taskId}\0${repoPath}`) ?? 0
+  }
+
+  private invalidate(taskId: string, repoPath: string): void {
+    const key = `${taskId}\0${repoPath}`
+    this.generations.set(key, (this.generations.get(key) ?? 0) + 1)
+  }
+
+  // Whether the link a request started from is still the one the task has, untouched since.
+  private isCurrent(link: PullRequestLink, generation: number): boolean {
+    return this.generationOf(link.taskId, link.repoPath) === generation && this.store.get(link.taskId, link.repoPath)?.number === link.number
   }
 
   // Sets the timer for the next pull request due, if any is still open; none due means none open.
@@ -433,7 +498,12 @@ export class PullRequestService {
     const status = await this.git.status({ kind: 'task', id: task.id, project: repo.path })
     result.headBranch = status.branch
     if (!result.headBranch) return blocked('detached-head')
-    result.needsPush = !status.upstream || status.ahead > 0
+    // An upstream whose remote branch was deleted (and pruned) leaves ahead at 0 while every
+    // commit the branch holds may still be unpushed.
+    const local = status.branches.find((entry) => entry.ref === `refs/heads/${status.branch}`)
+    const head = await projectHead(dir)
+    result.needsPush = !status.upstream || head.upstreamGone || status.ahead > 0
+      || await upstreamGone(dir, status.upstream, local?.upstream)
     if (!(await this.client.available())) return blocked('auth')
     let defaultBranch: string
     try {
@@ -479,15 +549,24 @@ export class PullRequestService {
   // The pull request the host has for the branch, open before merged, never closed nor one the
   // user cut loose; kept as the task's once found.
   private async lookup(taskId: string, repoPath: string, repo: PullRequestRepo, branch: string): Promise<PullRequestLink | null> {
+    const generation = this.generationOf(taskId, repoPath)
+    // A closed link the caller is looking past is not what the lookup is about to replace.
+    const before = this.store.get(taskId, repoPath)
+    const found = await this.client.pullsByHead(repo, branch)
+    // Unlinked or replaced while the host was asked: keep whatever is there now, never the answer
+    // about the branch as it was. A number cut loose meanwhile is read again, not from before.
+    const now = this.store.get(taskId, repoPath)
+    if (this.generationOf(taskId, repoPath) !== generation || now?.number !== before?.number) return now
     const suppressed = new Set(this.store.suppressed(taskId, repoPath))
-    const pulls = (await this.client.pullsByHead(repo, branch)).filter((pull) => !suppressed.has(pull.number) && pull.state !== 'closed')
+    const pulls = found.filter((pull) => !suppressed.has(pull.number) && pull.state !== 'closed')
     const pull = pulls.find((entry) => entry.state === 'open') ?? pulls[0]
     if (!pull) return null
     return this.keep({ taskId, repoPath, repo, number: pull.number, url: pull.url, headBranch: pull.headRef, base: pull.base, status: statusOf(pull, EMPTY_PARTS), problem: null, fetchedAt: null, refreshing: false })
   }
 
   private refreshLink(link: PullRequestLink, force: boolean): Promise<PullRequestLink> {
-    const key = `${link.taskId}\0${link.repoPath}`
+    // A different pull request for the same repo is a different question about the host.
+    const key = `${link.taskId}\0${link.repoPath}\0${link.number}`
     const running = this.refreshing.get(key)
     if (running) return running
     if (!force && link.fetchedAt !== null && this.now() - link.fetchedAt < MIN_REFRESH_MS) return Promise.resolve(link)
@@ -497,17 +576,25 @@ export class PullRequestService {
   }
 
   private async fetchLink(link: PullRequestLink): Promise<PullRequestLink> {
+    const generation = this.generationOf(link.taskId, link.repoPath)
+    if (!this.isCurrent(link, generation)) return this.store.get(link.taskId, link.repoPath) ?? { ...link, refreshing: false }
     this.keep({ ...link, refreshing: true })
     try {
       const pull = await this.client.pull(link.repo, link.number)
       const [checks, reviews, comments] = await Promise.all([
         this.client.checks(link.repo, pull.headSha), this.client.reviews(link.repo, link.number), this.client.comments(link.repo, link.number)
       ])
-      const fresh = this.keep({ ...link, headBranch: pull.headRef, base: pull.base, url: pull.url, status: statusOf(pull, { checks, reviews, comments }), problem: null, fetchedAt: this.now(), refreshing: false })
+      const next = { ...link, headBranch: pull.headRef, base: pull.base, url: pull.url, status: statusOf(pull, { checks, reviews, comments }), problem: null, fetchedAt: this.now(), refreshing: false }
+      // Cut loose, or replaced by another one, while the host was asked: the answer is about a
+      // pull request the task no longer has, so it is dropped, not written back.
+      if (!this.isCurrent(link, generation)) return this.store.get(link.taskId, link.repoPath) ?? { ...link, refreshing: false }
+      const fresh = this.keep(next)
       if (pull.state === 'merged' && link.status?.state !== 'merged') this.acceptIfMerged(link.taskId)
       return fresh
     } catch (error) {
-      return this.keep({ ...link, problem: pullRequestProblem(error), refreshing: false })
+      const failed = { ...link, problem: pullRequestProblem(error), refreshing: false }
+      if (!this.isCurrent(link, generation)) return this.store.get(link.taskId, link.repoPath) ?? { ...link, refreshing: false }
+      return this.keep(failed)
     }
   }
 

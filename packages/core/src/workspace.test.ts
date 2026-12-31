@@ -62,7 +62,24 @@ describe('projectHead', () => {
     git(dir, 'commit', '-q', '--allow-empty', '-m', 'local')
     writeFileSync(path.join(dir, 'a.txt'), 'changed')
     writeFileSync(path.join(dir, 'new.txt'), 'new')
-    expect(await projectHead(dir)).toEqual({ branch: 'main', detached: false, upstream: 'origin/main', ahead: 1, behind: 0, changes: 2 })
+    expect(await projectHead(dir)).toEqual({ branch: 'main', detached: false, upstream: 'origin/main', upstreamGone: false, ahead: 1, behind: 0, changes: 2 })
+  })
+
+  it('tells an upstream whose branch was deleted and pruned from one that is still there', async () => {
+    const remote = tempDir()
+    git(remote, 'init', '-q', '--bare', '-b', 'main')
+    const dir = tempDir()
+    git(dir, 'init', '-q', '-b', 'main')
+    writeFileSync(path.join(dir, 'a.txt'), 'a')
+    git(dir, 'add', 'a.txt')
+    git(dir, 'commit', '-q', '-m', 'a')
+    git(dir, 'remote', 'add', 'origin', remote)
+    git(dir, 'checkout', '-q', '-b', 'feature')
+    git(dir, 'push', '-q', '-u', 'origin', 'feature')
+    expect(await projectHead(dir)).toMatchObject({ branch: 'feature', upstream: 'origin/feature', upstreamGone: false, ahead: 0, behind: 0 })
+    git(remote, 'branch', '-D', 'feature')
+    git(dir, 'fetch', '-q', '--prune')
+    expect(await projectHead(dir)).toEqual({ branch: 'feature', detached: false, upstream: 'origin/feature', upstreamGone: true, ahead: 0, behind: 0, changes: 0 })
   })
 
   it('has no branch outside a git repo', async () => {

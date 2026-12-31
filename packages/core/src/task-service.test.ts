@@ -754,7 +754,7 @@ describe('TaskService', () => {
     const running = await service.start(task.id)
     writeFileSync(path.join(running.repos[0]!.worktreePath!, 'theme.css'), '')
     expect(await service.branches(task.id)).toEqual([
-      { path: repo, branch: running.repos[0]!.branch, detached: false, upstream: null, ahead: 0, behind: 0, changes: 1 }
+      { path: repo, branch: running.repos[0]!.branch, detached: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0, changes: 1 }
     ])
   })
 

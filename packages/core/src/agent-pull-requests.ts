@@ -34,14 +34,19 @@ export class AgentPullRequests {
     const owner = this.owner(conversationId)
     if (!owner.taskId) throw new Rejection('pull-request-not-task', '这条会话不是任务，没有可开 PR 的分支。')
     if (owner.readOnly) throw new Rejection('read-only-workspace', '只读的会话不能开 PR。')
-    const [eligibility] = await this.pullRequests.check(owner.taskId, fields.repoPath)
+    // The base the agent named is checked against the remote before the user is asked or anything
+    // is opened, not only again when creating: a missing one must not reach the confirmation.
+    const [eligibility] = await this.pullRequests.check(owner.taskId, fields.repoPath, fields.base)
     if (!eligibility) throw new Rejection('repo-not-found', '任务没有这个项目。')
     if (eligibility.blocker === 'existing-pr') {
       if (eligibility.existing) return { outcome: 'created', link: eligibility.existing }
       throw new Rejection('pull-request-existing-pr', '这个分支已经有 PR。')
     }
+    if (eligibility.blocker === 'base-missing' && fields.base) throw new Rejection('pull-request-base-missing', `PR 的目标分支 ${fields.base} 不在 origin 上。`)
     if (eligibility.blocker && eligibility.blocker !== 'base-missing') throw new Rejection(`pull-request-${eligibility.blocker}`, BLOCKED[eligibility.blocker])
-    const base = fields.base ?? (eligibility.blocker === 'base-missing' ? eligibility.baseFallback : eligibility.base) ?? ''
+    // An explicit base was just checked and is the one to use; without one, a start branch missing on
+    // the remote falls back to the default branch the check offered, and the confirmation says so.
+    const base = eligibility.blocker === 'base-missing' ? eligibility.baseFallback ?? '' : fields.base ?? eligibility.base ?? ''
     const headBranch = eligibility.headBranch ?? ''
     // The same request again, after the user said yes, is the one they said yes to.
     const key = `${eligibility.repoPath}\0${base}\0${fields.title}`

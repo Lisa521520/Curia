@@ -137,12 +137,15 @@ export type ProjectStatus = {
   branch: string | null
   detached: boolean
   upstream: string | null
+  // An upstream is configured, but its remote-tracking branch is gone: deleted on the remote and
+  // pruned, so git status counts no commits against it.
+  upstreamGone: boolean
   ahead: number
   behind: number
   changes: number
 }
 
-const NOT_A_REPO: ProjectStatus = { branch: null, detached: false, upstream: null, ahead: 0, behind: 0, changes: 0 }
+const NOT_A_REPO: ProjectStatus = { branch: null, detached: false, upstream: null, upstreamGone: false, ahead: 0, behind: 0, changes: 0 }
 
 // One status call gives the branch, its upstream and the uncommitted count. --no-optional-locks
 // keeps it off index.lock, which the agent's own git commands in the same folder would trip on.
@@ -158,10 +161,13 @@ export async function projectHead(dir: string): Promise<ProjectStatus> {
   const head = header('head')
   const detached = head === '(detached)'
   const counts = header('ab')?.match(/^\+(\d+) -(\d+)$/)
+  const upstream = header('upstream')
   return {
     branch: detached ? header('oid')?.slice(0, 7) ?? null : head,
     detached,
-    upstream: header('upstream'),
+    upstream,
+    // `counts` is undefined when the header is absent (`null?.match`).
+    upstreamGone: upstream !== null && !counts,
     ahead: Number(counts?.[1] ?? 0),
     behind: Number(counts?.[2] ?? 0),
     changes: lines.filter((line) => !line.startsWith('#')).length

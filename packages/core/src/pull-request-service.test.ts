@@ -13,6 +13,15 @@ import { TaskStore } from './task-store'
 
 const git = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 const SHA = 'a'.repeat(40)
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+// A host that has nothing to say about checks, reviews or comments.
+const emptyReply = (call: Call): Response => call.path.includes('/check-runs')
+  ? Response.json({ check_runs: [] })
+  : call.path.includes('/status') ? Response.json({ statuses: [] }) : Response.json([])
 const pull = (overrides: Record<string, unknown> = {}) => ({
   number: 7, html_url: 'https://github.com/flyhero/antumi/pull/7', state: 'open', draft: true, title: 'Add PRs',
   head: { sha: SHA, ref: 'antumi/abc', repo: { owner: { login: 'flyhero' } } }, base: { ref: 'main' },
@@ -33,13 +42,14 @@ describe('PullRequestService', () => {
   let store: PullRequestStore
   let task: Task
   let calls: Call[]
-  let reply: (call: Call) => Response
+  let reply: (call: Call) => Response | Promise<Response>
   const changed = vi.fn<(taskId: string, links: PullRequestLink[]) => void>()
   let service: PullRequestService
   let now: number
 
   const commit = (dir: string, name: string, message = name) => { writeFileSync(path.join(dir, name), `${name}\n`); git(dir, 'add', '--', name); git(dir, 'commit', '-q', '-m', message); return git(dir, 'rev-parse', 'HEAD') }
   const setTask = (overrides: Partial<Task> = {}) => { task = Task.parse({ ...task, ...overrides }) }
+  const link7 = (): PullRequestLink => ({ taskId: task.id, repoPath: repo, repo: { host: 'github', owner: 'flyhero', name: 'antumi' }, number: 7, url: 'https://github.com/flyhero/antumi/pull/7', headBranch: 'antumi/abc', base: 'main', status: null, problem: null, fetchedAt: null, refreshing: false })
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'antumi-pull-requests-')))
@@ -222,9 +232,9 @@ describe('PullRequestService', () => {
 
   // GitHub as the push sees it: #9 in the given state (or failing to answer), and a new pull request
   // opened as #10.
-  const host = (state: 'open' | 'merged' | 'closed' | 'down') => (call: Call) => {
+  const host = (state: 'open' | 'merged' | 'closed' | 'down', headSha = SHA) => (call: Call) => {
     if (call.method === 'POST') return Response.json(pull({ number: call.path.endsWith('/pulls') && calls.filter((each) => each.method === 'POST').length > 1 ? 10 : 9, html_url: 'https://github.com/flyhero/antumi/pull/9' }))
-    if (call.path.endsWith('/pulls/9')) return state === 'down' ? new Response('{}', { status: 502 }) : Response.json(pull({ number: 9, state: state === 'merged' ? 'closed' : state, merged_at: state === 'merged' ? '2026-11-08T10:00:00Z' : null }))
+    if (call.path.endsWith('/pulls/9')) return state === 'down' ? new Response('{}', { status: 502 }) : Response.json(pull({ number: 9, state: state === 'merged' ? 'closed' : state, head: { sha: headSha, ref: 'antumi/abc', repo: { owner: { login: 'flyhero' } } }, merged_at: state === 'merged' ? '2026-11-08T10:00:00Z' : null }))
     if (call.path.includes('/check-runs')) return Response.json({ check_runs: [] })
     if (call.path.includes('/status')) return Response.json({ statuses: [] })
     return Response.json([])
@@ -355,6 +365,133 @@ describe('PullRequestService', () => {
     reply = (call) => Response.json(call.path.endsWith('/pulls/7') ? pull() : call.path.includes('/check-runs') ? { check_runs: [] } : call.path.includes('/status') ? { statuses: [] } : [])
     await Promise.all([service.refresh(task.id, undefined, true), service.refresh(task.id, undefined, true)])
     expect(calls.filter((call) => call.path.endsWith('/pulls/7'))).toHaveLength(1)
+  })
+
+  it('drops a refresh that lands after the pull request was cut loose', async () => {
+    store.put(link7())
+    const gate = deferred<Response>()
+    reply = (call) => call.path.endsWith('/pulls/7') ? gate.promise : emptyReply(call)
+    const pending = service.refresh(task.id, undefined, true)
+    await vi.waitFor(() => expect(calls.filter((call) => call.path.endsWith('/pulls/7'))).toHaveLength(1))
+    service.unlink(task.id, repo)
+    expect(store.get(task.id, repo)).toBeNull()
+    gate.resolve(Response.json(pull()))
+    expect(await pending).toEqual([])
+    expect(store.get(task.id, repo)).toBeNull()
+    expect(store.suppressed(task.id, repo)).toEqual([7])
+    expect(service.list(task.id)).toEqual([])
+    expect(changed).toHaveBeenLastCalledWith(task.id, [])
+  })
+
+  it('keeps a newer pull request when an older refresh lands late', async () => {
+    store.put(link7())
+    const gate = deferred<Response>()
+    reply = (call) => call.path.endsWith('/pulls/7') ? gate.promise : emptyReply(call)
+    const pending = service.refresh(task.id, undefined, true)
+    await vi.waitFor(() => expect(calls.filter((call) => call.path.endsWith('/pulls/7'))).toHaveLength(1))
+    service.unlink(task.id, repo)
+    reply = (call) => {
+      if (call.path.endsWith('/pulls/7')) return gate.promise
+      if (call.method === 'POST') return Response.json(pull({ number: 9, html_url: 'https://github.com/flyhero/antumi/pull/9' }))
+      return emptyReply(call)
+    }
+    const opened = await service.create({ taskId: task.id, repoPath: repo, base: 'main', title: 'Add PRs', body: '', draft: false, from: 'antumi/abc' })
+    expect(opened.number).toBe(9)
+    gate.resolve(Response.json(pull()))
+    await pending
+    expect(store.get(task.id, repo)?.number).toBe(9)
+    expect(store.suppressed(task.id, repo)).toEqual([7])
+  })
+
+  it('asks the host about a newer pull request instead of reusing the refresh of an older one', async () => {
+    store.put(link7())
+    const gate = deferred<Response>()
+    reply = (call) => call.path.endsWith('/pulls/7') ? gate.promise : emptyReply(call)
+    const first = service.refresh(task.id, undefined, true)
+    await vi.waitFor(() => expect(calls.filter((call) => call.path.endsWith('/pulls/7'))).toHaveLength(1))
+    service.unlink(task.id, repo)
+    store.put({ ...link7(), number: 9, url: 'https://github.com/flyhero/antumi/pull/9' })
+    reply = (call) => {
+      if (call.path.endsWith('/pulls/9')) return Response.json(pull({ number: 9, html_url: 'https://github.com/flyhero/antumi/pull/9' }))
+      if (call.path.endsWith('/pulls/7')) return gate.promise
+      return emptyReply(call)
+    }
+    const [nine] = await service.refresh(task.id, undefined, true)
+    expect(nine).toMatchObject({ number: 9, fetchedAt: now })
+    expect(calls.filter((call) => call.path.endsWith('/pulls/9'))).toHaveLength(1)
+    gate.resolve(Response.json(pull()))
+    await first
+    expect(store.get(task.id, repo)?.number).toBe(9)
+  })
+
+  it('does not attach a pull request found while the task was cut loose', async () => {
+    const gate = deferred<Response>()
+    reply = (call) => call.path.startsWith('/repos/flyhero/antumi/pulls?') ? gate.promise : emptyReply(call)
+    const checking = service.check(task.id)
+    await vi.waitFor(() => expect(calls.filter((call) => call.path.startsWith('/repos/flyhero/antumi/pulls?'))).toHaveLength(1))
+    service.unlink(task.id, repo)
+    gate.resolve(Response.json([pull({ number: 11 })]))
+    const [result] = await checking
+    expect(store.get(task.id, repo)).toBeNull()
+    expect(result).toMatchObject({ blocker: null, existing: null })
+  })
+
+  it('asks the host before taking a pull request with nothing new as it is', async () => {
+    reply = host('open')
+    await service.create({ taskId: task.id, repoPath: repo, base: 'main', title: 'Add PRs', body: '', draft: false, from: 'antumi/abc' })
+    // The store still says open and the branch has nothing new; GitHub has merged it.
+    reply = host('merged', git(worktree, 'rev-parse', 'HEAD'))
+    const seen = await service.push(task.id, repo)
+    expect(seen).toMatchObject({ number: 9, status: expect.objectContaining({ state: 'merged' }) })
+    expect(calls.filter((call) => call.path.endsWith('/pulls/9')).length).toBeGreaterThan(0)
+    expect(git(worktree, 'rev-parse', 'HEAD')).toBe(seen.status?.headSha)
+  })
+
+  it('opens a new pull request past a closed one even when the branch has nothing new', async () => {
+    reply = host('open')
+    await service.create({ taskId: task.id, repoPath: repo, base: 'main', title: 'Add PRs', body: '', draft: false, from: 'antumi/abc' })
+    reply = host('closed')
+    const link = await service.push(task.id, repo, { opening })
+    expect(link.number).toBe(10)
+    expect(store.get(task.id, repo)?.number).toBe(10)
+    expect(store.suppressed(task.id, repo)).toEqual([9])
+  })
+
+  it('needs a push when the upstream branch is gone from the remote, and pushes before opening', async () => {
+    git(worktree, 'push', '-q', '-u', 'origin', 'antumi/abc')
+    expect((await service.check(task.id))[0]?.needsPush).toBe(false)
+    commit(worktree, 'fix.txt', 'fix')
+    git(remote, 'branch', '-D', 'antumi/abc')
+    // Deleted on the remote but not pruned yet: the tracking ref alone would say it is there.
+    expect((await service.check(task.id))[0]?.needsPush).toBe(true)
+    git(worktree, 'fetch', '-q', '--prune')
+    expect((await service.check(task.id))[0]).toMatchObject({ needsPush: true, blocker: null, base: 'main', headBranch: 'antumi/abc' })
+    let pushedBeforePost = false
+    reply = (call) => {
+      if (call.method === 'POST') {
+        pushedBeforePost = git(remote, 'rev-parse', 'refs/heads/antumi/abc') === git(worktree, 'rev-parse', 'HEAD')
+        return Response.json(pull({ number: 9 }))
+      }
+      return emptyReply(call)
+    }
+    const link = await service.create({ taskId: task.id, repoPath: repo, base: 'main', title: 'Add PRs', body: 'Why.', draft: false, from: 'antumi/abc' })
+    expect(link.number).toBe(9)
+    expect(pushedBeforePost).toBe(true)
+    expect(git(remote, 'rev-parse', 'refs/heads/antumi/abc')).toBe(git(worktree, 'rev-parse', 'HEAD'))
+  })
+
+  it('reports a failed remote base lookup instead of falling back to the default branch', async () => {
+    setTask({ repos: [{ ...task.repos[0]!, start: { ref: 'antumi/dep', commit: task.repos[0]!.start!.commit, note: null, at: 0 } }] })
+    git(repo, 'config', '--unset', `url.${remote}.insteadOf`)
+    git(repo, 'config', `url.${path.join(root, 'missing.git')}.insteadOf`, 'git@github.com:flyhero/antumi.git')
+    await expect(service.check(task.id)).rejects.toMatchObject({ reason: 'pull-request-branches-failed' })
+  })
+
+  it('checks a base named for the pull request, with the same fallback when it is missing', async () => {
+    expect((await service.check(task.id, repo, 'antumi/dep'))[0]).toMatchObject({ blocker: 'base-missing', base: 'antumi/dep', baseFallback: 'main' })
+    git(repo, 'branch', '-q', 'antumi/dep', 'main')
+    git(repo, 'push', '-q', 'origin', 'antumi/dep')
+    expect((await service.check(task.id, repo, 'antumi/dep'))[0]).toMatchObject({ blocker: null, base: 'antumi/dep', baseFallback: null })
   })
 })
 

@@ -36,10 +36,19 @@ describe('deliverSourceFix', () => {
     expect(prs.create.mock.calls[0]?.[0]).toMatchObject({ repoPath: '/web', from: 'antumi/fix', base: 'main', body: 'Why.' })
   })
 
-  it('leaves a pull request with nothing new as it is', async () => {
+  it('lets the push decide what to do with a pull request, even when there is nothing new', async () => {
     const { prs, run } = deliver([eligible('/api', { blocker: 'existing-pr', existing: link('/api', 7), needsPush: false })])
     expect(await run()).toEqual({ urls: ['https://github.com/o/r/pull/7'], local: [] })
-    expect(prs.push).not.toHaveBeenCalled()
+    // The push asks the host: only an open one with truly no new commits is left as it is.
+    expect(prs.push).toHaveBeenCalledWith(task.id, '/api', { verify: expect.any(Function), opening: { title: task.title, body: 'Why.', draft: false } })
+    expect(prs.create).not.toHaveBeenCalled()
+  })
+
+  it('delivers the pull request the push opened for commits past a closed or merged one', async () => {
+    const { prs, run } = deliver([eligible('/api', { blocker: 'existing-pr', existing: link('/api', 7), needsPush: false })])
+    prs.push.mockResolvedValue(link('/api', 10))
+    expect(await run()).toEqual({ urls: ['https://github.com/o/r/pull/10'], local: [] })
+    expect(prs.create).not.toHaveBeenCalled()
   })
 
   it('writes nothing out where one repo cannot be delivered', async () => {

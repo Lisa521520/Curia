@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChatDecision, PullRequestEligibility, PullRequestLink } from '@antumi/protocol'
 import { AgentPullRequests } from './agent-pull-requests'
+import { Rejection } from './rejection'
 
 const link: PullRequestLink = { taskId: 'task', repoPath: '/repo', repo: { host: 'github', owner: 'o', name: 'r' }, number: 7, url: 'https://github.com/o/r/pull/7', headBranch: 'antumi/abc', base: 'main', status: null, problem: null, fetchedAt: null, refreshing: false }
 const ready: PullRequestEligibility = { repoPath: '/repo', repo: { host: 'github', owner: 'o', name: 'r' }, headBranch: 'antumi/abc', base: 'main', baseFallback: null, needsPush: true, blocker: null, existing: null }
@@ -11,9 +12,10 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 function harness(agent: 'claude' | 'codex', eligibility: PullRequestEligibility = ready) {
   let answer: ((decision: ChatDecision) => void) | null = null
   const ask = vi.fn((_id: string, _title: string, _detail: string) => new Promise<ChatDecision>((resolve) => { answer = resolve }))
+  const check = vi.fn(async (_taskId: string, _repoPath?: string, _base?: string) => [eligibility])
   const create = vi.fn(async () => link)
-  const gate = new AgentPullRequests(() => ({ agent, taskId: 'task', readOnly: false }), { check: async () => [eligibility], create }, ask, 50)
-  return { gate, ask, create, answer: (decision: ChatDecision) => answer?.(decision) }
+  const gate = new AgentPullRequests(() => ({ agent, taskId: 'task', readOnly: false }), { check, create }, ask, 50)
+  return { gate, ask, check, create, answer: (decision: ChatDecision) => answer?.(decision) }
 }
 
 describe('AgentPullRequests', () => {
@@ -21,6 +23,7 @@ describe('AgentPullRequests', () => {
     const h = harness('claude')
     expect(await h.gate.run('c1', fields)).toEqual({ outcome: 'created', link })
     expect(h.ask).not.toHaveBeenCalled()
+    expect(h.check).toHaveBeenCalledWith('task', undefined, undefined)
     expect(h.create).toHaveBeenCalledWith({ taskId: 'task', repoPath: '/repo', base: 'main', title: 'Add PRs', body: 'Why.', draft: false, from: 'antumi/abc' }, { byAgent: true })
   })
 
@@ -63,7 +66,37 @@ describe('AgentPullRequests', () => {
     await expect(dirty.gate.run('c1', fields)).rejects.toMatchObject({ reason: 'pull-request-dirty' })
     const fallback = harness('claude', { ...ready, blocker: 'base-missing', base: 'antumi/dep', baseFallback: 'main' })
     await fallback.gate.run('c1', fields)
+    expect(fallback.check).toHaveBeenCalledWith('task', undefined, undefined)
     expect(fallback.create).toHaveBeenCalledWith(expect.objectContaining({ base: 'main' }), { byAgent: true })
+  })
+
+  it('checks the base the agent named, and asks for that one only once the remote has it', async () => {
+    const h = harness('codex', { ...ready, base: 'develop' })
+    const run = h.gate.run('c1', { ...fields, base: 'develop' })
+    await tick()
+    expect(h.check).toHaveBeenCalledWith('task', undefined, 'develop')
+    expect(h.ask).toHaveBeenCalledWith('c1', 'Add PRs', 'antumi/abc → develop')
+    h.answer('allow')
+    expect(await run).toEqual({ outcome: 'created', link })
+    expect(h.create).toHaveBeenCalledWith(expect.objectContaining({ base: 'develop' }), { byAgent: true })
+  })
+
+  it('refuses a base the agent named that the remote does not have, before asking or creating', async () => {
+    const h = harness('codex', { ...ready, blocker: 'base-missing', base: 'antumi/dep', baseFallback: 'main' })
+    await expect(h.gate.run('c1', { ...fields, base: 'antumi/dep' })).rejects.toMatchObject({ reason: 'pull-request-base-missing' })
+    expect(h.check).toHaveBeenCalledWith('task', undefined, 'antumi/dep')
+    expect(h.ask).not.toHaveBeenCalled()
+    expect(h.create).not.toHaveBeenCalled()
+  })
+
+  it('does not open with the fallback when the remote branches cannot be read', async () => {
+    const check = vi.fn(async (): Promise<PullRequestEligibility[]> => { throw new Rejection('pull-request-branches-failed', '无法读取 origin 的分支，请重试。') })
+    const ask = vi.fn(async () => 'allow' as ChatDecision)
+    const create = vi.fn(async () => link)
+    const gate = new AgentPullRequests(() => ({ agent: 'claude', taskId: 'task', readOnly: false }), { check, create }, ask, 50)
+    await expect(gate.run('c1', fields)).rejects.toMatchObject({ reason: 'pull-request-branches-failed' })
+    expect(ask).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
   })
 
   it('needs a task conversation', async () => {

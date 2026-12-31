@@ -28,7 +28,10 @@ export async function deliverSourceFix(task: Task, { prs, body, verify, since }:
   for (const check of checks) if (check.blocker && !['existing-pr', 'no-commits', 'not-github'].includes(check.blocker)) throw new Error(`无法自动创建 PR：${check.blocker}`)
   for (const check of checks) {
     if (check.existing) {
-      const link = check.blocker === 'existing-pr' && check.needsPush
+      // The push asks the host about the pull request first: one open with nothing new is left as
+      // it is, one merged or closed since the last poll is handled, and a branch the remote lacks
+      // is pushed again. Only a pull request that is not the one delivered is passed through.
+      const link = check.blocker === 'existing-pr'
         ? await prs.push(task.id, check.repoPath, { verify, opening: { title: task.title.slice(0, 256), body, draft: check.draftDefault ?? false } })
         : check.existing
       urls.push(link.url)
