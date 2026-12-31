@@ -1,7 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { MAX_MEMORY_CHARS, type AgentMemory, type AgentProfile } from '@antumi/protocol'
 import { memoryAfter, memoryCount, memoryGroups, memoryNearlyFull, memoryProjectNames, memoryReplaced, memoryScopes, repeatedClick, saveAgentMemory, useAgentMemories, useAgentMemoriesProblem, withAccepted, writingNext } from '../agent-memories'
+import { clearMemoryDrafts, memoryDraftOf, readMemoryDraft, restoredMemoryEntry, saveMemoryDraft } from '../agent-memory-drafts'
 import { askConfirm } from '../confirm-dialog'
 import { timeAgo } from '../conversation-state'
 import { changeAgentMemories, loadAgentMemories, perform, selectConversation, useCore } from '../core-store'
@@ -26,11 +27,26 @@ const EVERYWHERE = ''
 function MemoryForm({ profileId, memory, scopes, projectName, held, onDraft, onClose }: { profileId: string; memory: AgentMemory | null; scopes: readonly (string | null)[]; projectName: (project: string) => string; held: boolean; onDraft: (unsaved: boolean) => void; onClose: () => void }) {
   const fieldId = useId()
   const rpc = useCore((s) => s.rpc)
-  const [text, setText] = useState(memory?.text ?? '')
-  const [project, setProject] = useState<string | null>(memory?.project ?? null)
+  // The entry being written: its id, or 'new' for one being added. Words left here earlier are
+  // picked up again, so leaving the editor or reopening the app does not lose them.
+  const entry = memory?.id ?? 'new'
+  const [draft] = useState(() => readMemoryDraft(profileId, entry))
+  const [text, setText] = useState(draft?.text ?? memory?.text ?? '')
+  const [project, setProject] = useState<string | null>(draft ? draft.project : memory?.project ?? null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const written = text.trim()
+  // Keep what is typed now, or drop the draft once the words match what is kept again.
+  const keepDraft = (nextText: string, nextProject: string | null) => {
+    const next = memoryDraftOf(memory, nextText, nextProject)
+    saveMemoryDraft(profileId, entry, next)
+    onDraft(next !== null)
+  }
+  // Cancelling asks to throw the words away, so there is no draft left to come back to.
+  const discard = () => {
+    saveMemoryDraft(profileId, entry, null)
+    onClose()
+  }
   const save = async () => {
     if (busy || !written) return
     setBusy(true)
@@ -38,26 +54,29 @@ function MemoryForm({ profileId, memory, scopes, projectName, held, onDraft, onC
     const { problem: refused } = await saveAgentMemory(rpc, { profileId, ...(memory ? { id: memory.id } : {}), text: written, project })
     setBusy(false)
     if (refused) setProblem(refused)
-    else onClose()
+    else {
+      saveMemoryDraft(profileId, entry, null)
+      onClose()
+    }
   }
   return <div className="agent-memory-form">
     <label className="visually-hidden" htmlFor={fieldId}>{t('AgentMemories.text')}</label>
     <textarea id={fieldId} className="input" rows={2} autoFocus disabled={busy} placeholder={t('AgentMemories.placeholder')} value={text} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${fieldId}-problem` : undefined}
       onFocus={(event) => event.currentTarget.setSelectionRange(text.length, text.length)}
-      onChange={(event) => { setText(event.target.value); onDraft(event.target.value.trim() !== (memory?.text ?? '')) }}
+      onChange={(event) => { const value = event.target.value; setText(value); keepDraft(value, project) }}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void save() }
-        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) onClose() }
+        else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!busy) discard() }
       }} />
     {problem && <p id={`${fieldId}-problem`} className="agent-memory-problem" role="alert">{problem}</p>}
     {held && !problem && <p className="agent-memory-held" role="status">{t('AgentMemories.unsavedFirst')}</p>}
     <div className="agent-memory-form-actions">
       {!memory && scopes.length > 1 && <ChatPicker label={t('AgentMemories.scope')} value={project ?? EVERYWHERE} placeholder="" size="large" placement="below" disabled={busy}
         options={scopes.map((scope) => scope === null ? { value: EVERYWHERE, label: t('AgentMemories.everywhere'), description: t('AgentMemories.everywhereDetail') } : { value: scope, label: projectName(scope), description: scope })}
-        onChange={(value) => setProject(value === EVERYWHERE ? null : value)} />}
+        onChange={(value) => { const next = value === EVERYWHERE ? null : value; setProject(next); keepDraft(text, next) }} />}
       <span className="agent-memory-length" data-over={written.length > MAX_MEMORY_CHARS || undefined}>{memoryCount(written.length)} / {memoryCount(MAX_MEMORY_CHARS)}</span>
-      <button type="button" className="button ghost" disabled={busy} onClick={onClose}>{t('Common.cancel')}</button>
+      <button type="button" className="button ghost" disabled={busy} onClick={discard}>{t('Common.cancel')}</button>
       <button type="button" className="button" disabled={busy || !written} onClick={() => void save()}>{t(busy ? 'ProfileEditor.saving' : 'FileEditor.save')}</button>
     </div>
   </div>
@@ -78,14 +97,23 @@ export function AgentMemories({ profile }: { profile: AgentProfile }) {
   const rpc = useCore((s) => s.rpc)
   const now = useNow(60_000)
   const section = useRef<HTMLElement>(null)
-  // The entry being rewritten, or 'new' for the one being added.
-  const [writing, setWriting] = useState<string | null>(null)
+  const memories = list?.memories ?? []
+  // The entry being rewritten, or 'new' for the one being added. A draft left on the last visit
+  // opens again with its words, so returning to the agent does not lose what was being typed.
+  const [writing, setWriting] = useState<string | null>(() => restoredMemoryEntry(profile.id, memories))
   // Whether the form open holds words not yet kept, and whether a click elsewhere was turned away
   // for them.
-  const unsaved = useRef(false)
+  const unsaved = useRef(writing !== null)
   const [held, setHeld] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const memories = list?.memories ?? []
+  // A draft can name an entry only after core lists the memories: open it when the list arrives.
+  useEffect(() => {
+    if (list === null || writing !== null) return
+    const entry = restoredMemoryEntry(profile.id, list.memories)
+    if (entry === null) return
+    unsaved.current = true
+    setWriting(entry)
+  }, [list, profile.id, writing])
   const pending = memories.filter((memory) => memory.status === 'pending')
   const groups = memoryGroups(memories)
   // Two projects whose folders share a name are told apart wherever one is named.
@@ -119,6 +147,7 @@ export function AgentMemories({ profile }: { profile: AgentProfile }) {
   })
   const remove = (memory: AgentMemory) => act(memory.id, async () => {
     if (!await perform((rpc) => rpc.call('agentMemories.remove', { id: memory.id }))) return
+    saveMemoryDraft(profile.id, memory.id, null)
     const next = memoryAfter([...pending, ...groups.flatMap((group) => group.memories)], memory.id)
     changeAgentMemories(profile.id, (current) => ({ ...current, memories: current.memories.filter((each) => each.id !== memory.id) }))
     focus(next ? `[data-memory-text="${CSS.escape(next)}"]` : '[data-memory-add]')
@@ -126,6 +155,7 @@ export function AgentMemories({ profile }: { profile: AgentProfile }) {
   const clear = () => act('clear', async () => {
     if (!await askConfirm({ message: t('AgentMemories.clearConfirm', { name: profile.name, count: memories.length }), confirm: t('AgentMemories.clear'), danger: true })) return
     if (!await perform((rpc) => rpc.call('agentMemories.clear', { profileId: profile.id }))) return
+    clearMemoryDrafts(profile.id)
     changeAgentMemories(profile.id, (current) => ({ ...current, memories: [] }))
     settle(null)
     focus('[data-memory-add]')

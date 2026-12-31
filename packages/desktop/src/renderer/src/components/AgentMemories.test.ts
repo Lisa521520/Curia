@@ -1,16 +1,24 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { AgentMemory, AgentProfile, Conversation, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { clearMemoryDrafts, saveMemoryDraft } from '../agent-memory-drafts'
 import { useCore } from '../core-store'
 import { AgentMemories } from './AgentMemories'
 import { AgentsView, openAgentProfile } from './AgentProfiles'
 
-vi.hoisted(() => {
+const storage = vi.hoisted(() => {
+  const values = new Map<string, string>()
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
   vi.stubGlobal('navigator', { userAgent: 'Mac', platform: 'MacIntel' })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value) }
+  })
+  return { values }
 })
 vi.mock('zustand', async (original) => {
   const zustand = await original<typeof import('zustand')>()
@@ -29,11 +37,14 @@ const memory = (id: string, fields: Partial<AgentMemory> = {}): AgentMemory =>
   AgentMemory.parse({ id, profileId: profile.id, project: null, text: `条目 ${id}`, origin: 'agent', status: 'active', source: null, createdAt: 1, updatedAt: 1, ...fields })
 const rpc: RpcConnection = { ...createRpcClient(() => {}), features: ['agent-memory'], close() {}, closed: new Promise(() => {}) }
 const render = () => renderToStaticMarkup(createElement(AgentMemories, { profile }))
+const memoryFormText = (html: string) => /<div class="agent-memory-form">.*?<textarea[^>]*>([^<]*)<\/textarea>/s.exec(html)?.[1]
 const show = (memories: AgentMemory[], enabled = true) => useCore.setState({ agentMemories: { [profile.id]: { memories, enabled } } })
 
 beforeEach(() => {
   useCore.setState(useCore.getInitialState(), true)
   useCore.setState({ rpc, conversations: { [source.id]: source } })
+  storage.values.clear()
+  clearMemoryDrafts(profile.id)
 })
 
 it('waits for core before offering anything, then says how entries get here', () => {
@@ -187,4 +198,59 @@ it('offers the review\'s switch only where core runs one and the memory is on, a
   expect(shown).toContain('依据：「以后都要连真库跑」')
   // Who wrote it reads as the review.
   expect(shown).toMatch(/<span>自动整理<\/span>/)
+})
+
+it('reopens an entry whose words were left unsaved when the agent is opened again', () => {
+  show([memory('a'), memory('b')])
+  saveMemoryDraft(profile.id, 'b', { text: '不要用 npm，统一用 pnpm', project: null })
+  const first = render()
+  expect(memoryFormText(first)).toBe('不要用 npm，统一用 pnpm')
+  expect(first).toContain('data-memory-edit="a"')
+  expect(first).not.toContain('data-memory-edit="b"')
+  // Leaving the page unmounts the form; opening it afresh reads the draft back from storage.
+  expect(memoryFormText(render())).toBe('不要用 npm，统一用 pnpm')
+})
+
+it('reopens a half-typed new entry and does not reopen one once its draft is kept or cancelled', () => {
+  show([memory('a')])
+  saveMemoryDraft(profile.id, 'new', { text: '提交前先跑一遍单测', project: null })
+  const html = render()
+  expect(memoryFormText(html)).toBe('提交前先跑一遍单测')
+  expect(html).toMatch(/data-memory-add=""[^>]*disabled=""/)
+  // Saving (or cancelling) clears the draft, so the next visit starts from the list.
+  saveMemoryDraft(profile.id, 'new', null)
+  expect(memoryFormText(render())).toBeUndefined()
+  expect(render()).not.toContain('class="agent-memory-form"')
+})
+
+it('keeps a memory draft when returning to the list and opening the agent again', () => {
+  useCore.setState({ rpc: { ...rpc, features: ['agent-profiles', 'agent-memory'] }, agentProfiles: { [profile.id]: profile } })
+  show([memory('a')])
+  saveMemoryDraft(profile.id, 'a', { text: '返回列表也不丢的记忆', project: null })
+  openAgentProfile(profile.id, 'memory')
+  expect(memoryFormText(renderToStaticMarkup(createElement(AgentsView)))).toBe('返回列表也不丢的记忆')
+  // Back unmounts the editor; opening the agent again mounts it afresh and the draft is still there.
+  openAgentProfile(profile.id, 'memory')
+  expect(memoryFormText(renderToStaticMarkup(createElement(AgentsView)))).toBe('返回列表也不丢的记忆')
+})
+
+it('writes typed words to a draft, restores them on open, and clears them once kept or cancelled', () => {
+  // No DOM here, so the handlers are guarded in source; the draft module's own tests prove persistence.
+  const source = readFileSync(new URL('./AgentMemories.tsx', import.meta.url), 'utf8')
+  expect(source).toContain('const entry = memory?.id ?? \'new\'')
+  expect(source).toContain('const [draft] = useState(() => readMemoryDraft(profileId, entry))')
+  expect(source).toContain('const [text, setText] = useState(draft?.text ?? memory?.text ?? \'\')')
+  expect(source).toContain('onChange={(event) => { const value = event.target.value; setText(value); keepDraft(value, project) }}')
+  expect(source).toContain('saveMemoryDraft(profileId, entry, next)')
+  expect(source).toContain('const discard = () => {')
+  expect(source).toContain('saveMemoryDraft(profileId, entry, null)')
+  expect(source).toContain('onClick={discard}')
+  expect(source).toContain('useState<string | null>(() => restoredMemoryEntry(profile.id, memories))')
+  expect(source).toContain('const entry = restoredMemoryEntry(profile.id, list.memories)')
+  expect(source).toContain('saveMemoryDraft(profile.id, memory.id, null)')
+  expect(source).toContain('clearMemoryDrafts(profile.id)')
+  // Going back to the list only switches the view; memory drafts live in storage, not in the editor.
+  const profiles = readFileSync(new URL('./AgentProfiles.tsx', import.meta.url), 'utf8')
+  expect(profiles).toContain('const leave = () => useProfileEditor.setState({ view: \'list\', templatesOpen: false })')
+  expect(profiles).not.toContain('agent-memory-drafts')
 })
