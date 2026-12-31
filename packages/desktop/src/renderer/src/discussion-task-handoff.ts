@@ -1,4 +1,4 @@
-import { MAX_DETAILS_LENGTH, SquadFields, squadReadOnlyIssues, type Discussion, type DiscussionPost } from '@antumi/protocol'
+import { MAX_DETAILS_LENGTH, SquadFields, squadReadOnlyIssues, type Discussion, type DiscussionMember, type DiscussionPost } from '@antumi/protocol'
 import { perform, selectTask, useCore } from './core-store'
 import { discussionSquad } from './discussion-rosters'
 import { resolveSquadRoster } from './squads'
@@ -6,6 +6,29 @@ import { useDiscussionPosts } from './discussions'
 import { t } from './i18n'
 
 const creatingFromSummary = new Set<string>()
+
+// A member's answer to the user as a task's details: what was asked, and what it answered. Named
+// after the question, as the task is what it asked for.
+const creatingFromReply = new Set<string>()
+export async function taskFromReply(discussion: Discussion, member: DiscussionMember | undefined, question: DiscussionPost | undefined, reply: DiscussionPost): Promise<void> {
+  if (creatingFromReply.has(reply.id)) return
+  creatingFromReply.add(reply.id)
+  try {
+    const asked = question?.text.replace(/@\S+/g, '').trim() ?? ''
+    const name = member?.name ?? t('DiscussionDraft.members')
+    const title = (asked.split('\n').find((line) => line.trim()) ?? discussion.title).trim().slice(0, 80) || discussion.title
+    const details = [t('DiscussionView.sAnswerToYouInGroupChat', { value1: discussion.title, name: name }), ...(asked ? ['', t('DiscussionView.yourQuestion'), asked] : []), '', t('DiscussionView.sAnswer', { name: name }), reply.text]
+      .join('\n').slice(0, MAX_DETAILS_LENGTH)
+    const task = await perform((rpc) => rpc.call('tasks.create', { title, details, repos: discussion.projectPaths }))
+    if (!task) return
+    // The task event can arrive after the RPC response.
+    useCore.setState((state) => state.tasks[task.id] ? {} : { tasks: { ...state.tasks, [task.id]: task } })
+    selectTask(task.id)
+  } finally {
+    creatingFromReply.delete(reply.id)
+  }
+}
+
 export async function taskFromSummary(discussion: Discussion, topic: string, summary: DiscussionPost): Promise<void> {
   if (creatingFromSummary.has(summary.id)) return
   creatingFromSummary.add(summary.id)
@@ -39,4 +62,3 @@ export async function taskFromSummary(discussion: Discussion, topic: string, sum
     creatingFromSummary.delete(summary.id)
   }
 }
-

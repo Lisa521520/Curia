@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, Discussion, Squad, Task, MAX_DETAILS_LENGTH, type DiscussionPost, type RpcConnection } from '@antumi/protocol'
 import { discussionSquad, rosterFromSquad } from './discussion-rosters'
-import { taskFromSummary } from './discussion-task-handoff'
+import { taskFromReply, taskFromSummary } from './discussion-task-handoff'
 import { useCore } from './core-store'
 import { useDiscussionPosts } from './discussions'
 
@@ -15,7 +15,7 @@ const team = Squad.parse({
 })
 const twin = { ...team, id: id(4), name: 'Twin' }
 const members = rosterFromSquad(team, {})!.members.map((member, i) => ({
-  ...member, id: id(10 + i), conversationId: id(20 + i), model: member.model ?? null, effort: member.effort ?? null, status: 'idle'
+  ...member, id: id(10 + i), conversationId: id(20 + i), model: member.model ?? null, effort: member.effort ?? null, status: 'idle' as const
 }))
 const group = (patch: Partial<Discussion> = {}) => Discussion.parse({
   id: id(30), title: 'Plan', topic: 'topic', projectPaths: ['/example'], members,
@@ -25,6 +25,21 @@ const group = (patch: Partial<Discussion> = {}) => Discussion.parse({
 const summary: DiscussionPost = {
   id: id(40), discussionId: id(30), sequence: 1, round: 2, memberId: members[0]!.id, kind: 'summary',
   text: 'Summary with acceptance criteria', mentions: [], topic: false, state: 'done', stage: null, version: null, verdict: null, error: null, createdAt: 1, updatedAt: 1
+}
+const question: DiscussionPost = {
+  id: id(41), discussionId: id(30), sequence: 1, round: 2, memberId: null, kind: 'user',
+  text: '@Lead Where should the plan start?', mentions: [members[0]!.id], topic: false, state: 'done', stage: null, version: null, verdict: null, error: null, createdAt: 1, updatedAt: 1
+}
+const reply = (n: number, patch: Partial<DiscussionPost> = {}): DiscussionPost => ({
+  id: id(n), discussionId: id(30), sequence: 2, round: 2, memberId: members[0]!.id, kind: 'reply',
+  text: 'Start from the task board.', mentions: [], topic: false, state: 'done', stage: null, version: null, verdict: null, error: null, createdAt: 2, updatedAt: 2, ...patch
+})
+type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void; reject: (reason: unknown) => void }
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
 }
 const initial = useCore.getState()
 beforeEach(() => {
@@ -57,6 +72,21 @@ describe('discussion team handoff', () => {
     }))
     useCore.setState({ rpc: { features: ['squads'], call } as unknown as RpcConnection, discussions: { [discussion.id]: discussion } })
     return call
+  }
+  const rpcForDeferred = (discussion: Discussion) => {
+    const requests: Array<{ deferred: Deferred<Task>; args: Record<string, unknown>; task: Task }> = []
+    const call = vi.fn((_method: string, args: Record<string, unknown>) => {
+      const pending = deferred<Task>()
+      const task = Task.parse({
+        id: id(50 + requests.length), title: args.title, details: args.details, status: 'pending',
+        agent: args.squadId ? 'codex' : null, squadId: args.squadId, dependsOn: [], createdAt: 1, updatedAt: 1,
+        repos: (args.repos as string[]).map(path => ({ path, branch: null, worktreePath: null }))
+      })
+      requests.push({ deferred: pending, args, task })
+      return pending.promise
+    })
+    useCore.setState({ rpc: { features: ['squads'], call } as unknown as RpcConnection, discussions: { [discussion.id]: discussion } })
+    return { call, requests }
   }
   it('creates a task already assigned to the source team and opens direct execution confirmation without calling start', async () => {
     const g = group({ sourceSquadId: team.id })
@@ -140,5 +170,75 @@ describe('discussion team handoff', () => {
       expect(call.mock.calls[0]?.[1]).not.toHaveProperty('squadId')
       expect(useCore.getState().taskLaunchId).toBeNull()
     }
+  })
+  it('creates one task when the same reply is handed off twice before the first answer lands', async () => {
+    const g = group()
+    const answer = reply(42)
+    const { call, requests } = rpcForDeferred(g)
+    const first = taskFromReply(g, members[0], question, answer)
+    const second = taskFromReply(g, members[0], question, answer)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.args).toMatchObject({
+      title: 'Where should the plan start?', repos: g.projectPaths,
+      details: expect.stringContaining(answer.text)
+    })
+    expect(requests[0]!.args.details).toEqual(expect.stringContaining('Where should the plan start?'))
+    expect(useCore.getState().tasks[id(50)]).toBeUndefined()
+    expect(useCore.getState().selectedId).not.toBe(id(50))
+
+    requests[0]!.deferred.resolve(requests[0]!.task)
+    await Promise.all([first, second])
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(useCore.getState().tasks[id(50)]).toEqual(requests[0]!.task)
+    expect(useCore.getState().selectedId).toBe(id(50))
+  })
+  it('lets the same reply hand off again after a failed attempt', async () => {
+    const g = group()
+    const answer = reply(43)
+    const { call, requests } = rpcForDeferred(g)
+    const first = taskFromReply(g, undefined, undefined, answer)
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(requests[0]!.args).toMatchObject({ title: g.title, repos: g.projectPaths })
+    requests[0]!.deferred.reject(new Error('core offline'))
+    await first
+    expect(useCore.getState().tasks[id(50)]).toBeUndefined()
+    expect(useCore.getState().selectedId).not.toBe(id(50))
+
+    const retry = taskFromReply(g, undefined, undefined, answer)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveLength(2)
+    requests[1]!.deferred.resolve(requests[1]!.task)
+    await retry
+    expect(useCore.getState().tasks[id(51)]).toEqual(requests[1]!.task)
+    expect(useCore.getState().selectedId).toBe(id(51))
+  })
+  it('does not block a different reply while a handoff is in flight', async () => {
+    const g = group()
+    const { call, requests } = rpcForDeferred(g)
+    const first = taskFromReply(g, members[0], undefined, reply(44))
+    const second = taskFromReply(g, members[0], undefined, reply(45))
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(requests).toHaveLength(2)
+    requests[0]!.deferred.resolve(requests[0]!.task)
+    requests[1]!.deferred.resolve(requests[1]!.task)
+    await Promise.all([first, second])
+    expect(useCore.getState().tasks[id(50)]).toEqual(requests[0]!.task)
+    expect(useCore.getState().tasks[id(51)]).toEqual(requests[1]!.task)
+    expect(useCore.getState().selectedId).toBe(id(51))
+  })
+  it('keeps conclusion handoffs working while a reply handoff is in flight', async () => {
+    const g = group({ sourceSquadId: team.id })
+    const { call, requests } = rpcForDeferred(g)
+    const replyHandoff = taskFromReply(g, members[0], undefined, reply(46))
+    const summaryHandoff = taskFromSummary(g, g.topic, summary)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(requests[0]!.args).not.toHaveProperty('squadId')
+    expect(requests[1]!.args).toMatchObject({ title: g.title, squadId: team.id })
+    requests[0]!.deferred.resolve(requests[0]!.task)
+    requests[1]!.deferred.resolve(requests[1]!.task)
+    await Promise.all([replyHandoff, summaryHandoff])
+    expect(useCore.getState().tasks[id(50)]).toEqual(requests[0]!.task)
+    expect(useCore.getState().tasks[id(51)]).toEqual(requests[1]!.task)
   })
 })

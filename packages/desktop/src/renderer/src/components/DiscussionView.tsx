@@ -7,14 +7,14 @@ import { credentialParts, maskedCredentialTitle } from '../credential-display'
 import { ChatScrollFollow, opensHistoryDisclosure, scrollKeyIntent } from '../chat-scroll-follow'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelId } from '../discussion-model-identity'
-import { taskFromSummary } from '../discussion-task-handoff'
+import { taskFromReply, taskFromSummary } from '../discussion-task-handoff'
 import { discussionDraftKey, discussionDrafts, editDiscussionDraft, useDiscussionDraft, type DiscussionMentionPick } from '../discussion-drafts'
 import { useShortcutHint } from '../keyboard-shortcuts'
 import { localized, t, tr } from '../i18n'
 import { useChatTypeface } from '../chat-typeface'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, MAX_DETAILS_LENGTH, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPermissionMode, type DiscussionPost } from '@antumi/protocol'
-import { openDiscussionDraftWith, openOverview, perform, selectDiscussion, selectTask, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
+import { checkDiscussionAction, checkDiscussionMention, checkDiscussionPost, checkNewDiscussionTopic, checkRemoveDiscussionMember, currentTopic, memberLetter, researchRound, researchSteps, reviewRound, reviewSteps, stepwise, type ReviewStep, type ChatImage, type Discussion, type DiscussionAction, type DiscussionMember, type DiscussionPermissionMode, type DiscussionPost } from '@antumi/protocol'
+import { openDiscussionDraftWith, openOverview, selectDiscussion, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionMembersSupported, useDiscussionTopicsSupported } from '../core-store'
 import { archiveDiscussion, confirmDiscussionAccess, controlDiscussion, discussionMentionParts, discussionPostsBody, discussionRecipients, loadDiscussionPosts, newDiscussionTopic, removeDiscussionMember, MEMBER_STATUS_LABEL, postToDiscussion, renameDiscussion, setDiscussionPermission, useDiscussionPostLoads, useDiscussionPosts } from '../discussions'
 import { agentLabel, messageTime, reasonText } from '../labels'
 import { setPreference, usePreferences } from '../preferences'
@@ -84,19 +84,6 @@ const KIND_LABEL: Partial<Record<DiscussionPost['kind'], string>> = localized(()
 
 // What a summary sums up: the topic it closes, and in how many of that topic's rounds.
 type Topic = { text: string; rounds: number }
-
-// The summary as a task's details, for the conclusion to be carried out.
-// A member's answer to the user as a task's details: what was asked, and what it answered. Named
-// after the question, as the task is what it asked for.
-async function taskFromReply(discussion: Discussion, member: DiscussionMember | undefined, question: DiscussionPost | undefined, reply: DiscussionPost): Promise<void> {
-  const asked = question?.text.replace(/@\S+/g, '').trim() ?? ''
-  const name = member?.name ?? t('DiscussionDraft.members')
-  const title = (asked.split('\n').find((line) => line.trim()) ?? discussion.title).trim().slice(0, 80) || discussion.title
-  const details = [t('DiscussionView.sAnswerToYouInGroupChat', { value1: discussion.title, name: name }), ...(asked ? ['', t('DiscussionView.yourQuestion'), asked] : []), '', t('DiscussionView.sAnswer', { name: name }), reply.text]
-    .join('\n').slice(0, MAX_DETAILS_LENGTH)
-  const task = await perform((rpc) => rpc.call('tasks.create', { title, details, repos: discussion.projectPaths }))
-  if (task) selectTask(task.id)
-}
 
 const LEAVE_BLOCKER: Record<'too-few' | 'chair' | 'busy' | 'format', string> = localized(() => ({
   format: t('DiscussionView.aReviewKeepsItsMembers'),
@@ -230,6 +217,33 @@ function PendingPost({ member }: { member: DiscussionMember | undefined }) {
   return <span className="discussion-typing" role="status">{tr('DiscussionView.thinking', { value1: <i />, value2: <i />, value3: <i /> })}</span>
 }
 
+// Turns one reply into a task. The handoff drops a second press for the same reply, so the button
+// only reflects this press until the request answers.
+function CreateTaskFromReply({ discussion, member, question, reply }: { discussion: Discussion; member: DiscussionMember | undefined; question: DiscussionPost | undefined; reply: DiscussionPost }) {
+  const [creating, setCreating] = useState(false)
+  // State lags a render behind; the ref stops a double press from clearing the in-flight state early.
+  const submitting = useRef(false)
+  const create = async () => {
+    if (submitting.current) return
+    submitting.current = true
+    setCreating(true)
+    try {
+      await taskFromReply(discussion, member, question, reply)
+    } finally {
+      submitting.current = false
+      setCreating(false)
+    }
+  }
+  return (
+    <button type="button" className="link-button" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+      disabled={creating} aria-busy={creating || undefined}
+      onClick={() => void create()} aria-label={t('DiscussionView.createTaskFromAnswerHint')} title={t('DiscussionView.createTaskFromAnswerHint')}>
+      {creating && <Spinner />}
+      {t('DiscussionView.createTaskFromAnswer')}
+    </button>
+  )
+}
+
 // One post, as a chat app lays a group out: a member's on the left, its face beside a bubble under
 // its name; the user's on the right; Curia's own notes in the middle; the summary as a card.
 function Post({ post, discussion, topic, question, fresh, phaseCovered = false }: { post: DiscussionPost; discussion: Discussion; topic: Topic; question?: DiscussionPost; fresh?: boolean; phaseCovered?: boolean }) {
@@ -270,7 +284,7 @@ function Post({ post, discussion, topic, question, fresh, phaseCovered = false }
             )}
             {post.kind === 'reply' && post.state === 'done' && post.text.trim() && (
               <div className="discussion-reply-foot">
-                <button type="button" className="link-button" onClick={() => void taskFromReply(discussion, member, question, post)} aria-label={t('DiscussionView.createTaskFromAnswerHint')} title={t('DiscussionView.createTaskFromAnswerHint')}>{t('DiscussionView.createTaskFromAnswer')}</button>
+                <CreateTaskFromReply discussion={discussion} member={member} question={question} reply={post} />
               </div>
             )}
           </div>
