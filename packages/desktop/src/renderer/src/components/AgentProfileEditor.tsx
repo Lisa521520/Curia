@@ -45,9 +45,30 @@ function skillRefs(ids: readonly string[], repos: readonly SkillRepo[], current:
 
 // The modes a developing profile can be delegated in: those of its agent's that Curia may pick for
 // it, with auto only where the model it would run on takes it (Claude's auto is the model's).
-const delegationModes = (agent: AgentKind, model?: ChatModel | null): DelegationMode[] =>
+export const delegationModes = (agent: AgentKind, model?: ChatModel | null): DelegationMode[] =>
   DELEGATION_MODES.filter((mode) => mode in agentDescriptor(agent).modes && (mode !== 'auto' || startModes(agent, model ?? undefined).includes('auto')))
 const CALLER_MODE = 'caller'
+// Where a mode the agent or its model does not offer falls: from it down the order core's
+// delegatedMode() falls in, most to least left to the agent.
+const DELEGATION_FALLBACK = [...DELEGATION_MODES].reverse()
+
+// The mode the editor shows and saves for a profile: one the agent or the model it would run on
+// does not offer falls to the next mode down, as dispatch falls. Until the catalog answers, or for
+// a model or mode it does not know, keep the saved mode rather than clear a valid auto.
+export function normalizeDelegationMode(mode: DelegationMode | null | undefined, agent: AgentKind, model: ChatModel | null | undefined, modelsReady: boolean): DelegationMode | null | undefined {
+  if (mode == null || !modelsReady || !model) return mode
+  const allowed = delegationModes(agent, model)
+  if (allowed.includes(mode)) return mode
+  const from = DELEGATION_FALLBACK.indexOf(mode)
+  if (from < 0) return mode
+  return DELEGATION_FALLBACK.slice(from).find((each) => allowed.includes(each)) ?? null
+}
+
+// What the editor sends for a profile: the mode it shows, so an old auto the chosen model lacks is
+// not saved back.
+export function profileSaveFields(fields: AgentProfileFields, model: ChatModel | null | undefined, modelsReady: boolean): AgentProfileFields {
+  return { ...fields, delegationMode: normalizeDelegationMode(fields.delegationMode, fields.agent, model, modelsReady) }
+}
 
 export type ProfileEditorSection = 'basics' | 'tools' | 'memory'
 
@@ -86,6 +107,13 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
   const catalog = useAgentCatalog(readOnlyUnsupported || scanBlocked ? null : fields.agent, true, provider, fields.agent === 'dsh' ? null : fields.modelProvider)
   const effectiveModel = fields.model ?? catalog?.models.find((model) => model.isDefault)?.id
   const effectiveChatModel = catalog?.models.find((model) => model.id === effectiveModel)
+  const modelModesReady = catalog != null
+  const allowedDelegationModes = delegationModes(fields.agent, effectiveChatModel)
+  // A saved auto the chosen model no longer takes reads (and saves) as the mode dispatch falls to.
+  const delegationMode = normalizeDelegationMode(fields.delegationMode, fields.agent, effectiveChatModel, modelModesReady)
+  // A mode kept because the catalog or model is not known yet still shows instead of a blank
+  // control, but cannot be newly picked until a known model allows it.
+  const shownDelegationModes = delegationMode && !allowedDelegationModes.includes(delegationMode) ? [...allowedDelegationModes, delegationMode] : allowedDelegationModes
   const quickPreference = usePreferences((state) => state.quickModels[fields.agent])
   const [modelPending, setModelPending] = useState(Boolean(template))
   // Once the scan answers, a new profile or template seed it did not confirm takes an agent it did.
@@ -107,7 +135,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
     const cleaned = fields.agent === 'dsh' && fields.modelProvider
       ? { ...fields, modelProvider: null, ...(fields.model?.startsWith('["antumi-') ? { model: null, effort: null } : {}) }
       : fields
-    const parsed = AgentProfileFields.safeParse({ ...cleaned, audience: profile?.audience ?? 'user' })
+    const parsed = AgentProfileFields.safeParse({ ...profileSaveFields(cleaned, effectiveChatModel, modelModesReady), audience: profile?.audience ?? 'user' })
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? ''); return }
     setBusy(true); setError(null)
     const saved = await perform((rpc) => rpc.call('agentProfiles.save', { ...parsed.data, ...(profile ? { id: profile.id } : {}) }))
@@ -196,9 +224,9 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
             onChange={(next) => { setModelPending(false); setFields({ ...fields, modelProvider: next.modelProvider ?? null, model: next.model ?? null, effort: next.effort ?? null }) }} />
           : <AgentModelPicker catalog={catalog} choice={{ model: fields.model ?? undefined, effort: fields.effort ?? undefined }} size="field" onChange={(choice) => { setModelPending(false); const picked = choice.model == null ? catalog?.models.find((model) => model.isDefault) : catalog?.models.find((model) => model.id === choice.model); setFields({ ...fields, model: choice.model ?? null, effort: choice.effort ?? null, delegationMode: fields.delegationMode && delegationModes(fields.agent, picked).includes(fields.delegationMode) ? fields.delegationMode : null }) }} />}</div>}
         <div className="squad-field">{t('Squads.capability_1905')}<ChatPicker label={t('Squads.capability_1905')} value={fields.capability ?? 'readOnly'} placeholder="" size="field" placement="below" options={[{ value: 'readOnly', label: t('Squads.readOnlyAnalysis') }, { value: 'develop', label: t('Squads.developmentTesting') }]} onChange={(value) => setFields({ ...fields, ...(value === 'develop' ? { capability: 'develop' } : { capability: 'readOnly', delegationMode: null }) })} /></div>
-        {!scanBlocked && modeSupported && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} hideHeading tone={modeTone(fields.delegationMode ?? null)} value={fields.delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
-          options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...permissionOptions(fields.agent, delegationModes(fields.agent, effectiveChatModel))]}
-          onChange={(value) => setFields({ ...fields, delegationMode: delegationModes(fields.agent, effectiveChatModel).find((mode) => mode === value) ?? null })} /></div>}
+        {!scanBlocked && modeSupported && fields.capability === 'develop' && <div className="squad-field">{t('AgentProfiles.delegationMode')}<ChatPicker label={t('AgentProfiles.delegationMode')} hideHeading tone={modeTone(delegationMode ?? null)} value={delegationMode ?? CALLER_MODE} placeholder="" size="field" placement="below"
+          options={[{ value: CALLER_MODE, label: t('AgentProfiles.delegationModeCaller') }, ...permissionOptions(fields.agent, shownDelegationModes, allowedDelegationModes)]}
+          onChange={(value) => setFields({ ...fields, delegationMode: allowedDelegationModes.find((mode) => mode === value) ?? null })} /></div>}
       </div>
       {scanNotice && <p className="squad-block-hint muted" role={failed ? 'alert' : 'status'}>{scanNotice}
         {failed && <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>}
@@ -206,7 +234,7 @@ export function AgentProfileEditor({ profile, seed, template, initialSection = '
       </p>}
       {template && <p className="squad-block-hint muted">{t('AgentTemplates.modelHint')}</p>}
       <p className="squad-block-hint muted" role={readOnlyUnsupported ? 'alert' : undefined}>{t(readOnlyUnsupported ? 'AgentTemplates.readOnlyUnsupported' : fields.capability !== 'develop' ? 'AgentTemplates.readOnlyHint'
-        : !modeSupported || !fields.delegationMode ? 'AgentTemplates.developHint' : fields.delegationMode === 'bypass' ? 'AgentTemplates.developBypassHint' : 'AgentTemplates.developModeHint')}</p>
+        : !modeSupported || !delegationMode ? 'AgentTemplates.developHint' : delegationMode === 'bypass' ? 'AgentTemplates.developBypassHint' : 'AgentTemplates.developModeHint')}</p>
       </section>
     </div>
     <div hidden={section !== 'tools'}>
