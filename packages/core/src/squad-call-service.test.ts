@@ -443,33 +443,40 @@ describe('a chat invoking a team', () => {
     const states = patch.mock.calls.map(([, fields]) => fields.state).filter(Boolean)
     expect(states).toEqual(['starting', 'queued', 'starting', 'running'])
   })
-  it('starts queued calls one at a time when a single capacity slot frees up', async () => {
+  it('starts queued calls oldest first when a single capacity slot frees up', async () => {
     chats.setCapacity({ maxConcurrentAgents: 20, agentConcurrency: { claude: 1 } }, () => calls.tick())
     const patch = vi.spyOn(store, 'patch')
     const first = await calls.dispatch(parentId, squad.id, 'First feature', 'first')
     const second = await calls.dispatch(parentId, squad.id, 'Second feature', 'second')
     expect(store.get(first.id).state).toBe('queued')
     expect(store.get(second.id).state).toBe('queued')
+    // The chat lists calls newest first; they still start in the order they were dispatched.
+    expect(store.list().map((call) => call.id)).toEqual([second.id, first.id])
 
     daemon.exit(chats.get(parentId).sessionId!, 0)
 
-    await waitFor(() => [first, second].some((call) => store.get(call.id).state === 'running'))
-    expect([store.get(first.id).state, store.get(second.id).state].sort()).toEqual(['queued', 'running'])
+    await waitFor(() => store.get(first.id).state === 'running')
+    expect(store.get(second.id).state).toBe('queued')
     expect(store.list().filter((call) => call.state === 'failed')).toEqual([])
-    const running = [first, second].find((call) => store.get(call.id).state === 'running')!
-    const waiting = running.id === first.id ? second : first
-    const task = taskService.get(running.taskId)
+    const task = taskService.get(first.taskId)
     const run = squads.runs(task.id)[0]!
     writeFileSync(path.join(task.repos[0]!.worktreePath!, 'result.txt'), 'implemented')
     commit(task.repos[0]!.worktreePath!)
     await squads.finish(run.leaderConversationId!, 'Implemented and tested')
     daemon.emit(chats.get(run.leaderConversationId!).sessionId!, { type: 'result', subtype: 'success', is_error: false, result: 'done', terminal_reason: 'completed', duration_ms: 5 })
 
-    await waitFor(() => store.get(running.id).state === 'review')
-    await waitFor(() => store.get(waiting.id).state === 'running')
-    expect(store.list().map((call) => call.state).sort()).toEqual(['review', 'running'])
+    await waitFor(() => store.get(first.id).state === 'review')
+    await waitFor(() => store.get(second.id).state === 'running')
+    expect(store.get(first.id).state).toBe('review')
+    expect(store.get(second.id).state).toBe('running')
     expect(store.list().filter((call) => call.state === 'failed')).toEqual([])
     expect(patch.mock.calls.map(([, fields]) => fields.state)).not.toContain('failed')
+    // The first call started and finished before the second was allowed to start.
+    expect(patch.mock.calls.filter(([, fields]) => fields.state === 'starting').map(([callId]) => callId)).toEqual([first.id, second.id])
+    const firstReview = patch.mock.calls.findIndex(([callId, fields]) => callId === first.id && fields.state === 'review')
+    const secondStart = patch.mock.calls.findIndex(([callId, fields]) => callId === second.id && fields.state === 'starting')
+    expect(firstReview).toBeGreaterThanOrEqual(0)
+    expect(secondStart).toBeGreaterThan(firstReview)
   })
   it('keeps a call cancelled while its review result was still being read', async () => {
     const patch = vi.spyOn(store, 'patch')

@@ -203,7 +203,9 @@ export class SquadCallService {
   }
   private async advance(): Promise<void> {
     const tasks = new Map(this.tasks.list().map((task) => [task.id, task]))
-    for (const call of this.store.list()) {
+    // Queued calls start oldest first, as they were dispatched; the store lists newest first for
+    // the chat's call history.
+    for (const call of this.store.list().reverse()) {
       if (this.starting.has(call.id)) continue
       if (call.state === 'cancelled' || this.cancelling.has(call.id)) continue
       const task = tasks.get(call.taskId)
