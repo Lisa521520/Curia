@@ -209,8 +209,34 @@ export class AgentCliMaintenance {
   }
 
   async reconcile(known?: readonly SessionInfo[]): Promise<void> {
-    if (!this.operations.size || this.pending) return
-    const sessions = known ?? (await this.deps.daemon.request('list', {})).sessions
+    if (this.pending) return
+    const operations = this.operations.size > 0
+    // A refused upgrade leaves its blockers behind; sweep them here so clients can trust the list.
+    const reported = [...this.statuses.values()]
+      .filter((status) => status.blockers.length > 0)
+      .map((status) => ({ agent: status.agent, blockers: status.blockers }))
+    if (!operations && !reported.length) return
+    let sessions: readonly SessionInfo[]
+    try {
+      sessions = known ?? (await this.deps.daemon.request('list', {})).sessions
+    } catch (error) {
+      // A failed list proves nothing about a blocker: keep it until the daemon answers again.
+      if (!operations) return
+      throw error
+    }
+    for (const { agent, blockers: asked } of reported) {
+      const status = this.status(agent)
+      const listed = new Set(asked)
+      // A blocker admitted after this list was requested is not covered by it.
+      const live = new Set(liveBlockers(status.blockers, sessions))
+      const blockers = status.blockers.filter((sessionId) => !listed.has(sessionId) || live.has(sessionId))
+      if (blockers.length === status.blockers.length) continue
+      const cleared = blockers.length === 0 && status.error === 'agent-cli-active'
+      // Without its blockers the refusal is over; its error and failed phase would otherwise
+      // outlive the session until the next check.
+      this.update(agent, { blockers, ...(cleared ? { error: null, ...(status.phase === 'error' ? { phase: 'idle' as const } : {}) } : {}) })
+    }
+    if (!operations) return
     await Promise.all([...this.operations].map(async ([agent, operation]) => {
       if (this.finishing.has(agent)) return
       const session = sessions.find((each) => each.upgradeId === operation.id)
@@ -256,6 +282,11 @@ export class AgentCliMaintenance {
     this.releases.get(agent)?.()
     this.releases.delete(agent)
   }
+}
+// Blockers the daemon still runs: an ended or vanished session no longer refuses an upgrade.
+export function liveBlockers(blockers: readonly string[], sessions: readonly SessionInfo[]): string[] {
+  const live = new Set(sessions.filter((session) => !session.exited).map((session) => session.sessionId))
+  return blockers.filter((sessionId) => live.has(sessionId))
 }
 // A release Curia has not been checked with is said, never refused: the user may need it.
 function compatibility(target: CliTarget, latest: string | null): AgentCliStatus['compatibility'] {

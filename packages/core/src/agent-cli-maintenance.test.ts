@@ -25,12 +25,14 @@ function setup() {
   let target: CliTarget = { path: '/bin/codex', identity: 'original', version: '1.0.0', channel: 'npm', command: { command: 'npm', args: ['install', '-g', '@openai/codex@latest'] }, latestUrl: 'https://registry.npmjs.org/@openai/codex/latest' }
   let now = 1
   let supported = true
+  let listFails = false
+  let lists = 0
   const changed: AgentCliStatus[] = []
   const daemon: SessionHost = {
     async request(method, params) {
       let result: unknown
       if (method === 'info') result = { version: 'test', pid: 1, features: supported ? ['agent-cli-maintenance'] : [] }
-      else if (method === 'list') result = { sessions }
+      else if (method === 'list') { lists += 1; if (listFails) throw new Error('daemon list failed'); result = { sessions } }
       else if (method === 'kill') { const ref = daemonSchemas.kill.params.parse(params); const session = sessions.find((each) => each.sessionId === ref.sessionId); if (session) { session.exited = true; session.exitCode = 143; session.stopReason = 'cancelled' }; result = { ok: true } }
       else throw new Error(`unexpected ${method}`)
       return daemonSchemas[method].result.parse(result)
@@ -58,7 +60,7 @@ function setup() {
     const restarted = new AgentCliMaintenance(file, deps)
     cleanups.push(() => restarted.close())
     return restarted
-  }, version: (version: string | null) => { target = { ...target, version } }, checked: (checkedVersion: string, rollback?: CliTarget['rollback']) => { target = { ...target, checkedVersion, rollback } }, identity: () => { target = { ...target, identity: 'replacement' } }, time: (time: number) => { now = time }, oldDaemon: () => { supported = false } }
+  }, version: (version: string | null) => { target = { ...target, version } }, checked: (checkedVersion: string, rollback?: CliTarget['rollback']) => { target = { ...target, checkedVersion, rollback } }, identity: () => { target = { ...target, identity: 'replacement' } }, time: (time: number) => { now = time }, oldDaemon: () => { supported = false }, failList: (fails = true) => { listFails = fails }, lists: () => lists }
 }
 
 describe('CLI maintenance lifecycle', () => {
@@ -134,6 +136,71 @@ describe('CLI maintenance lifecycle', () => {
     sessions.push({ sessionId: 'idle-chat', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
     expect((await service.upgrade('codex')).status).toMatchObject({ error: 'agent-cli-active', blockers: ['idle-chat'] })
     expect(deps.terminals.upgradeCli).not.toHaveBeenCalled()
+  })
+
+  it('clears stale blockers and the active error once the sessions behind them end', async () => {
+    const { service, sessions, changed } = setup()
+    await service.list('codex')
+    sessions.push({ sessionId: 'idle-chat', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
+    expect((await service.upgrade('codex')).status).toMatchObject({ error: 'agent-cli-active', blockers: ['idle-chat'] })
+    const broadcasts = changed.length
+    // While the session still runs, reconcile keeps the refusal and does not churn the revision.
+    await service.reconcile()
+    expect(changed.length).toBe(broadcasts)
+    expect((await service.list('codex'))[0]).toMatchObject({ error: 'agent-cli-active', blockers: ['idle-chat'], phase: 'error' })
+    sessions[0]!.exited = true; sessions[0]!.exitCode = 0
+    await service.reconcile()
+    expect(changed.at(-1)).toMatchObject({ agent: 'codex', blockers: [], error: null, phase: 'idle' })
+    expect((await service.list('codex'))[0]).toMatchObject({ error: null, blockers: [], phase: 'idle', availability: 'available', canUpgrade: true })
+  })
+
+  it('drops only the blockers whose sessions ended and keeps the rest', async () => {
+    const { service, sessions } = setup()
+    await service.list('codex')
+    sessions.push({ sessionId: 'still-live', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
+    sessions.push({ sessionId: 'ended', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
+    expect((await service.upgrade('codex')).status).toMatchObject({ error: 'agent-cli-active', blockers: ['still-live', 'ended'] })
+    sessions[1]!.exited = true
+    await service.reconcile()
+    expect((await service.list('codex'))[0]).toMatchObject({ error: 'agent-cli-active', blockers: ['still-live'] })
+    sessions[0]!.exited = true
+    await service.reconcile()
+    expect((await service.list('codex'))[0]).toMatchObject({ error: null, blockers: [], phase: 'idle' })
+  })
+
+  it('keeps blockers when the daemon cannot list its sessions', async () => {
+    const { service, sessions, changed, failList } = setup()
+    await service.list('codex')
+    sessions.push({ sessionId: 'idle-chat', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
+    expect((await service.upgrade('codex')).status).toMatchObject({ error: 'agent-cli-active', blockers: ['idle-chat'] })
+    sessions[0]!.exited = true
+    failList()
+    const broadcasts = changed.length
+    await service.reconcile()
+    expect(changed.length).toBe(broadcasts)
+    expect((await service.list('codex'))[0]).toMatchObject({ error: 'agent-cli-active', blockers: ['idle-chat'] })
+    failList(false)
+    await service.reconcile()
+    expect((await service.list('codex'))[0]).toMatchObject({ error: null, blockers: [], phase: 'idle' })
+  })
+
+  it('does not ask the daemon for sessions when no operation or blocker is pending', async () => {
+    const { service, lists } = setup()
+    await service.list('codex')
+    await service.reconcile()
+    expect(lists()).toBe(0)
+  })
+
+  it('sweeps blockers from the sessions a daemon reconnect already listed', async () => {
+    const { service, sessions, failList } = setup()
+    await service.list('codex')
+    sessions.push({ sessionId: 'idle-chat', agent: 'codex', io: 'pipe', exited: false, exitCode: null })
+    await service.upgrade('codex')
+    sessions[0]!.exited = true
+    // A reconcile that ignored `known` and listed the daemon would fail and keep the blockers.
+    failList()
+    await service.reconcile(sessions)
+    expect((await service.list('codex'))[0]).toMatchObject({ error: null, blockers: [], phase: 'idle' })
   })
 
   it('deduplicates clients, blocks new calls only for the upgraded agent, and verifies the new version', async () => {

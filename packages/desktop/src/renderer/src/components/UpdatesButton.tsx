@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useState } from 'react'
-import { AGENT_KINDS, type AgentCliStatus, type AgentKind, type Conversation, type Terminal } from '@antumi/protocol'
+import { AGENT_KINDS, type AgentCliStatus, type AgentKind, type Conversation } from '@antumi/protocol'
 import { setSettingsOpen, upgradeAgentCli, useCore } from '../core-store'
 import { cliErrorText, cliStatusText } from '../agent-cli-text'
 import { agentLabel } from '../labels'
@@ -11,26 +11,18 @@ import { useBackendLocation } from '../backend-location-state'
 import { Popover } from './Popover'
 import { ArrowUpIcon } from './icons'
 
-// A blocker is the daemon sessionId a refused upgrade reported. That list stays until the next
-// check (up to five minutes after an error) while the sessions behind it may already have ended,
-// so only a blocker with a live conversation or terminal still behind it counts as in use.
-export function agentUpdateInUse(status: Pick<AgentCliStatus, 'agent' | 'blockers'>, conversations: Readonly<Record<string, Conversation>>, terminals: readonly Terminal[]): boolean {
-  const live = new Set<string>()
-  for (const conversation of Object.values(conversations)) {
-    if (conversation.sessionId === null) continue
-    if (conversation.agent === status.agent) return true
-    live.add(conversation.sessionId)
-  }
-  for (const terminal of terminals) {
-    if (!terminal.exited) live.add(terminal.sessionId)
-  }
-  return status.blockers.some((sessionId) => live.has(sessionId))
+// Core sweeps blockers against the daemon's session list and clears them when the sessions end,
+// so a reported blocker means in use even when its session is not visible in this window
+// (another window, a group chat member, an archived chat, or a background daemon session).
+export function agentUpdateInUse(status: Pick<AgentCliStatus, 'agent' | 'blockers'>, conversations: Readonly<Record<string, Conversation>>): boolean {
+  if (status.blockers.length > 0) return true
+  return Object.values(conversations).some((conversation) => conversation.sessionId !== null && conversation.agent === status.agent)
 }
 
-// "Still running" belongs to the blockers the core reported. Once none of them is live, the
-// stale error must not keep saying the agent is in use while its upgrade is available again.
+// An older core left `agent-cli-active` behind without blockers to back it; hide that orphaned
+// error unless this window still sees the agent running. A current core clears both together.
 export function agentUpdateError(status: Pick<AgentCliStatus, 'blockers' | 'error'>, inUse: boolean): string | null {
-  return status.error === 'agent-cli-active' && !inUse && status.blockers.length > 0 ? null : status.error
+  return status.error === 'agent-cli-active' && !inUse && status.blockers.length === 0 ? null : status.error
 }
 
 function updatesToOffer(statuses: Partial<Record<AgentKind, AgentCliStatus>>, ignored: Partial<Record<AgentKind, string>> | undefined): AgentCliStatus[] {
@@ -61,7 +53,6 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
   const rpc = useCore((s) => s.rpc)
   const statuses = useCore((s) => s.agentCli)
   const conversations = useCore((s) => s.conversations)
-  const terminals = useCore((s) => s.terminals)
   const backend = useBackendLocation((s) => s.state)
   const scope = agentUpdateScope(backend)
   const ignored = usePreferences((s) => s.ignoredAgentUpdates[scope])
@@ -89,7 +80,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
           {agentUpdates.map((status) => {
             const version = status.latestVersion
             const running = status.phase === 'starting' || status.phase === 'running'
-            const inUse = agentUpdateInUse(status, conversations, terminals)
+            const inUse = agentUpdateInUse(status, conversations)
             const error = agentUpdateError(status, inUse)
             return <div className="maintenance-row" key={status.agent}>
               <div><span>{agentLabel(status.agent)}</span><p className="update-hint">{status.currentVersion} → {version}</p>
