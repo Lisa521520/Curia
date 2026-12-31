@@ -103,4 +103,20 @@ describe('squad persistence', () => {
     expect(restored[0]!.leaderId).toBe(members[7]!.id)
     squads.close(); tasks.close()
   })
+  it('enforces the edit revision on updates and advances it even within one millisecond', () => {
+    const file = path.join(root, 'db')
+    new TaskStore(file).close()
+    let at = 1000
+    const squads = new SquadStore(file, () => at)
+    try {
+      const created = squads.create(team)
+      const first = squads.update(created.id, { ...team, description: 'First' }, created.updatedAt)
+      expect(first.updatedAt).toBe(1001)
+      expect(() => squads.update(created.id, { ...team, description: 'Stale' }, created.updatedAt)).toThrow(expect.objectContaining({ reason: 'squad-changed' }))
+      expect(squads.get(created.id)).toMatchObject({ description: 'First', updatedAt: 1001 })
+      // No base keeps the old last-write-wins behavior, and the revision still moves forward.
+      expect(squads.update(created.id, { ...team, description: 'Missing base' })).toMatchObject({ description: 'Missing base', updatedAt: 1002 })
+      expect(squads.archive(created.id, true).updatedAt).toBe(1003)
+    } finally { squads.close() }
+  })
 })

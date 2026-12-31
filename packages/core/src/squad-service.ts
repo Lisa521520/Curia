@@ -97,8 +97,10 @@ export class SquadService {
     this.events.squad(squad)
     return squad
   }
-  update(id: string, fields: SquadFields): Squad {
-    const squad = this.listView(this.store.update(id, this.validateFields(fields)))
+  update(id: string, fields: SquadFields, baseUpdatedAt?: number): Squad {
+    // A save sent from an old snapshot is refused before anything is validated, written or announced.
+    if (baseUpdatedAt !== undefined) this.store.assertRevision(id, baseUpdatedAt)
+    const squad = this.listView(this.store.update(id, this.validateFields(fields), baseUpdatedAt))
     this.events.squad(squad)
     return squad
   }

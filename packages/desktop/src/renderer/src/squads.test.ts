@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, ModelProvider, Squad, SquadRun, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems, attentionCount, noticesBetween } from './attention'
 import { openAttentionItem, openConversationTarget, selectSquad, useCore } from './core-store'
-import { defaultAddedMember, defaultSquadMembers, nextSquadMemberName, rememberSquadMode, resolveSquadMembers, saveSquad, squadProfileIssues, squadProfileIssueText, squadReadOnlyIssueText, squadRosterIssueText } from './squads'
+import { defaultAddedMember, defaultSquadMembers, nextSquadMemberName, rememberSquadMode, resolveSquadMembers, saveSquad, squadProfileIssues, squadProfileIssueText, squadReadOnlyIssueText, squadRosterIssueText, squadUpdateParams } from './squads'
 import { adoptSquadFields, clearSquadDraft, finishSquadSave, readSquadDraft, recordSquadDraft, sameSquadEditFields, squadDraftSync, squadEditFields, type SquadEditDraft, type SquadEditFields } from './squad-drafts'
 import { getLocale, setLocale } from './i18n'
 import { SquadLaunchDialog, launchSquadTask } from './components/SquadLaunchDialog'
@@ -493,5 +493,82 @@ describe('squad edit drafts', () => {
     expect(overview).not.toContain('Local delivery')
     expect(overview).toContain('Server delivery')
     expect(readSquadDraft(squad.id, 2)).toBeUndefined()
+  })
+})
+
+describe('squad save revisions', () => {
+  const fields = squadEditFields(squad)
+  const changed = (updatedAt: number) => ({ ...squad, name: 'Server delivery', updatedAt })
+  const connect = (features: string[]) => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features, close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, squads: { [squad.id]: squad }, error: null })
+    return { rpc, sent }
+  }
+  beforeEach(() => { clearSquadDraft(squad.id); clearSquadDraft('new') })
+  afterEach(() => { clearSquadDraft(squad.id); clearSquadDraft('new') })
+
+  it('adds the edit base only when core advertises squad revisions', () => {
+    expect(squadUpdateParams(fields, squad.id, 7, true)).toMatchObject({ id: squad.id, baseUpdatedAt: 7 })
+    expect(squadUpdateParams(fields, squad.id, 7, false)).not.toHaveProperty('baseUpdatedAt')
+    expect(squadUpdateParams(fields, squad.id, undefined, true)).not.toHaveProperty('baseUpdatedAt')
+  })
+
+  it('carries the base on updates, keeps old cores on the old request, and never sends it on create', async () => {
+    const current = connect(['squads', 'squad-revisions'])
+    const saving = saveSquad(fields, squad.id, 0)
+    expect(current.sent[0]).toMatchObject({ method: 'squads.update', params: { id: squad.id, baseUpdatedAt: 0 } })
+    current.rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: current.sent[0]?.id, result: squad }))
+    expect(await saving).toEqual({ status: 'saved', squad })
+
+    const legacy = connect(['squads'])
+    const legacySaving = saveSquad(fields, squad.id, 0)
+    expect(legacy.sent[0]).toMatchObject({ method: 'squads.update' })
+    expect(legacy.sent[0]?.params).not.toHaveProperty('baseUpdatedAt')
+    legacy.rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: legacy.sent[0]?.id, result: squad }))
+    expect((await legacySaving).status).toBe('saved')
+
+    const creating = connect(['squads', 'squad-revisions'])
+    const created = { ...squad, id: id(20), name: 'New team' }
+    const createSaving = saveSquad({ ...fields, name: 'New team' })
+    expect(creating.sent[0]).toMatchObject({ method: 'squads.create' })
+    expect(creating.sent[0]?.params).not.toHaveProperty('baseUpdatedAt')
+    creating.rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: creating.sent[0]?.id, result: created }))
+    expect(await createSaving).toEqual({ status: 'saved', squad: created })
+  })
+
+  it('turns a stale-save rejection into a reloadable conflict rather than a plain failure', async () => {
+    const latest = changed(7)
+    const { rpc, sent } = connect(['squads', 'squad-revisions'])
+    const draft = { ...fields, name: 'Local delivery', base: fields, baseUpdatedAt: 0 }
+    expect(recordSquadDraft(squad.id, draft, 0)).toBe(true)
+    const saving = saveSquad({ ...fields, name: 'Local delivery' }, squad.id, 0)
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, error: { code: -32000, message: 'team changed', data: { reason: 'squad-changed' } } }))
+    await expect.poll(() => sent.length).toBe(2)
+    expect(sent[1]).toMatchObject({ method: 'squads.list' })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]?.id, result: [latest] }))
+    expect(await saving).toEqual({ status: 'conflict', latest })
+    // It is a conflict to reload, not an error banner; the fresh revision is already in the store.
+    expect(useCore.getState().error).toBeNull()
+    expect(useCore.getState().squads[squad.id]).toEqual(latest)
+    expect(squadDraftSync(useCore.getState().squads[squad.id]!, 0, true)).toBe('conflict')
+    // A refused save keeps the draft at its old base so the edit remains retryable after reload.
+    finishSquadSave(squad.id, false)
+    expect(readSquadDraft(squad.id, 0)?.name).toBe('Local delivery')
+  })
+
+  it('clears the draft after core confirms the save', async () => {
+    const { rpc, sent } = connect(['squads', 'squad-revisions'])
+    const draft = { ...fields, name: 'Local delivery', base: fields, baseUpdatedAt: 0 }
+    expect(recordSquadDraft(squad.id, draft, 0)).toBe(true)
+    const saved = { ...squad, name: 'Local delivery', updatedAt: 9 }
+    const saving = saveSquad({ ...fields, name: 'Local delivery' }, squad.id, 0)
+    expect(sent[0]?.params).toMatchObject({ baseUpdatedAt: 0 })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, result: saved }))
+    const outcome = await saving
+    expect(outcome).toEqual({ status: 'saved', squad: saved })
+    finishSquadSave(squad.id, outcome.status === 'saved')
+    expect(readSquadDraft(squad.id, 0)).toBeUndefined()
   })
 })

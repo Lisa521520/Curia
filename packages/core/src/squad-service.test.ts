@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentProfile, agentDescriptor, conversationAlert, type Conversation, type Squad, type SquadRun, type SquadWork, type WorkFailureNotice } from '@antumi/protocol'
+import { AgentProfile, agentDescriptor, conversationAlert, SquadFields, type Conversation, type Squad, type SquadRun, type SquadWork, type WorkFailureNotice } from '@antumi/protocol'
 import { CredentialStore } from './credential-store'
 import { ModelProviderStore } from './model-providers'
 import { AttachmentStore } from './attachment-store'
@@ -100,6 +100,36 @@ describe('squad execution', () => {
     expect(squads.archive(created.id, false).avatarId).toBe(13)
     expect(squads.list().find(team => team.id === created.id)?.avatarId).toBe(13)
     expect(squads.update(created.id, { ...legacy, avatarId: null }).avatarId).toBeNull()
+  })
+  it('refuses a save based on an old team revision without writing or announcing it', () => {
+    let at = 100
+    const file = path.join(root, 'revisions.db')
+    new TaskStore(file).close()
+    const timed = new SquadStore(file, () => at)
+    const announced: Squad[] = []
+    const revisions = new SquadService(timed, service, chats, { squad: (saved) => announced.push(saved), run: () => {} })
+    try {
+      const fields = SquadFields.parse(squad)
+      const created = revisions.create({ ...fields, name: 'Revision team' })
+      at = 200
+      const external = revisions.update(created.id, { ...fields, name: 'External edit' })
+      expect(external.updatedAt).toBe(200)
+      announced.length = 0
+      const stale = expect.objectContaining({ reason: 'squad-changed' })
+      expect(() => revisions.update(created.id, { ...fields, name: 'Stale edit' }, created.updatedAt)).toThrow(stale)
+      // The stored team and its announcement are untouched by the refused save.
+      expect(timed.get(created.id)).toEqual(external)
+      expect(announced).toEqual([])
+      at = 300
+      const saved = revisions.update(created.id, { ...fields, name: 'Fresh edit' }, external.updatedAt)
+      expect(saved).toMatchObject({ name: 'Fresh edit', updatedAt: 300 })
+      expect(announced).toEqual([saved])
+      // A client that sends no base keeps the old behavior.
+      at = 400
+      const legacy = revisions.update(created.id, { ...fields, name: 'Legacy edit' })
+      expect(legacy).toMatchObject({ name: 'Legacy edit', updatedAt: 400 })
+      expect(announced).toEqual([saved, legacy])
+    } finally { revisions.close() }
   })
   it('retries creation from a team chat with the same task id before starting its run', async () => {
     const creationId = id(9)

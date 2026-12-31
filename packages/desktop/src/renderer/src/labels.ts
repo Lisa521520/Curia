@@ -96,6 +96,7 @@ const REASON_TEXT: Record<string, string> = localized(() => ({
   'squad-member-duplicate': t('squad.memberDuplicate'),
   'squad-busy': t('labels.squadIsDevelopingStopItOrWaitUntil'),
   'squad-archived': t('labels.squadIsArchivedRestoreItOrChooseAnother'),
+  'squad-changed': t('Squads.draftConflict'),
   'squad-managed': t('labels.memberExecutionIsCoordinatedByTheSquadUse'),
   'squad-not-leader': t('labels.onlyTheLeaderExecutingThisTaskCanAssign'),
   'squad-run-not-found': t('labels.noSquadRunToResumeStartSquadDevelopment'),

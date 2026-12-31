@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useEffect } from 'react'
-import { agentSupportsReadOnly, forChannels, resolveLinkedSquadMember, type AgentKind, type ChatPermissionMode, type AgentProfile, type Squad, type SquadFields, type SquadMember, type SquadReadOnlyIssue, type SquadRun } from '@antumi/protocol'
-import { perform, selectSquad, useCore } from './core-store'
+import { RpcError, agentSupportsReadOnly, forChannels, resolveLinkedSquadMember, type AgentKind, type ChatPermissionMode, type AgentProfile, type RpcConnection, type RpcParams, type Squad, type SquadFields, type SquadMember, type SquadReadOnlyIssue, type SquadRun } from '@antumi/protocol'
+import { rpcErrorMessage, selectSquad, useCore } from './core-store'
 import { setPreference, usePreferences } from './preferences'
 import { replaySummaryChanges } from './attention-summaries'
 import { t } from './i18n'
@@ -108,13 +108,49 @@ export function squadReadOnlyIssueText(issue: SquadReadOnlyIssue): string {
   })
 }
 
-export async function saveSquad(fields: SquadFields, id?: string): Promise<Squad | null> {
-  const squad = await perform((rpc) => id ? rpc.call('squads.update', { id, ...fields }) : rpc.call('squads.create', fields))
-  if (squad) {
-    useCore.setState((state) => ({ squads: { ...state.squads, [squad.id]: squad } }))
-    selectSquad(squad.id)
+export type SquadSaveOutcome =
+  | { status: 'saved'; squad: Squad }
+  | { status: 'conflict'; latest: Squad | null }
+  | { status: 'failed' }
+
+// A save carries the revision it started from only when core can enforce it. An older core gets the
+// same request as before and keeps saving; the editor still watches updatedAt locally.
+export function squadUpdateParams(fields: SquadFields, id: string, baseUpdatedAt: number | undefined, revisions: boolean): RpcParams<'squads.update'> {
+  return { id, ...fields, ...(revisions && baseUpdatedAt !== undefined ? { baseUpdatedAt } : {}) }
+}
+
+// Fetches the saved teams after a revision was refused, so an editor whose save lost the race can
+// show the conflict and reload the newer copy. A failed fetch leaves the conflict blocking the save.
+async function latestSquad(rpc: RpcConnection, id: string): Promise<Squad | null> {
+  try {
+    const list = await rpc.call('squads.list', {})
+    useCore.setState((state) => ({ squads: { ...state.squads, ...Object.fromEntries(list.map((squad) => [squad.id, squad])) } }))
+    return list.find((squad) => squad.id === id) ?? null
+  } catch {
+    return null
   }
-  return squad
+}
+
+export async function saveSquad(fields: SquadFields, id?: string, baseUpdatedAt?: number): Promise<SquadSaveOutcome> {
+  const rpc = useCore.getState().rpc
+  if (!rpc) {
+    useCore.setState({ error: t('coreStore.notConnectedToAntumiCore') })
+    return { status: 'failed' }
+  }
+  let squad: Squad
+  try {
+    squad = id
+      ? await rpc.call('squads.update', squadUpdateParams(fields, id, baseUpdatedAt, rpc.features.includes('squad-revisions')))
+      : await rpc.call('squads.create', fields)
+  } catch (error) {
+    // A newer revision from another writer is a conflict to reload, not a failed save to report.
+    if (id && error instanceof RpcError && error.reason === 'squad-changed') return { status: 'conflict', latest: await latestSquad(rpc, id) }
+    useCore.setState({ error: rpcErrorMessage(error) })
+    return { status: 'failed' }
+  }
+  useCore.setState((state) => ({ squads: { ...state.squads, [squad.id]: squad } }))
+  selectSquad(squad.id)
+  return { status: 'saved', squad }
 }
 
 export function useSquadRuns(taskId: string): SquadRun[] {

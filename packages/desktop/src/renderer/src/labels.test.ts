@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { describe, expect, it } from 'vitest'
-import { setLocale } from './i18n'
+import { getLocale, setLocale } from './i18n'
 import { agoText, chatDayAndTime, messageTime, reasonText } from './labels'
 
 it('preserves skill validation and conflict details from core', () => {
@@ -12,6 +12,16 @@ it('keeps the source plugin explanation when settings are refused', () => {
   expect(reasonText('source-invalid-settings', '空间地址应以 https:// 开头')).toContain('空间地址应以 https:// 开头')
   expect(reasonText('source-bad-query', 'JQL 有误')).toContain('JQL 有误')
   expect(reasonText('source-auth-failed', 'token secret detail')).not.toContain('secret')
+})
+
+it('turns a stale team save into the conflict guidance', () => {
+  const previous = getLocale()
+  try {
+    setLocale('zh-CN')
+    expect(reasonText('squad-changed', 'core fallback')).toContain('团队已在其他窗口或设备上更新')
+    setLocale('en')
+    expect(reasonText('squad-changed', 'core fallback')).toContain('updated elsewhere')
+  } finally { setLocale(previous) }
 })
 
 it('says a refused memory entry in the user\'s words, with core\'s limits', () => {

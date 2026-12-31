@@ -4,7 +4,7 @@ import { Squad, SquadFields, agentSupportsPlan, agentSupportsReadOnly, checkSqua
 import { AgentProfile } from './agent-profile'
 import { Task } from './task'
 import { checkScheduleTask } from './schedule'
-import { rpcSchemas } from './rpc'
+import { CORE_FEATURES, rpcSchemas } from './rpc'
 
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const fields = () => ({ name: 'Delivery', leaderId: id(1), members: [
@@ -49,6 +49,15 @@ describe('squad contracts', () => {
     expect(SquadFields.safeParse({ ...squad, leaderId: id(100) }).success).toBe(false)
     expect(SquadFields.safeParse({ ...squad, members: [...members, { ...members[0]!, id: id(100) }] }).success).toBe(false)
     expect(SquadFields.safeParse({ ...squad, members: members.map((member) => ({ ...member, capability: 'readOnly' })) }).success).toBe(false)
+  })
+  it('carries an optional edit revision on squad updates and advertises the capability', () => {
+    const update = { ...fields(), id: id(99), baseUpdatedAt: 123 }
+    expect(rpcSchemas['squads.update'].params.parse(update).baseUpdatedAt).toBe(123)
+    expect(rpcSchemas['squads.update'].params.parse({ ...fields(), id: id(99) })).not.toHaveProperty('baseUpdatedAt')
+    for (const baseUpdatedAt of [1.5, -1, '1', NaN, Infinity]) {
+      expect(rpcSchemas['squads.update'].params.safeParse({ ...fields(), id: id(99), baseUpdatedAt }).success).toBe(false)
+    }
+    expect(CORE_FEATURES).toContain('squad-revisions')
   })
   it('counts a developing host as a developer but still requires its agent to support read-only coordination', () => {
     const base = fields()

@@ -351,13 +351,16 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
   const [seededMembers, setSeededMembers] = useState(() => Boolean(squad) || Boolean(initial.fields.members.length) || membersReady)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A save core refused because a newer revision exists; the draft stays at its old base until reload.
+  const [staleSave, setStaleSave] = useState(false)
+  const [serverCopy, setServerCopy] = useState<Squad | null>(null)
   const localFields: SquadEditFields = { name, description, instructions, members, leaderId, avatarId }
   const dirty = !sameSquadEditFields(localFields, baseFields)
   const finished = useRef(false)
   // An external edit bumps updatedAt: clean local values adopt the server copy, while unsaved
   // local values stay at their original base and block saving until explicitly reloaded.
   const sync = squadDraftSync(squad, baseUpdatedAt, dirty)
-  const conflicted = sync === 'conflict' && !finished.current
+  const conflicted = (sync === 'conflict' || staleSave) && !finished.current
   const applyServer = (next: Squad) => {
     const server = adoptSquadFields(key, next)
     setBaseUpdatedAt(next.updatedAt)
@@ -369,6 +372,8 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
     setLeaderId(server.leaderId)
     setAvatarId(server.avatarId)
     setError(null)
+    setStaleSave(false)
+    setServerCopy(null)
   }
   // A new team opened while the scan was running gets its defaults once the scan confirms agents;
   // once seeded, removing every member stays the user's own doing rather than refilling the seats.
@@ -419,10 +424,10 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
   }
   const reloadLatest = () => {
     if (!squad || busy) return
-    applyServer(squad)
+    applyServer(serverCopy ?? squad)
   }
   const save = async () => {
-    if (busy || sync !== 'current') return
+    if (busy || sync !== 'current' || staleSave) return
     if (scanBlocksRoster || profileIssue || readOnlyIssue || rosterIssue) return
     const parsed = SquadFields.safeParse({ name, description, instructions, members: effectiveMembers, leaderId, ...(avatarId !== undefined ? { avatarId } : {}) })
     if (!parsed.success) {
@@ -432,15 +437,24 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
       return
     }
     setBusy(true); setError(null)
-    const saved = await saveSquad(parsed.data, squad?.id)
+    const outcome = await saveSquad(parsed.data, squad?.id, baseUpdatedAt)
     setBusy(false)
-    if (saved) {
+    if (outcome.status === 'saved') {
+      const saved = outcome.squad
       finished.current = true
       finishSquadSave(key, true)
       setBaseUpdatedAt(saved.updatedAt)
       setBaseFields(squadEditFields(saved))
       if (isAvatarId(avatarId) && saved.avatarId !== avatarId) useCore.setState({ error: t('AgentAvatar.unsupported') })
       onDone(true)
+    }
+    else if (outcome.status === 'conflict') {
+      finishSquadSave(key, false)
+      setError(null)
+      // With no local edits there is nothing to lose: adopt the fetched revision at once. Otherwise
+      // keep the draft at its old base and hold saving until the user reloads.
+      if (!dirty && outcome.latest) applyServer(outcome.latest)
+      else { setStaleSave(true); setServerCopy(outcome.latest) }
     }
     else {
       finishSquadSave(key, false)
@@ -482,7 +496,7 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
       {running && <p className="muted squad-footnote">{t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere')}</p>}
       <footer className="squad-editor-footer">
         <button type="button" className="button ghost" disabled={busy} onClick={() => { finished.current = true; clearSquadDraft(key); onDone(false) }}>{t('Common.cancel')}</button>
-        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || sync !== 'current' || Boolean(readOnlyIssue || profileIssue || rosterIssue || scanBlocksRoster)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
+        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || sync !== 'current' || staleSave || Boolean(readOnlyIssue || profileIssue || rosterIssue || scanBlocksRoster)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
       </footer>
     </form>
   )

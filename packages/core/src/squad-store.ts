@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { Squad, SquadFields, SquadRun, type SquadWork } from '@antumi/protocol'
 import { Rejection } from './rejection'
 
+const SQUAD_CHANGED = '团队已在其他窗口或设备上更新，请重新加载后再保存'
+
 export class SquadStore {
   private readonly db: DatabaseSync
   constructor(file: string, private readonly now: () => number = Date.now) {
@@ -23,14 +25,24 @@ export class SquadStore {
     const at = this.now()
     return this.save({ ...SquadFields.parse(fields), id: randomUUID(), archivedAt: null, createdAt: at, updatedAt: at })
   }
-  update(id: string, fields: SquadFields): Squad {
+  // updatedAt is the revision a client's edit is based on. A save must still start from the stored
+  // revision, so an edit that raced a newer write cannot replace it.
+  assertRevision(id: string, baseUpdatedAt: number): void {
+    if (this.get(id).updatedAt !== baseUpdatedAt) throw new Rejection('squad-changed', SQUAD_CHANGED)
+  }
+  update(id: string, fields: SquadFields, baseUpdatedAt?: number): Squad {
     const parsed = SquadFields.parse(fields)
+    if (baseUpdatedAt !== undefined) this.assertRevision(id, baseUpdatedAt)
+    const current = this.get(id)
     // Older clients that do not know about this optional field leave the user's selection intact.
     if (parsed.avatarId === undefined) delete parsed.avatarId
-    return this.save({ ...this.get(id), ...parsed, updatedAt: this.now() })
+    // Every write gets a newer revision, even two in the same millisecond.
+    return this.save({ ...current, ...parsed, updatedAt: Math.max(this.now(), current.updatedAt + 1) })
   }
   archive(id: string, archived: boolean): Squad {
-    return this.save({ ...this.get(id), archivedAt: archived ? this.now() : null, updatedAt: this.now() })
+    const current = this.get(id)
+    const at = this.now()
+    return this.save({ ...current, archivedAt: archived ? at : null, updatedAt: Math.max(at, current.updatedAt + 1) })
   }
   private save(squad: Squad): Squad {
     this.db.prepare('INSERT INTO squads (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(squad.id, JSON.stringify(squad))
