@@ -249,6 +249,18 @@ export function closeBrowserTab(tabId: string): Promise<{ ok: true } | null> {
   return perform((rpc) => rpc.call('browser.closeTab', { tabId }))
 }
 
+// The last reload the user asked for, so the panel can settle its address bar on the page being
+// reloaded instead of keeping a submitted address that was still on its way.
+export const useBrowserReload = create<{ reload: { tabId: string; count: number } | null }>()(() => ({ reload: null }))
+
+// Reloading the page the user is on is their choice to stay: an earlier wait for another tab must
+// not take the view once it arrives, and the address bar returns to the page's own address.
+export function reloadBrowserTab(tabId: string): Promise<BrowserTab | null> {
+  forgetAwaitedBrowserTab()
+  useBrowserReload.setState((state) => ({ reload: { tabId, count: (state.reload?.count ?? 0) + 1 } }))
+  return perform((rpc) => rpc.call('browser.userNavigate', { tabId, to: { history: 'reload' } }))
+}
+
 // A new tab of the user's own with nothing loaded yet shows the start page; a conversation's blank
 // tab stays a blank page for its agent.
 export function isStartPageTab(tab: Pick<BrowserTab, 'newTab' | 'conversationId'>): boolean {
@@ -265,11 +277,11 @@ export function runBrowserShortcut(command: BrowserShortcut): void {
     return
   }
   if (command === 'reopen-tab') {
-    // Reopening asks for a closed tab to come to the front for the user: an earlier wait must not
-    // take the view from them once it appears. The reopened tab is marked for the user, so
-    // nothing more to select.
-    forgetAwaitedBrowserTab()
-    void perform((rpc) => rpc.call('browser.reopenTab', {}))
+    // Only a tab actually brought back takes the view from an earlier wait: with nothing on the
+    // closed stack nothing happened, so a wait for a conversation's tab or one by id keeps its claim.
+    void perform((rpc) => rpc.call('browser.reopenTab', {})).then((opened) => {
+      if (opened) focusBrowserTab(opened.id)
+    })
     return
   }
   const state = useBrowserTabs.getState()[ALL_TABS]
@@ -280,10 +292,9 @@ export function runBrowserShortcut(command: BrowserShortcut): void {
     return
   }
   if (command === 'reload') {
-    // Reloading the page is neither choosing nor closing a tab: a conversation's first tab, or a
-    // tab awaited by id, is still on its way and keeps the view when it arrives.
+    // Reloading is an explicit choice to stay on the shown page, so it ends a wait for another tab.
     const tab = state?.tabs.find((each) => each.id === selected)
-    if (tab && !isStartPageTab(tab)) void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: 'reload' } }))
+    if (tab && !isStartPageTab(tab)) void reloadBrowserTab(tab.id)
     return
   }
   if (!state || state.tabs.length < 2) return

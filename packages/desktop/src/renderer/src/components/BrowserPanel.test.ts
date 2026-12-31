@@ -20,7 +20,7 @@ vi.mock('zustand', async (original) => {
   return { ...zustand, create: <T>(initializer?: StateCreator<T>) => (initializer ? make(initializer) : make) }
 })
 
-const { BrowserPanel, addressBarAfterEscape, settleAddressBar, viewportKey } = await import('./BrowserPanel')
+const { BrowserPanel, addressBarAfterEscape, addressBarAfterReload, settleAddressBar, viewportKey } = await import('./BrowserPanel')
 const { useCore } = await import('../core-store')
 const { usePreferences } = await import('../preferences')
 const { receiveAllBrowserTabs, useBrowserTabs, useBrowserWatch } = await import('../browser-state')
@@ -187,10 +187,25 @@ describe('the address bar while a submitted address is on its way', () => {
     expect(settleAddressBar(escaped, oldUrl, tabId, false)).toEqual({ address: oldUrl, pending: null })
   })
 
+  it('settles a submitted address on the reloaded page\'s own URL when that page is reloaded', () => {
+    // Reload runs the address the tab already had, not the submitted one still on its way.
+    expect(addressBarAfterReload(bar, oldUrl, tabId)).toEqual({ address: oldUrl, pending: null })
+    // Reloading another tab leaves the shown tab's submitted address waiting.
+    expect(addressBarAfterReload(bar, oldUrl, 'other-tab')).toBe(bar)
+    expect(addressBarAfterReload({ address: oldUrl, pending: null }, oldUrl, tabId)).toEqual({ address: oldUrl, pending: null })
+  })
+
   it('wires the submitted address to the address it started from and Esc to the reset', () => {
     const source = readFileSync(new URL('./BrowserPanel.tsx', import.meta.url), 'utf8')
     expect(source).toContain('previous: shownAddress')
     expect(source).toContain('setBar(addressBarAfterEscape(shownAddress))')
+  })
+
+  it('wires reload to the action that ends a wait and settles the address bar', () => {
+    const source = readFileSync(new URL('./BrowserPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('if (step === \'reload\') void reloadBrowserTab(tab.id)')
+    expect(source).toContain('void reloadBrowserTab(menu.tab.id)')
+    expect(source).toContain('addressBarAfterReload(current, shownAddress, reload.tabId)')
   })
 })
 

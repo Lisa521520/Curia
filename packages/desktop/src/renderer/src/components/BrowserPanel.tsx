@@ -2,7 +2,7 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
-import { ALL_TABS, browserPanelPhase, closeBrowserTab, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
+import { ALL_TABS, browserPanelPhase, closeBrowserTab, focusBrowserTab, isStartPageTab, openUserBrowserTab, reloadBrowserTab, selectBrowserTab, useBrowserReload, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
 import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
 import { browserDestination } from '../browser-search'
@@ -232,7 +232,7 @@ export function BrowserTabStrip() {
     </div>
     {menu && (
       <ContextMenu at={menu.at} align="end" label={t('BrowserPanel.tabActions')} onClose={() => setMenu(null)}>
-        <MenuItem label={t('BrowserPanel.reloadTab')} icon={<RefreshIcon />} disabled={menu.tab.newTab === true} onSelect={() => { setMenu(null); void perform((rpc) => rpc.call('browser.userNavigate', { tabId: menu.tab.id, to: { history: 'reload' } })) }} />
+        <MenuItem label={t('BrowserPanel.reloadTab')} icon={<RefreshIcon />} disabled={menu.tab.newTab === true} onSelect={() => { setMenu(null); void reloadBrowserTab(menu.tab.id) }} />
         <MenuItem label={t('BrowserPanel.duplicateTab')} icon={<CopyIcon />} onSelect={() => { setMenu(null); duplicate(menu.tab) }} />
         <MenuItem label={t('BrowserPanel.copyTabUrl')} icon={<CopyIcon />} disabled={!menu.tab.url || menu.tab.url === 'about:blank'} onSelect={() => { setMenu(null); void navigator.clipboard.writeText(menu.tab.url).catch(() => {}) }} />
         <MenuItem label={t('BrowserPanel.closeOtherTabs')} icon={<CloseIcon />} disabled={tabs.length <= 1} onSelect={() => { setMenu(null); closeOthers(menu.tab.id) }} />
@@ -408,6 +408,13 @@ export function addressBarAfterEscape(shownAddress: string): AddressBarState {
   return { address: shownAddress, pending: null }
 }
 
+// Reloading the page runs the address it already had, so a submitted address still on its way is
+// dropped and the bar returns to the reloaded page's own URL. Reloading another tab leaves it be.
+export function addressBarAfterReload(state: AddressBarState, shownAddress: string, reloadedTabId: string): AddressBarState {
+  if (state.pending?.tabId !== reloadedTabId) return state
+  return { address: shownAddress, pending: null }
+}
+
 // Every tab there is, the agents' and the user's own: the one chosen shown with the address and
 // the usual buttons, and a word on who is driving. The strip of tabs is the panel's top bar.
 export function BrowserPanel() {
@@ -432,6 +439,14 @@ export function BrowserPanel() {
       return next.address === current.address && next.pending === current.pending ? current : next
     })
   }, [shownAddress, editing, tab?.id])
+  const reload = useBrowserReload((state) => state.reload)
+  const seenReload = useRef(reload?.count ?? 0)
+  useEffect(() => {
+    // A reload from the keyboard or a tab's menu settles a submitted address on the page reloaded.
+    if (!reload || reload.count <= seenReload.current) return
+    seenReload.current = reload.count
+    setBar((current) => addressBarAfterReload(current, shownAddress, reload.tabId))
+  }, [reload, shownAddress])
   // What is typed in the address bar is a search or a page in the history; Esc puts the list away
   // until the next keystroke.
   const [picked, setPicked] = useState(-1)
@@ -491,7 +506,9 @@ export function BrowserPanel() {
     }
   }
   const history = (step: 'back' | 'forward' | 'reload') => {
-    if (tab) void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: step } }))
+    if (!tab) return
+    if (step === 'reload') void reloadBrowserTab(tab.id)
+    else void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: step } }))
   }
 
   const phase = browserPanelPhase({ selected: Boolean(tab), status, loaded })
