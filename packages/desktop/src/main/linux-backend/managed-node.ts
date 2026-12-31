@@ -26,14 +26,29 @@ type NodeRelease = { version: string; files: Record<LinuxArch, { name: string; s
 
 const nodeUrls = (arch: LinuxArch, release: NodeRelease = MANAGED_NODE) => NODE_SOURCES.map((source) => `${source}/${release.version}/${release.files[arch].name}`)
 
+// Another app may be installing the same Node version on a shared machine right now. Its temporary
+// files are fresh, so only what an install cut short left behind well past the download timeout is
+// swept; a run may spend it on both URLs before giving up.
+export const STALE_INSTALL_MINUTES = 30
+
 // $1 the folder, $2 the archive's name, $3 its hash; then the URLs to try, or "-" for the archive on
 // stdin. Prints node's path once it is there; exits 11 when no URL gave the archive.
-const INSTALL_SCRIPT = [
+// Unpacks into a private folder and renames bin/node into place: rename swaps the name for a new
+// inode, while unpacking over a node another app is running makes Linux refuse with ETXTBSY.
+export const INSTALL_SCRIPT = [
   'dir=$1; file=$2; sum=$3; shift 3',
   'if [ -f "$dir/.ready" ] && [ -x "$dir/node" ]; then echo "$dir/node"; exit 0; fi',
   'umask 077',
   'mkdir -p "$dir" || exit 12',
   'tmp="$dir/.archive.$$"',
+  'unpack="$dir/.node.$$"',
+  'ready="$dir/.ready.$$"',
+  'cleanup() { rm -rf "$tmp" "$unpack" "$ready"; }',
+  'trap cleanup EXIT',
+  'trap \'exit 1\' HUP INT TERM',
+  // What an install that was cut short left behind, never a fresh temporary file or archive.
+  // Sweeping debris is best effort: an entry another install just removed must not stop this one.
+  `find "$dir" -maxdepth 1 \\( -name ".archive.*" -o -name ".node.*" -o -name ".ready.*" \\) -mmin +${STALE_INSTALL_MINUTES} -exec rm -rf {} + || :`,
   'got=',
   'for url in "$@"; do',
   '  if [ "$url" = - ]; then cat > "$tmp" || continue',
@@ -43,15 +58,19 @@ const INSTALL_SCRIPT = [
   '  fi',
   '  if echo "$sum  $tmp" | sha256sum -c - > /dev/null 2>&1; then got=1; break; fi',
   'done',
-  'if [ -z "$got" ]; then rm -f "$tmp"; exit 11; fi',
+  'if [ -z "$got" ]; then exit 11; fi',
+  // Another app may have finished this build while this one was downloading: use its node as it is.
+  'if [ -f "$dir/.ready" ] && [ -x "$dir/node" ]; then echo "$dir/node"; exit 0; fi',
   // Not as Node's builders own it: as root, that uid would be some other account here.
-  'tar -xzf "$tmp" -C "$dir" --no-same-owner --strip-components=2 "${file%.tar.gz}/bin/node" || { rm -f "$tmp"; exit 13; }',
+  'mkdir "$unpack" || exit 13',
+  'tar -xzf "$tmp" -C "$unpack" --no-same-owner --strip-components=2 "${file%.tar.gz}/bin/node" || exit 13',
   'rm -f "$tmp"',
-  ': > "$dir/.ready"',
+  'mv -f "$unpack/node" "$dir/node" || exit 13',
+  ': > "$ready" && mv -f "$ready" "$dir/.ready" || exit 13',
   'echo "$dir/node"'
 ].join('\n')
 
-const DOWNLOAD_TIMEOUT_MS = 15 * 60_000
+export const DOWNLOAD_TIMEOUT_MS = 15 * 60_000
 
 export type ManagedNode = { ok: true; node: string } | { ok: false; detail: string }
 
