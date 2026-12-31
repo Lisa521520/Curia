@@ -20,9 +20,17 @@ export class McpHttpSession {
   ) {}
 
   // Sends one message, handing each message the server answers with to `received`; resolves once
-  // the server has said all it will for it. A request the server fails is answered with an error
-  // here, so whoever sent it is not left waiting.
+  // the server has said all it will for it. A request the server fails, or never answers, is
+  // answered with an error here, so whoever sent it is not left waiting.
   async send(message: Message, received: (message: Message) => void, signal?: AbortSignal): Promise<void> {
+    const request = isRequest(message)
+    let answered = false
+    // A request that has not been answered yet is failed once, whatever went wrong.
+    const fail = (text: string) => {
+      if (!request || answered) return
+      answered = true
+      received(failure(message, text))
+    }
     let response: Response
     try {
       response = await this.fetchImpl(this.url, {
@@ -32,7 +40,7 @@ export class McpHttpSession {
         ...(signal ? { signal } : {})
       })
     } catch (error) {
-      if (isRequest(message)) received(failure(message, `连不上 ${this.url}：${reason(error)}`))
+      fail(`连不上 ${this.url}：${reason(error)}`)
       throw error
     }
     const session = response.headers.get(SESSION_HEADER)
@@ -40,7 +48,7 @@ export class McpHttpSession {
     if (!response.ok) {
       const text = (await response.text().catch(() => '')).slice(0, 500)
       const error = new Error(`HTTP ${response.status}${text ? `：${text}` : ''}`)
-      if (isRequest(message)) received(failure(message, error.message))
+      fail(error.message)
       throw error
     }
     const take = (reply: Message) => {
@@ -49,23 +57,49 @@ export class McpHttpSession {
       if (message.method === 'initialize' && result && typeof result === 'object' && 'protocolVersion' in result && typeof result.protocolVersion === 'string') {
         this.version = result.protocolVersion
       }
+      if (request && reply.id === message.id) answered = true
       received(reply)
     }
     const type = response.headers.get('content-type') ?? ''
-    if (response.status === 202 || !response.body) return
-    if (type.includes('text/event-stream')) {
-      for await (const data of events(response.body)) {
-        const parsed = parseMessage(data)
-        if (parsed) take(parsed)
-      }
+    if (response.status === 202 || !response.body) {
+      fail('服务器没有回答这个请求')
       return
     }
-    const text = await response.text()
-    if (!text.trim()) return
-    const body: unknown = JSON.parse(text)
+    if (type.includes('text/event-stream')) {
+      try {
+        for await (const data of events(response.body)) {
+          const parsed = parseMessage(data)
+          if (parsed) take(parsed)
+        }
+      } catch (error) {
+        fail(`读取服务器的事件流失败：${reason(error)}`)
+        throw error
+      }
+      fail('服务器的事件流没有回答这个请求')
+      return
+    }
+    let text: string
+    try {
+      text = await response.text()
+    } catch (error) {
+      fail(`读取服务器的回答失败：${reason(error)}`)
+      throw error
+    }
+    if (!text.trim()) {
+      fail('服务器没有回答这个请求')
+      return
+    }
+    let body: unknown
+    try {
+      body = JSON.parse(text)
+    } catch (error) {
+      fail(`服务器返回的不是合法 JSON：${reason(error)}`)
+      throw error
+    }
     for (const reply of Array.isArray(body) ? body : [body]) {
       if (reply && typeof reply === 'object') take(reply)
     }
+    fail('服务器没有回答这个请求')
   }
 
   // Ends the session on the server, where it keeps one; a server that does not answers 405.

@@ -115,6 +115,17 @@ describe('the launcher of a user\'s MCP server', () => {
     expect(replies).toMatchObject([{ id: 1, result: { serverInfo: { name: 'test' } } }])
     expect(seen[0]?.authorization).toBe('Bearer secret')
   })
+
+  it('answers the agent with an error when an HTTP server returns a page instead of JSON-RPC', async () => {
+    http = createServer((request, response) => {
+      request.resume()
+      request.on('end', () => { response.writeHead(200, { 'content-type': 'text/plain' }).end('<html>bad gateway</html>') })
+    })
+    const port = await listenWebLoopback(http)
+    await save({ name: 'broken', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [] } })
+    const replies = await exchange('broken', [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }], 1)
+    expect(replies).toEqual([{ jsonrpc: '2.0', id: 1, error: { code: -32603, message: expect.stringContaining('不是合法 JSON') } }])
+  })
 })
 
 describe('an MCP session over HTTP', () => {

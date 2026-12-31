@@ -721,6 +721,48 @@ describe('SourceService', () => {
     expect(inbox.items).toHaveLength(3)
   })
 
+  it('lets a manual retry through at once after a failed refresh, and still rate-limits a successful one', async () => {
+    await setUp()
+    const refreshedAt = service.inbox('demo', 'default').refreshedAt
+    let listed = demo.listed.length
+    await service.refresh('demo', 'default')
+    expect(demo.listed).toHaveLength(listed)
+
+    clock += 60_000
+    demo.failNext = new SourceError('auth-failed', 'token expired')
+    const failed = await service.refresh('demo', 'default')
+    expect(demo.listed).toHaveLength(++listed)
+    expect(failed.problem).toEqual({ code: 'auth-failed', message: 'token expired' })
+    expect(failed.items).toHaveLength(3)
+    expect(failed.refreshedAt).toBe(refreshedAt)
+
+    // The very next click reaches the provider again: a failed attempt does not hold back the retry.
+    const retried = await service.refresh('demo', 'default')
+    expect(demo.listed).toHaveLength(++listed)
+    expect(retried.problem).toBeNull()
+    expect(retried.refreshedAt).toBe(clock)
+    expect(retried.items).toHaveLength(3)
+
+    // A successful refresh still holds off the next one, so a stuck button cannot burn the allowance.
+    await service.refresh('demo', 'default')
+    expect(demo.listed).toHaveLength(listed)
+  })
+
+  it('sends one request for refreshes that overlap', async () => {
+    await setUp()
+    const listed = demo.listed.length
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const list = demo.list
+    demo.list = async (...args) => { await gate; return list(...args) }
+    clock += 60_000
+    const first = service.refresh('demo', 'default')
+    const second = service.refresh('demo', 'default')
+    release()
+    await Promise.all([first, second])
+    expect(demo.listed).toHaveLength(listed + 1)
+  })
+
   it('forgets the credential on disconnect but keeps the settings', async () => {
     await setUp()
     await service.disconnect('demo', 'default')

@@ -408,7 +408,8 @@ export class SourceService {
     }
   }
 
-  // A call within MIN_REFRESH_MS of the previous one answers with what is already held.
+  // A call within MIN_REFRESH_MS of the last successful one answers with what is already held;
+  // a failed one is not counted, so a manual retry reaches the provider at once.
   refresh(id: string, instance: string): Promise<SourceInbox> {
     this.provider(id)
     const state = this.state(id, instance)
@@ -423,14 +424,15 @@ export class SourceService {
     if (this.now() - state.lastRefresh < MIN_REFRESH_MS) {
       return Promise.resolve(this.inbox(id, instance))
     }
-    state.lastRefresh = this.now()
     const { generation } = state
     const done = this.call((signal) => ready.provider.list(ready.settings, ready.credential, AbortSignal.any([signal, state.controller.signal])))
       .then(
         (issues) => {
           if (state.generation === generation) {
             state.found = this.acceptIssues(id, issues)
-            state.refreshedAt = this.now()
+            const refreshedAt = this.now()
+            state.refreshedAt = refreshedAt
+            state.lastRefresh = refreshedAt
             state.problem = null
             const snapshot = this.automaticSnapshot(id, instance)
             if (snapshot) this.automatic?.accept(snapshot)
