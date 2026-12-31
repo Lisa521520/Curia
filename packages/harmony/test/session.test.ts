@@ -26,6 +26,7 @@ const STAGE = '0f9e8d7c-6b5a-4c3d-8e2f-1a0b9c8d7e6f'
 const PICTURE = Uint8Array.from({ length: 512 * 1024 * 2 + 1000 }, (_, index) => (index * 7 + 3) % 256)
 const PICTURE_ID = `${'ab'.repeat(32)}.png`
 const NEW_ID = '7b2c0d63-4f1e-4e7b-8c8f-3d9e5f6a7b8c'
+const STARTED_ID = '8c3d1e74-5a2f-4f8c-9d90-4e1f6a7b8c9d'
 // What the computer has installed: two agents ready, one signed out, one missing, one broken.
 const ENVIRONMENT: Environment = {
   checks: [
@@ -1016,6 +1017,166 @@ describe('the HarmonyOS app\'s session against the real gateway', () => {
     expect(phone.conversations.size).toBe(0)
     expect(phone.tasks.size).toBe(0)
     expect([...store.files.keys()].filter((name) => name.startsWith('file:'))).toEqual([])
+  })
+
+  it('keeps live and local list changes that land during a refresh, and drops a superseded refresh', async () => {
+    await computer.close()
+    const conversationWaiters: Array<(list: Conversation[]) => void> = []
+    const taskWaiters: Array<(list: Task[]) => void> = []
+    const sentNow: RpcParams<'conversations.send'>[] = []
+    computer = await startComputer({
+      'conversations.list': () => new Promise<Conversation[]>((resolve) => conversationWaiters.push(resolve)),
+      'tasks.list': () => new Promise<Task[]>((resolve) => taskWaiters.push(resolve)),
+      'usage.list': () => [],
+      'conversations.create': (params) => conversation({ id: STARTED_ID, title: 'Started on the phone', agent: params.agent, projectPaths: params.projectPaths, sessionId: null, chat: null }),
+      'conversations.continue': ({ id }) => conversation({ id: id, title: 'Started on the phone', sessionId: 'session-2' }),
+      'conversations.send': (params) => {
+        sentNow.push(params)
+        return { ok: true }
+      },
+      'tasks.create': (params) => task({ id: 'task-new', title: params.title, details: params.details ?? '', repos: (params.repos ?? []).map((path) => repo(path)), agent: params.agent ?? null })
+    })
+    const phone = session()
+    // Pairing's refresh waits on the lists, so realtime news can arrive before their snapshots.
+    const pairing = await computer.mobile.beginPairing()
+    let shown = ''
+    const pairingDone = phone.pair(pairing.uri, (code) => (shown = code))
+    const request = await until(() => computer.mobile.status().pairing?.request ?? undefined)
+    expect(request.code).toBe(shown)
+    computer.mobile.confirmPairing(pairing.id, 'operate')
+    await until(() => (conversationWaiters.length === 1 ? true : undefined))
+    const old = conversation({ title: 'Old title', chat: { turn: 'idle' } })
+    const removed = conversation({ id: 'old-conversation', title: 'Removed' })
+    computer.server.broadcast('conversations.changed', { conversation: conversation({ id: NEW_ID, title: 'Arrived while refreshing' }) })
+    computer.server.broadcast('conversations.changed', { conversation: conversation({ title: 'Waiting now', chat: { turn: 'awaiting', request: { requestId: 'req-8', kind: 'approval', tool: null, title: 'allow?', decisions: ['allow', 'deny'], open: 1 } } }) })
+    computer.server.broadcast('conversations.deleted', { id: 'old-conversation' })
+    await until(() => (phone.conversations.get(NEW_ID)?.title === 'Arrived while refreshing' && phone.conversations.get(ID)?.title === 'Waiting now' ? true : undefined))
+    // A conversation started on this phone while the list is in flight must survive too.
+    const started = await phone.startConversation({
+      agent: 'claude', projectPaths: ['/Users/me/web'], worktree: false, text: 'started here',
+      permissionMode: 'ask', modelProvider: null, model: null, effort: null
+    })
+    expect(started).toBe(STARTED_ID)
+
+    // The list snapshot is older than all of the above.
+    conversationWaiters[0]!([old, removed])
+    await until(() => (taskWaiters.length === 1 ? true : undefined))
+    computer.server.broadcast('tasks.changed', { task: task({ id: 'task-1', title: 'Ship the phone app', status: 'running' }) })
+    computer.server.broadcast('tasks.deleted', { id: 'task-2' })
+    computer.server.broadcast('tasks.changed', { task: task({ id: 'task-3', title: 'From the computer' }) })
+    await until(() => (phone.tasks.get('task-1')?.status === 'running' && phone.tasks.has('task-3') ? true : undefined))
+    const made = await phone.createTask({ title: 'Created on the phone', details: '', repos: ['/Users/me/web'], agent: 'codex', modelProvider: null, model: null, effort: null })
+    expect(made?.id).toBe('task-new')
+    taskWaiters[0]!([
+      task({ id: 'task-1', title: 'Ship the phone app', status: 'pending' }),
+      task({ id: 'task-2', title: 'Write docs', status: 'review' })
+    ])
+    expect(await pairingDone).toBeNull()
+
+    expect(phone.conversations.get(ID)).toMatchObject({ title: 'Waiting now', turn: 'awaiting' })
+    expect(conversationWaiting(phone.conversations.get(ID)!)).toBe(true)
+    expect(phone.conversations.get(NEW_ID)?.title).toBe('Arrived while refreshing')
+    expect(phone.conversations.has('old-conversation')).toBe(false)
+    expect(phone.conversations.get(STARTED_ID)?.title).toBe('Started on the phone')
+    expect(phone.tasks.get('task-1')?.status).toBe('running')
+    expect(phone.tasks.has('task-2')).toBe(false)
+    expect(phone.tasks.get('task-3')?.title).toBe('From the computer')
+    expect(phone.tasks.get('task-new')?.title).toBe('Created on the phone')
+    await until(() => (sentNow.length === 1 ? true : undefined))
+    expect(sentNow[0]).toMatchObject({ id: STARTED_ID, text: 'started here' })
+
+    // A refresh that answers after a newer one must not overwrite the newer lists.
+    const older = phone.refresh()
+    await until(() => (conversationWaiters.length === 2 ? true : undefined))
+    const newer = phone.refresh()
+    await until(() => (conversationWaiters.length === 3 ? true : undefined))
+    conversationWaiters[2]!([
+      conversation({ title: 'Newer refresh' }),
+      conversation({ id: NEW_ID, title: 'Arrived while refreshing' }),
+      conversation({ id: STARTED_ID, title: 'Started on the phone' })
+    ])
+    await until(() => (taskWaiters.length === 2 ? true : undefined))
+    taskWaiters[1]!([
+      task({ id: 'task-1', title: 'Ship the phone app', status: 'done' }),
+      task({ id: 'task-3', title: 'From the computer' }),
+      task({ id: 'task-new', title: 'Created on the phone' })
+    ])
+    await newer
+    expect(phone.conversations.get(ID)?.title).toBe('Newer refresh')
+    expect(phone.tasks.get('task-1')?.status).toBe('done')
+    conversationWaiters[1]!([conversation({ title: 'Older refresh' }), conversation({ id: 'old-conversation', title: 'Removed' })])
+    await older
+    expect(phone.conversations.get(ID)?.title).toBe('Newer refresh')
+    expect(phone.conversations.has('old-conversation')).toBe(false)
+    expect(phone.tasks.get('task-1')?.status).toBe('done')
+    expect(phone.tasks.get('task-3')?.title).toBe('From the computer')
+  })
+
+  it('keeps each chat\'s unsent draft in the session and clears it on send', async () => {
+    const phone = session()
+    await paired(phone)
+    await until(() => (phone.conversations.size > 0 ? true : undefined))
+    const image = { id: PICTURE_ID, width: 640, height: 480 }
+    const file = { path: '/tmp/conversation-files/notes.csv', name: 'notes.csv', size: 12 }
+    phone.setDraftText(ID, 'half typed')
+    phone.setDraftImages(ID, [image])
+    phone.setDraftFiles(ID, [file])
+    expect(phone.draft(ID)).toEqual({ text: 'half typed', images: [image], files: [file] })
+    // Each chat keeps its own, and clearing every part leaves none.
+    phone.setDraftText(NEW_ID, 'another chat')
+    expect(phone.draft(NEW_ID)).toEqual({ text: 'another chat', images: [], files: [] })
+    expect(phone.draft(ID).text).toBe('half typed')
+    phone.setDraftText(NEW_ID, '')
+    expect(phone.drafts.has(NEW_ID)).toBe(false)
+    // Images and files attach to the draft without losing what is already there.
+    phone.setDraftText(NEW_ID, 'look')
+    phone.setDraftImages(NEW_ID, [image])
+    phone.setDraftFiles(NEW_ID, [file])
+    expect(phone.draft(NEW_ID)).toEqual({ text: 'look', images: [image], files: [file] })
+    phone.clearDraft(NEW_ID)
+    expect(phone.drafts.has(NEW_ID)).toBe(false)
+    // Sending hands the draft to the delivery and clears it; a refused send leaves it.
+    expect(phone.submit(ID, 'half typed', [image], false, [file])).toBe(true)
+    await until(() => (sent.length === 1 ? true : undefined))
+    expect(phone.draft(ID)).toEqual({ text: '', images: [], files: [] })
+    expect(phone.drafts.has(ID)).toBe(false)
+    expect(sent[0]).toMatchObject({ id: ID, images: [PICTURE_ID] })
+    expect(sent[0]!.references).toHaveLength(1)
+    phone.setDraftText(ID, 'keep me')
+    expect(phone.submit(ID, '   ')).toBe(false)
+    expect(phone.draft(ID).text).toBe('keep me')
+  })
+
+  it('clears drafts when a chat is deleted, another computer is chosen, or the computer is forgotten', async () => {
+    const phone = session()
+    await paired(phone)
+    await until(() => (phone.conversations.size > 0 ? true : undefined))
+    phone.setDraftText(ID, 'for a deleted chat')
+    computer.server.broadcast('conversations.deleted', { id: ID })
+    await until(() => (!phone.conversations.has(ID) ? true : undefined))
+    expect(phone.drafts.has(ID)).toBe(false)
+    expect(phone.draft(ID)).toEqual({ text: '', images: [], files: [] })
+    phone.setDraftText(ID, 'before switching')
+    const first = phone.current!
+    const other = await startComputer({ 'conversations.list': (): Conversation[] => [], 'usage.list': (): AgentUsage[] => [] })
+    try {
+      const pairing = await other.mobile.beginPairing()
+      const pairingDone = phone.pair(pairing.uri, () => {})
+      await until(() => other.mobile.status().pairing?.request ?? undefined)
+      other.mobile.confirmPairing(pairing.id, 'view')
+      expect(await pairingDone).toBeNull()
+      expect(phone.current).not.toBe(first)
+      expect(phone.drafts.size).toBe(0)
+      // A draft on the newly chosen computer goes with that computer when it is forgotten.
+      phone.setDraftText(ID, 'on the other computer')
+      expect(phone.draft(ID).text).toBe('on the other computer')
+      phone.forget(phone.current!)
+      expect(phone.current).toBeNull()
+      expect(phone.drafts.size).toBe(0)
+      expect(phone.draft(ID)).toEqual({ text: '', images: [], files: [] })
+    } finally {
+      await other.close()
+    }
   })
 
   it('keeps the phone\'s key when the secret store cannot be read, rather than making a new one', async () => {

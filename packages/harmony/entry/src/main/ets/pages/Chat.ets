@@ -119,6 +119,11 @@ struct ChatPage {
       this.version = session.version;
     });
     this.version = session.version;
+    // A draft outlives the page: coming back to the chat, or a tapped push reopening it, finds it.
+    const saved = session.draft(this.conversationId);
+    this.draft = saved.text;
+    this.draftImages = saved.images;
+    this.draftFiles = saved.files;
     // Watched even while offline: the session reads every watched chat again once it connects.
     session.watch(this.conversationId);
     this.readyTimer = setTimeout(() => this.openRows(), 900);
@@ -365,7 +370,7 @@ struct ChatPage {
     confirmTap();
     // The user's own command goes as its prompt; the agent's own goes as typed.
     const expanded = this.saved !== null ? expandSaved(this.draft, this.saved) : null;
-    this.live().submit(this.conversationId, expanded ?? this.draft, this.draftImages, steer && this.canInsert(), this.draftFiles);
+    if (!this.live().submit(this.conversationId, expanded ?? this.draft, this.draftImages, steer && this.canInsert(), this.draftFiles)) return;
     this.suggestions = [];
     this.suggestionsFor = '';
     this.draft = '';
@@ -445,6 +450,7 @@ struct ChatPage {
     const command = pick.takesArguments || pick.kind !== 'saved' ? `${pick.text} ` : pick.text;
     const placed: Placed = trigger.kind === 'command' ? { text: command, caret: command.length } : placePick(this.draft, trigger, pick.text);
     this.draft = placed.text;
+    this.live().setDraftText(this.conversationId, placed.text);
     this.caret = placed.caret;
     this.suggestions = [];
     this.suggestionsFor = `picked:${placed.caret}`;
@@ -467,7 +473,10 @@ struct ChatPage {
         return;
       }
       this.pendingPhotos = await session.uploadPhotos(photos, (image: ChatImage) => {
-        this.draftImages = mergeDraftImages(this.draftImages, [image]);
+        const held = session.draft(this.conversationId);
+        const images = mergeDraftImages(held.images, [image]);
+        session.setDraftImages(this.conversationId, images);
+        this.draftImages = images;
       });
     } finally {
       this.uploading -= 1;
@@ -491,8 +500,13 @@ struct ChatPage {
         }
         const data = readPickedFile(file.uri, MAX_FILE_BYTES);
         const result = await session.uploadFile(data, file.name, this.conversationId);
-        if (result !== null && session.current === origin && this.draftFiles.length < MAX_CHAT_FILES) {
-          this.draftFiles = this.draftFiles.concat([result]);
+        if (result !== null && session.current === origin) {
+          const held = session.draft(this.conversationId);
+          if (held.files.length < MAX_CHAT_FILES) {
+            const files = held.files.concat([result]);
+            session.setDraftFiles(this.conversationId, files);
+            this.draftFiles = files;
+          }
         }
       }
     } catch (error) {
@@ -504,6 +518,7 @@ struct ChatPage {
 
   private removeImage(id: string): void {
     this.draftImages = this.draftImages.filter((each: ChatImage) => each.id !== id);
+    this.live().setDraftImages(this.conversationId, this.draftImages);
   }
 
   private async answer(item: ChatItem, option: AnswerOption): Promise<void> {
@@ -624,6 +639,7 @@ struct ChatPage {
         .accessibilityText($r('app.string.remove_file'))
         .onClick(() => {
           this.draftFiles = this.draftFiles.filter((each: UploadedFile) => each.path !== file.path);
+          this.live().setDraftFiles(this.conversationId, this.draftFiles);
         })
       }
     }
@@ -677,6 +693,7 @@ struct ChatPage {
                 const paths = new Set<string>(this.draftFiles.map((file: UploadedFile) => file.path));
                 this.draftFiles = this.draftFiles.concat(uploadedFiles(message.references ?? []).filter((file: UploadedFile) => !paths.has(file.path)));
                 this.draftImages = message.images;
+                this.live().setDraft(this.conversationId, this.draft, this.draftImages, this.draftFiles);
               })
           }
         }
@@ -2002,6 +2019,7 @@ struct ChatPage {
           // Typing at the end keeps the caret there, whether or not the keyboard reports it.
           const atEnd = this.caret >= this.draft.length;
           this.draft = value;
+          this.live().setDraftText(this.conversationId, value);
           if (atEnd) this.caret = value.length;
           this.lookUp();
         })

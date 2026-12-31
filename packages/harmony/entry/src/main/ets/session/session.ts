@@ -33,6 +33,7 @@ import type { BackdropSettings } from '../model/backdrops'
 import { markdownPacksJson, markdownPacksOf, markdownThemeOf } from '../model/markdown-themes'
 import type { MarkdownThemePack } from '../model/markdown-themes'
 import type { TranslationState } from '../model/translation'
+import { LiveListUpdates } from '../model/list-updates'
 import { computersJson, parseComputers } from './computers'
 import type { Computer } from './computers'
 
@@ -47,6 +48,14 @@ export interface ChatView {
   items: ChatItem[]
   before: string | null
   truncated: boolean
+}
+
+// An unsent message in a chat: its text and what was already uploaded for it. Kept per conversation
+// while the app runs, so leaving the page or opening another chat does not lose it.
+export interface Draft {
+  text: string
+  images: ChatImage[]
+  files: UploadedFile[]
 }
 
 // What the computer says a conversation may call, as each lookup answered (null: no answer).
@@ -155,6 +164,8 @@ export class Session {
   tasks: Map<string, Task> = new Map<string, Task>()
   chats: Map<string, ChatView> = new Map<string, ChatView>()
   deliveries: Map<string, Delivery[]> = new Map<string, Delivery[]>()
+  // What the user wrote in a chat and has not sent, by conversation.
+  drafts: Map<string, Draft> = new Map<string, Draft>()
   // Each watched conversation's to-dos, as core last told, where the computer lets phones read them.
   todos: Map<string, TodoGroup[]> = new Map<string, TodoGroup[]>()
   // Background work asked to stop and not yet seen stopped, by conversation and item id.
@@ -204,6 +215,11 @@ export class Session {
   private connectNotice: string | null = null
   // Bumped whenever the link is dropped or replaced: a connect that finishes after it is stale.
   private generation: number = 0
+  // Which refresh is current, and the live list changes since each refresh began: a list response
+  // is merged with what landed after its request, and a superseded refresh is dropped.
+  private refreshId: number = 0
+  private conversationUpdates: LiveListUpdates<Conversation> = new LiveListUpdates<Conversation>()
+  private taskUpdates: LiveListUpdates<Task> = new LiveListUpdates<Task>()
   private readonly watched: Set<string> = new Set<string>()
   private opened: string[] = []
   private cacheTimer: ReturnType<typeof setTimeout> | null = null
@@ -390,6 +406,10 @@ export class Session {
     this.deliveries = new Map<string, Delivery[]>()
     this.todos = new Map<string, TodoGroup[]>()
     this.stopping = new Set<string>()
+    this.drafts.clear()
+    this.conversationUpdates = new LiveListUpdates<Conversation>()
+    this.taskUpdates = new LiveListUpdates<Task>()
+    this.refreshId += 1
   }
 
   async connect(computerKey: string): Promise<void> {
@@ -496,15 +516,18 @@ export class Session {
       const conversation = parseConversation(params['conversation'])
       if (conversation === null) return
       this.conversations.set(conversation.id, conversation)
+      this.conversationUpdates.changed(conversation)
       this.changed()
     })
     on('conversations.deleted', (params: JsonValue) => {
       const id = isRecord(params) ? textOrNull(params['id']) : null
       if (id === null) return
       this.conversations.delete(id)
+      this.conversationUpdates.deleted(id)
       this.chats.delete(id)
       this.deliveries.delete(id)
       this.todos.delete(id)
+      this.drafts.delete(id)
       this.changed()
     })
     on('conversations.chatItems', (params: JsonValue) => {
@@ -537,12 +560,14 @@ export class Session {
       const task = isRecord(params) ? parseTask(params['task']) : null
       if (task === null) return
       this.tasks.set(task.id, task)
+      this.taskUpdates.changed(task)
       this.changed()
     })
     on('tasks.deleted', (params: JsonValue) => {
       const id = isRecord(params) ? textOrNull(params['id']) : null
       if (id === null) return
       this.tasks.delete(id)
+      this.taskUpdates.deleted(id)
       this.changed()
     })
     on('todos.changed', (params: JsonValue) => {
@@ -637,41 +662,45 @@ export class Session {
   async refresh(): Promise<void> {
     const rpc = this.rpc
     if (rpc === null) return
+    const id = ++this.refreshId
+    const mergeConversations = this.conversationUpdates.snapshot()
+    const mergeTasks = this.taskUpdates.snapshot()
     try {
       if (this.welcome !== null && this.welcome.features.indexOf('provider-selection-v2') >= 0) {
         const providers = await rpc.call('modelProviders.list', {})
-        if (this.rpc !== rpc) return
+        if (this.rpc !== rpc || id !== this.refreshId) return
         if (Array.isArray(providers)) this.providers = this.providersOf(providers)
       }
       // Delegated members too: one waiting on the user is answered here, as on the computer.
       const list = await rpc.call('conversations.list', { includeTasks: true, includeDelegates: true })
-      if (this.rpc !== rpc) return
-      const conversations = new Map<string, Conversation>()
+      if (this.rpc !== rpc || id !== this.refreshId) return
+      const listed: Conversation[] = []
       if (Array.isArray(list)) {
         for (const raw of list) {
           const conversation = parseConversation(raw)
-          if (conversation !== null) conversations.set(conversation.id, conversation)
+          if (conversation !== null) listed.push(conversation)
         }
       }
-      this.conversations = conversations
+      this.conversations = mergeConversations(listed)
       this.changed()
       const tasks = await rpc.call('tasks.list', {})
-      if (this.rpc !== rpc) return
-      const held = new Map<string, Task>()
+      if (this.rpc !== rpc || id !== this.refreshId) return
+      const listedTasks: Task[] = []
       if (Array.isArray(tasks)) {
         for (const raw of tasks) {
           const task = parseTask(raw)
-          if (task !== null) held.set(task.id, task)
+          if (task !== null) listedTasks.push(task)
         }
       }
-      this.tasks = held
+      this.tasks = mergeTasks(listedTasks)
       this.changed()
       const loads: Promise<void>[] = []
       this.watched.forEach((id: string) => loads.push(this.loadChat(id)))
       await Promise.all(loads)
     } catch (error) {
-      if (this.rpc === rpc) this.tell(failureText(asError(error)))
+      if (this.rpc === rpc && id === this.refreshId) this.tell(failureText(asError(error)))
     }
+    if (this.rpc !== rpc || id !== this.refreshId) return
     await this.loadUsage(rpc)
   }
 
@@ -711,6 +740,7 @@ export class Session {
     const changed = parseConversation(await this.call('conversations.setModelProvider', { id: id, modelProvider: provider }))
     if (changed === null) return
     this.conversations.set(id, changed)
+    this.conversationUpdates.changed(changed)
     this.changed()
   }
 
@@ -818,6 +848,7 @@ export class Session {
     const created = parseConversation(await this.call('conversations.create', params))
     if (created === null || this.rpc !== rpc || this.current !== origin) return null
     this.conversations.set(created.id, created)
+    this.conversationUpdates.changed(created)
     this.changed()
     const uploaded: UploadedFile[] = []
     if (files.length > 0 && rpc !== null) {
@@ -853,6 +884,7 @@ export class Session {
     const started = parseConversation(await this.call('conversations.continue', { id: created.id }))
     if (started !== null) {
       this.conversations.set(started.id, started)
+      this.conversationUpdates.changed(started)
       this.changed()
     }
     return created.id
@@ -869,6 +901,7 @@ export class Session {
     const done = parseConversation(await this.call('conversations.handoff', params))
     if (done === null) return false
     this.conversations.set(done.id, done)
+    this.conversationUpdates.changed(done)
     this.changed()
     return true
   }
@@ -882,6 +915,7 @@ export class Session {
     const task = parseTask(value ?? undefined)
     if (task === null) return null
     this.tasks.set(task.id, task)
+    this.taskUpdates.changed(task)
     this.changed()
     return task
   }
@@ -1318,20 +1352,55 @@ export class Session {
     else this.deliveries.delete(id)
   }
 
+  // The unsent message for a conversation; empty when there is none.
+  draft(id: string): Draft {
+    const held = this.drafts.get(id)
+    return held !== undefined ? held : { text: '', images: [], files: [] }
+  }
+
+  // Draft edits stay off the change counter: the chat page holds the input and redraws as the user
+  // types, and bumping it would rebuild the rows for every letter.
+  setDraft(id: string, text: string, images: ChatImage[], files: UploadedFile[]): void {
+    if (text.length > 0 || images.length > 0 || files.length > 0) this.drafts.set(id, { text: text, images: images, files: files })
+    else this.drafts.delete(id)
+  }
+
+  // Each part on its own, so a late upload lands beside what was typed or attached since.
+  setDraftText(id: string, text: string): void {
+    const held = this.draft(id)
+    this.setDraft(id, text, held.images, held.files)
+  }
+
+  setDraftImages(id: string, images: ChatImage[]): void {
+    const held = this.draft(id)
+    this.setDraft(id, held.text, images, held.files)
+  }
+
+  setDraftFiles(id: string, files: UploadedFile[]): void {
+    const held = this.draft(id)
+    this.setDraft(id, held.text, held.images, files)
+  }
+
+  clearDraft(id: string): void {
+    this.drafts.delete(id)
+  }
+
   // Kept in order per chat, starting a stopped conversation first, without holding the input.
   // steer: into the turn running now, for an agent that takes it (the stage's steerable), rather
   // than waiting in the queue for the turn's end.
-  submit(id: string, text: string, images: ChatImage[] = [], steer: boolean = false, files: UploadedFile[] = []): void {
+  submit(id: string, text: string, images: ChatImage[] = [], steer: boolean = false, files: UploadedFile[] = []): boolean {
     const trimmed = text.trim()
-    if (trimmed.length === 0 && images.length === 0 && files.length === 0) return
+    if (trimmed.length === 0 && images.length === 0 && files.length === 0) return false
     if (files.length > MAX_CHAT_FILES || (files.length > 0 && !this.filesSupported())) {
       this.tell(say(files.length > MAX_CHAT_FILES ? 'draft_files_full' : 'offline'))
-      return
+      return false
     }
     const composed = appendUploadedFiles(trimmed, files, this.conversations.get(id)?.agent ?? 'codex')
     const message: Delivery = { ref: uuidV4(this.platform.random), text: composed.text, images: images, references: composed.references, at: this.platform.now(), phase: 'sending', error: null }
     const rpc = this.rpc
     this.deliveries.set(id, (this.deliveries.get(id) ?? []).concat([message]))
+    // The delivery holds the message now; a failure puts it back through takeBack.
+    this.clearDraft(id)
     this.changed()
     const update = (phase: string, error: string | null): void => {
       const messages = this.deliveries.get(id)
@@ -1361,6 +1430,7 @@ export class Session {
           const continued = parseConversation(await rpc.call('conversations.continue', { id: id }))
           if (continued === null || this.rpc !== rpc) throw new Error(say('offline'))
           this.conversations.set(id, continued)
+          this.conversationUpdates.changed(continued)
           this.changed()
         }
         if (this.rpc !== rpc) throw new Error(say('offline'))
@@ -1383,6 +1453,7 @@ export class Session {
       if (this.outgoing.get(id) === delivery) this.outgoing.delete(id)
     })
     this.outgoing.set(id, delivery)
+    return true
   }
 
   // A failed message goes back to the input, and off the list.
@@ -1427,6 +1498,7 @@ export class Session {
     const continued = parseConversation(await this.call('conversations.continue', { id: id }))
     if (continued === null) return
     this.conversations.set(id, continued)
+    this.conversationUpdates.changed(continued)
     this.changed()
   }
 
