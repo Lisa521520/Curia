@@ -4,7 +4,7 @@ import { isShortcut } from '../keyboard-shortcuts'
 import { useRef, useState } from 'react'
 import { openTodoCount, todoGroupDone, type RpcMethod, type RpcParams, type TodoGroup, type TodoItem, type TodoOwner } from '@antumi/protocol'
 import { addQuote } from '../chat-quotes'
-import { receiveTodos, todoPanelStatus, useConversationTodosState } from '../conversation-todos'
+import { receiveTodos, retryTodos, todoPanelStatus, useConversationTodosState } from '../conversation-todos'
 import { perform } from '../core-store'
 import { PencilIcon, PlusIcon, QuoteIcon, TrashIcon } from './icons'
 import { TitleEditor } from './TitleEditor'
@@ -67,6 +67,12 @@ export function TodoPanel({ conversationId }: { conversationId: string }) {
       </div>
       {adding && <NewGroup conversationId={conversationId} onDone={finishAdding} />}
       {status === 'loading' && !adding && <TodoSkeleton />}
+      {status === 'error' && !adding && (
+        <p className="todo-empty" role="alert">
+          {t('TodoPanel.loadFailed')}{' '}
+          <button type="button" className="todo-link" onClick={() => retryTodos(conversationId)}>{t('Common.retry')}</button>
+        </p>
+      )}
       {status === 'empty' && !adding && (
         <p className="todo-empty">{t('TodoPanel.noToDosYetWhenAgentListsThings')}</p>
       )}

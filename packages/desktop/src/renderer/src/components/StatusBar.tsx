@@ -230,11 +230,13 @@ const AWAKE_LABEL = localized(() => ({ on: t('SettingsPage.always'), auto: t('Se
 export function AwakeButton() {
   const supported = useAwakeSupported()
   const status = useCore((s) => s.awake)
+  const settled = useCore((s) => s.awakeSettled)
   const [open, setOpen] = useState(false)
   if (!supported) return null
   // This connection's status has not arrived yet: hold the button's place so the items to its left
-  // do not shift when it lands.
+  // do not shift when it lands. A settled connection without a status has none to offer.
   if (!status) {
+    if (settled) return null
     return (
       <span className="menu-anchor statusbar-awake-anchor" aria-hidden="true">
         <span className="statusbar-awake-placeholder" />

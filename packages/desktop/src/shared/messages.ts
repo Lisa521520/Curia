@@ -10765,4 +10765,5 @@ export const MESSAGES = {
   "ConversationDraft.agentsRefreshFailed": {"zh": "未能刷新本机可用的智能体，当前显示上次的检测结果。", "en": "Could not refresh available agents on this computer. Showing the last check."},
   "ResumableSessions.environmentFailed": {"zh": "未能检测本机可用的智能体，暂时无法判断哪些历史会话可继续。", "en": "Could not check this computer for available agents, so sessions available to continue can’t be determined yet."},
   "ResumableSessions.environmentRefreshFailed": {"zh": "未能刷新本机可用的智能体，历史会话按上次的检测结果显示。", "en": "Could not refresh available agents on this computer. Sessions are shown using the last check."},
+  "TodoPanel.loadFailed": {"zh": "未能读取待办。", "en": "Could not load the to-dos."},
 } as const

@@ -78,7 +78,7 @@ import { resolveCoreEndpoint } from './core-endpoint'
 import { agentLabel, humanizeRpcError, reasonText } from './labels'
 import { accountName } from './agent-accounts'
 import { askProjectTrust } from './project-trust'
-import { receiveTodos } from './conversation-todos'
+import { receiveTodoOverview, receiveTodos } from './conversation-todos'
 import { openUtilityPanel, visibleUtilityPanelOrder, type UtilityPanelKind, type UtilityPanelsOpen } from './utility-panel-order'
 import { closePanelWindow, focusPanelWindow, sendPanelCommand } from './desktop-bridge'
 import type { PanelKind } from '../../shared/panel-window'
@@ -184,6 +184,9 @@ export type CoreState = {
   // The hosted browser as core last reported it; null until core says, or on a core without one.
   browser: BrowserStatus | null
   awake: ComputerAwakeStatus | null
+  // Whether this connection's awake status has answered (or failed). The button hides rather than
+  // holding its slot forever when a core that lists keep-awake cannot report its status.
+  awakeSettled: boolean
   // How chats run, as core keeps them; null until core says, or on a core without them.
   chatSettings: (ChatSettings & { historyAccessUpgraded?: true }) | null
   // What core found of git and the agent CLIs; null until it says, or on a core that does not look.
@@ -331,6 +334,7 @@ export const useCore = create<CoreState>()(() => {
   chatReveal: null,
   browser: null,
   awake: null,
+  awakeSettled: false,
   chatSettings: null,
   agentCli: {},
   environment: cached.environment ?? null,
@@ -1748,7 +1752,7 @@ export function useEnvironmentSupported(): boolean {
 
 // The readable message perform() shows; the environment state keeps the same words so a retry
 // notice and a failed scan name the failure the same way.
-function rpcErrorMessage(error: unknown): string {
+export function rpcErrorMessage(error: unknown): string {
   return error instanceof RpcError && error.reason
     ? reasonText(error.reason, error.message)
     : error instanceof Error
@@ -1787,7 +1791,7 @@ export function useAwakeSupported(): boolean {
 
 export async function setAwakeMode(mode: ComputerAwakeStatus['mode']): Promise<void> {
   const status = await perform((rpc) => rpc.call('system.setAwakeMode', { mode }))
-  if (status) useCore.setState({ awake: status })
+  if (status) useCore.setState({ awake: status, awakeSettled: true })
 }
 
 export function useBookmarksSupported(): boolean {
@@ -1933,7 +1937,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
     const rpc = activeRpc
     activeRpc = null
     rpc?.close()
-    if (rpc && useCore.getState().rpc === rpc) useCore.setState({ rpc: null, connection: 'connecting', login: null, environmentSettled: false, environmentError: null })
+        if (rpc && useCore.getState().rpc === rpc) useCore.setState({ rpc: null, connection: 'connecting', login: null, environmentSettled: false, environmentError: null, awake: null, awakeSettled: false })
     if (stopActiveConnection === stop) stopActiveConnection = null
   }
   const waitRetry = () => new Promise<void>((resolve) => {
@@ -2007,7 +2011,9 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
           attentionSummaryError: null,
           agentCli: {},
           environmentSettled: !rpc.features.includes('environment'),
-          environmentError: null
+          environmentError: null,
+          awake: null,
+          awakeSettled: !(full && rpc.features.includes('keep-awake'))
         })
         listen('squads.changed', ({ squad }) => {
           if (!initialized) squadChanges.set(squad.id, squad)
@@ -2060,7 +2066,7 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         listen('conversations.chatDelta', ({ conversationId, stageId, itemId, append }) => receiveChatDelta(conversationId, stageId, itemId, append))
         listen('browser.changed', ({ status }) => useCore.setState({ browser: status }))
         listen('browser.showTab', ({ tabId }) => showBrowserTab(tabId))
-        listen('system.awakeChanged', ({ status }) => useCore.setState({ awake: status }))
+        listen('system.awakeChanged', ({ status }) => useCore.setState({ awake: status, awakeSettled: true }))
         listen('system.chatSettingsChanged', ({ settings }) => useCore.setState({ chatSettings: settings }))
         listen('system.agentCliChanged', ({ status }) => useCore.setState((s) => ({ agentCli: mergeCliStatuses(s.agentCli, [status]) })))
         listen('system.environmentChanged', ({ environment }) => useCore.setState({ environment }))
@@ -2140,9 +2146,14 @@ export function startCoreConnection(scope: 'app' | 'requests' = 'app'): () => vo
         // Asked only of a core that has one, and never waited for: it starts the host when it is down.
         if (full && rpc.features.includes('browser')) void rpc.call('browser.status', {}).then((status) => { if (active) useCore.setState({ browser: status }) }).catch(() => {})
         if (full && rpc.features.includes('bookmarks')) void rpc.call('bookmarks.list', {}).then((bookmarks) => { if (active) useCore.setState({ bookmarks }) }).catch(() => {})
-        if (full && rpc.features.includes('keep-awake')) void rpc.call('system.awakeStatus', {}).then((awake) => { if (active) useCore.setState({ awake }) }).catch(() => {})
+        if (full && rpc.features.includes('keep-awake')) {
+          void rpc.call('system.awakeStatus', {}).then(
+            (awake) => { if (active && activeRpc === rpc) useCore.setState({ awake, awakeSettled: true }) },
+            () => { if (active && activeRpc === rpc) useCore.setState({ awake: null, awakeSettled: true }) }
+          )
+        }
         // What is left to do everywhere, for the overview; todos.changed keeps it current.
-        if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => { if (active) open.forEach(({ conversationId, groups }) => receiveTodos(conversationId, groups)) }).catch(() => {})
+        if (full && rpc.features.includes('todo-overview')) void rpc.call('todos.open', {}).then((open) => { if (active && activeRpc === rpc) receiveTodoOverview(open) }).catch(() => {})
         if (full && rpc.features.includes('prompt-suggestions')) void rpc.call('system.chatSettings', {}).then((chatSettings) => { if (active) useCore.setState({ chatSettings }) }).catch(() => {})
         const schedules = full && rpc.features.includes('schedules') ? await rpc.call('schedules.list', {}).catch(() => []) : []
         const routines = full && rpc.features.includes('routines') ? await rpc.call('routines.list', {}).catch(() => []) : []

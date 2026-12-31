@@ -75,6 +75,17 @@ describe('TodoPanel loading state', () => {
     expect(html).not.toContain(emptyNote())
   })
 
+  it('reports a failed read with a retry instead of leaving the skeleton up forever', () => {
+    useTodoStore.setState({ chat: { groups: [], loaded: false, error: 'core unavailable' } })
+    const html = render()
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('TodoPanel.loadFailed'))
+    expect(html).toContain(t('Common.retry'))
+    expect(html).not.toContain('todo-panel-skeleton')
+    expect(html).not.toContain(emptyNote())
+    expect(html).not.toContain('aria-busy="true"')
+  })
+
   it('shows the empty note once the loaded list is really empty', () => {
     receiveTodos('chat', [])
     const html = render()

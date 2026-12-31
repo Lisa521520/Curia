@@ -44,6 +44,11 @@ describe('keep-awake status slot', () => {
     expect(html).not.toContain('statusbar-awake-placeholder')
   })
 
+  it('hides the slot when this connection could not read the status', () => {
+    useCore.setState({ awakeSettled: true })
+    expect(render()).toBe('')
+  })
+
   it('leaves no slot on a core without keep-awake', () => {
     useCore.setState({ rpc: rpc([]) })
     expect(render()).toBe('')
