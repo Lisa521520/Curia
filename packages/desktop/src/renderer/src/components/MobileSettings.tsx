@@ -1,5 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { PairingQrCode } from './PairingQrCode'
 import { SlidingSegments } from './SlidingSegments'
 import { WechatRemoteSettings } from './WechatRemoteSettings'
@@ -205,7 +205,7 @@ function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onSt
               </button>
             )}
           />
-          {status.pairing && <PairingPanel pairing={status.pairing} onStatus={onStatus} />}
+          {status.pairing && <PairingPanel key={status.pairing.id} pairing={status.pairing} onStatus={onStatus} />}
           {status.devices.length === 0 && !status.pairing && <p className="settings-row-description mobile-empty">{t('MobileSettings.noDevices')}</p>}
           {status.devices.map((device) => <DeviceRow key={device.id} device={device} onStatus={onStatus} />)}
         </SettingsGroup>
@@ -531,10 +531,68 @@ function useNow(every: number): number {
   return now
 }
 
-function PairingPanel({ pairing, onStatus }: { pairing: MobilePairing; onStatus: (status: MobileStatus | null) => void }) {
-  const now = useNow(1000)
+// Runs at most one action at a time and reports while it is running, so a repeated click is
+// dropped instead of sending a second RPC after the first already took effect.
+export function createSingleFlight(onBusy: (busy: boolean) => void = () => {}) {
+  let running = false
+  const run = async <T,>(action: () => Promise<T>): Promise<T | undefined> => {
+    if (running) return undefined
+    running = true
+    onBusy(true)
+    try {
+      return await action()
+    } finally {
+      running = false
+      onBusy(false)
+    }
+  }
+  return { run, busy: () => running }
+}
+
+function useSingleFlight() {
+  const [busy, setBusy] = useState(false)
+  const [flight] = useState(() => createSingleFlight(setBusy))
+  return { busy, run: flight.run }
+}
+
+export type PairingActions = {
+  answer: (access: MobileAccess | null) => Promise<void>
+  cancel: () => Promise<void>
+  busy: () => boolean
+}
+
+// Confirm, refuse and cancel share this lock: while a pairing RPC is in flight every button is
+// inert, so a second click cannot send another request after the first already ended the pairing.
+export function createPairingActions(
+  pairingId: string,
+  onStatus: (status: MobileStatus | null) => void,
+  onBusy: (busy: boolean) => void = () => {}
+): PairingActions {
+  const flight = createSingleFlight(onBusy)
+  return {
+    answer: async (access) => {
+      await flight.run(async () => {
+        onStatus(await perform((rpc) => rpc.call('mobile.confirmPairing', { pairingId, access })))
+      })
+    },
+    cancel: async () => {
+      await flight.run(async () => {
+        onStatus(await perform((rpc) => rpc.call('mobile.cancelPairing', {})))
+      })
+    },
+    busy: flight.busy
+  }
+}
+
+// The status is passed in, so the busy state renders the same on the server.
+export function MobilePairingView({ pairing, busy, now, onAnswer, onCancel }: {
+  pairing: MobilePairing
+  busy: boolean
+  now: number
+  onAnswer: (access: MobileAccess | null) => void
+  onCancel: () => void
+}) {
   const left = Math.max(0, Math.round((pairing.expiresAt - now) / 1000))
-  const answer = (access: MobileAccess | null) => void perform((rpc) => rpc.call('mobile.confirmPairing', { pairingId: pairing.id, access })).then(onStatus)
   if (pairing.request) {
     const { request } = pairing
     return (
@@ -544,9 +602,9 @@ function PairingPanel({ pairing, onStatus }: { pairing: MobilePairing; onStatus:
         <p className="settings-row-description">{t('MobileSettings.confirmHint')}</p>
         <p className="settings-row-description">{t('MobileSettings.operateWarning')}</p>
         <div className="mobile-pairing-actions">
-          <button type="button" className="button" onClick={() => answer('view')}>{t('MobileSettings.allowView')}</button>
-          <button type="button" className="button primary" onClick={() => answer('operate')}>{t('MobileSettings.allowOperate')}</button>
-          <button type="button" className="button ghost" onClick={() => answer(null)}>{t('MobileSettings.refuse')}</button>
+          <button type="button" className="button" disabled={busy} onClick={() => onAnswer('view')}>{t('MobileSettings.allowView')}</button>
+          <button type="button" className="button primary" disabled={busy} onClick={() => onAnswer('operate')}>{t('MobileSettings.allowOperate')}</button>
+          <button type="button" className="button ghost" disabled={busy} onClick={() => onAnswer(null)}>{t('MobileSettings.refuse')}</button>
         </div>
       </div>
     )
@@ -559,19 +617,40 @@ function PairingPanel({ pairing, onStatus }: { pairing: MobilePairing; onStatus:
         <p className="settings-row-description">{t('MobileSettings.scanHint', { minutes: Math.floor(left / 60), seconds: String(left % 60).padStart(2, '0') })}</p>
         <div className="mobile-pairing-actions">
           <CopyButton text={pairing.uri} label={t('MobileSettings.copyLink')}>{t('MobileSettings.copyLink')}</CopyButton>
-          <button type="button" className="button ghost" onClick={() => void perform((rpc) => rpc.call('mobile.cancelPairing', {})).then(onStatus)}>{t('MobileSettings.cancel')}</button>
+          <button type="button" className="button ghost" disabled={busy} onClick={onCancel}>{t('MobileSettings.cancel')}</button>
         </div>
       </div>
     </div>
   )
 }
 
+function PairingPanel({ pairing, onStatus }: { pairing: MobilePairing; onStatus: (status: MobileStatus | null) => void }) {
+  const now = useNow(1000)
+  const [busy, setBusy] = useState(false)
+  const onStatusRef = useRef(onStatus)
+  onStatusRef.current = onStatus
+  const [actions] = useState(() => createPairingActions(pairing.id, (status) => onStatusRef.current(status), setBusy))
+  return (
+    <MobilePairingView
+      pairing={pairing}
+      busy={busy}
+      now={now}
+      onAnswer={(access) => void actions.answer(access)}
+      onCancel={() => void actions.cancel()}
+    />
+  )
+}
+
 function DeviceRow({ device, onStatus }: { device: MobileDevice; onStatus: (status: MobileStatus | null) => void }) {
+  const { busy, run } = useSingleFlight()
   const seen = device.online ? t('MobileSettings.online') : device.lastSeenAt ? t('MobileSettings.lastSeen', { ago: agoText(device.lastSeenAt) }) : t('MobileSettings.neverSeen')
-  const revoke = async () => {
+  const revoke = () => void run(async () => {
     const confirmed = await askConfirm({ message: t('MobileSettings.revokeConfirm', { name: device.name }), confirm: t('MobileSettings.revoke'), danger: true })
     if (confirmed) onStatus(await perform((rpc) => rpc.call('mobile.revoke', { deviceId: device.id })))
-  }
+  })
+  const changeAccess = (access: MobileAccess) => void run(async () => {
+    onStatus(await perform((rpc) => rpc.call('mobile.setAccess', { deviceId: device.id, access })))
+  })
   return (
     <SettingsRow
       // The dot only adds to the words, which still say it is online.
@@ -584,9 +663,9 @@ function DeviceRow({ device, onStatus }: { device: MobileDevice; onStatus: (stat
             labelId={labelId}
             value={device.access}
             options={[{ value: 'view', label: t('MobileSettings.view') }, { value: 'operate', label: t('MobileSettings.operate') }]}
-            onChange={(access) => void perform((rpc) => rpc.call('mobile.setAccess', { deviceId: device.id, access })).then(onStatus)}
+            onChange={changeAccess}
           />
-          <button type="button" className="button small" onClick={() => void revoke()}>{t('MobileSettings.revoke')}</button>
+          <button type="button" className="button small" disabled={busy} onClick={revoke}>{t('MobileSettings.revoke')}</button>
         </div>
       )}
     />

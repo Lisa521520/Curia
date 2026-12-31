@@ -2,10 +2,10 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import { createRpcClient, type MobileStatus, type RpcConnection } from '@antumi/protocol'
+import { createRpcClient, type MobilePairing, type MobileStatus, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
-import { followMobileStatus, MobileSettings, MobileSettingsView, readMobileStatus, type MobileStatusState } from './MobileSettings'
+import { createPairingActions, followMobileStatus, MobilePairingView, MobileSettings, MobileSettingsView, readMobileStatus, type MobileStatusState } from './MobileSettings'
 
 // Read the live store when rendering on the server, as the other component tests do.
 vi.mock('zustand', async (original) => {
@@ -40,6 +40,25 @@ function mobileRpc(answer: () => Answer): RpcConnection {
     else client.receive(JSON.stringify({ jsonrpc: '2.0', id: request.id, result: reply.result }))
   })
   return { ...client, features: ['mobile'], close() {}, closed: Promise.resolve() }
+}
+
+type RpcCall = { id: number; method: string; params: unknown }
+
+// Replies stay pending until the test answers them, like a slow core.
+function pendingMobileRpc() {
+  const calls: RpcCall[] = []
+  const client = createRpcClient((raw) => {
+    const call: RpcCall = JSON.parse(raw)
+    calls.push(call)
+  })
+  const rpc: RpcConnection = { ...client, features: ['mobile'], close() {}, closed: Promise.resolve() }
+  const respond = (index: number, reply: Answer) => {
+    const call = calls[index]
+    if (!call) throw new Error(`no RPC at index ${index}`)
+    if ('error' in reply) client.receive(JSON.stringify({ jsonrpc: '2.0', id: call.id, error: { code: -32000, message: reply.error } }))
+    else client.receive(JSON.stringify({ jsonrpc: '2.0', id: call.id, result: reply.result }))
+  }
+  return { rpc, calls, respond }
 }
 
 const view = (state: MobileStatusState) => renderToStaticMarkup(createElement(MobileSettingsView, {
@@ -114,5 +133,135 @@ describe('phone settings status read', () => {
     const html = renderToStaticMarkup(createElement(MobileSettings))
     expect(html).toContain(t('MobileSettings.loading'))
     expect(html).not.toContain(t('Common.retry'))
+  })
+})
+
+const pairing: MobilePairing = {
+  id: 'pairing-1',
+  uri: 'antumi://pair?p=test',
+  expiresAt: 1_900_000_000_000,
+  request: { name: 'Pixel', platform: 'android', code: '123456' }
+}
+
+function pairingView(busy: boolean, request: MobilePairing['request'] = pairing.request) {
+  return renderToStaticMarkup(createElement(MobilePairingView, {
+    pairing: { ...pairing, request },
+    busy,
+    now: 0,
+    onAnswer: () => {},
+    onCancel: () => {}
+  }))
+}
+
+function buttonHtml(html: string, label: string): string {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`<button[^>]*>${escaped}</button>`).exec(html)
+  if (!match) throw new Error(`button not found: ${label}`)
+  return match[0]
+}
+
+describe('phone pairing confirmation', () => {
+  it('disables every pairing button while busy and enables it again when idle', () => {
+    const answerLabels = [t('MobileSettings.allowView'), t('MobileSettings.allowOperate'), t('MobileSettings.refuse')]
+    const idle = pairingView(false)
+    for (const label of answerLabels) expect(buttonHtml(idle, label)).not.toContain('disabled')
+    const busy = pairingView(true)
+    for (const label of answerLabels) expect(buttonHtml(busy, label)).toContain('disabled=""')
+
+    expect(buttonHtml(pairingView(false, null), t('MobileSettings.cancel'))).not.toContain('disabled')
+    expect(buttonHtml(pairingView(true, null), t('MobileSettings.cancel'))).toContain('disabled=""')
+  })
+
+  it('removes the pairing card once the refreshed status has no pairing', () => {
+    expect(view({ phase: 'ready', status: { ...status, pairing } })).toContain(t('MobileSettings.confirmTitle', { name: 'Pixel' }))
+    expect(view({ phase: 'ready', status: { ...status, pairing: null } })).not.toContain(t('MobileSettings.confirmTitle', { name: 'Pixel' }))
+  })
+
+  it('sends only the first confirm while it is in flight, then allows another click after it settles', async () => {
+    const { rpc, calls, respond } = pendingMobileRpc()
+    useCore.setState({ rpc, connection: 'connected' })
+    const seen: (MobileStatus | null)[] = []
+    const busy: boolean[] = []
+    const actions = createPairingActions('pairing-1', (next) => seen.push(next), (value) => busy.push(value))
+
+    const first = actions.answer('view')
+    const second = actions.answer('operate')
+    expect(actions.busy()).toBe(true)
+    expect(calls.map((call) => call.method)).toEqual(['mobile.confirmPairing'])
+    expect(calls[0]?.params).toEqual({ pairingId: 'pairing-1', access: 'view' })
+    await second
+    expect(calls).toHaveLength(1)
+    expect(busy).toEqual([true])
+    expect(seen).toEqual([])
+
+    respond(0, { result: status })
+    await first
+    expect(seen).toEqual([status])
+    expect(busy).toEqual([true, false])
+    expect(actions.busy()).toBe(false)
+
+    const next = actions.answer('operate')
+    expect(calls.map((call) => call.method)).toEqual(['mobile.confirmPairing', 'mobile.confirmPairing'])
+    expect(calls[1]?.params).toEqual({ pairingId: 'pairing-1', access: 'operate' })
+    respond(1, { result: status })
+    await next
+    expect(seen).toEqual([status, status])
+  })
+
+  it('shares one lock between allowing and cancelling, so a different second action is dropped', async () => {
+    const { rpc, calls, respond } = pendingMobileRpc()
+    useCore.setState({ rpc, connection: 'connected' })
+    const seen: (MobileStatus | null)[] = []
+    const actions = createPairingActions('pairing-1', (next) => seen.push(next))
+
+    const confirm = actions.answer('operate')
+    const cancel = actions.cancel()
+    expect(calls.map((call) => call.method)).toEqual(['mobile.confirmPairing'])
+    respond(0, { result: status })
+    await Promise.all([confirm, cancel])
+    expect(seen).toEqual([status])
+
+    const lateCancel = actions.cancel()
+    expect(calls.map((call) => call.method)).toEqual(['mobile.confirmPairing', 'mobile.cancelPairing'])
+    respond(1, { result: status })
+    await lateCancel
+  })
+
+  it('sends cancelPairing only once while a cancel is in flight', async () => {
+    const { rpc, calls, respond } = pendingMobileRpc()
+    useCore.setState({ rpc, connection: 'connected' })
+    const busy: boolean[] = []
+    const actions = createPairingActions('pairing-1', () => {}, (value) => busy.push(value))
+
+    const first = actions.cancel()
+    const second = actions.cancel()
+    expect(calls.map((call) => call.method)).toEqual(['mobile.cancelPairing'])
+    await second
+    expect(calls).toHaveLength(1)
+    expect(busy).toEqual([true])
+    respond(0, { result: status })
+    await first
+    expect(busy).toEqual([true, false])
+    expect(actions.busy()).toBe(false)
+  })
+
+  it('releases the lock when the RPC fails so the user can try again', async () => {
+    const { rpc, calls, respond } = pendingMobileRpc()
+    useCore.setState({ rpc, connection: 'connected' })
+    const busy: boolean[] = []
+    const actions = createPairingActions('pairing-1', () => {}, (value) => busy.push(value))
+
+    const failed = actions.answer('operate')
+    respond(0, { error: 'mobile-pairing-gone' })
+    await failed
+    expect(useCore.getState().error).toBe('mobile-pairing-gone')
+    expect(busy).toEqual([true, false])
+    expect(actions.busy()).toBe(false)
+
+    const retry = actions.answer('operate')
+    expect(calls.map((call) => call.method)).toEqual(['mobile.confirmPairing', 'mobile.confirmPairing'])
+    respond(1, { result: status })
+    await retry
+    expect(actions.busy()).toBe(false)
   })
 })
