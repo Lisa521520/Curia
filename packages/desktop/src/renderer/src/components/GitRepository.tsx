@@ -24,6 +24,7 @@ import { ChatPicker } from './ChatPicker'
 import { GitPushDialog, GitPushRejectedDialog } from './GitPushDialog'
 import { GitProblemDialog } from './GitProblemDialog'
 import { describeGitAction, handGitProblemToAgent } from '../git-handoff'
+import { pushRetryStep } from '../git-push-retry'
 import { setPreference, usePreferences } from '../preferences'
 import { CopyButton } from './CopyButton'
 import { projectName } from './ProjectPicker'
@@ -164,8 +165,11 @@ export function GitRepository({ target, updatedAt = 0, refresh = 0 }: { target: 
     if (!currentBranch) return
     const updated = await execute({ kind: 'update', ref: currentBranch.ref, method })
     if (!updated) return
-    if (updated.state === 'conflicts') setNote({ message: t('GitPush.updateStopped'), persistent: true })
-    else await pushTo(remote, name)
+    const next = pushRetryStep(updated)
+    // 'stop' keeps execute's persistent stash-kept warning: the checkout holds conflict markers, so
+    // nothing is pushed and the update is not reported as a successful push.
+    if (next === 'conflicts') setNote({ message: t('GitPush.updateStopped'), persistent: true })
+    else if (next === 'push') await pushTo(remote, name)
   }
   // Opened on the state as it is now, not as the page last read it: a branch switched elsewhere
   // would otherwise push from the wrong one.

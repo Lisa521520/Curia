@@ -122,7 +122,12 @@ export async function updateBranch(dir: string, status: GitStatus, ref: string, 
   const remote = remoteAt(upstream[1])
   await writeGit(dir, ['fetch', remote, `+refs/heads/${upstream[2]}:${branch.upstream}`])
   const { ahead, behind } = await counts(dir, branch.ref, branch.upstream)
-  if (behind === 0) return { state: 'done', branch: branch.name, incoming: 0 }
+  if (behind === 0) {
+    // A conflict resolved in a terminal leaves this update's stash behind: with the branch caught up
+    // there is nothing left to update, so put the stash back as finishing or aborting in the app
+    // would. Only on the branch checked out here, where the stash was made and can be applied.
+    return { state: 'done', branch: branch.name, incoming: 0, stash: status.branch === branch.name ? await restoreUpdateStash(dir, branch.name) : undefined }
+  }
   if (status.branch !== branch.name) {
     if (branch.worktree) throw new Rejection('branch-elsewhere')
     if (ahead > 0) throw new Rejection('git-update-diverged', `${branch.name} 和远端已分叉，切换到这个分支后再更新。`)

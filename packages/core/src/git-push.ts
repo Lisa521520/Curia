@@ -24,10 +24,12 @@ export async function pushBranch(dir: string, status: GitStatus, action: { remot
   const name = action.name ?? branch
   await checks.validName(name)
   // By the commit last fetched, named outright: the remote may be given as a URL, which has no
-  // remote-tracking branch for git to take it from. A branch the remote lacks needs no force.
-  const lease = action.force ? (await gitOrNull(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remoteName}/${name}`]))?.trim() : null
+  // remote-tracking branch for git to take it from. Without one the lease expects no remote branch:
+  // a branch already there is refused instead of silently replaced, while a new one can be created.
+  // A branch the remote lacks needs no force.
+  const lease = action.force ? ((await gitOrNull(dir, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remoteName}/${name}`]))?.trim() ?? '') : null
   try {
-    await writeGit(dir, ['push', ...(tracked ? [] : ['--set-upstream']), ...(lease ? [`--force-with-lease=refs/heads/${name}:${lease}`] : []), remote, `refs/heads/${branch}:refs/heads/${name}`])
+    await writeGit(dir, ['push', ...(tracked ? [] : ['--set-upstream']), ...(lease !== null ? [`--force-with-lease=refs/heads/${name}:${lease}`] : []), remote, `refs/heads/${branch}:refs/heads/${name}`])
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     // The remote has commits the branch lacks: the user can take them in and push again. Not when

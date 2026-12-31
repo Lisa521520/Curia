@@ -609,6 +609,26 @@ describe('Git management', () => {
       expect(git(repo, 'status', '--porcelain')).toBe('?? notes.txt')
     })
 
+    it('puts the update stash back once a conflict resolved in a terminal leaves the branch up to date', async () => {
+      pushElsewhere('main', 'file.txt', 'remote\n')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'saved\n'); git(repo, 'add', '--', 'tracked.txt')
+      commit('file.txt', 'local\n', 'local commit')
+      writeFileSync(path.join(repo, 'tracked.txt'), 'unsaved tracked change\n')
+      writeFileSync(path.join(repo, 'notes.txt'), 'unsaved\n')
+      expect(await service.execute(target, { kind: 'update', ref: main, method: 'merge' })).toMatchObject({ state: 'conflicts' })
+      expect(git(repo, 'stash', 'list', '--format=%gs')).toContain('antumi-update:main')
+      // As the conflict UI's terminal does: resolve and commit without the app's continue action.
+      writeFileSync(path.join(repo, 'file.txt'), 'both\n')
+      git(repo, 'add', '--', 'file.txt')
+      git(repo, 'commit', '-q', '--no-edit')
+      expect(await service.status(target)).toMatchObject({ operation: null, conflicts: [] })
+      expect(await service.execute(target, { kind: 'update', ref: main })).toMatchObject({ state: 'done', incoming: 0, stash: 'restored' })
+      expect(git(repo, 'stash', 'list')).toBe('')
+      expect(readFileSync(path.join(repo, 'tracked.txt'), 'utf8').trim()).toBe('unsaved tracked change')
+      expect(readFileSync(path.join(repo, 'notes.txt'), 'utf8').trim()).toBe('unsaved')
+      expect(git(repo, 'status', '--porcelain')).toBe('M tracked.txt\n?? notes.txt')
+    })
+
     it('refuses a branch with no upstream', async () => {
       git(repo, 'branch', 'loose')
       await expect(service.execute(target, { kind: 'update', ref: 'refs/heads/loose' })).rejects.toMatchObject({ reason: 'git-no-upstream' })
@@ -670,6 +690,27 @@ describe('Git management', () => {
       await service.execute(target, { kind: 'commit', message: 'local, again', push: false, amend: true })
       await expect(service.execute(target, { kind: 'push', remote: 'origin', name: 'main', from: 'main', force: true })).rejects.toMatchObject({ reason: 'git-operation-failed' })
       expect(git(remote, 'log', '-1', '--format=%s', 'main')).toBe('remote')
+    })
+
+    it('force-pushes to a remote branch that does not exist yet', async () => {
+      git(repo, 'switch', '-q', '-c', 'feature')
+      commit('feature.txt', 'feature\n', 'feature')
+      expect(await service.execute(target, { kind: 'push', remote: 'origin', name: 'feature', from: 'feature', force: true })).toMatchObject({ state: 'done', upstream: 'origin/feature' })
+      expect(git(remote, 'log', '-1', '--format=%s', 'feature')).toBe('feature')
+    })
+
+    it('refuses to force-push over a remote branch whose tracking ref is missing', async () => {
+      const other = path.join(root, 'other')
+      git(root, 'clone', '-q', remote, other)
+      git(other, 'config', 'user.name', 'Other'); git(other, 'config', 'user.email', 'other@example.com')
+      writeFileSync(path.join(other, 'remote.txt'), 'remote\n'); git(other, 'add', '--', 'remote.txt'); git(other, 'commit', '-q', '-m', 'peer'); git(other, 'push', '-q', 'origin', 'main')
+      git(repo, 'fetch', '-q')
+      // As a prune or a rebuilt clone leaves it: the remote has a commit this checkout never saw.
+      git(repo, 'update-ref', '-d', 'refs/remotes/origin/main')
+      commit('local.txt', 'local\n', 'local rewrite')
+      await expect(service.execute(target, { kind: 'push', remote: 'origin', name: 'main', from: 'main', force: true })).rejects.toMatchObject({ reason: 'git-operation-failed' })
+      expect(git(remote, 'log', '-1', '--format=%s', 'main')).toBe('peer')
+      expect(git(repo, 'log', '-1', '--format=%s', 'main')).toBe('local rewrite')
     })
 
     it('sets a branch to track a remote branch, or none', async () => {
