@@ -1,6 +1,6 @@
 // Modified for Curia; see MODIFICATIONS.md.
-import { useEffect, useState } from 'react'
-import { checkStartMode, type ChatCatalog, type ChatPermissionMode, type Task, type TaskLaunchOptions } from '@antumi/protocol'
+import { useCallback, useEffect, useSyncExternalStore, useState } from 'react'
+import { checkStartMode, type ChatCatalog, type ChatPermissionMode, type RpcParams, type Task, type TaskLaunchOptions } from '@antumi/protocol'
 import { resolveModel, useProviderCatalog, type ResolvedModel } from '../agent-models'
 import { loadConversation, updateTask, useCore, useTaskLaunchSupported } from '../core-store'
 import { ProviderPicker } from './ProviderPicker'
@@ -17,6 +17,64 @@ export type TaskLaunch = ResolvedModel & TaskProviderSelection & {
   mode: ChatPermissionMode
   // Unfinished dependencies leave planning only.
   planOnly: boolean
+}
+
+type TaskUpdate = Omit<RpcParams<'tasks.update'>, 'id'>
+
+// The task update a launch pick needs, or null when the task already keeps those values.
+export function launchUpdate(task: Task, next: TaskLaunchOptions): TaskUpdate | null {
+  const changed = ('permissionMode' in next && next.permissionMode !== task.launch.permissionMode)
+    || ('model' in next && next.model !== task.launch.model)
+    || ('effort' in next && next.effort !== task.launch.effort)
+    || ('modelProvider' in next && next.modelProvider !== task.launch.modelProvider)
+  return changed ? { launch: { ...task.launch, ...next } } : null
+}
+
+export type LaunchSaves = {
+  pending(taskId: string): boolean
+  // Resolves whether the save reached core; a failed save is already shown as the app's error.
+  save(taskId: string, patch: TaskUpdate): Promise<boolean>
+  subscribe(listener: () => void): () => void
+}
+
+// Launch picks are written to the task before a start reads them. While one is on its way the
+// start is held, so a click cannot start in the launch the pick replaces.
+export function createLaunchSaves(write: (taskId: string, patch: TaskUpdate) => Promise<boolean>): LaunchSaves {
+  const counts = new Map<string, number>()
+  const listeners = new Set<() => void>()
+  const notify = () => { for (const listener of [...listeners]) listener() }
+  const count = (taskId: string, delta: number) => {
+    const next = (counts.get(taskId) ?? 0) + delta
+    if (next > 0) counts.set(taskId, next)
+    else counts.delete(taskId)
+    notify()
+  }
+  return {
+    pending: (taskId) => (counts.get(taskId) ?? 0) > 0,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    save: (taskId, patch) => {
+      count(taskId, 1)
+      const run = (() => {
+        try { return write(taskId, patch) } catch { return Promise.resolve(false) }
+      })()
+      return run.catch(() => false).finally(() => count(taskId, -1))
+    }
+  }
+}
+
+export const taskLaunchSaves = createLaunchSaves(async (taskId, patch) => (await updateTask(taskId, patch)) !== null)
+
+// A pick is saved before the start reads it; while it is in flight the start waits for it.
+export function useLaunchSaves(task: Task): { saving: boolean; save: (next: TaskLaunchOptions) => Promise<boolean> } {
+  const saving = useSyncExternalStore(taskLaunchSaves.subscribe, () => taskLaunchSaves.pending(task.id), () => taskLaunchSaves.pending(task.id))
+  const save = useCallback((next: TaskLaunchOptions) => {
+    const patch = launchUpdate(task, next)
+    return patch ? taskLaunchSaves.save(task.id, patch) : Promise.resolve(true)
+  }, [task])
+  return { saving, save }
 }
 
 // How the task starts from its details: as its launch says, within what its agent and model offer
@@ -50,6 +108,22 @@ export function launchOptions(launch: TaskLaunch): TaskLaunchOptions {
   }
 }
 
+export type LaunchStart = {
+  // A launch pick for the task is still being saved, so a start would use what the pick replaces.
+  saving: () => boolean
+  confirmQuota: () => Promise<boolean>
+  start: (options: TaskLaunchOptions) => Promise<boolean>
+}
+
+// A start from the details uses the launch the task keeps; a pick still being saved holds it.
+export async function startTaskLaunch(task: Task, launch: TaskLaunch, control: LaunchStart): Promise<boolean> {
+  if (control.saving() || !task.agent || !launch.routeReady || (!launch.providerFixed && launch.providerId && !launch.onProvider)) return false
+  if (!await control.confirmQuota()) return false
+  // A pick may have been made while the quota prompt was open.
+  if (control.saving()) return false
+  return control.start(launchOptions(launch))
+}
+
 // Whether one of the task's projects is no git repository, so a start that edits writes there itself;
 // a reference project is only read.
 export function useEditsInPlace(task: Task, enabled = true): boolean {
@@ -70,24 +144,30 @@ export function useEditsInPlace(task: Task, enabled = true): boolean {
 // shows by name, so the button always says what will run.
 export function TaskModelPicker({ task, launch }: { task: Task; launch: TaskLaunch }) {
   const { catalog, providerId, providerFixed, routeReady } = launch
+  const { saving, save } = useLaunchSaves(task)
   if (!task.agent) return null
   const shown = launch.modelId ?? launch.defaultModel?.id ?? null
-  const save = (next: TaskLaunchOptions) => void updateTask(task.id, { launch: { ...task.launch, ...next } })
   return (
     <>
-    <ProviderPicker agent={task.agent} value={providerId ?? null} disabled={providerFixed || !routeReady} size="large" placement="below" onChange={(modelProvider) => save({ modelProvider, model: null, effort: null })} />
+    <ProviderPicker agent={task.agent} value={providerId ?? null} disabled={providerFixed || !routeReady || saving} size="large" placement="below" onChange={(modelProvider) => {
+      if (modelProvider !== (providerId ?? null)) void save({ modelProvider, model: null, effort: null })
+    }} />
     {catalog?.models.length ? <ChatModelPicker
       models={catalog.models.map((each) => ({ value: each.id, label: each.label, description: each.description, efforts: each.efforts.map((one) => ({ value: one, label: effortLabel(one) })) }))}
       model={shown}
       effort={launch.effort ?? null}
+      disabled={saving}
       align="start"
       placement="below"
       size="large"
       onModel={(model) => {
+        if (model === shown) return
         const efforts = catalog.models.find((each) => each.id === model)?.efforts ?? []
-        save({ model, effort: launch.effort && efforts.includes(launch.effort) ? launch.effort : null })
+        void save({ model, effort: launch.effort && efforts.includes(launch.effort) ? launch.effort : null })
       }}
-      onEffort={(effort) => save({ model: shown, effort })}
+      onEffort={(effort) => {
+        if (effort !== (launch.effort ?? null)) void save({ model: shown, effort })
+      }}
     /> : null}
     </>
   )

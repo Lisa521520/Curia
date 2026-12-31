@@ -88,6 +88,30 @@ describe('discussion team handoff', () => {
     useCore.setState({ rpc: { features: ['squads'], call } as unknown as RpcConnection, discussions: { [discussion.id]: discussion } })
     return { call, requests }
   }
+  // A core that gives one task per creation id, as TaskService.create does. The first answer can
+  // be lost after the task was made.
+  const rpcForIdempotent = (discussion: Discussion, { loseFirstAnswer = false } = {}) => {
+    const made = new Map<string, Task>()
+    let lose = loseFirstAnswer
+    const call = vi.fn(async (_method: string, args: Record<string, unknown>) => {
+      const creationId = String(args.creationId)
+      const existing = made.get(creationId)
+      if (existing) return existing
+      const task = Task.parse({
+        id: creationId, title: args.title, details: args.details, status: 'pending',
+        agent: args.squadId ? 'codex' : null, squadId: args.squadId, dependsOn: [], createdAt: 1, updatedAt: 1,
+        repos: (args.repos as string[]).map(path => ({ path, branch: null, worktreePath: null }))
+      })
+      made.set(creationId, task)
+      if (lose) {
+        lose = false
+        throw new Error('answer lost')
+      }
+      return task
+    })
+    useCore.setState({ rpc: { features: ['squads'], call } as unknown as RpcConnection, discussions: { [discussion.id]: discussion } })
+    return { call, made }
+  }
   it('creates a task already assigned to the source team and opens direct execution confirmation without calling start', async () => {
     const g = group({ sourceSquadId: team.id })
     const call = rpcFor(g)
@@ -179,6 +203,7 @@ describe('discussion team handoff', () => {
     const second = taskFromReply(g, members[0], question, answer)
     expect(call).toHaveBeenCalledTimes(1)
     expect(requests).toHaveLength(1)
+    expect(requests[0]!.args.creationId).toEqual(expect.any(String))
     expect(requests[0]!.args).toMatchObject({
       title: 'Where should the plan start?', repos: g.projectPaths,
       details: expect.stringContaining(answer.text)
@@ -200,6 +225,7 @@ describe('discussion team handoff', () => {
     const first = taskFromReply(g, undefined, undefined, answer)
     expect(call).toHaveBeenCalledTimes(1)
     expect(requests[0]!.args).toMatchObject({ title: g.title, repos: g.projectPaths })
+    expect(requests[0]!.args.creationId).toEqual(expect.any(String))
     requests[0]!.deferred.reject(new Error('core offline'))
     await first
     expect(useCore.getState().tasks[id(50)]).toBeUndefined()
@@ -208,6 +234,7 @@ describe('discussion team handoff', () => {
     const retry = taskFromReply(g, undefined, undefined, answer)
     expect(call).toHaveBeenCalledTimes(2)
     expect(requests).toHaveLength(2)
+    expect(requests[1]!.args.creationId).toBe(requests[0]!.args.creationId)
     requests[1]!.deferred.resolve(requests[1]!.task)
     await retry
     expect(useCore.getState().tasks[id(51)]).toEqual(requests[1]!.task)
@@ -220,6 +247,7 @@ describe('discussion team handoff', () => {
     const second = taskFromReply(g, members[0], undefined, reply(45))
     expect(call).toHaveBeenCalledTimes(2)
     expect(requests).toHaveLength(2)
+    expect(requests[0]!.args.creationId).not.toBe(requests[1]!.args.creationId)
     requests[0]!.deferred.resolve(requests[0]!.task)
     requests[1]!.deferred.resolve(requests[1]!.task)
     await Promise.all([first, second])
@@ -233,6 +261,7 @@ describe('discussion team handoff', () => {
     const replyHandoff = taskFromReply(g, members[0], undefined, reply(46))
     const summaryHandoff = taskFromSummary(g, g.topic, summary)
     expect(call).toHaveBeenCalledTimes(2)
+    expect(requests[0]!.args.creationId).not.toBe(requests[1]!.args.creationId)
     expect(requests[0]!.args).not.toHaveProperty('squadId')
     expect(requests[1]!.args).toMatchObject({ title: g.title, squadId: team.id })
     requests[0]!.deferred.resolve(requests[0]!.task)
@@ -240,5 +269,92 @@ describe('discussion team handoff', () => {
     await Promise.all([replyHandoff, summaryHandoff])
     expect(useCore.getState().tasks[id(50)]).toEqual(requests[0]!.task)
     expect(useCore.getState().tasks[id(51)]).toEqual(requests[1]!.task)
+  })
+  it('keeps one task when the answer to a create is lost after core made it', async () => {
+    const g = group()
+    const answer = reply(70)
+    const { call, made } = rpcForIdempotent(g, { loseFirstAnswer: true })
+    await taskFromReply(g, members[0], question, answer)
+    expect(call).toHaveBeenCalledTimes(1)
+    const creationId = String(call.mock.calls[0]?.[1].creationId)
+    expect(made.size).toBe(1)
+    expect(made.has(creationId)).toBe(true)
+    expect(useCore.getState().tasks).toEqual({})
+    expect(useCore.getState().selectedId).not.toBe(creationId)
+    expect(useCore.getState().error).toBe('answer lost')
+
+    await taskFromReply(g, members[0], question, answer)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(call.mock.calls[1]?.[1].creationId).toBe(creationId)
+    expect(made.size).toBe(1)
+    expect(Object.keys(useCore.getState().tasks)).toEqual([creationId])
+    expect(useCore.getState().tasks[creationId]).toEqual(made.get(creationId))
+    expect(useCore.getState().selectedId).toBe(creationId)
+  })
+  it('reuses the task a reply handoff made when the same answer is handed off again', async () => {
+    const g = group()
+    const answer = reply(71)
+    const { call, made } = rpcForIdempotent(g)
+    await taskFromReply(g, members[0], question, answer)
+    const creationId = String(call.mock.calls[0]?.[1].creationId)
+    expect(made.size).toBe(1)
+    expect(useCore.getState().selectedId).toBe(creationId)
+    useCore.setState({ selectedId: null })
+
+    await taskFromReply(g, members[0], question, answer)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(call.mock.calls[1]?.[1].creationId).toBe(creationId)
+    expect(made.size).toBe(1)
+    expect(Object.keys(useCore.getState().tasks)).toEqual([creationId])
+    expect(useCore.getState().selectedId).toBe(creationId)
+    expect(useCore.getState().error).toBeNull()
+  })
+  it('reuses the task a conclusion made when the same conclusion is handed off again', async () => {
+    const g = group({ sourceSquadId: team.id })
+    const conclusion = { ...summary, id: id(72) }
+    const { call, made } = rpcForIdempotent(g)
+    await taskFromSummary(g, 'Repeated conclusion', conclusion)
+    const creationId = String(call.mock.calls[0]?.[1].creationId)
+    expect(made.size).toBe(1)
+    expect(useCore.getState()).toMatchObject({ selectedId: creationId, taskLaunchId: creationId, taskLaunchDirect: true })
+    useCore.setState({ selectedId: null, taskLaunchId: null, taskLaunchDirect: false })
+
+    await taskFromSummary(g, 'Repeated conclusion', conclusion)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(call.mock.calls[1]?.[1].creationId).toBe(creationId)
+    expect(made.size).toBe(1)
+    expect(Object.keys(useCore.getState().tasks)).toEqual([creationId])
+    expect(useCore.getState()).toMatchObject({ selectedId: creationId, taskLaunchId: creationId, taskLaunchDirect: true })
+
+    // Once the task has started, handing in the conclusion again only brings it back into view.
+    const running = Task.parse({ ...made.get(creationId)!, status: 'running' })
+    made.set(creationId, running)
+    useCore.setState({ tasks: { [creationId]: running }, selectedId: null, taskLaunchId: null, taskLaunchDirect: false })
+    await taskFromSummary(g, 'Repeated conclusion', conclusion)
+    expect(made.size).toBe(1)
+    expect(useCore.getState()).toMatchObject({ selectedId: creationId, taskLaunchId: null, taskLaunchDirect: false })
+  })
+  it('uses another creation id for another answer, conclusion or changed request', async () => {
+    const g = group()
+    const { call, made } = rpcForIdempotent(g)
+    await taskFromReply(g, members[0], undefined, reply(73))
+    await taskFromReply(g, members[0], undefined, reply(74))
+    const first = String(call.mock.calls[0]?.[1].creationId)
+    const second = String(call.mock.calls[1]?.[1].creationId)
+    expect(first).not.toBe(second)
+
+    const conclusion = { ...summary, id: id(75) }
+    await taskFromSummary(g, 'First conclusion', conclusion)
+    const third = String(call.mock.calls[2]?.[1].creationId)
+    expect(third).not.toBe(first)
+    expect(third).not.toBe(second)
+    await taskFromSummary(g, 'First conclusion', { ...conclusion, id: id(76) })
+    const fourth = String(call.mock.calls[3]?.[1].creationId)
+    expect(fourth).not.toBe(third)
+    await taskFromSummary(g, 'Second conclusion', conclusion)
+    const fifth = String(call.mock.calls[4]?.[1].creationId)
+    expect(fifth).not.toBe(third)
+    expect(made.size).toBe(5)
+    expect(Object.keys(useCore.getState().tasks)).toHaveLength(5)
   })
 })

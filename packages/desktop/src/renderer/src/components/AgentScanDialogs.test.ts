@@ -12,8 +12,8 @@ import { agentLabel } from '../labels'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { DiscussionDraft } from './DiscussionDraft'
 import { MemberForm } from './DiscussionMemberForm'
-import { NewTaskDialog } from './NewTaskDialog'
-import { launchAgentOptions, TaskLaunchDialog } from './TaskLaunchDialog'
+import { creationAttempt, NewTaskDialog } from './NewTaskDialog'
+import { LaunchForm, launchAgentOptions, launchFormModes, singleAgentLaunch, singleAgentStartUpdate, TaskLaunchDialog } from './TaskLaunchDialog'
 import { TaskExecutorPicker, executorOptions, executorUpdate } from './TaskExecutorPicker'
 
 vi.hoisted(() => {
@@ -164,6 +164,13 @@ describe('NewTaskDialog agent scan state', () => {
     expect(html).not.toContain(t('ConversationDraft.scanningAgents'))
     expect(html).not.toContain(t('ConversationDraft.noAgentsFound'))
     expect(labelledButton(html, t('NewTaskDialog.createAndLaunch'))).not.toContain('disabled=""')
+  })
+
+  it('retries a form with the same creation id and starts another form with a new one', () => {
+    const first = creationAttempt(null, 'title-and-details', 'creation-1')
+    expect(first).toEqual({ key: 'title-and-details', id: 'creation-1' })
+    expect(creationAttempt(first, 'title-and-details', 'creation-2')).toEqual(first)
+    expect(creationAttempt(first, 'another-form', 'creation-3')).toEqual({ key: 'another-form', id: 'creation-3' })
   })
 })
 
@@ -328,12 +335,38 @@ describe('TaskLaunchDialog default mode', () => {
     })
     return renderLaunch(value)
   }
+  const renderSingleForm = (value: Task) => {
+    useCore.setState({
+      connection: 'connected',
+      rpc: rpcWith(['environment', 'task-launch-options']),
+      environment: environment(check('claude', 'ok')),
+      environmentError: null
+    })
+    return renderToStaticMarkup(createElement(LaunchForm, { task: value, onSquad: () => {} }))
+  }
 
   it('plans first when the task has no launch mode left, and keeps an explicit one', () => {
     const unset = setTask({ agent: 'claude', launch: {} })
     expect(submitLabel(launchWithOptions(unset))).toBe(t('SquadLaunchDialog.startPlanning'))
     const chosen = setTask({ agent: 'claude', launch: { permissionMode: 'ask' } })
     expect(submitLabel(launchWithOptions(chosen))).toBe(t('TaskActions.startExecution'))
+  })
+
+  it('starts a single agent from planning while the task still belongs to a team', () => {
+    const value = setTask({ agent: 'claude', squadId: uuid(20), launch: { permissionMode: 'ask' } })
+    // The team's launch is ignored until the start leaves the team, and the update clears both.
+    expect(singleAgentLaunch(value)).toEqual({})
+    expect(launchFormModes(singleAgentLaunch(value), 'claude')).toEqual({})
+    expect(singleAgentStartUpdate(value, 'claude')).toEqual({ agent: 'claude', squadId: null, launch: {} })
+    expect(submitLabel(renderSingleForm(value))).toBe(t('SquadLaunchDialog.startPlanning'))
+  })
+
+  it('keeps an explicit launch for a task that is not assigned to a team', () => {
+    const value = setTask({ agent: 'claude', launch: { permissionMode: 'ask' } })
+    expect(singleAgentLaunch(value)).toEqual({ permissionMode: 'ask' })
+    expect(launchFormModes(singleAgentLaunch(value), 'claude')).toEqual({ claude: 'ask' })
+    expect(singleAgentStartUpdate(value, 'claude')).toEqual({ agent: 'claude' })
+    expect(submitLabel(renderSingleForm(value))).toBe(t('TaskActions.startExecution'))
   })
 })
 

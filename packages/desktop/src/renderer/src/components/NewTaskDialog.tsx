@@ -33,6 +33,13 @@ function PaperclipIcon() {
   )
 }
 
+export type CreationAttempt = { key: string; id: string }
+// A form submission keeps its creation id until it succeeds: core then hands back the task a lost
+// answer already made, while a changed form or the next task gets a new id.
+export function creationAttempt(previous: CreationAttempt | null, key: string, newId: string): CreationAttempt {
+  return previous && previous.key === key ? previous : { key, id: newId }
+}
+
 export function NewTaskDialog() {
   const submitKey = useShortcutLabel('submit-form')
   useOccludesBrowser()
@@ -81,6 +88,7 @@ export function NewTaskDialog() {
   const [busy, setBusy] = useState(false)
   // State lags a render behind; the ref stops a double press from creating twice.
   const submitting = useRef(false)
+  const creation = useRef<CreationAttempt | null>(null)
   const canSubmit = title.trim() !== '' && connected && !busy && uploading === 0 && images.length <= MAX_TASK_IMAGES
 
   const canLaunch = canSubmit && !createMore && repos.length > 0 && Boolean(selectedAgent || squadId)
@@ -159,15 +167,20 @@ export function NewTaskDialog() {
       ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, ...(selectedAgent === 'dsh' ? {} : { modelProvider: providerId }) } } : {}),
       images: images.map(({ id, name }) => ({ id, name }))
     }
+    // A retry of this form keeps its id, so a create whose answer was lost returns the task core
+    // already made. Source drafts are claimed through their own draft instead.
+    const creationId = sourceDraft ? null : (creation.current = creationAttempt(creation.current, JSON.stringify(fields), crypto.randomUUID())).id
     const task = await perform((rpc) => sourceDraft
       ? rpc.call('sources.createTaskFromDraft', { id: sourceDraft.conversationId, draftId: sourceDraft.draft.id, task: fields })
-      : rpc.call('tasks.create', fields)
+      : rpc.call('tasks.create', { ...fields, ...(creationId ? { creationId } : {}) })
     )
     submitting.current = false
     setBusy(false)
     if (!task) {
       return
     }
+    // The form succeeds here; a later submit is another task and gets a new id.
+    creation.current = null
     if (createMore) {
       // Keep repos and agent: a batch of tasks usually shares them.
       setTitle('')

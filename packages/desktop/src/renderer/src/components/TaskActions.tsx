@@ -43,7 +43,7 @@ import { cleanWithConfirm } from './WorktreeManager'
 import { TaskExecutorPicker } from './TaskExecutorPicker'
 import { StatusIcon } from './StatusIcon'
 import { useTaskHandoff } from './TaskHandoff'
-import { launchOptions, TaskModelPicker, useEditsInPlace, useTaskLaunch, type TaskLaunch } from './TaskLaunch'
+import { startTaskLaunch, taskLaunchSaves, TaskModelPicker, useEditsInPlace, useLaunchSaves, useTaskLaunch, type TaskLaunch } from './TaskLaunch'
 import { useOpenTodoCount, useTodosShown } from '../conversation-todos'
 import { askConfirm } from '../confirm-dialog'
 import { Spinner } from './Spinner'
@@ -348,11 +348,15 @@ function StartButton({ task, dependencies, labelled }: { task: Task; dependencie
   )
 }
 
-// Started from the details as the task keeps its launch, so the dialog is not needed there.
+// Started from the details as the task keeps its launch, so the dialog is not needed there. A pick
+// that is still being saved holds the start until the task keeps it.
 async function startNow(task: Task, launch: TaskLaunch): Promise<void> {
-  if (!task.agent || !launch.routeReady || (!launch.providerFixed && launch.providerId && !launch.onProvider) || (!onProvider(task) && !await confirmQuota(task.agent, modelText(launch.model)))) return
   const bypass = useCore.getState().rpc?.features.includes('chat-options') ? { allowBypass: true } : {}
-  await openChatWhileStarting(task.id, () => perform((rpc) => rpc.call('tasks.start', { id: task.id, ...bypass, ...launchOptions(launch) })))
+  await startTaskLaunch(task, launch, {
+    saving: () => taskLaunchSaves.pending(task.id),
+    confirmQuota: async () => onProvider(task) || (task.agent !== null && await confirmQuota(task.agent, modelText(launch.model))),
+    start: (options) => openChatWhileStarting(task.id, () => perform((rpc) => rpc.call('tasks.start', { id: task.id, ...bypass, ...options })))
+  })
 }
 
 function startLabel(mode: ChatPermissionMode): string {
@@ -364,6 +368,7 @@ function startLabel(mode: ChatPermissionMode): string {
 function StartSplitButton({ task, dependencies, launch }: { task: Task; dependencies: readonly Task[]; launch: TaskLaunch }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const { saving, save } = useLaunchSaves(task)
   const writes = launch.mode !== 'plan' && launch.mode !== 'readOnly'
   const inPlace = useEditsInPlace(task)
   const starting = useCore((s) => s.startingTasks.includes(task.id))
@@ -381,7 +386,7 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
         checked={mode === launch.mode}
         onSelect={() => {
           close()
-          if (mode !== launch.mode) void updateTask(task.id, { launch: { ...task.launch, permissionMode: mode } })
+          if (!saving && mode !== launch.mode) void save({ permissionMode: mode })
         }}
       />
     )
@@ -395,7 +400,7 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
           label={startLabel(launch.mode)}
           className="primary"
           Icon={launch.mode === 'plan' ? ChatIcon : PlayIcon}
-          reason={starting ? t('SettingsPage.starting') : !launch.routeReady ? t('SquadWorkPanel.preparing') : !launch.providerFixed && launch.providerId && !launch.onProvider ? t('ProviderPicker.unavailableHint') : blocker && blockerText(blocker, unfinished(dependencies))}
+          reason={saving ? t('Common.saving') : starting ? t('SettingsPage.starting') : !launch.routeReady ? t('SquadWorkPanel.preparing') : !launch.providerFixed && launch.providerId && !launch.onProvider ? t('ProviderPicker.unavailableHint') : blocker && blockerText(blocker, unfinished(dependencies))}
           launch={() => startNow(task, launch)}
           labelled
           tooltip={described?.description ? `${described.label}：${described.description}` : undefined}
@@ -407,6 +412,7 @@ function StartSplitButton({ task, dependencies, launch }: { task: Task; dependen
             aria-label={t('TaskActions.chooseHowToStart')}
             aria-haspopup="dialog"
             aria-expanded={open}
+            disabled={saving}
             onClick={() => setOpen((current) => !current)}
           >
             <ChevronDownIcon />

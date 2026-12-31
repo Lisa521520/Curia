@@ -3,7 +3,7 @@ import { usePreferences } from '../preferences'
 import { SupportActions } from './ContactAuthor'
 import { getLocale, t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { agentDescriptor, agentModeText, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
+import { agentDescriptor, agentModeText, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type RpcParams, type Task } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog, type ModelChoice } from '../agent-models'
 import { dismissError, loadConversation, openChatWhileStarting, perform, refreshEnvironment, updateTask, useCore } from '../core-store'
 import { useAgentChoices } from '../installed-agents'
@@ -34,6 +34,22 @@ export function launchAgentOptions(agents: readonly AgentKind[], installed: read
   return agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : unconfirmed ? null : t('AgentPicker.notInstalled') }))
 }
 
+// A task assigned to a team keeps the team's launch; using a single agent starts from planning
+// again, as core also drops the team's launch when the squad is cleared.
+export function singleAgentLaunch(task: Task): Task['launch'] {
+  return task.squadId ? {} : task.launch
+}
+
+export function launchFormModes(launch: Task['launch'], agent: AgentKind | null): Partial<Record<AgentKind, ChatPermissionMode>> {
+  return agent && launch.permissionMode ? { [agent]: launch.permissionMode } : {}
+}
+
+// What a single-agent start sends first: a task still assigned to a team leaves it, and the
+// team's launch goes with it.
+export function singleAgentStartUpdate(task: Task, agent: AgentKind): Omit<RpcParams<'tasks.update'>, 'id'> {
+  return { agent, ...(task.squadId ? { squadId: null, launch: {} } : {}) }
+}
+
 export function TaskLaunchDialog({ taskId }: { taskId: string }) {
   const task = useCore((s) => s.tasks[taskId])
   const plan = useCore((state) => state.squadPlan)
@@ -42,7 +58,7 @@ export function TaskLaunchDialog({ taskId }: { taskId: string }) {
   return task ? squad ? <SquadLaunchDialog task={task} onSingle={() => setSquad(false)} /> : <LaunchForm task={task} onSquad={() => setSquad(true)} /> : null
 }
 
-function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
+export function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
   const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
@@ -60,12 +76,13 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   const dependencies = task.dependsOn.flatMap((id) => tasks[id] ? [tasks[id]] : [])
   const [busy, setBusy] = useState(false)
   const inPlace = useEditsInPlace(task)
+  const kept = singleAgentLaunch(task)
   const conversation = useCore((s) => s.conversations[task.conversationId ?? ''])
   const providers = useCore((s) => s.modelProviders)
   const providersSupported = rpc?.features.includes('model-providers') ?? false
   useEffect(() => { if (task.conversationId && !conversation) void loadConversation(task.conversationId) }, [task.conversationId, conversation])
   const defaultProvider = (kind: AgentKind | null) => kind ? providerFor(providers, usePreferences.getState().defaultProviders[kind], kind)?.id ?? null : null
-  const [pickedProvider, setProviderId] = useState<string | null>(() => task.launch.modelProvider !== undefined ? task.launch.modelProvider : task.conversationId ? null : defaultProvider(agent))
+  const [pickedProvider, setProviderId] = useState<string | null>(() => kept.modelProvider !== undefined ? kept.modelProvider : task.conversationId ? null : defaultProvider(agent))
   const { providerId, providerFixed, routeReady, onProvider } = taskLaunchProvider(task, conversation, providers, agent, pickedProvider)
   const provider = providerFor(providers, providerId, agent)
   const missingProvider = !providerFixed && providerId !== null && !onProvider
@@ -77,13 +94,13 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
     if (!task.agent) return {}
     const chat = conversation?.agent === task.agent ? conversation.chatOptions : null
     return { [task.agent]: {
-      model: task.launch.model ?? chat?.model ?? undefined,
-      effort: task.launch.effort ?? chat?.effort ?? undefined
+      model: kept.model ?? chat?.model ?? undefined,
+      effort: kept.effort ?? chat?.effort ?? undefined
     } }
   })
   // Unpicked, each agent starts the task planning.
   const [modes, setModes] = useState<Partial<Record<AgentKind, ChatPermissionMode>>>(() =>
-    task.agent && task.launch.permissionMode ? { [task.agent]: task.launch.permissionMode } : {})
+    launchFormModes(kept, task.agent))
 
   useEffect(() => {
     const element = dialog.current
@@ -116,7 +133,7 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
     if (!agent || busy || blocker || !routeReady || missingProvider || (!onProvider && !await confirmQuota(agent, modelText(model)))) return
     setBusy(true)
     dismissError()
-    if ((agent !== task.agent || task.squadId) && !await updateTask(task.id, { agent, ...(task.squadId ? { squadId: null } : {}) })) {
+    if ((agent !== task.agent || task.squadId) && !await updateTask(task.id, singleAgentStartUpdate(task, agent))) {
       setBusy(false)
       return
     }
