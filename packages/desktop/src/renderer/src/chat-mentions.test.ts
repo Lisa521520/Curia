@@ -198,6 +198,16 @@ describe('writeMentions', () => {
     expect(writeMentions({ text: '看看font.ts的', mentions: [at(2, 9)] }, 'claude')).toBe('看看 @src/font.ts 的')
     expect(writeMentions({ text: 'font.tsfont.ts', mentions: [at(0, 7), at(7, 14)] }, 'claude')).toBe('@src/font.ts @src/font.ts')
   })
+
+  it('leaves punctuation touching a mention where it is', () => {
+    expect(writeMentions({ text: '看看(font.ts)，然后', mentions: [at(3, 10)] }, 'claude')).toBe('看看(@src/font.ts)，然后')
+    expect(writeMentions({ text: '看看(font.ts)，然后', mentions: [at(3, 10)] }, 'codex')).toBe('看看(src/font.ts)，然后')
+    expect(writeMentions({ text: 'font.ts.', mentions: [at(0, 7)] }, 'claude')).toBe('@src/font.ts.')
+    expect(writeMentions({ text: 'font.ts, then font.ts', mentions: [at(0, 7), at(14, 21)] }, 'claude')).toBe('@src/font.ts, then @src/font.ts')
+    // Adjacent mentions still stay apart even when the next one begins with punctuation.
+    const dotFile: MentionTarget = { kind: 'file', path: '/repo/.env', relative: '.env' }
+    expect(writeMentions({ text: 'font.ts.env', mentions: [at(0, 7), at(7, 11, dotFile)] }, 'claude')).toBe('@src/font.ts @.env')
+  })
 })
 
 describe('a user command expanding over mentions', () => {
@@ -297,6 +307,61 @@ describe('a user command expanding over mentions', () => {
     const layout = commandExpansionLayout(written.text, entries('Review $ARGUMENTS'))
     expect(layout).not.toBeNull()
     expect(expandedMentionedText(layout!.text, written, layout!, value)).toEqual({ text: 'Review src/App.tsx', mentions: [] })
+  })
+
+  it('keeps the punctuation a prompt puts against its arguments without adding spaces', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const cases: [string, string, string][] = [
+        ['Review $ARGUMENTS, then explain', 'Review App.tsx, then explain', `Review ${at}src/App.tsx, then explain`],
+        ['Review ($ARGUMENTS)', 'Review (App.tsx)', `Review (${at}src/App.tsx)`],
+        ['Review $ARGUMENTS.', 'Review App.tsx.', `Review ${at}src/App.tsx.`],
+        ['Review $ARGUMENTS: done', 'Review App.tsx: done', `Review ${at}src/App.tsx: done`],
+        ['Review $ARGUMENTS，然后说明', 'Review App.tsx，然后说明', `Review ${at}src/App.tsx，然后说明`],
+        ['Review $ARGUMENTS。', 'Review App.tsx。', `Review ${at}src/App.tsx。`]
+      ]
+      for (const [prompt, shownText, againText] of cases) {
+        const { shown, again } = expand(input([appFile]), prompt, agent)
+        expect(shown.text).toBe(shownText)
+        expect(shown.mentions.map(({ target }) => target)).toEqual([appFile])
+        expect(again.text).toBe(againText)
+        expect(again.references.map((reference) => again.text.slice(reference.start, reference.end))).toEqual([`${at}src/App.tsx`])
+        expect(again.references.map(({ target }) => target)).toEqual([appFile])
+        expect(readMentionedText(again.text, again.references)).toEqual(shown)
+      }
+    }
+  })
+
+  it('still sets a word following the arguments apart, at every copy the prompt makes', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const running = expand(input([appFile]), 'Review $ARGUMENTS然后说明', agent)
+      expect(running.shown.text).toBe('Review App.tsx然后说明')
+      expect(running.again.text).toBe(`Review ${at}src/App.tsx 然后说明`)
+      expect(running.again.references).toHaveLength(1)
+
+      const spaced = expand(input([appFile]), 'Review $ARGUMENTS then $ARGUMENTS.', agent)
+      expect(spaced.shown.text).toBe('Review App.tsx then App.tsx.')
+      expect(spaced.again.text).toBe(`Review ${at}src/App.tsx then ${at}src/App.tsx.`)
+      expect(spaced.again.references.map(({ target }) => target)).toEqual([appFile, appFile])
+    }
+  })
+
+  it('keeps punctuation typed around the arguments tight through both writes', () => {
+    for (const agent of ['dsh', 'claude'] as const) {
+      const at = agent === 'claude' ? '@' : ''
+      const value: MentionedText = { text: '/review (App.tsx), then', mentions: [{ start: 9, end: 16, target: appFile }] }
+      const written = writeMentionedText(value, agent, '/repo')
+      expect(written.text).toBe(`/review (${at}src/App.tsx), then`)
+      const layout = commandExpansionLayout(written.text, entries('Review $ARGUMENTS'))
+      if (!layout) throw new Error('the user command should expand')
+      const shown = expandedMentionedText(layout.text, written, layout, value)
+      expect(shown.text).toBe('Review (App.tsx), then')
+      expect(shown.mentions.map(({ target }) => target)).toEqual([appFile])
+      const again = writeMentionedText(shown, agent, '/repo')
+      expect(again.text).toBe(`Review (${at}src/App.tsx), then`)
+      expect(again.references).toHaveLength(1)
+    }
   })
 
   it('keeps mention labels when a draft has no written form yet', () => {

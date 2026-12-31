@@ -113,6 +113,17 @@ describe('expandPrompt', () => {
     expect(expandPrompt('Fix $ARGUMENTS', '')).toBe('Fix')
   })
 
+  it('takes the placeholder and its spacing with it when nothing was typed', () => {
+    expect(expandPrompt('Fix $ARGUMENTS, then explain', '')).toBe('Fix, then explain')
+    expect(expandPrompt('Review ($ARGUMENTS)', '')).toBe('Review ()')
+    expect(expandPrompt('Review $ARGUMENTS.', '')).toBe('Review.')
+    expect(expandPrompt('Review $ARGUMENTS，然后说明', '')).toBe('Review，然后说明')
+    expect(expandPrompt('Fix $ARGUMENTS then', '')).toBe('Fix then')
+    expect(expandPrompt('Fix $ARGUMENTS, then test $ARGUMENTS', '')).toBe('Fix, then test')
+    expect(expandPrompt('看看$ARGUMENTS然后', '')).toBe('看看然后')
+    expect(expandPrompt('Fix $ARGUMENTS', '')).toBe('Fix')
+  })
+
   it('adds what was typed after a prompt that leaves no place for it', () => {
     expect(expandPrompt('Explain the code', 'in auth.ts')).toBe('Explain the code\n\nin auth.ts')
     expect(expandPrompt('Explain the code', '')).toBe('Explain the code')
@@ -152,6 +163,11 @@ describe('commandExpansionLayout', () => {
     expect(commandExpansionLayout('/compact', withAgent)).toBeNull()
     expect(commandExpansionLayout('/review src/App.tsx', entries, true)).toBeNull()
     expect(commandExpansionLayout('please review', entries)).toBeNull()
+  })
+
+  it('expands a command with no arguments without leaving the space its placeholder sat in', () => {
+    const punctuation = antumiEntries([saved('note', 'Fix $ARGUMENTS, then explain')], [])
+    expect(commandExpansionLayout('/note', punctuation)).toMatchObject({ text: 'Fix, then explain', argsLength: 0, argCopies: [] })
   })
 })
 

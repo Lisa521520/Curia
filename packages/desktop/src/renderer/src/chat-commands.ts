@@ -125,13 +125,24 @@ export function matchCommands(entries: readonly CommandEntry[], query: string): 
     .map((each) => each.entry)
 }
 
+// A word that would run into the text around a removed placeholder keeps its separating space;
+// punctuation already separates itself.
+const joinsWord = /[\p{L}\p{N}_]/u
+
 // A prompt with what followed the command's name in place of $ARGUMENTS, or after it when it has
 // none, and where each copy of those arguments starts in the result.
 function expandPromptAt(prompt: string, args: string): { text: string; argCopies: number[] } {
   const typed = args.trim()
   if (prompt.includes(CHAT_COMMAND_ARGUMENTS)) {
     const parts = prompt.split(CHAT_COMMAND_ARGUMENTS)
-    const joined = parts.join(typed)
+    // With nothing typed the placeholder's own spacing goes with it where the text around it now
+    // meets punctuation or another space, so `Fix $ARGUMENTS, then` reads `Fix, then`.
+    const joined = typed
+      ? parts.join(typed)
+      : parts.map((part, index) => {
+          const next = parts[index + 1]
+          return next !== undefined && (next === '' || !joinsWord.test(next.at(0) ?? '')) ? part.replace(/[ \t]+$/, '') : part
+        }).join('')
     const lead = joined.length - joined.trimStart().length
     const argCopies: number[] = []
     let at = 0

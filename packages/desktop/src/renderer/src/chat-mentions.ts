@@ -125,17 +125,24 @@ export function placeTargets(value: MentionedText, from: number, to: number, tar
   return placed
 }
 
-// The message as the agent reads it: each name written out as mentionText has it, set apart from
-// text running into it, since Claude takes an @path to the next space.
+// Text that runs into a mention as a word would read as part of its path; spacing, punctuation,
+// another mention and the ends of the text already set it apart. Literal words still keep their
+// own space, including Chinese running straight into a name.
+const runsIntoMention = /[\p{L}\p{N}_]/u
+
+// The message as the agent reads it: each name written out as mentionText has it, with a space
+// where a word would otherwise run into it.
 export function writeMentionedText(value: MentionedText, agent: AgentKind, cwd?: string | null): { text: string; references: ChatReference[] } {
   let written = ''
   const references: ChatReference[] = []
   let at = 0
-  for (const mention of [...value.mentions].sort((a, b) => a.start - b.start)) {
+  const mentions = [...value.mentions].sort((a, b) => a.start - b.start)
+  for (const [index, mention] of mentions.entries()) {
     written += value.text.slice(at, mention.start)
     const next = value.text[mention.end]
-    const lead = written === '' || /\s$/.test(written) ? '' : ' '
-    const trail = next === undefined || /\s/.test(next) ? '' : ' '
+    const beforeMention = index + 1 < mentions.length && mentions[index + 1]!.start === mention.end
+    const lead = written === '' || /\s$/.test(written) || !runsIntoMention.test(written.at(-1) ?? '') ? '' : ' '
+    const trail = next === undefined || (!beforeMention && !runsIntoMention.test(next)) ? '' : ' '
     written += lead
     const start = written.length
     // A copied chip may come from another project. Its old relative name only made sense there.
