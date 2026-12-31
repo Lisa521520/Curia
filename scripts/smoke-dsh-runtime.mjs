@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { dshCommand } from '../packages/core/src/agents/dsh/dsh-command.ts'
+import { dshCommand, dshProviderName } from '../packages/core/src/agents/dsh/dsh-command.ts'
 import { dshOverlay } from '../packages/core/src/agents/dsh/dsh-cli.ts'
 
 const cli = process.argv[process.argv.indexOf('--dsh') + 1]
@@ -48,7 +48,8 @@ const requireCli = createRequire(await realpath(cli))
 await link(path.dirname(requireCli.resolve('@deepseek-ai/dsh-base/package.json')), path.join(profile, 'node_modules', '@deepseek-ai', 'dsh-base'))
 await writeFile(path.join(profile, 'package.json'), JSON.stringify({ name: 'dsh-profile-antumi', private: true, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@antumi/dsh-runtime'] } } }))
 const overlay = path.join(scratch, 'overlay.yml')
-await writeFile(overlay, dshOverlay(true))
+// The overlay only expands the placeholder on the provider Curia injects, named by id.
+await writeFile(overlay, dshOverlay(true, false, dshProviderName('smoke')))
 const mcp = path.join(scratch, 'mcp.mjs')
 await writeFile(mcp, `import { createInterface } from 'node:readline'
 createInterface({input:process.stdin}).on('line', line => {

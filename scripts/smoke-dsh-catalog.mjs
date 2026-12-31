@@ -9,7 +9,7 @@ import path from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { dshOverlay } from '../packages/core/src/agents/dsh/dsh-cli.ts'
-import { dshCommand } from '../packages/core/src/agents/dsh/dsh-command.ts'
+import { dshCommand, dshProviderName } from '../packages/core/src/agents/dsh/dsh-command.ts'
 
 const cli = process.argv[2]
 assert(cli, 'Pass the absolute path to @deepseek-ai/dsh/lib/bin.js')
@@ -87,7 +87,8 @@ try {
   await check('catalog from a clean installed profile', [])
   await writeFile(overlay, dshOverlay(false))
   await check('native session with the Curia overlay', ['--patch', overlay])
-  await writeFile(overlay, dshOverlay(true))
+  // Name Curia's injected provider so the overlay expands only its authorization placeholder.
+  await writeFile(overlay, dshOverlay(true, false, dshProviderName('fixture')))
   await check('session routed through an Curia provider', ['--patch', overlay], {
     providerId: 'fixture', endpoint: { wire: 'openai-chat', baseUrl: 'http://127.0.0.1:1/v1', anthropic: null },
     defaultModel: routedModel, smallModel: routedModel, apiKey: 'fixture', headers: {},
