@@ -10773,4 +10773,5 @@ export const MESSAGES = {
   "Squads.draftConflict": {"zh": "团队已在其他窗口或设备上更新。保存已暂停，重新加载会丢弃你未保存的修改。", "en": "This team was updated elsewhere. Saving is paused; reloading discards your unsaved changes."},
   "SettingsPage.closeBehaviorSaveFailed": {"zh": "修改关闭窗口时的行为失败，请重试。", "en": "Could not change what happens when the window closes. Try again."},
   "ChatImages.imageUnavailable": {"zh": "图片不可用", "en": "Image unavailable"},
+  "FileEditor.fileChangedOnDiskKeepingYourText": {"zh": "文件已在磁盘上更改，仍显示你之前的文本。", "en": "The file changed on disk. Showing your previous text."},
 } as const

@@ -8,7 +8,7 @@ import { createRpcClient, type FileRead, type RpcConnection } from '@antumi/prot
 import { EMPTY_FILE_TABS, fileScopeKey, openedFile, useFileTabs } from '../file-tabs'
 import { useCore } from '../core-store'
 import { t } from '../i18n'
-import { FileEditor, fileReadFailureMessage, fileReadFailureText, fileReadView, fileRefreshVersion, fileTextFromDraft, requestFileRead, type FileReadOutcome, type FileReadView } from './FileEditor'
+import { FileEditor, fileReadFailureMessage, fileReadFailureText, fileReadNoticeText, fileReadView, fileRefreshVersion, fileTextFromDraft, requestFileRead, type FileReadOutcome, type FileReadView } from './FileEditor'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -159,12 +159,57 @@ describe('what a file read shows', () => {
     expect(view({ attempt: { status: 'done' }, result: { kind: 'text', text: 'again', mtimeMs: 20 }, retained })).toEqual({ kind: 'source', notice: null })
   })
 
-  it('still shows the original state for a first read that never had text, and for other unavailable reasons', () => {
+  it('keeps the last text and its editor when a reload finds the file unreadable as text', () => {
+    const retained = { text: text.text, mtimeMs: text.mtimeMs ?? null }
+    for (const reason of ['is-directory', 'binary', 'too-large', 'unreadable'] as const) {
+      const changed: FileRead = { kind: 'unavailable', reason }
+      // The read answered what the file is now: keep the editor and name the reason its disk text
+      // is not shown, including while the next read is still loading.
+      expect(view({ attempt: { status: 'done' }, result: changed, retained })).toEqual({ kind: 'source', notice: { kind: 'changed', reason } })
+      expect(view({ attempt: { status: 'loading' }, result: changed, retained })).toEqual({ kind: 'source', notice: { kind: 'changed', reason } })
+      // A disconnect or failed reload keeps its own notice over the on-disk change.
+      expect(view({ connected: false, attempt: { status: 'done' }, result: changed, retained })).toEqual({ kind: 'source', notice: { kind: 'disconnected' } })
+      expect(view({ attempt: { status: 'failed', message: 'timed out' }, result: changed, retained })).toEqual({ kind: 'source', notice: { kind: 'failed', message: 'timed out' } })
+      // A retained SVG source stays the editor rather than falling back to the image preview.
+      expect(view({ attempt: { status: 'done' }, result: changed, retained, preview: true, path: '/work/app/icon.svg' })).toEqual({ kind: 'source', notice: { kind: 'changed', reason } })
+    }
+  })
+
+  it('still shows the original state for a first read that never had text, including SVG previews', () => {
     for (const reason of ['not-found', 'is-directory', 'binary', 'too-large', 'unreadable'] as const) {
       expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason } })).toEqual({ kind: 'unavailable', reason, notice: null })
+      expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason }, preview: true, path: '/work/app/icon.svg' })).toEqual({ kind: 'image', notice: null })
+      // Without retained text, a disconnect or failed reload is still reported alongside the reason.
+      expect(view({ connected: false, attempt: { status: 'done' }, result: { kind: 'unavailable', reason } })).toEqual({ kind: 'unavailable', reason, notice: { kind: 'disconnected' } })
+      expect(view({ attempt: { status: 'failed', message: 'timed out' }, result: { kind: 'unavailable', reason } })).toEqual({ kind: 'unavailable', reason, notice: { kind: 'failed', message: 'timed out' } })
     }
-    const retained = { text: 'saved text', mtimeMs: 10 }
-    expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'binary' }, retained })).toEqual({ kind: 'unavailable', reason: 'binary', notice: null })
+  })
+})
+
+describe('what a file read notice says', () => {
+  const reasonText = {
+    'is-directory': t('FileEditor.thisIsADirectoryAndCannotBeOpened'),
+    binary: t('FileEditor.thisFileIsNotUtf8TextAnd'),
+    'too-large': t('FileEditor.thisFileExceeds2MibAndCannotBe'),
+    unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
+  } as const
+
+  it('keeps the new wording and the reason when a changed file no longer reads as text', () => {
+    for (const reason of ['is-directory', 'binary', 'too-large', 'unreadable'] as const) {
+      const message = fileReadNoticeText({ kind: 'changed', reason })
+      expect(message).toBe(`${t('FileEditor.fileChangedOnDiskKeepingYourText')} ${reasonText[reason]}`)
+      expect(message).toContain(t('FileEditor.fileChangedOnDiskKeepingYourText'))
+      expect(message).toContain(reasonText[reason])
+      // A changed file never claims it was deleted.
+      expect(message).not.toContain(t('FileEditor.fileDoesNotExistItMayHaveBeen'))
+    }
+  })
+
+  it('keeps the deleted, disconnected and failed wording', () => {
+    expect(fileReadNoticeText({ kind: 'deleted' })).toBe(t('FileEditor.fileDoesNotExistItMayHaveBeen'))
+    expect(fileReadNoticeText({ kind: 'deleted' })).not.toContain(t('FileEditor.fileChangedOnDiskKeepingYourText'))
+    expect(fileReadNoticeText({ kind: 'disconnected' })).toBe(t('PortsPanel.notConnected'))
+    expect(fileReadNoticeText({ kind: 'failed', message: 'timed out' })).toBe(fileReadFailureText('timed out'))
   })
 })
 
@@ -296,8 +341,23 @@ describe('file editor save key and disk notice wiring', () => {
     expect(editorSource).toContain("setResult(mtimeMs === null ? { kind: 'text', text } : { kind: 'text', text, mtimeMs })")
     expect(editorSource).toContain('const draft = fileDraft(fileScopeKey(scope), path)')
     expect(editorSource).toContain('setRetained((current) => current ?? fileTextFromDraft(draft))')
+    // A draft base proves the file once held text, whatever unavailable reason the read reports.
+    expect(editorSource).toContain("else if (outcome.read.kind === 'unavailable') {")
+    expect(editorSource).not.toContain("outcome.read.kind === 'unavailable' && outcome.read.reason === 'not-found'")
     expect(sourceSource).toContain('onSaved?.(text, result.mtimeMs)')
     expect(sourceSource).toContain('onSaved?.(read.text, read.mtimeMs ?? null)')
+  })
+
+  it('renders the changed-on-disk notice with the new wording and reason above the kept editor, with a retry button', () => {
+    const notice = editorSource.slice(editorSource.indexOf('{notice && <div className="file-notice"'), editorSource.indexOf("{view.kind === 'source' && disk"))
+    expect(notice).toContain("role={notice.kind === 'disconnected' ? 'status' : 'alert'}")
+    expect(notice).toContain('<span>{fileReadNoticeText(notice)}</span>')
+    expect(notice).toContain('{retry}')
+    expect(notice).not.toContain("FileEditor.fileDoesNotExistItMayHaveBeen")
+    // The notice helper is what turns a changed read into the new key plus the reason, and a
+    // deleted one into the deleted text.
+    expect(editorSource).toContain("if (notice.kind === 'deleted') return t('FileEditor.fileDoesNotExistItMayHaveBeen')")
+    expect(editorSource).toContain("return `${t('FileEditor.fileChangedOnDiskKeepingYourText')} ${REASON[notice.reason]}`")
   })
 
   it('words a save conflict for a deleted file as missing and keeps the overwrite that recreates it', () => {

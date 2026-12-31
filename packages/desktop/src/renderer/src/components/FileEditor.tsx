@@ -44,10 +44,16 @@ export type FileReadAttempt =
   | { status: 'done' }
   | { status: 'failed'; message: string }
 
-type FileReadNotice = { kind: 'disconnected' } | { kind: 'failed'; message: string } | { kind: 'deleted' }
+// Why the latest read is not shown: the core is away, the reload failed, the file is gone, or its
+// disk text can no longer be read as text (directory, binary, too large, unreadable).
+type FileReadNotice =
+  | { kind: 'disconnected' }
+  | { kind: 'failed'; message: string }
+  | { kind: 'deleted' }
+  | { kind: 'changed'; reason: Exclude<FileUnavailableReason, 'not-found'> }
 
-// The last text known to be on disk for the open file, kept so a reload that finds the file gone
-// cannot take the editor and its unsaved edits off screen.
+// The last text known to be on disk for the open file, kept so a reload that finds the file gone or
+// unreadable as text cannot take the editor and its unsaved edits off screen.
 export type FileTextSnapshot = { text: string; mtimeMs: number | null }
 
 export type FileReadView =
@@ -84,8 +90,9 @@ export function requestFileRead(
 }
 
 // What the editor area shows: the latest attempt decides loading/failure, but loaded content is
-// never cleared by a disconnect, a failed reload or the file being deleted — it stays with a notice
-// and a retry instead. Only a first read that never found text shows the unavailable state.
+// never cleared by a disconnect, a failed reload or the file becoming unavailable on disk — it
+// stays with a notice and a retry instead. Only a first read that never found text shows the
+// unavailable state.
 export function fileReadView({ connected, attempt, result, preview, path, retained = null }: {
   connected: boolean; attempt: FileReadAttempt; result: FileRead | null; preview: boolean; path: string; retained?: FileTextSnapshot | null
 }): FileReadView {
@@ -94,9 +101,15 @@ export function fileReadView({ connected, attempt, result, preview, path, retain
     : attempt.status === 'failed' ? { kind: 'failed', message: attempt.message } : null
   if (result?.kind === 'text') return { kind: 'source', notice }
   if (result?.kind === 'unavailable') {
-    // The file was deleted while its editor held text: keep the editor so the text stays readable,
-    // copyable and saveable (overwrite recreates the file), and say that it is gone from disk.
-    if (result.reason === 'not-found' && retained) return { kind: 'source', notice: notice ?? { kind: 'deleted' } }
+    // The file stopped being readable as text while its editor held text: keep the editor so the
+    // text stays readable, copyable and saveable, and say what the file is now — deleted, or a
+    // reason its disk text is not shown. A disconnect or failed reload wins over either.
+    if (retained) {
+      return {
+        kind: 'source',
+        notice: notice ?? (result.reason === 'not-found' ? { kind: 'deleted' } : { kind: 'changed', reason: result.reason })
+      }
+    }
     return preview && /\.svg$/i.test(path)
       ? { kind: 'image', notice }
       : { kind: 'unavailable', reason: result.reason, notice }
@@ -110,6 +123,15 @@ export function fileReadView({ connected, attempt, result, preview, path, retain
 // permission wording reserved for core's `unreadable` reply.
 export function fileReadFailureText(message: string): string {
   return `${t('FileTree.cannotRead')}${message ? ` (${message})` : ''}`
+}
+
+// The line above the editor for the current notice: the reason its disk text is not shown, or the
+// deletion, disconnect or failed reload that the latest read reported.
+export function fileReadNoticeText(notice: FileReadNotice): string {
+  if (notice.kind === 'disconnected') return t('PortsPanel.notConnected')
+  if (notice.kind === 'failed') return fileReadFailureText(notice.message)
+  if (notice.kind === 'deleted') return t('FileEditor.fileDoesNotExistItMayHaveBeen')
+  return `${t('FileEditor.fileChangedOnDiskKeepingYourText')} ${REASON[notice.reason]}`
 }
 
 // The files panel re-reads on focus, on conversation updates and on a manual refresh; the same
@@ -139,7 +161,9 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview, onR
       if (outcome.kind === 'read') {
         setResult(outcome.read)
         if (outcome.read.kind === 'text') setRetained({ text: outcome.read.text, mtimeMs: outcome.read.mtimeMs ?? null })
-        else if (outcome.read.kind === 'unavailable' && outcome.read.reason === 'not-found') {
+        else if (outcome.read.kind === 'unavailable') {
+          // A draft proves the file once held text: keep its base for any reason the file is no
+          // longer readable so a reopened tab cannot hide edits that are still in memory.
           const draft = fileDraft(fileScopeKey(scope), path)
           setRetained((current) => current ?? fileTextFromDraft(draft))
         }
@@ -162,11 +186,7 @@ function FileContent({ scope, tab, wrap, writable, source, refresh, preview, onR
   const notice = view.kind === 'source' || view.kind === 'image' || view.kind === 'unavailable' ? view.notice : null
   return <div className="file-editor-content" data-file-path={path} aria-busy={view.kind === 'loading'}>
     {notice && <div className="file-notice" role={notice.kind === 'disconnected' ? 'status' : 'alert'}>
-      <span>{notice.kind === 'disconnected'
-        ? t('PortsPanel.notConnected')
-        : notice.kind === 'deleted'
-          ? t('FileEditor.fileDoesNotExistItMayHaveBeen')
-          : fileReadFailureText(notice.message)}</span>
+      <span>{fileReadNoticeText(notice)}</span>
       {retry}
     </div>}
     {view.kind === 'source' && disk
