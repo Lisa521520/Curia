@@ -134,4 +134,78 @@ describe('MobileRelay', () => {
     expect(launched).toHaveLength(0)
     expect(changes).toBeGreaterThan(0)
   })
+
+  it('does not write the tunnel configuration after it is removed while the program downloads', async () => {
+    let finish: () => void = () => {}
+    const tunnel = relay({
+      obtain: (downloading) => {
+        downloading()
+        return new Promise<string>((resolve) => (finish = () => resolve('/bin/wireproxy')))
+      }
+    })
+    await tunnel.configure('8.159.153.95', 51820)
+    tunnel.start(7820)
+    await settle()
+    expect(tunnel.status()?.state).toBe('downloading')
+    await tunnel.remove()
+    finish()
+    await settle()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(existsSync(path.join(dir, 'relay-wireproxy.conf'))).toBe(false)
+    expect(tunnel.status()).toBeNull()
+    expect(launched).toHaveLength(0)
+  })
+
+  it('does not write the tunnel configuration after it is removed while waiting for a port', async () => {
+    let finish: (port: number) => void = () => {}
+    const tunnel = relay({
+      obtain: async (downloading) => {
+        downloading()
+        return '/bin/wireproxy'
+      },
+      port: () => new Promise((resolve) => (finish = resolve))
+    })
+    await tunnel.configure('8.159.153.95', 51820)
+    tunnel.start(7820)
+    await settle()
+    expect(tunnel.status()?.state).toBe('downloading')
+    await tunnel.remove()
+    finish(40000)
+    await settle()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(existsSync(path.join(dir, 'relay-wireproxy.conf'))).toBe(false)
+    expect(tunnel.status()).toBeNull()
+    expect(launched).toHaveLength(0)
+  })
+
+  it('keeps only the newest port\'s tunnel when the gateway port changes while the program downloads', async () => {
+    const finishes: (() => void)[] = []
+    const tunnel = relay({
+      obtain: (downloading) => {
+        downloading()
+        return new Promise<string>((resolve) => finishes.push(() => resolve('/bin/wireproxy')))
+      }
+    })
+    const configPath = path.join(dir, 'relay-wireproxy.conf')
+    await tunnel.configure('8.159.153.95', 51820)
+    tunnel.start(7820)
+    await settle()
+    expect(tunnel.status()?.state).toBe('downloading')
+    tunnel.start(7821)
+    await settle()
+    expect(finishes).toHaveLength(2)
+    // The new port's attempt finishes first; the old one later comes back from its download.
+    finishes[1]!()
+    await vi.waitFor(() => expect(launched).toHaveLength(1))
+    expect(tunnel.status()?.state).toBe('waiting')
+    expect(readFileSync(configPath, 'utf8')).toContain('ListenPort = 7821')
+    finishes[0]!()
+    await settle()
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    expect(launched).toHaveLength(1)
+    expect(tunnel.status()?.state).toBe('waiting')
+    expect(readFileSync(configPath, 'utf8')).toContain('ListenPort = 7821')
+    tunnel.stop()
+    expect(launched[0]!.stopped).toBe(true)
+  })
 })

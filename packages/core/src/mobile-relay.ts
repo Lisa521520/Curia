@@ -46,6 +46,9 @@ export class MobileRelay {
   private attempts = 0
   // Bumped whenever the tunnel is torn down, so what an older start was waiting on is dropped.
   private run = 0
+  // File writes and removals take turns, so an older tunnel configuration cannot land after a newer
+  // one or after a removal.
+  private fileOps: Promise<void> = Promise.resolve()
   private readonly deps: RelayDeps
   private readonly now: () => number
 
@@ -79,16 +82,22 @@ export class MobileRelay {
   // Keeps the keys a server change does not need to change, so the phone's tunnel only needs its new
   // endpoint and the server script runs as before.
   async configure(server: string, port: number, bandwidth: number | null = null): Promise<void> {
-    this.config = { server, port, bandwidth, keys: this.config?.keys ?? relayKeys() }
-    await mkdir(this.options.dir, { recursive: true, mode: 0o700 })
-    await writeFile(this.file(), JSON.stringify(this.config), { mode: 0o600 })
+    const config: RelayConfig = { server, port, bandwidth, keys: this.config?.keys ?? relayKeys() }
+    this.config = config
+    await this.serially(async () => {
+      await mkdir(this.options.dir, { recursive: true, mode: 0o700 })
+      await writeFile(this.file(), JSON.stringify(config), { mode: 0o600 })
+    })
   }
 
   async remove(): Promise<void> {
     this.stop()
     this.config = null
-    await rm(this.file(), { force: true })
-    await rm(this.tunnelFile(), { force: true })
+    // Queued behind any write under way; a stale tunnel write is dropped when its turn comes.
+    await this.serially(async () => {
+      await rm(this.file(), { force: true })
+      await rm(this.tunnelFile(), { force: true })
+    })
   }
 
   // While phone access is on: the tunnel hands what arrives for this computer to the gateway's port.
@@ -128,15 +137,17 @@ export class MobileRelay {
     let healthPort: number
     try {
       program = await this.deps.obtain(() => {
-        if (run !== this.run) return
+        if (!this.current(run, config, gatewayPort)) return
         this.state = 'downloading'
         this.error = null
         this.options.changed()
       })
+      if (!this.current(run, config, gatewayPort)) return
       healthPort = await this.deps.port()
-      await writeFile(this.tunnelFile(), computerTunnelConfig(config, gatewayPort), { mode: 0o600 })
+      if (!this.current(run, config, gatewayPort)) return
+      await this.writeTunnel(run, config, gatewayPort)
     } catch (error) {
-      if (run !== this.run) return
+      if (!this.current(run, config, gatewayPort)) return
       if (!(error instanceof WireproxyUnavailable)) console.error('[antumi-core] phone relay could not start:', error)
       else console.error(`[antumi-core] phone relay: ${error.message}`)
       this.state = 'failed'
@@ -144,7 +155,7 @@ export class MobileRelay {
       this.options.changed()
       return
     }
-    if (run !== this.run) return
+    if (!this.current(run, config, gatewayPort)) return
     this.state = 'waiting'
     this.error = null
     this.handshakeAt = null
@@ -165,6 +176,28 @@ export class MobileRelay {
     })
     this.probeTimer = setInterval(() => void this.probe(run, healthPort), PROBE_MS)
     this.probeTimer.unref()
+  }
+
+  // Writes the tunnel configuration once its turn in the queue comes, if this attempt is still the
+  // active one: a removal or a newer start may have happened while it waited for the program or a port.
+  private writeTunnel(run: number, config: RelayConfig, gatewayPort: number): Promise<void> {
+    return this.serially(async () => {
+      if (!this.current(run, config, gatewayPort)) return
+      await writeFile(this.tunnelFile(), computerTunnelConfig(config, gatewayPort), { mode: 0o600 })
+      // Stale once the write finished (a removal or newer start happened meanwhile): take it back.
+      // Anything newer is queued behind this, so it still gets the last word.
+      if (!this.current(run, config, gatewayPort)) await rm(this.tunnelFile(), { force: true })
+    })
+  }
+
+  private current(run: number, config: RelayConfig, gatewayPort: number): boolean {
+    return run === this.run && this.config === config && this.gatewayPort === gatewayPort
+  }
+
+  private serially<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.fileOps.then(work, work)
+    this.fileOps = next.then(() => undefined, () => undefined)
+    return next
   }
 
   private async probe(run: number, healthPort: number): Promise<void> {
