@@ -3,7 +3,7 @@ import { isDarkTheme, onThemeChange } from '../appearance'
 import { useDisclosure } from '../chat-disclosure'
 import { LayoutReveal } from './LayoutReveal'
 import type { TurnDeliverable } from '../chat-state'
-import { canOpenFile, canRevealFile } from '../desktop-bridge'
+import { canOpenFile, canRevealFile, filesHere } from '../desktop-bridge'
 import { openResolvedFile, resolveChatFile, revealResolvedFile, showChatFile, useFilePreviewSupported } from '../file-actions'
 import { t } from '../i18n'
 import { useChatFiles } from './ChatContextMenu'
@@ -18,7 +18,9 @@ export function TurnDeliverables({ files, turnKey }: { files: readonly TurnDeliv
   const preview = useFilePreviewSupported()
   const dark = useSyncExternalStore(onThemeChange, isDarkTheme, () => false)
   const native = canRevealFile()
-  const openNative = native && preview && canOpenFile()
+  // A server-backed file cannot be opened by path here, but main can save a local copy and open that.
+  const openExternal = preview && canOpenFile()
+  const openLabel = t(filesHere() ? 'FileMenu.openWithSystemDefaultApp' : 'FileMenu.saveCopyAndOpen')
   const hidden = Math.max(files.length - 4, 0)
   const canOpen = Boolean(scope && (preview || native))
   const action = async (path: string, open: boolean) => {
@@ -41,9 +43,9 @@ export function TurnDeliverables({ files, turnKey }: { files: readonly TurnDeliv
             {detail && <span title={detail}>{detail}</span>}
           </span>
         </button>
-        {scope && openNative && (
-          <button type="button" className="icon-button chat-deliverable-action" aria-label={t('FileMenu.openWithSystemDefaultApp')}
-            title={t('FileMenu.openWithSystemDefaultApp')} onClick={() => void action(file.path, true)}><ExternalIcon /></button>
+        {scope && openExternal && (
+          <button type="button" className="icon-button chat-deliverable-action" aria-label={openLabel}
+            title={openLabel} onClick={() => void action(file.path, true)}><ExternalIcon /></button>
         )}
         {scope && native && preview && (
           <button type="button" className="icon-button chat-deliverable-action" aria-label={t('BrowserDownloads.reveal')}
