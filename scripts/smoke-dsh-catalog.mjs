@@ -14,6 +14,9 @@ import { dshCommand } from '../packages/core/src/agents/dsh/dsh-command.ts'
 const cli = process.argv[2]
 assert(cli, 'Pass the absolute path to @deepseek-ai/dsh/lib/bin.js')
 const bundle = fileURLToPath(new URL('../packages/dsh-runtime/dist/runtime.tgz', import.meta.url))
+// Must be the profile production launches (dshCommand); this script installs the runtime into it
+// and DSH does not create a profile when booting one.
+const profile = 'antumi-lite'
 const home = await mkdtemp(path.join(tmpdir(), 'antumi-dsh-catalog-'))
 const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|PASSWORD|SECRET|TOKEN|^DSH_|^ANTUMI_/i.test(key)))
 const env = { ...cleanEnv, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', ANTUMI_CATALOG_FIXTURE_KEY: 'fixture' }
@@ -22,7 +25,10 @@ const routedModel = 'routed-fixture-model'
 const nativeValue = JSON.stringify(['native-fixture', nativeModel])
 
 async function check(label, args, route) {
-  const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [], provider: route })
+  // A clean home has no desktop profile; pass no personal providers so the developer's real
+  // ~/.dsh desktop patch is never read into this isolated run.
+  const launch = dshCommand({ providerSessionId: null, resume: false, handoffPath: null, extraProjects: [], provider: route }, {})
+  assert.deepEqual(launch.args.slice(0, 2), ['--profile', profile], `${label}: dshCommand launches a different profile than this script installs`)
   const child = spawn(process.execPath, [cli, ...launch.args, ...args], { cwd: home, env: { ...env, ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'] })
   let stderr = ''
   let serial = 0
@@ -69,9 +75,9 @@ async function check(label, args, route) {
 }
 
 try {
-  execFileSync(process.execPath, [cli, 'plugin', '--profile', 'antumi', 'add', bundle], { cwd: home, env, stdio: 'inherit', timeout: 180_000 })
+  execFileSync(process.execPath, [cli, 'plugin', '--profile', profile, 'add', bundle], { cwd: home, env, stdio: 'inherit', timeout: 180_000 })
   // A profile-local provider, with a fake key and an endpoint that is never called.
-  await writeFile(path.join(home, 'profiles', 'antumi', 'cordis.patch.yml'), JSON.stringify([
+  await writeFile(path.join(home, 'profiles', profile, 'cordis.patch.yml'), JSON.stringify([
     { id: 'llm-pi-ai', config: { providers: { 'native-fixture': {
       api: 'openai-completions', apiKeyEnv: 'ANTUMI_CATALOG_FIXTURE_KEY', baseURL: 'http://127.0.0.1:1/v1',
       models: [{ id: nativeModel, name: 'Native Fixture Model', input: ['text'], contextWindow: 16_000, maxTokens: 2048 }]
