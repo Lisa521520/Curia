@@ -1,8 +1,8 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { t } from '../i18n'
 import type { AgentKind, Squad, Task } from '@antumi/protocol'
-import { updateTask, useCore } from '../core-store'
-import { useInstalledAgents } from '../installed-agents'
+import { refreshEnvironment, updateTask, useCore } from '../core-store'
+import { useAgentChoices } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { useRecommendation } from './AgentQuota'
 import { ChatPicker, type PickerOption, type PickerSize } from './ChatPicker'
@@ -29,9 +29,11 @@ export function executorOptions(agents: readonly AgentKind[], squads: Readonly<R
 // Who carries a pending task out: one agent, or a squad, picked as the app's other pickers pick.
 export function TaskExecutorPicker({ task, size }: { task: Task; size?: PickerSize }) {
   const squads = useCore((state) => state.squads)
-  const agents = useInstalledAgents()
-  const recommended = useRecommendation(agents)?.agent ?? null
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
+  const recommended = useRecommendation(installed)?.agent ?? null
   const value = task.squadId ? `squad:${task.squadId}` : task.agent ?? ''
+  // While the scan cannot confirm the list, the pending task's own agent stays visible.
+  const agents = (scanning || failed) && !task.squadId && task.agent && !installed.includes(task.agent) ? [task.agent, ...installed] : installed
   return (
     <span className="task-executor-picker">
       <span className="muted">{t('NewTaskDialog.assignee')}</span>
@@ -49,6 +51,9 @@ export function TaskExecutorPicker({ task, size }: { task: Task; size?: PickerSi
           else void updateTask(task.id, { squadId: null, agent: agents.find((agent) => agent === picked) ?? null })
         }}
       />
+      {scanning && <span className="muted" role="status">{t('ConversationDraft.scanningAgents')}</span>}
+      {failed && <span className="muted" role="alert">{t('ConversationDraft.agentsScanFailed')}<button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button></span>}
+      {!scanning && !failed && scansAgents && installed.length === 0 && <span className="muted" role="status">{t('ConversationDraft.noAgentsFound')}</span>}
     </span>
   )
 }

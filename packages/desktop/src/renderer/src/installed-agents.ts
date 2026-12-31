@@ -118,3 +118,31 @@ export function useScannedAgents(): readonly AgentKind[] {
   const disabled = usePreferences((s) => s.disabledAgents)
   return useMemo(() => scannedAgents(environment, disabled), [environment, disabled, getLocale()])
 }
+
+// What an agent picker may offer right now: a core that scans offers only what the scan found, with
+// nothing before it answers or when it fails; a core that cannot scan keeps the old full list.
+export type AgentChoices = {
+  agents: readonly AgentKind[]
+  scanning: boolean
+  failed: boolean
+  scansAgents: boolean
+}
+
+export function agentChoices(environment: Environment | null, disabled: readonly AgentKind[], scansAgents: boolean, scanFailed: boolean): AgentChoices {
+  if (!scansAgents) return { agents: installedAgents(environment, disabled), scanning: false, failed: false, scansAgents }
+  if (environment === null) return scanFailed
+    ? { agents: [], scanning: false, failed: true, scansAgents }
+    : { agents: [], scanning: true, failed: false, scansAgents }
+  return { agents: scannedAgents(environment, disabled), scanning: false, failed: false, scansAgents }
+}
+
+export function useAgentChoices(): AgentChoices {
+  const environment = useCore((s) => s.environment)
+  const error = useCore((s) => s.environmentError)
+  const rpc = useCore((s) => s.rpc)
+  const disabled = usePreferences((s) => s.disabledAgents)
+  // Before the connection is up, a scanning core is assumed; a core that is up and cannot scan keeps
+  // the full list.
+  const scansAgents = rpc ? rpc.features.includes('environment') : true
+  return useMemo(() => agentChoices(environment, disabled, scansAgents, Boolean(error)), [environment, disabled, scansAgents, error, getLocale()])
+}

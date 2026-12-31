@@ -5,8 +5,8 @@ import { getLocale, t } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { agentDescriptor, agentModeText, ChatPermissionMode, checkStart, checkStartMode, type AgentKind, type Task } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog, type ModelChoice } from '../agent-models'
-import { dismissError, loadConversation, openChatWhileStarting, perform, updateTask, useCore } from '../core-store'
-import { useInstalledAgents } from '../installed-agents'
+import { dismissError, loadConversation, openChatWhileStarting, perform, refreshEnvironment, updateTask, useCore } from '../core-store'
+import { useAgentChoices } from '../installed-agents'
 import { agentLabel, reasonText } from '../labels'
 import { useOccludesBrowser } from '../browser-occlusion'
 import { AgentQuotaHint, confirmQuota, modelText, useRecommendation } from './AgentQuota'
@@ -28,6 +28,12 @@ function closeTaskLaunch() {
   useCore.setState({ taskLaunchId: null, taskLaunchDirect: false, squadLaunch: false, squadPlan: null })
 }
 
+// What the launch dialog offers: the task's own agent stays even when it is not here, while an
+// unconfirmed scan does not yet call it missing.
+export function launchAgentOptions(agents: readonly AgentKind[], installed: readonly AgentKind[], recommended: AgentKind | null, unconfirmed: boolean) {
+  return agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : unconfirmed ? null : t('AgentPicker.notInstalled') }))
+}
+
 export function TaskLaunchDialog({ taskId }: { taskId: string }) {
   const task = useCore((s) => s.tasks[taskId])
   const plan = useCore((state) => state.squadPlan)
@@ -39,10 +45,13 @@ export function TaskLaunchDialog({ taskId }: { taskId: string }) {
 function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
   useOccludesBrowser()
   const dialog = useRef<HTMLDialogElement>(null)
-  const installed = useInstalledAgents()
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
   const recommended = useRecommendation(installed)?.agent ?? null
   const [agent, setAgent] = useState<AgentKind | null>(task.agent)
   const agents = agent && !installed.includes(agent) ? [...installed, agent] : installed
+  // While the scan has not confirmed the list, the task's own agent stays visible but is not
+  // labelled as missing; once it has, only scanned agents are offered.
+  const unconfirmed = scanning || failed
   const rpc = useCore((s) => s.rpc)
   const squadsSupported = rpc?.features.includes('squads') ?? false
   const supported = rpc?.features.includes('task-launch-options') ?? false
@@ -137,19 +146,25 @@ function LaunchForm({ task, onSquad }: { task: Task; onSquad(): void }) {
           </div>
           <fieldset className="task-launch-fields" disabled={busy}>
             <div className="task-launch-field"><span>{t('NewTaskDialog.assignee')}</span>
-              <ChatPicker
-                label={t('NewTaskDialog.assignee')}
-                hideHeading
-                value={agent ?? ''}
-                placeholder={t('AgentPicker.chooseAgent')}
-                size="field"
-                placement="below"
-                options={agents.map((kind) => ({ value: kind, label: agentLabel(kind), icon: <AgentIcon agent={kind} />, description: installed.includes(kind) ? (kind === recommended ? t('AgentPicker.recommended') : null) : t('AgentPicker.notInstalled') }))}
-                onChange={(value) => {
-                  const next = agents.find((each) => each === value)
-                  if (next) { setAgent(next); setProviderId(conversation?.agent === next ? conversation.modelProvider ?? null : defaultProvider(next)); setChoices({}) }
-                }}
-              />
+              <div>
+                <ChatPicker
+                  label={t('NewTaskDialog.assignee')}
+                  hideHeading
+                  value={agent ?? ''}
+                  placeholder={t('AgentPicker.chooseAgent')}
+                  size="field"
+                  placement="below"
+                  disabled={busy || unconfirmed || agents.length === 0}
+                  options={launchAgentOptions(agents, installed, recommended, unconfirmed)}
+                  onChange={(value) => {
+                    const next = agents.find((each) => each === value)
+                    if (next) { setAgent(next); setProviderId(conversation?.agent === next ? conversation.modelProvider ?? null : defaultProvider(next)); setChoices({}) }
+                  }}
+                />
+                {scanning && <p className="task-launch-description muted" role="status">{t('ConversationDraft.scanningAgents')}</p>}
+                {failed && <p className="task-launch-description muted" role="alert">{t('ConversationDraft.agentsScanFailed')}<button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button></p>}
+                {!scanning && !failed && scansAgents && installed.length === 0 && <p className="task-launch-description muted" role="status">{t('ConversationDraft.noAgentsFound')}</p>}
+              </div>
             </div>
             {hasProviderChoice && agent && (
               <div className="task-launch-field"><span>{t('ProviderPicker.provider')}</span>

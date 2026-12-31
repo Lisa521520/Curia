@@ -2,14 +2,14 @@
 import './conversation-workspace.css'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { t, tr } from '../i18n'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { agentDescriptor, checkAddDiscussionMember, type AgentKind, type Discussion } from '@antumi/protocol'
 import { resolveModel, useAgentCatalog } from '../agent-models'
 import { addDiscussionMember, defaultMemberName, freeDiscussionName } from '../discussions'
-import { useInstalledAgents } from '../installed-agents'
+import { useAgentChoices } from '../installed-agents'
 import { agentLabel } from '../labels'
 import { providerFor } from '../model-provider-choice'
-import { useCore, useDiscussionModelProvidersSupported } from '../core-store'
+import { refreshEnvironment, useCore, useDiscussionModelProvidersSupported } from '../core-store'
 import { ChatPicker } from './ChatPicker'
 import { Popover } from './Popover'
 import { PlusIcon } from './icons'
@@ -17,8 +17,27 @@ import { ProviderPicker } from './ProviderPicker'
 import { DiscussionModels } from './DiscussionModels'
 import { checkRosterRoute } from '../discussion-rosters'
 
-function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: () => void }) {
-  const installed = useInstalledAgents()
+// The form waits for a scan that has not answered (or failed) instead of offering an unverified engine.
+export function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: () => void }) {
+  const { agents, scanning, failed, scansAgents } = useAgentChoices()
+  if (scanning || failed || (scansAgents && agents.length === 0)) {
+    return (
+      <form className="note-form discussion-member-form" onSubmit={(event) => event.preventDefault()}>
+        <p className="note-form-title">{t('DiscussionMemberForm.addAMember')}</p>
+        {scanning ? <p className="menu-note" role="status">{t('ConversationDraft.scanningAgents')}</p>
+        : failed ? <p className="menu-note discussion-draft-error" role="alert">{t('ConversationDraft.agentsScanFailed')}</p>
+        : <p className="menu-note" role="status">{t('ConversationDraft.noAgentsFound')}</p>}
+        <div className="note-form-actions">
+          {failed && <button type="button" className="button ghost" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>}
+          <button type="button" className="button ghost" onClick={onDone}>{t('Common.cancel')}</button>
+        </div>
+      </form>
+    )
+  }
+  return <MemberFormFields discussion={discussion} onDone={onDone} installed={agents} />
+}
+
+function MemberFormFields({ discussion, onDone, installed }: { discussion: Discussion; onDone: () => void; installed: readonly AgentKind[] }) {
   const [agent, setAgent] = useState<AgentKind>(installed[0] ?? 'claude')
   const [modelProvider, setModelProvider] = useState<string | undefined>()
   const [model, setModel] = useState<string | undefined>()
@@ -28,6 +47,16 @@ function MemberForm({ discussion, onDone }: { discussion: Discussion; onDone: ()
   const [busy, setBusy] = useState(false)
   const providersSupported = useDiscussionModelProvidersSupported()
   const providers = useCore((state) => state.modelProviders)
+  // A fresh scan can remove the engine picked while the form was open.
+  useEffect(() => {
+    if (installed.includes(agent)) return
+    const next = installed[0]
+    if (!next) return
+    setAgent(next)
+    setModelProvider(undefined)
+    setModel(undefined)
+    setEffort(undefined)
+  }, [installed, agent])
   const provider = providersSupported ? providerFor(providers, modelProvider, agent) : null
   const catalog = useAgentCatalog(agent, true, provider, modelProvider)
   const effectiveModel = model ?? resolveModel(catalog, { model, effort }).model?.id

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_KINDS, createRpcClient, RpcRequest, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
-import { detectedAgents, installedAgents, otherInstalledAgent, scannedAgents, startDisabledAgentsMirror } from './installed-agents'
+import { agentChoices, detectedAgents, installedAgents, otherInstalledAgent, scannedAgents, startDisabledAgentsMirror } from './installed-agents'
 import { usePreferences } from './preferences'
 
 const check = (tool: EnvironmentCheck['tool'], status: EnvironmentCheck['status']): EnvironmentCheck => ({ tool, status, version: null, path: null, signedIn: null })
@@ -52,6 +52,28 @@ describe('scannedAgents', () => {
 describe('detectedAgents', () => {
   it('lists what core found whether or not it is turned off', () => {
     expect(detectedAgents(environment(check('claude', 'ok'), check('codex', 'unknown')))).toEqual(['claude', 'codex'])
+  })
+})
+
+describe('agentChoices', () => {
+  it('offers nothing until a scanning core has answered', () => {
+    expect(agentChoices(null, [], true, false)).toMatchObject({ agents: [], scanning: true, failed: false, scansAgents: true })
+    expect(agentChoices(null, [], true, true)).toMatchObject({ agents: [], scanning: false, failed: true, scansAgents: true })
+  })
+
+  it('offers only what the scan found, including none when nothing was found', () => {
+    expect(agentChoices(environment(check('claude', 'ok'), check('codex', 'missing')), [], true, false)).toMatchObject({ agents: ['claude'], scanning: false, failed: false })
+    expect(agentChoices(environment(check('claude', 'missing'), check('codex', 'missing')), [], true, false)).toMatchObject({ agents: [], scanning: false, failed: false })
+    expect(agentChoices(environment(check('claude', 'ok'), check('codex', 'ok')), ['claude'], true, false)).toMatchObject({ agents: ['codex'], scanning: false, failed: false })
+  })
+
+  it('keeps a cached scan while a refresh fails, as the new-conversation page does', () => {
+    expect(agentChoices(environment(check('claude', 'ok')), [], true, true)).toMatchObject({ agents: ['claude'], scanning: false, failed: false })
+  })
+
+  it('keeps the old full list for a core that cannot scan', () => {
+    expect(agentChoices(null, [], false, false)).toMatchObject({ agents: AGENT_KINDS, scanning: false, failed: false, scansAgents: false })
+    expect(agentChoices(null, ['codex'], false, false)).toMatchObject({ agents: AGENT_KINDS.filter((kind) => kind !== 'codex'), scanning: false, failed: false })
   })
 })
 

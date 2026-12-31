@@ -3,13 +3,13 @@ import './conversation-workspace.css'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState } from 'react'
 import { DEFAULT_DISCUSSION_REQUIREMENTS, MAX_DISCUSSION_ROUNDS, MAX_DISCUSSION_FILES, discussionPermissionModes, type ChatCatalog, type Discussion, type DiscussionFormat } from '@antumi/protocol'
-import { selectDiscussion, selectSquad, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
+import { refreshEnvironment, selectDiscussion, selectSquad, setSettingsOpen, useCore, useDiscussionAttachmentsSupported, useDiscussionFormatsSupported, useDiscussionModelProvidersSupported, useDiscussionRequirementsSupported, type DraftCarry } from '../core-store'
 import { EMPTY_DRAFT, composerDraft, saveComposerDraft } from '../composer-drafts'
 import { discussionDrafts, newDiscussionDraftKey, useDiscussionDraft } from '../discussion-drafts'
 import { ChatAddMenu } from './ChatImages'
 import { DiscussionAttachmentStrip, discussionAttachmentPayload, useDiscussionAttachments } from './DiscussionAttachments'
 import { confirmDiscussionAccess, createDiscussion, loadDiscussionPosts } from '../discussions'
-import { useInstalledAgents } from '../installed-agents'
+import { useAgentChoices } from '../installed-agents'
 import { usePreferences } from '../preferences'
 import { useChatTypeface } from '../chat-typeface'
 import { useShortcutLabel } from '../keyboard-shortcuts'
@@ -46,7 +46,7 @@ function settingsFrom(from: Discussion): Settings {
 
 // The group draft chooses a centrally managed team and keeps its own discussion settings.
 export function DiscussionDraft({ from }: { from: Discussion | null }) {
-  const installed = useInstalledAgents()
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
   const sendKey = useShortcutLabel('send-message')
   const width = usePreferences((p) => p.chatWidth)
   const typeface = useChatTypeface()
@@ -131,7 +131,7 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
   const hasAttachments = attachments.images.length > 0 || attachments.files.length > 0
   const uploading = attachments.uploading + attachments.putting
   const overFileLimit = attachments.files.length > MAX_DISCUSSION_FILES
-  const canStart = !busy && !uploading && !attachments.invalid && !overFileLimit && (topic.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && Boolean(roster)
+  const canStart = !busy && !uploading && !attachments.invalid && !overFileLimit && (topic.trim() !== '' || (attachmentsSupported && hasAttachments)) && (attachmentsSupported || !hasAttachments) && Boolean(roster) && !scanning && !failed && (!scansAgents || installed.length > 0)
   const check = async (): Promise<RosterMembers> => {
     const { rpc, modelProviders, squads, agentProfiles } = useCore.getState()
     // Re-read the team at dispatch time so a stale local draft cannot bypass central changes.
@@ -235,6 +235,15 @@ export function DiscussionDraft({ from }: { from: Discussion | null }) {
                 onClick={() => { useCore.setState({ conversationDraftCarry: toSingle() }); selectSquad(null, true) }}>
                 <SquadIcon /><span>{t('SquadLaunchDialog.createADevelopmentSquadFirst')}</span>
               </button>}
+              {scanning ? <p className="chat-draft-agents-scanning muted" role="status">{t('ConversationDraft.scanningAgents')}</p>
+              : failed ? <div className="chat-draft-agents-empty" role="alert">
+                <span>{t('ConversationDraft.agentsScanFailed')}</span>
+                <button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button>
+              </div>
+              : scansAgents && installed.length === 0 ? <div className="chat-draft-agents-empty" role="status">
+                <span>{t('ConversationDraft.noAgentsFound')}</span>
+                <button type="button" className="link-button" onClick={() => setSettingsOpen(true, 'agents')}>{t('ConversationDraft.checkAgentsInSettings')}</button>
+              </div> : null}
               </div>
               {(routeError || (teams.length > 0 && !roster)) && <p className="discussion-draft-error" role="alert">{routeError || t('Squads.checkSquadConfiguration')}</p>}
               {optionsOpen && <section id={settingsId} className="discussion-draft-settings" aria-label={t('DiscussionDraft.settingsSummary', { rounds, anonymous: '', requirements: '' })}>

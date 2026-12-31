@@ -6,9 +6,9 @@ import { usePreferences } from '../preferences'
 import { t, tr } from '../i18n'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { agentDescriptor, AgentKind, checkStart, IMAGE_MIME_TYPES, MAX_TASK_IMAGES, type RpcParams, type TaskImage } from '@antumi/protocol'
-import { dismissError, perform, selectTask, setNewTaskOpen, useCore } from '../core-store'
+import { dismissError, perform, refreshEnvironment, selectTask, setNewTaskOpen, useCore } from '../core-store'
 import { defaultAgent } from '../default-agent'
-import { useInstalledAgents } from '../installed-agents'
+import { useAgentChoices } from '../installed-agents'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { AgentQuotaHint, useRecommendation } from './AgentQuota'
 import { DependencyPicker } from './DependencyPicker'
@@ -50,16 +50,19 @@ export function NewTaskDialog() {
   const [title, setTitle] = useState(draft?.title ?? '')
   const [repos, setRepos] = useState<string[]>(() => [...(draft?.repos ?? [])])
   const [agent, setAgent] = useState<AgentKind | null>(() => (draft ? draft.agent : defaultAgent(tasks, useCore.getState().conversations)))
+  const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
+  // A picked agent is usable only once the scan confirms it; a core that cannot scan confirms all.
+  const agentAvailable = !scansAgents || (agent !== null && installed.includes(agent))
+  const selectedAgent = agentAvailable ? agent : null
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
   const providers = useCore((state) => state.modelProviders)
   const defaults = usePreferences((state) => state.defaultProviders)
   const [providerOverrides, setProviderOverrides] = useState<Partial<Record<AgentKind, string | null>>>({})
-  const defaultProvider = agent ? defaults[agent] ?? null : null
-  const draftProvider = proposal && agent === proposal.agent ? proposal.modelProvider ?? null : defaultProvider
-  const providerOverride = agent ? providerOverrides[agent] : undefined
+  const defaultProvider = selectedAgent ? defaults[selectedAgent] ?? null : null
+  const draftProvider = proposal && selectedAgent === proposal.agent ? proposal.modelProvider ?? null : defaultProvider
+  const providerOverride = selectedAgent ? providerOverrides[selectedAgent] : undefined
   // DSH runs on its own configuration: an old default provider / proposal for it is ignored.
-  const providerId = agent === 'dsh' ? null : providerOverride === undefined ? draftProvider : providerOverride
-  const installed = useInstalledAgents()
+  const providerId = selectedAgent === 'dsh' ? null : providerOverride === undefined ? draftProvider : providerOverride
   const recommended = useRecommendation(installed)?.agent ?? null
   const squads = useCore((state) => state.squads)
   const [squadId, setSquadId] = useState<string | null>(draft?.squadId ?? null)
@@ -80,7 +83,7 @@ export function NewTaskDialog() {
   const submitting = useRef(false)
   const canSubmit = title.trim() !== '' && connected && !busy && uploading === 0 && images.length <= MAX_TASK_IMAGES
 
-  const canLaunch = canSubmit && !createMore && repos.length > 0 && Boolean(agent || squadId)
+  const canLaunch = canSubmit && !createMore && repos.length > 0 && Boolean(selectedAgent || squadId)
     && (!squadId || dependsOn.every((id) => tasks[id]?.status === 'done'))
 
   // Images go up as soon as they are added; the task only names them on creation.
@@ -122,6 +125,15 @@ export function NewTaskDialog() {
     if (detailsKey > 0) titleInput.current?.focus()
   }, [detailsKey])
 
+  // Once the scan has answered, a default or carried agent it did not confirm gives way to one the
+  // scan did, as the default would have been picked after the scan.
+  useEffect(() => {
+    if (scanning || failed || !scansAgents || agent === null || installed.includes(agent)) return
+    const preferred = defaultAgent(tasks, useCore.getState().conversations)
+    const fallback = preferred && installed.includes(preferred) ? preferred : installed.length === 1 ? installed[0]! : null
+    setAgent(fallback)
+  }, [scanning, failed, scansAgents, agent, installed, tasks])
+
   // While the create request is in flight the dialog stays put: dismissing it would let the
   // finished request navigate away or open the launch dialog after the user thought they cancelled.
   const close = () => {
@@ -135,7 +147,7 @@ export function NewTaskDialog() {
     submitting.current = true
     setBusy(true)
     dismissError()
-    const proposedModel = proposal && proposal.agent === agent && (proposal.modelProvider ?? null) === providerId
+    const proposedModel = proposal && proposal.agent === selectedAgent && (proposal.modelProvider ?? null) === providerId
       ? { model: proposal.model, effort: proposal.effort }
       : {}
     const fields: RpcParams<'tasks.create'> = {
@@ -143,8 +155,8 @@ export function NewTaskDialog() {
       details: details.trim() ? details : undefined,
       repos,
       dependsOn,
-      agent,
-      ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, ...(agent === 'dsh' ? {} : { modelProvider: providerId }) } } : {}),
+      agent: selectedAgent,
+      ...(squadId ? { squadId } : providersSupported ? { launch: { ...proposedModel, ...(selectedAgent === 'dsh' ? {} : { modelProvider: providerId }) } } : {}),
       images: images.map(({ id, name }) => ({ id, name }))
     }
     const task = await perform((rpc) => sourceDraft
@@ -295,9 +307,12 @@ export function NewTaskDialog() {
             <div className="task-form-row">
               <span className="task-form-label">{t('NewTaskDialog.assignee')}</span>
               <div className="task-form-control">
+                {scanning && <p className="muted" role="status">{t('ConversationDraft.scanningAgents')}</p>}
+                {failed && <p className="muted" role="alert">{t('ConversationDraft.agentsScanFailed')}<button type="button" className="link-button" onClick={() => void refreshEnvironment()}>{t('Common.retry')}</button></p>}
+                {!scanning && !failed && scansAgents && installed.length === 0 && <p className="muted" role="status">{t('ConversationDraft.noAgentsFound')}</p>}
                 <ChatPicker
                   label={t('NewTaskDialog.assignee')}
-                  value={squadId ? `squad:${squadId}` : agent ?? ''}
+                  value={squadId ? `squad:${squadId}` : selectedAgent ?? ''}
                   placeholder={squadId ? t('NewTaskDialog.developmentSquad') : t('AgentPicker.chooseAgent')}
                   options={executorOptions(installed, squads, squadId, recommended)}
                   size="field"
@@ -311,12 +326,12 @@ export function NewTaskDialog() {
                 />
               </div>
             </div>
-            {providersSupported && agent !== 'dsh' && agent && !squadId && agentDescriptor(agent).capabilities.modelProviders.length > 0 && (providerId !== null || servingProviders(providers, agent).length > 0) && (
+            {providersSupported && selectedAgent !== 'dsh' && selectedAgent && !squadId && agentDescriptor(selectedAgent).capabilities.modelProviders.length > 0 && (providerId !== null || servingProviders(providers, selectedAgent).length > 0) && (
               <div className="task-form-row">
                 <span className="task-form-label">{t('ProviderPicker.provider')}</span>
                 <div className="task-form-control">
-                  <ProviderPicker agent={agent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
-                    if (sourceDraft) setProviderOverrides((known) => ({ ...known, [agent]: provider }))
+                  <ProviderPicker agent={selectedAgent} value={providerId} remember={!sourceDraft} hideWhenLocalOnly onChange={(provider) => {
+                    if (sourceDraft) setProviderOverrides((known) => ({ ...known, [selectedAgent]: provider }))
                   }} onManage={() => setNewTaskOpen(false)} size="field" placement="below" />
                 </div>
               </div>
@@ -326,7 +341,7 @@ export function NewTaskDialog() {
               <div className="task-form-control"><DependencyPicker taskId={null} dependsOn={dependsOn} onChange={setDependsOn} /></div>
             </div>
             {!sourceDraft && <label className="task-form-row new-task-batch-setting"><span className="task-form-label">{t('NewTaskDialog.createMore', { value1: '', value2: '' })}</span><span className="task-form-control"><span className="switch"><input type="checkbox" role="switch" checked={createMore} onChange={(e) => setCreateMore(e.target.checked)} /><span className="switch-track" aria-hidden="true" /></span></span></label>}
-            {agent && <AgentQuotaHint agent={agent} />}
+            {selectedAgent && <AgentQuotaHint agent={selectedAgent} />}
           </section>
         </div>
         {viewing !== null && images.length > 0 && (
