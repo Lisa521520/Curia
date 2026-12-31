@@ -62,20 +62,77 @@ function expiryText(expiresAt: number | null, now: number): string {
 // Spending a reset, from asking first to what came of it: the credit picked by id, or without one
 // whichever the service picks. A failed attempt keeps its request id, so retrying it can never
 // spend a second one.
-type Spending =
+type SpendPhase =
   | { phase: 'confirm'; creditId?: string }
   | { phase: 'pending'; creditId?: string; requestId: string }
   | { phase: 'failed'; creditId?: string; requestId: string; error: string }
   | { phase: 'done'; outcome: ResetCreditOutcome }
 
+// A spend belongs to the account whose credit it would use. The card shows the active account,
+// so another account's question, failure or outcome must not appear there or hold its buttons.
+export type Spending = SpendPhase & { account: string }
+export type Spendings = Readonly<Record<string, Spending>>
+type SpendChoice = { phase: 'confirm'; creditId?: string }
+
+export type SpendEvent =
+  | { type: 'ask'; account: string; creditId?: string }
+  | { type: 'begin'; account: string; requestId: string; creditId?: string }
+  | { type: 'settle'; account: string; requestId: string; outcome: ResetCreditOutcome }
+  | { type: 'fail'; account: string; requestId: string; error: string; creditId?: string }
+  // Leaving an account: a question, failure or finished outcome no longer applies; a request in
+  // flight is kept so its result still reports on its own account.
+  | { type: 'leave'; account: string }
+  | { type: 'cancel'; account: string }
+  | { type: 'close' }
+
+// The state of the account on screen: another account's spending is hidden and never makes this
+// account's card busy.
+export function spendingForAccount(spendings: Spendings, account: string): Spending | null {
+  const spending = spendings[account]
+  return spending !== undefined && spending.account === account ? spending : null
+}
+
+// Each account's spending changes on its own. A reply settles only the pending request it was
+// sent for, so an older answer (or one for another account) never replaces current state.
+export function spendReducer(spendings: Spendings, event: SpendEvent): Spendings {
+  switch (event.type) {
+    case 'ask':
+      return { ...spendings, [event.account]: { phase: 'confirm', account: event.account, creditId: event.creditId } }
+    case 'begin':
+      return { ...spendings, [event.account]: { phase: 'pending', account: event.account, creditId: event.creditId, requestId: event.requestId } }
+    case 'settle': {
+      const pending = spendings[event.account]
+      if (pending?.phase !== 'pending' || pending.requestId !== event.requestId) return spendings
+      return { ...spendings, [event.account]: { phase: 'done', account: event.account, outcome: event.outcome } }
+    }
+    case 'fail': {
+      const pending = spendings[event.account]
+      if (pending?.phase !== 'pending' || pending.requestId !== event.requestId) return spendings
+      return { ...spendings, [event.account]: { phase: 'failed', account: event.account, creditId: event.creditId ?? pending.creditId, requestId: event.requestId, error: event.error } }
+    }
+    case 'leave':
+    case 'cancel': {
+      const current = spendings[event.account]
+      if (current === undefined || current.phase === 'pending') return spendings
+      const { [event.account]: _dropped, ...rest } = spendings
+      return rest
+    }
+    case 'close': {
+      const inFlight = Object.entries(spendings).filter(([, spending]) => spending.phase === 'pending')
+      if (inFlight.length === Object.keys(spendings).length) return spendings
+      return Object.fromEntries(inFlight)
+    }
+  }
+}
+
 type SpendProps = {
-  spending: Spending | null
+  spending: SpendPhase | null
   onSpend: (requestId: string, creditId?: string) => void
-  onChange: (spending: Spending | null) => void
+  onChange: (choice: SpendChoice | null) => void
 }
 
 // Under the credit being spent: what it will do, then waiting, or why it did not go through.
-function SpendSteps({ usage, credit, spending, onSpend, onChange }: SpendProps & { usage: AgentUsage; credit: ResetCredit | undefined; spending: Spending }) {
+function SpendSteps({ usage, credit, spending, onSpend, onChange }: SpendProps & { usage: AgentUsage; credit: ResetCredit | undefined; spending: SpendPhase }) {
   if (spending.phase === 'done') {
     return null
   }
@@ -356,7 +413,7 @@ function UsageCard({ usage, accounts, accountLabel, now, advice, alternative, sh
   refreshing: boolean
   spending: Spending | null
   onSpend: (requestId: string, creditId?: string) => void
-  onSpendingChange: (spending: Spending | null) => void
+  onSpendingChange: (choice: SpendChoice | null) => void
 }) {
   const width = Math.min(CARD_WIDTH, Math.max(0, window.innerWidth - 16))
   const left = Math.max(8, Math.min(anchor.left, window.innerWidth - width - 8))
@@ -463,7 +520,20 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
   useOccludesBrowser(anchor !== null)
   const [pinned, setPinned] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [spending, setSpending] = useState<Spending | null>(null)
+  const [spendings, setSpendings] = useState<Spendings>({})
+  const currentAccount = usageAccount(usage)
+  const spending = spendingForAccount(spendings, currentAccount)
+  const dispatch = (event: SpendEvent) => setSpendings((all) => spendReducer(all, event))
+  // Switching accounts stays possible: each account keeps its own spending, so a question,
+  // failure or outcome left behind is dropped, and a request in flight still reports only on the
+  // account that asked, never on the one now shown.
+  const previousAccount = useRef(currentAccount)
+  useEffect(() => {
+    if (previousAccount.current === currentAccount) return
+    const left = previousAccount.current
+    previousAccount.current = currentAccount
+    setSpendings((all) => spendReducer(all, { type: 'leave', account: left }))
+  }, [currentAccount])
   // Asking, waiting or failed: the card stays put however the pointer wanders.
   const holding = spending !== null && spending.phase !== 'done'
   // The pointer can leave while a reset request is pending; mouseleave then cannot close the
@@ -499,18 +569,24 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
       setRefreshing(false)
     }
   }
-  const spend = async (requestId: string, creditId?: string) => {
-    setSpending({ phase: 'pending', creditId, requestId })
+  // The account is the one whose card asked, not whatever account is shown when the reply lands.
+  const spend = async (account: string, requestId: string, creditId?: string) => {
+    dispatch({ type: 'begin', account, requestId, creditId })
     try {
-      setSpending({ phase: 'done', outcome: await spendResetCredit(usage.agent, requestId, creditId, usageAccount(usage)) })
+      const outcome = await spendResetCredit(usage.agent, requestId, creditId, account)
+      dispatch({ type: 'settle', account, requestId, outcome })
     } catch (error) {
-      setSpending({ phase: 'failed', creditId, requestId, error: error instanceof Error ? error.message : String(error) })
+      dispatch({ type: 'fail', account, requestId, creditId, error: error instanceof Error ? error.message : String(error) })
     }
+  }
+  const changeSpending = (choice: SpendChoice | null) => {
+    if (choice === null) dispatch({ type: 'cancel', account: currentAccount })
+    else dispatch({ type: 'ask', account: currentAccount, creditId: choice.creditId })
   }
   useEffect(() => () => clearTimeout(timer.current), [])
   // A closed card starts over, but one still spending reports when it is next opened.
   useEffect(() => {
-    if (!anchor) setSpending((spending) => (spending?.phase === 'pending' ? spending : null))
+    if (!anchor) setSpendings((all) => spendReducer(all, { type: 'close' }))
   }, [anchor])
   // A reset request may finish after the pointer left. `hide` could not start its timer while
   // the request was pending; start the ordinary delayed dismissal now that the outcome is shown.
@@ -617,8 +693,8 @@ function UsageSegment({ usage, now }: { usage: AgentUsage; now: number }) {
           onRefresh={() => void refresh()}
           refreshing={refreshing}
           spending={spending}
-          onSpend={(requestId, creditId) => void spend(requestId, creditId)}
-          onSpendingChange={setSpending}
+          onSpend={(requestId, creditId) => void spend(currentAccount, requestId, creditId)}
+          onSpendingChange={changeSpending}
         />,
         document.body
       )}

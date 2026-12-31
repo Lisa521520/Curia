@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { CcSwitchImportSettings } from './CcSwitchImportSettings'
-import { keepProbe, probeProvider, useProviderProbes } from '../provider-probes'
+import { keepProbe, probeFor, probeProvider, useProviderProbes } from '../provider-probes'
 import { getLocale, t } from '../i18n'
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
@@ -622,7 +622,7 @@ export function ModelProviderSettings() {
         {canImport && <button type="button" data-cc-switch-import="" className="button" onClick={() => setImporting(true)}>{t('CcSwitchImport.title')}</button>}
       </div>
       {providers.length === 0 && <SettingsEmptyState icon={<CloudIcon />} title={t('SettingsPage.providerGetStarted')}>{t('SettingsPage.providerEmptyHint')}</SettingsEmptyState>}
-      {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probes[provider.id]?.revision === provider.revision ? probes[provider.id]?.result : undefined} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
+      {providers.map((provider) => <ProviderRow key={provider.id} provider={provider} probe={probeFor(probes[provider.id], provider.revision)} onProbe={() => void probeProvider(provider.id)} onEdit={() => setDraft(draftOf(provider))} />)}
     </div>
   )
 }
