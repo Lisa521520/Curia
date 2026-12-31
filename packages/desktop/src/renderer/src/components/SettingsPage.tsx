@@ -9,7 +9,7 @@ import { usePreferences } from '../preferences'
 import { detectedAgents } from '../installed-agents'
 import { agentLabel, agoText } from '../labels'
 import { PALETTES, PALETTE_LABEL } from '../palettes'
-import { useBackendLocation } from '../backend-location-state'
+import { backendLocationSettingsVisible, useBackendLocation } from '../backend-location-state'
 import { CloudIcon, PhoneIcon, LaptopIcon, PersonIcon, ProxyIcon, PulseIcon, RobotIcon, ClockIcon, TerminalIcon, GearIcon, SearchIcon } from './icons'
 import { InstalledAgentsSettings } from './InstalledAgentsSettings'
 import { ModelProviderSettings } from './ModelProviderSettings'
@@ -30,6 +30,7 @@ import { ComposerPredictionSetting } from './ComposerPredictionSetting'
 import { TitleNamingSettings } from './TitleNamingSettings'
 import { MobileSettings } from './MobileSettings'
 import { BackendLocationSettings } from './BackendLocationSettings'
+import type { BackendLocationState } from '../../../shared/backend-location'
 import './mobile-settings.css'
 import './settings-page.css'
 
@@ -168,21 +169,28 @@ export function AlwaysAllowedSitesView({ state, onRetry, onForget }: {
   )
 }
 
+// The page keeps visited sections mounted; the list is active only while its category is shown.
+export function permissionsSectionActive(section: string | null | undefined, open: boolean): boolean {
+  return open && (section === 'permissions' || section === 'run')
+}
+
 // The sites agents open in every conversation without asking, each to be taken back here.
 function AlwaysAllowedSites() {
   const rpc = useCore((s) => s.rpc)
   const open = useCore((s) => s.settingsOpen)
+  const section = useCore((s) => s.settingsSection)
   const supported = rpc?.features.includes('browser-sites') ?? false
   const [state, setState] = useState<AlwaysAllowedSitesState>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  // The page keeps visited sections mounted, so a visible section must re-read when shown again.
+  const active = permissionsSectionActive(section, open)
   useEffect(() => {
-    // The page stays mounted after its first visit; reopening settings asks for the current list.
-    if (!rpc || !supported || !open) return
+    if (!rpc || !supported || !active) return
     let live = true
     setState({ phase: 'loading' })
     void readAllowedSites(rpc).then((next) => { if (live) setState(next) })
     return () => { live = false }
-  }, [rpc, supported, open, attempt])
+  }, [rpc, supported, active, attempt])
   if (!supported) return null
   const retry = () => {
     setState({ phase: 'loading' })
@@ -362,6 +370,12 @@ export function matchingSettingsSections(query: string): readonly Section[] {
 // providers and proxy. Keep it mounted until the settings window itself closes.
 export const settingsDraftSections: ReadonlySet<string> = new Set(SECTIONS.map((section) => section.id))
 
+// Where the page can switch the backend, or the user already chose a remote or hit a problem it
+// must explain, the category stays: hiding it would leave no way back to this machine.
+export function visibleSettingsSections<T extends { id: string }>(backendLocation: BackendLocationState | null, all: readonly T[]): readonly T[] {
+  return backendLocationSettingsVisible(backendLocation) ? all : all.filter((section) => section.id !== 'backend-location')
+}
+
 export function SettingsPage() {
   const open = useCore((s) => s.settingsOpen)
   useOccludesBrowser(open)
@@ -373,10 +387,7 @@ export function SettingsPage() {
   const content = useRef<HTMLElement>(null)
   const requestedId = useCore((state) => state.settingsSection)
   const backendLocation = useBackendLocation((state) => state.state)
-  // The page cannot switch where the backend runs; keep the category out where neither target exists.
-  const sections = backendLocation && !backendLocation.wsl && !backendLocation.ssh
-    ? SECTIONS.filter((section) => section.id !== 'backend-location')
-    : SECTIONS
+  const sections = visibleSettingsSections(backendLocation, SECTIONS)
   // Old links (appearance / session-bell / autostart) open the matching tab inside 常规.
   const activeId = requestedId === 'run' ? 'permissions' : requestedId === 'about' ? 'agents' : generalTabOf(requestedId) ? 'general' : requestedId
   const active = sections.find((section) => section.id === activeId) ?? sections[0]!

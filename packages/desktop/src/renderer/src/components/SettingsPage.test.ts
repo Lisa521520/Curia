@@ -2,14 +2,16 @@ import type { HistoryAccessRequest } from '@antumi/protocol'
 import { HistoryRequestDetails, LegacyHistoryNotice } from './HistoryConsent'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { createRpcClient, type RpcConnection } from '@antumi/protocol'
+import type { BackendLocationState } from '../../../shared/backend-location'
 import { setSettingsOpen, useCore } from '../core-store'
 import { useBackendLocation } from '../backend-location-state'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
-import { AlwaysAllowedSitesView, generalTabForSearch, matchingSettingsSections, readAllowedSites, settingsDraftSections, settingsSearchTarget, SettingsPage, type AlwaysAllowedSitesState } from './SettingsPage'
+import { AlwaysAllowedSitesView, generalTabForSearch, matchingSettingsSections, permissionsSectionActive, readAllowedSites, settingsDraftSections, settingsSearchTarget, SettingsPage, visibleSettingsSections, type AlwaysAllowedSitesState } from './SettingsPage'
 
 vi.hoisted(() => {
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
@@ -334,6 +336,43 @@ describe('Lite settings', () => {
   })
 })
 
+describe('runtime location category', () => {
+  const base: BackendLocationState = { wsl: false, ssh: false, chosen: { kind: 'local' }, running: 'local', distros: [], problem: null }
+  const sectionIds = (state: BackendLocationState | null) => visibleSettingsSections(state, matchingSettingsSections('')).map((section) => section.id)
+
+  it('stays available for a chosen remote or a problem even when this build can run neither target', () => {
+    const noArchive: BackendLocationState = { ...base, chosen: { kind: 'wsl', distro: 'Ubuntu' }, problem: { kind: 'install', detail: 'No Linux backend archive is available for WSL in this build.' } }
+    expect(sectionIds(noArchive)).toContain('backend-location')
+    expect(sectionIds({ ...base, chosen: { kind: 'ssh', host: 'x' } })).toContain('backend-location')
+    expect(sectionIds({ ...base, problem: { kind: 'install', detail: 'install failed' } })).toContain('backend-location')
+    expect(sectionIds({ ...base, wsl: true })).toContain('backend-location')
+    expect(sectionIds({ ...base, ssh: true })).toContain('backend-location')
+  })
+
+  it('is hidden only where no target exists, nothing remote was chosen and nothing failed, and keeps the unknown state as before', () => {
+    expect(sectionIds(base)).not.toContain('backend-location')
+    expect(sectionIds(base)).toHaveLength(matchingSettingsSections('').length - 1)
+    expect(sectionIds(null)).toEqual(matchingSettingsSections('').map((section) => section.id))
+  })
+
+  it('renders the chosen WSL backend, why it did not start and the way back to this machine in a build without the archive', () => {
+    useCore.setState({ settingsSection: 'backend-location', settingsOpen: true })
+    useBackendLocation.setState({
+      state: { ...base, chosen: { kind: 'wsl', distro: 'Ubuntu' }, problem: { kind: 'install', detail: 'No Linux backend archive is available for WSL in this build.' } },
+      reading: false,
+      dismissed: false
+    })
+    const page = render()
+    expect(page).toContain('data-section="backend-location"')
+    expect(page).toContain(`<h2 id="settings-backend-location">${t('BackendLocation.title')}</h2>`)
+    expect(page).toContain(t('BackendLocation.fellBack', { distro: 'Ubuntu' }))
+    expect(page).toContain(t('BackendLocation.wsl', { distro: 'Ubuntu' }))
+    expect(page).toContain(t('BackendLocation.problemInstall', { distro: 'Ubuntu' }))
+    expect(page).toContain('No Linux backend archive is available for WSL in this build.')
+    expect(page).toContain(`>${t('BackendLocation.local')}</span>`)
+  })
+})
+
 describe('cross-chat access', () => {
   const details = (scope: HistoryAccessRequest['scope']) => renderToStaticMarkup(createElement(HistoryRequestDetails, {
     request: { requestId: 'req', conversationId: 'caller-1', conversationTitle: 'Source', agent: 'codex',
@@ -450,5 +489,46 @@ describe('always allowed sites', () => {
     expect(loading).not.toContain(t('ChatMentionMenu.loadFailed'))
     expect(loading).not.toContain(t('SettingsPage.noAlwaysAllowedSites'))
     expect(loading).not.toContain(t('Common.retry'))
+  })
+
+  it('reloads the list when permissions is shown again, including through the old run link', () => {
+    // The page stays mounted, so the effect has to react to its category instead of only settingsOpen.
+    for (const section of ['permissions', 'run'] as const) {
+      expect(permissionsSectionActive(section, true)).toBe(true)
+      setSettingsOpen(true, section)
+      const current = useCore.getState()
+      expect(permissionsSectionActive(current.settingsSection, current.settingsOpen)).toBe(true)
+    }
+    setSettingsOpen(true, 'agents')
+    expect(permissionsSectionActive(useCore.getState().settingsSection, true)).toBe(false)
+    setSettingsOpen(true, 'permissions')
+    expect(permissionsSectionActive(useCore.getState().settingsSection, true)).toBe(true)
+    for (const section of ['general', 'backend-location', null, undefined]) {
+      expect(permissionsSectionActive(section, true)).toBe(false)
+    }
+    expect(permissionsSectionActive('permissions', false)).toBe(false)
+    expect(permissionsSectionActive('run', false)).toBe(false)
+  })
+
+  it('is active exactly where the rendered page shows the permissions category', () => {
+    for (const section of ['permissions', 'run', 'general', 'appearance', 'about', 'agents', 'backend-location', 'mobile', 'unknown', '', null, undefined]) {
+      useCore.setState({ settingsSection: section, settingsOpen: true })
+      const shown = render().includes('data-section="permissions"')
+      expect(permissionsSectionActive(section, true), String(section)).toBe(shown)
+    }
+    useCore.setState({ settingsSection: 'permissions', settingsOpen: false })
+    const closed = useCore.getState()
+    expect(permissionsSectionActive(closed.settingsSection, closed.settingsOpen)).toBe(false)
+  })
+
+  it('keeps the sites effect wired to its category and the live flag, though no DOM mounts it here', () => {
+    // No jsdom: these pin the effect's gate and dependencies to the helper covered above.
+    const source = readFileSync(new URL('./SettingsPage.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('const section = useCore((s) => s.settingsSection)')
+    expect(source).toContain('const active = permissionsSectionActive(section, open)')
+    expect(source).toContain('if (!rpc || !supported || !active) return')
+    expect(source).toContain('}, [rpc, supported, active, attempt])')
+    expect(source).toContain('if (live) setState(next)')
+    expect(source).toContain('return () => { live = false }')
   })
 })

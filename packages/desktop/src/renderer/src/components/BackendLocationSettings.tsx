@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { BackendLocation, ptyNeedsNewerLibc, type BackendLocationState, type BackendProblem } from '../../../shared/backend-location'
-import { readBackendLocation, sameLocation, useBackendLocation, type RemoteLocation } from '../backend-location-state'
+import { backendLocationSettingsVisible, readBackendLocation, sameLocation, useBackendLocation, type RemoteLocation } from '../backend-location-state'
 import { askConfirm } from '../confirm-dialog'
 import { setBackendLocation } from '../desktop-bridge'
 import { t, tr } from '../i18n'
@@ -175,10 +175,11 @@ export function confirmSwitch(location: BackendLocation): Promise<boolean> {
   return askConfirm({ message: `${question} ${t('BackendLocation.confirmBody')}`, confirm: t('BackendLocation.confirmAction') })
 }
 
-// Empty where the app cannot run its backend elsewhere; the page lists the section only where it can.
+// Empty where the app cannot run its backend elsewhere and nothing was chosen or failed; the
+// settings page lists the section on the same terms.
 export function BackendLocationSettings(): ReactElement {
   const state = useBackendLocation((s) => s.state)
-  return state && (state.wsl || state.ssh) ? <BackendLocationRows state={state} /> : <></>
+  return state && backendLocationSettingsVisible(state) ? <BackendLocationRows state={state} /> : <></>
 }
 
 // The server as typed: what ssh takes as a destination, or null with why not.

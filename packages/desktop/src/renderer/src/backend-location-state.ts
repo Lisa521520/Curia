@@ -68,3 +68,9 @@ export function sameLocation(a: BackendLocation, b: BackendLocation): boolean {
   if (a.kind === 'ssh' || b.kind === 'ssh') return a.kind === 'ssh' && b.kind === 'ssh' && a.host === b.host
   return a.distro === b.distro
 }
+
+// What the settings page has to show: a target it can switch to, a remote the user already chose
+// (even one this build cannot run), or why that remote did not start.
+export function backendLocationSettingsVisible(state: BackendLocationState | null): boolean {
+  return state === null || state.wsl || state.ssh || state.chosen.kind !== 'local' || state.problem !== null
+}

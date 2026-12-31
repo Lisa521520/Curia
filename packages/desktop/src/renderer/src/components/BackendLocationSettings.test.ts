@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import type { BackendLocationState, BackendProblem } from '../../../shared/backend-location'
-import { notStarted, sameLocation, useBackendLocation } from '../backend-location-state'
+import { backendLocationSettingsVisible, notStarted, sameLocation, useBackendLocation } from '../backend-location-state'
 import { setLocale } from '../i18n'
 import { BackendLocationNotice } from './BackendLocationNotice'
 import { backendLocationOptions, BackendLocationSettings, confirmSwitch, sshLocation } from './BackendLocationSettings'
@@ -198,6 +198,40 @@ describe('backend location on a server', () => {
     askConfirm.mockResolvedValueOnce(true)
     expect(await confirmSwitch({ kind: 'ssh', host: 'dev@box' })).toBe(true)
     expect(askConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ message: expect.stringMatching(/^把后端换到服务器「dev@box」？ Curia 将重启。/) }))
+  })
+})
+
+describe('runtime location settings visibility', () => {
+  const none: BackendLocationState = { wsl: false, ssh: false, chosen: { kind: 'local' }, running: 'local', distros: [], problem: null }
+  const noArchive: BackendLocationState = { ...none, chosen: { kind: 'wsl', distro: 'Ubuntu' }, problem: { kind: 'install', detail: 'No Linux backend archive is available for WSL in this build.' } }
+
+  it('shows the chosen remote and why it did not start where this build can run neither WSL nor SSH', () => {
+    expect(backendLocationSettingsVisible(null)).toBe(true)
+    expect(backendLocationSettingsVisible(noArchive)).toBe(true)
+    const html = settings(noArchive)
+    expect(html).toContain('当前运行在')
+    expect(html).toContain('「Ubuntu」启动失败，当前使用本机后端')
+    expect(html).toContain('WSL 里的 Ubuntu')
+    expect(html).toContain('没能把后端装进「Ubuntu」。')
+    expect(html).toContain('No Linux backend archive is available for WSL in this build.')
+    // “本机” stays on offer so the stuck choice can be undone.
+    expect(backendLocationOptions(noArchive).map((option) => option.label)).toEqual(['本机', 'WSL 里的 Ubuntu'])
+  })
+
+  it('keeps a chosen SSH server reachable so it can be switched back to this machine', () => {
+    const chosen: BackendLocationState = { ...none, chosen: { kind: 'ssh', host: 'dev@box' } }
+    expect(backendLocationSettingsVisible(chosen)).toBe(true)
+    const html = settings(chosen)
+    expect(html).toContain('服务器 dev@box')
+    expect(html).toContain('value="dev@box"')
+    expect(backendLocationOptions(chosen).map((option) => option.label)).toEqual(['本机', '服务器 dev@box'])
+  })
+
+  it('stays empty where no target exists, nothing remote was chosen and nothing failed', () => {
+    expect(backendLocationSettingsVisible(none)).toBe(false)
+    expect(settings(none)).toBe('')
+    expect(backendLocationSettingsVisible({ ...none, wsl: true })).toBe(true)
+    expect(backendLocationSettingsVisible({ ...none, ssh: true })).toBe(true)
   })
 })
 
