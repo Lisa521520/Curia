@@ -10766,4 +10766,6 @@ export const MESSAGES = {
   "ResumableSessions.environmentFailed": {"zh": "未能检测本机可用的智能体，暂时无法判断哪些历史会话可继续。", "en": "Could not check this computer for available agents, so sessions available to continue can’t be determined yet."},
   "ResumableSessions.environmentRefreshFailed": {"zh": "未能刷新本机可用的智能体，历史会话按上次的检测结果显示。", "en": "Could not refresh available agents on this computer. Sessions are shown using the last check."},
   "TodoPanel.loadFailed": {"zh": "未能读取待办。", "en": "Could not load the to-dos."},
+  "ConversationChat.chatHistoryLoadFailed": {"zh": "未能读取聊天记录。", "en": "Could not load chat history."},
+  "ConversationChat.chatHistoryRefreshFailed": {"zh": "未能刷新聊天记录，当前显示之前加载的内容。", "en": "Could not refresh chat history. Showing previously loaded content."},
 } as const

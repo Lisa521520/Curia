@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { create } from 'zustand'
 import type { ChatItem, RpcConnection } from '@antumi/protocol'
 import { dropChat, flushChatDeltas, receiveChatItems, setChatPage, useChat, type ChatPage } from './chat-state'
 import { useCore } from './core-store'
@@ -36,19 +37,61 @@ function rememberSnapshot(id: string, rpc: Connection | null): void {
   }
 }
 
-function restoreSnapshot(id: string): void {
+function restorableSnapshot(id: string): Snapshot | null {
   const snapshot = snapshots.get(id)
-  if (!snapshot) return
-  snapshots.delete(id)
+  if (!snapshot) return null
   const state = useCore.getState()
-  if (state.rpc !== snapshot.rpc) return
+  if (state.rpc !== snapshot.rpc) return null
   const conversation = state.conversations[id]
-  if (!conversation) return
+  if (!conversation) return null
   // Only a chat that is still running can be counted on to have only gained items since; an idle
   // one whose summary moved may have been rewound or redone elsewhere, which merging cannot undo.
   const active = conversation.chat?.turn === 'running' || conversation.chat?.turn === 'awaiting'
-  if (!active && conversation.updatedAt !== snapshot.updatedAt) return
+  if (!active && conversation.updatedAt !== snapshot.updatedAt) return null
+  return snapshot
+}
+
+function restoreSnapshot(id: string): void {
+  const snapshot = restorableSnapshot(id)
+  snapshots.delete(id)
+  if (!snapshot) return
   setChatPage(id, snapshot.page)
+  updateWatch(id, { snapshot: true })
+}
+
+// What the chat view needs to know about holding a chat beyond its page: whether its latest watch
+// failed, and whether its first page was painted from a recent snapshot. Both belong to the current
+// hold and connection; a late answer from an older watch never writes here (see startWatch).
+export type ChatWatch = { failed: boolean; snapshot: boolean }
+export const useChatWatches = create<Record<string, ChatWatch>>()(() => ({}))
+
+export function useChatWatch(id: string): ChatWatch | undefined {
+  return useChatWatches((state) => state[id])
+}
+
+function updateWatch(id: string, patch: Partial<ChatWatch>): void {
+  useChatWatches.setState((all) => {
+    const current = all[id]
+    const failed = patch.failed ?? current?.failed ?? false
+    const snapshot = patch.snapshot ?? current?.snapshot ?? false
+    if (current?.failed === failed && current?.snapshot === snapshot) return all
+    if (!failed && !snapshot) {
+      if (!current) return all
+      const rest = { ...all }
+      delete rest[id]
+      return rest
+    }
+    return { ...all, [id]: { failed, snapshot } }
+  }, true)
+}
+
+function clearWatch(id: string): void {
+  useChatWatches.setState((all) => {
+    if (!(id in all)) return all
+    const rest = { ...all }
+    delete rest[id]
+    return rest
+  }, true)
 }
 
 // A chat held while any view shows it. The hold follows core rather than one connection: a
@@ -75,6 +118,8 @@ function followCore(id: string, entry: Held): void {
 
 function startWatch(id: string, entry: Held, rpc: Connection): void {
   const request = ++entry.request
+  // A new watch is a fresh attempt: an error from an earlier request must not outlive it.
+  updateWatch(id, { failed: false })
   void rpc.call('conversations.watchChat', { id }).then(
     (result) => {
       // A newer connection, or the last holder letting go, may have overtaken this answer.
@@ -84,8 +129,21 @@ function startWatch(id: string, entry: Held, rpc: Connection): void {
       if (useChat.getState()[id]?.items.length) receiveChatItems(id, result.items)
       else setChatPage(id, result)
     },
-    () => {}
+    () => {
+      // Only the attempt still followed by the current hold may report its failure; a replaced
+      // connection, a newer request or a released hold leaves the view's state alone.
+      if (entry.request !== request || held.get(id) !== entry || entry.rpc !== rpc) return
+      updateWatch(id, { failed: true })
+    }
   )
+}
+
+// Asks again for the chat currently held, if core is connected; the view clears the error as soon
+// as the new watch starts, and a newer failure is recorded only for that same request.
+export function retryChatWatch(id: string): void {
+  const entry = held.get(id)
+  if (!entry?.rpc) return
+  startWatch(id, entry, entry.rpc)
 }
 
 function createHeld(id: string): Held {
@@ -105,6 +163,7 @@ export function holdChat(id: string): () => void {
   if (!found) {
     found = createHeld(id)
     held.set(id, found)
+    clearWatch(id)
     restoreSnapshot(id)
     followCore(id, found)
   }
@@ -124,6 +183,7 @@ export function holdChat(id: string): () => void {
     entry.rpc = null
     rememberSnapshot(id, rpc)
     dropChat(id)
+    clearWatch(id)
     if (rpc) void rpc.call('conversations.unwatchChat', { id }).catch(() => {})
   }
 }

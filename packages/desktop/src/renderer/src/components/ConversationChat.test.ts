@@ -6,6 +6,7 @@ import type { StateCreator } from 'zustand'
 import { createRpcClient, handoffMessage, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { chatBlocks, useChat } from '../chat-state'
+import { useChatWatches } from '../chat-watch'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { editMessage, endMessageEdit } from '../message-edits'
@@ -37,6 +38,7 @@ const render = (value = conversation) => renderToStaticMarkup(createElement(Conv
 beforeEach(() => {
   useCore.setState(useCore.getInitialState(), true)
   useChat.setState({ [conversation.id]: { items: [first, next], before: null } }, true)
+  useChatWatches.setState({}, true)
   useInitialMessages.setState({}, true)
   useChatDeliveries.setState({}, true)
 })
@@ -321,6 +323,49 @@ describe('chat history loading', () => {
     useChat.setState({}, true)
     useInitialMessages.setState({ [conversation.id]: { ref: 'pending', text: '首条消息', at: 1, images: [], phase: 'starting', error: null } }, true)
     expect(render()).not.toContain('chat-skeleton')
+  })
+})
+
+describe('chat history load failure', () => {
+  const failed = { failed: true, snapshot: false }
+
+  it('shows a readable error and retry instead of an endless skeleton when no page arrived', () => {
+    useChat.setState({}, true)
+    useChatWatches.setState({ [conversation.id]: failed }, true)
+    const html = render()
+    expect(html).toContain('role="alert"')
+    expect(html).toContain('未能读取聊天记录。')
+    expect(html).toContain('重试')
+    expect(html).not.toContain('chat-skeleton')
+  })
+
+  it('shows the watch failure without waiting for stages that have not settled', () => {
+    useChat.setState({}, true)
+    useChatWatches.setState({ [conversation.id]: failed }, true)
+    useCore.setState({ rpc: { ...createRpcClient(() => {}), features: [], close() {}, closed: Promise.resolve() } })
+    const html = render()
+    expect(html).toContain('未能读取聊天记录。')
+    expect(html).toContain('重试')
+    expect(html).not.toContain('chat-skeleton')
+  })
+
+  it('keeps the loaded history and offers a retry when a refresh watch fails', () => {
+    useChatWatches.setState({ [conversation.id]: failed }, true)
+    const html = render()
+    expect(html).toContain('继续排查')
+    expect(html).toContain('未能刷新聊天记录，当前显示之前加载的内容。')
+    expect(html).toContain('重试')
+    expect(html).not.toContain('未能读取聊天记录。')
+    expect(html).not.toContain('chat-skeleton')
+    expect(html.indexOf('未能刷新聊天记录')).toBeLessThan(html.indexOf('继续排查'))
+  })
+
+  it('keeps a snapshot-painted history on screen when its refresh fails', () => {
+    useChatWatches.setState({ [conversation.id]: { failed: true, snapshot: true } }, true)
+    const html = render()
+    expect(html).toContain('继续排查')
+    expect(html).toContain('未能刷新聊天记录')
+    expect(html).not.toContain('chat-skeleton')
   })
 })
 

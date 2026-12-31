@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createRpcClient, type ChatItem, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { useCore } from './core-store'
 import { prependChatPage, receiveChatDelta, useChat } from './chat-state'
-import { CHAT_SNAPSHOT_LIMIT, holdChat } from './chat-watch'
+import { CHAT_SNAPSHOT_LIMIT, holdChat, retryChatWatch, useChatWatches } from './chat-watch'
 
 type Page = { items: ChatItem[]; before: string | null }
 
@@ -30,8 +30,13 @@ function fakeRpc() {
     if (!watch) throw new Error(`no watch request at ${at}`)
     client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, result: page }))
   }
+  const fail = (at: number, message = 'watch failed') => {
+    const watch = watches[at]
+    if (!watch) throw new Error(`no watch request at ${at}`)
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, error: { code: -32000, message, data: { reason: 'watch-failed' } } }))
+  }
   const connection: RpcConnection = { ...client, features: [], close() {}, closed: Promise.resolve() }
-  return { calls, watches, answer, connection }
+  return { calls, watches, answer, fail, connection }
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -53,12 +58,14 @@ function hold(id: string): () => void {
 beforeEach(() => {
   useCore.setState({ rpc: null, conversations: {} })
   useChat.setState({}, true)
+  useChatWatches.setState({}, true)
 })
 
 afterEach(() => {
   for (const release of releases.splice(0)) release()
   useCore.setState({ rpc: null, conversations: {} })
   useChat.setState({}, true)
+  useChatWatches.setState({}, true)
 })
 
 describe('holding a chat', () => {
@@ -258,6 +265,127 @@ describe('holding a chat', () => {
     after.answer(0, { items: [message('a', 'new')], before: 'older' })
     await settled()
     expect(useChat.getState().c11).toEqual({ items: [message('a', 'new')], before: 'older' })
+  })
+})
+
+describe('failed chat watches', () => {
+  it('records a failed watch and lets the retry load the chat on the current connection', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection })
+    hold('f1')
+    rpc.fail(0)
+    await settled()
+    expect(useChat.getState().f1).toBeUndefined()
+    expect(useChatWatches.getState().f1).toEqual({ failed: true, snapshot: false })
+
+    retryChatWatch('f1')
+    expect(useChatWatches.getState().f1).toBeUndefined()
+    expect(rpc.watches).toHaveLength(2)
+    rpc.answer(1, { items: [message('a', 'loaded after retry')], before: null })
+    await settled()
+    expect(useChat.getState().f1).toEqual({ items: [message('a', 'loaded after retry')], before: null })
+    expect(useChatWatches.getState().f1).toBeUndefined()
+  })
+
+  it('keeps the loaded page when the refresh after a reconnect fails, then retries on the new connection', async () => {
+    const before = fakeRpc()
+    const after = fakeRpc()
+    useCore.setState({ rpc: before.connection })
+    hold('f2')
+    before.answer(0, { items: [message('a', 'first')], before: 'older' })
+    await settled()
+    const loaded = useChat.getState().f2
+
+    useCore.setState({ rpc: after.connection })
+    after.fail(0)
+    await settled()
+    expect(useChat.getState().f2).toBe(loaded)
+    expect(useChatWatches.getState().f2).toEqual({ failed: true, snapshot: false })
+
+    retryChatWatch('f2')
+    expect(useChatWatches.getState().f2).toBeUndefined()
+    expect(after.watches).toHaveLength(2)
+    after.answer(1, { items: [message('a', 'first'), message('b', 'second')], before: 'older' })
+    await settled()
+    expect(useChat.getState().f2).toEqual({ items: [message('a', 'first'), message('b', 'second')], before: 'older' })
+    expect(useChatWatches.getState().f2).toBeUndefined()
+  })
+
+  it('ignores a late failure from the connection that was replaced', async () => {
+    const before = fakeRpc()
+    const after = fakeRpc()
+    useCore.setState({ rpc: before.connection })
+    hold('f3')
+    useCore.setState({ rpc: after.connection })
+    before.fail(0)
+    await settled()
+    expect(useChatWatches.getState().f3).toBeUndefined()
+
+    after.answer(0, { items: [message('a', 'fresh')], before: null })
+    await settled()
+    expect(useChat.getState().f3).toEqual({ items: [message('a', 'fresh')], before: null })
+    expect(useChatWatches.getState().f3).toBeUndefined()
+  })
+
+  it('ignores a failure from a watch request that a retry replaced', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection })
+    hold('f4')
+    retryChatWatch('f4')
+    expect(rpc.watches).toHaveLength(2)
+    rpc.fail(0)
+    await settled()
+    expect(useChatWatches.getState().f4).toBeUndefined()
+
+    rpc.answer(1, { items: [message('a', 'fresh')], before: null })
+    await settled()
+    expect(useChat.getState().f4).toEqual({ items: [message('a', 'fresh')], before: null })
+    expect(useChatWatches.getState().f4).toBeUndefined()
+  })
+
+  it('ignores a failure that arrives after the view lets go and clears the error on release', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection })
+    const first = hold('f5')
+    rpc.fail(0)
+    await settled()
+    expect(useChatWatches.getState().f5).toEqual({ failed: true, snapshot: false })
+    first()
+    expect(useChatWatches.getState().f5).toBeUndefined()
+
+    const second = hold('f6')
+    second()
+    rpc.fail(1)
+    await settled()
+    expect(useChatWatches.getState().f6).toBeUndefined()
+    expect(useChat.getState().f6).toBeUndefined()
+  })
+
+  it('marks a snapshot-painted page and keeps it when the refresh fails', async () => {
+    const rpc = fakeRpc()
+    useCore.setState({ rpc: rpc.connection, conversations: { f7: conversation('f7') } })
+    const first = hold('f7')
+    rpc.answer(0, { items: [message('a', 'first')], before: 'older' })
+    await settled()
+    first()
+    expect(useChatWatches.getState().f7).toBeUndefined()
+
+    const second = hold('f7')
+    expect(useChat.getState().f7).toEqual({ items: [message('a', 'first')], before: 'older' })
+    expect(useChatWatches.getState().f7).toEqual({ failed: false, snapshot: true })
+    rpc.fail(1)
+    await settled()
+    expect(useChat.getState().f7).toEqual({ items: [message('a', 'first')], before: 'older' })
+    expect(useChatWatches.getState().f7).toEqual({ failed: true, snapshot: true })
+
+    retryChatWatch('f7')
+    expect(useChatWatches.getState().f7).toEqual({ failed: false, snapshot: true })
+    rpc.answer(2, { items: [message('a', 'first'), message('b', 'second')], before: 'older' })
+    await settled()
+    expect(useChat.getState().f7).toEqual({ items: [message('a', 'first'), message('b', 'second')], before: 'older' })
+    expect(useChatWatches.getState().f7).toEqual({ failed: false, snapshot: true })
+    second()
+    expect(useChatWatches.getState().f7).toBeUndefined()
   })
 })
 

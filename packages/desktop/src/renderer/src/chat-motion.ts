@@ -45,6 +45,26 @@ export function freshKeys(seen: ReadonlySet<string> | null, keys: readonly strin
   return new Set(keys.filter((key) => !seen.has(key)))
 }
 
+// Whether the chat's first screen still belongs behind the skeleton. It waits for its history page,
+// and once that page is there, for the stages that place its dividers and delegation cards, so the
+// content does not reflow when they arrive later. A chat that already has a page, paints a recent
+// snapshot, or shows a first message/prepared chat at once never waits for stages; once the first
+// screen has opened, a later stage refresh cannot hide the content behind the skeleton again.
+export type ChatFirstScreen = {
+  page: boolean
+  watchFailed: boolean
+  stagesSettled: boolean
+  snapshot: boolean
+  immediate: boolean
+  opened: boolean
+}
+export function chatFirstScreenPending(screen: ChatFirstScreen): boolean {
+  // Without a page, only its own watch can hold the screen; a failure shows the error instead.
+  if (!screen.page) return !screen.watchFailed && !screen.immediate
+  if (screen.watchFailed || screen.snapshot || screen.immediate || screen.opened) return false
+  return !screen.stagesSettled
+}
+
 
 // Keep a fresh mark only while its arrival can still be moving. A streamed update uses the
 // same key, and changing the motion preference later cannot replay a settled message.

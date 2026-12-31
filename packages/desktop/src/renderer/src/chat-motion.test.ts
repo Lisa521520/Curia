@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_SKELETON_DELAY_MS, CHAT_SKELETON_MIN_SHOWN_MS, chatSkeletonDeadline, chatSkeletonStep, freshKeys, type ChatSkeletonEvent, type ChatSkeletonTiming } from './chat-motion'
+import { CHAT_SKELETON_DELAY_MS, CHAT_SKELETON_MIN_SHOWN_MS, chatFirstScreenPending, chatSkeletonDeadline, chatSkeletonStep, freshKeys, type ChatFirstScreen, type ChatSkeletonEvent, type ChatSkeletonTiming } from './chat-motion'
 
 describe('freshKeys', () => {
   it('marks nothing before the history has arrived', () => {
@@ -85,5 +85,33 @@ describe('chat history skeleton timing', () => {
     expect(pendingAgain).toEqual({ phase: 'waiting', since: 1600 })
     expect(chatSkeletonDeadline(pendingAgain)).toBe(1600 + CHAT_SKELETON_DELAY_MS)
     expect(step(pendingAgain, 'timer', 1600 + CHAT_SKELETON_DELAY_MS)).toEqual({ phase: 'shown', since: 1600 + CHAT_SKELETON_DELAY_MS, ready: false })
+  })
+})
+
+describe('chat first-screen readiness', () => {
+  const firstScreen: ChatFirstScreen = { page: true, watchFailed: false, stagesSettled: true, snapshot: false, immediate: false, opened: false }
+  const pending = (patch: Partial<ChatFirstScreen>) => chatFirstScreenPending({ ...firstScreen, ...patch })
+
+  it('waits for stages when the first page arrived, and settles once they finish or fail', () => {
+    expect(pending({ stagesSettled: false })).toBe(true)
+    expect(pending({ stagesSettled: true })).toBe(false)
+  })
+
+  it('waits for the page before stages, and settles on failure or an immediate first screen', () => {
+    expect(pending({ page: false, stagesSettled: false })).toBe(true)
+    expect(pending({ page: false, watchFailed: true })).toBe(false)
+    expect(pending({ page: false, immediate: true })).toBe(false)
+  })
+
+  it('shows a snapshot, an existing page or a failed current watch without waiting for stages', () => {
+    expect(pending({ stagesSettled: false, snapshot: true })).toBe(false)
+    expect(pending({ stagesSettled: false, immediate: true })).toBe(false)
+    expect(pending({ stagesSettled: false, watchFailed: true })).toBe(false)
+  })
+
+  it('does not put content back behind the skeleton when stages refresh after the first screen opened', () => {
+    expect(pending({ stagesSettled: false, opened: true })).toBe(false)
+    // An error with no page still waits for its own retry, even after the error was shown.
+    expect(pending({ page: false, watchFailed: false, opened: true })).toBe(true)
   })
 })

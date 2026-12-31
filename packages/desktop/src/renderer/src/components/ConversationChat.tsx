@@ -14,7 +14,7 @@ import { ChatBrowserTabs, firstBrowserCall, shouldOpenBrowser, useWatchBrowserTa
 import { ChatBrowserCard, ChatBrowserRun, ChatShotCard } from './ChatBrowserCard'
 import { chatBlocks, finalReplies, foldsOfTools, itemKey, pathShortener, prependChatPage, previousTodos, saidText, stageAgents, thoughtDurations, timeline, useChat, type ChatBlock, type TimelineEntry, type TurnAgent, type TurnFile, type TurnDeliverable } from '../chat-state'
 import { DelegationRequests } from './AgentRequests'
-import { holdChat } from '../chat-watch'
+import { holdChat, retryChatWatch, useChatWatch } from '../chat-watch'
 import { ChatDisclosureScope, ChatFindExpansion, setOpened, useDisclosure } from '../chat-disclosure'
 import { claudeLoginNotice, isCompaction, noticeSummary, readableNotice } from '../chat-notices'
 import { parseQuotes, withoutQuoteMarkers } from '../chat-quotes'
@@ -54,7 +54,7 @@ import { ChatPreviewCard, ChatPreviewRun } from './ChatPreviewCard'
 import { SelectionComment } from './SelectionComment'
 import { effortLabel } from './ChatOptionsBar'
 import { useChatTypeface } from '../chat-typeface'
-import { useChatSkeleton, useFreshEntries, useJustFinished } from '../chat-motion'
+import { chatFirstScreenPending, useChatSkeleton, useFreshEntries, useJustFinished } from '../chat-motion'
 import { motionScrollBehavior, motionSettleMs } from '../motion'
 import './message-motion.css'
 import { acknowledgeInitialMessage, discardFailedInitialMessage, forgetInitialMessage, releaseInitialMessage, sendInitialMessage, useInitialMessages, type InitialMessage } from '../initial-messages'
@@ -81,6 +81,9 @@ const InvestigationPrompt = createContext<{ source: NonNullable<Conversation['so
 const AWAY_SLACK = 240
 // A message this close under the top edge already counts as the one in view.
 const IN_VIEW_SLACK = 8
+// How long the first screen waits for stage metadata before showing the history without it; the
+// stages still paint when they arrive, but a hung read must not hold the chat behind its skeleton.
+const STAGES_WAIT_MS = 2000
 
 // What a turn sent and received, when the agent counted: "↑ 42k ↓ 6.8k".
 function tokensText(item: Extract<ChatItem, { kind: 'turn' }>): string {
@@ -909,10 +912,26 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const editingReply = useMessageEdit(id)
   const rpc = useCore((s) => s.rpc)
   const page = useChat((s) => s[id])
+  const watch = useChatWatch(id)
+  const watchFailed = watch?.failed ?? false
+  const snapshotPainted = watch?.snapshot ?? false
+  const hasPage = page !== undefined
+  const hadPageAtMount = useRef(hasPage).current
+  const atOnce = Boolean(initialMessage) || deliveries.length > 0 || Boolean(conversation.preparing)
+  const [stages, setStages] = useState<ConversationStage[]>([])
+  const [stagesSettled, setStagesSettled] = useState(rpc === null)
+  const [firstScreenOpened, setFirstScreenOpened] = useState(false)
+  const firstScreenPending = chatFirstScreenPending({
+    page: hasPage,
+    watchFailed,
+    stagesSettled,
+    snapshot: snapshotPainted,
+    immediate: hadPageAtMount || atOnce,
+    opened: firstScreenOpened
+  })
   // Only a history that is really still on its way waits behind the skeleton; a cached page, a
   // first message in flight or a prepared chat shows at once.
-  const { skeleton: showingSkeleton, reveal: revealing } = useChatSkeleton(page === undefined && !initialMessage && deliveries.length === 0 && !conversation.preparing)
-  const [stages, setStages] = useState<ConversationStage[]>([])
+  const { skeleton: showingSkeleton, reveal: revealing } = useChatSkeleton(firstScreenPending)
   const list = useRef<HTMLDivElement>(null)
   // Programmatic reveals must measure/scroll the final layout, even while the user normally animates it.
   const immediateLayoutTimer = useRef<number | undefined>(undefined)
@@ -940,18 +959,41 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   // The hold follows core, so a reconnect keeps what is loaded until the new watch answers.
   useEffect(() => holdChat(id), [id])
 
-  // Adding a project also records where earlier stages ran.
+  // Once the first screen has opened, a later stage refresh (a project added, a reconnect) cannot
+  // put the content back behind the skeleton.
   useEffect(() => {
-    if (!rpc) return
+    if (!firstScreenPending && (hasPage || atOnce || snapshotPainted)) setFirstScreenOpened(true)
+  }, [firstScreenPending, hasPage, atOnce, snapshotPainted])
+
+  // Adding a project also records where earlier stages ran. The first screen waits for stages so
+  // dividers and delegation cards arrive with the history rather than reflowing it; a failed read
+  // settles that wait as well, and a late answer still paints when it arrives.
+  useEffect(() => {
     let current = true
+    if (!rpc) {
+      setStagesSettled(true)
+      return
+    }
+    setStagesSettled(false)
+    const timer = window.setTimeout(() => {
+      if (current) setStagesSettled(true)
+    }, STAGES_WAIT_MS)
     rpc.call('conversations.stages', { id }).then(
       (nextStages) => {
-        if (current) setStages(nextStages)
+        if (!current) return
+        window.clearTimeout(timer)
+        setStages(nextStages)
+        setStagesSettled(true)
       },
-      () => {}
+      () => {
+        if (!current) return
+        window.clearTimeout(timer)
+        setStagesSettled(true)
+      }
     )
     return () => {
       current = false
+      window.clearTimeout(timer)
     }
   }, [rpc, id, conversation.sessionId, conversation.workspacePath])
 
@@ -1419,6 +1461,17 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       >
         {showingSkeleton ? <ChatSkeleton /> : (
           <>
+            {watchFailed && (hasPage ? (
+              <div className="chat-notice chat-notice-actionable" data-level="warning" role="status">
+                <span>{t('ConversationChat.chatHistoryRefreshFailed')}</span>
+                <button type="button" className="chat-notice-action" disabled={!rpc} onClick={() => retryChatWatch(id)}>{t('Common.retry')}</button>
+              </div>
+            ) : (
+              <div className="chat-notice chat-initial-error" data-level="error" role="alert">
+                <span>{t('ConversationChat.chatHistoryLoadFailed')}</span>
+                <button type="button" className="button ghost" disabled={!rpc} onClick={() => retryChatWatch(id)}>{t('Common.retry')}</button>
+              </div>
+            ))}
             {page?.before && <OlderHistoryControl state={olderLoad} onLoad={() => void loadEarlier()} />}
             {blockWindow.enabled || forceBlock !== null ? (
               <div className="chat-blocks">
