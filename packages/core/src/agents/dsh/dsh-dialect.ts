@@ -13,6 +13,9 @@ export const dshDialect: AcpDialect = {
   modes: Object.fromEntries(DSH_MODES.map((mode) => [mode, mode])),
   initializeError: (result) => Runtime.safeParse(result).success ? null : 'DeepSeek Harness 的 Curia 运行时版本不兼容，请重新安装运行时插件',
   models: { method: '_antumi/models', parse: (result) => Models.safeParse(result).data?.models ?? null },
+  // The runtime titles a new session with the model its first turn runs on; it needs the user's own
+  // text, not the start note Curia prepends on the wire.
+  userPromptMeta: (text) => ({ antumiUserPrompt: text }),
   toolName: (_input, name) => name && BUILTINS.has(name) ? null : name?.startsWith('mcp__antumi__') ? `antumi.${name.slice('mcp__antumi__'.length)}` : name ?? null,
   // DSH guards a session with a kernel write lease. When DSH Desktop (or another Curia stage) already
   // holds it, session/resume rejects with SessionAlreadyOwnedError. That session cannot be continued

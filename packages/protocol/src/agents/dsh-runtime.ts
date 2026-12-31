@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const DSH_RUNTIME_VERSION = 2
+export const DSH_RUNTIME_VERSION = 3
 export const DSH_MODES = ['ask', 'acceptEdits', 'plan', 'readOnly', 'bypass'] as const
 export const DshMode = z.enum(DSH_MODES)
 export type DshMode = z.infer<typeof DshMode>

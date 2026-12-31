@@ -72,6 +72,8 @@ export interface AcpDialect {
   readonly inputIncludesCache?: boolean
   // Extensions Curia asks for in initialize (clientCapabilities._meta).
   readonly clientMeta?: Record<string, unknown>
+  // Extra prompt metadata for the agent's own title job: the raw user text without Curia's start note.
+  userPromptMeta?(text: string): Record<string, unknown> | undefined
   // A runtime extension that must be present before a session is opened.
   initializeError?(result: unknown): string | null
   startNote?(options: ChatStageOptions): string | null

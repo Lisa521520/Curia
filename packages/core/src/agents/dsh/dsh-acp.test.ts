@@ -34,6 +34,19 @@ function start(options: Partial<ChatStageOptions> = {}) {
 }
 
 describe('DeepSeek Harness ACP', () => {
+  it('passes the raw user text for the first turn title and leaves later turns alone', () => {
+    const meta = (frame: unknown) => (Request.parse(frame).params as { _meta?: unknown } | undefined)?._meta
+    const { driver, apply, receive } = start()
+    const first = driver.send('海水为什么会随深度变冷？')
+    expect(meta(first.wire)).toEqual({ antumiUserPrompt: '海水为什么会随深度变冷？' })
+    apply({ dir: 'out', at: 20, frame: first.logged })
+    receive({ id: 'dsh-prompt-1', result: { stopReason: 'end_turn' } })
+    expect(meta(driver.send('再解释一下温跃层').wire)).toBeUndefined()
+
+    const resumed = start({ resume: 'persisted' })
+    expect(meta(resumed.driver.send('继续').wire)).toBeUndefined()
+  })
+
   it('reports the title DSH generated for the chat model to the conversation', () => {
     const titles: string[] = []
     const { receive } = start({ onTitle: (title) => titles.push(title) })

@@ -8,9 +8,9 @@ Principal changes include the Windows-oriented desktop distribution, Curia ident
 
 本清单记录从固定上游到当前 Curia 源码工作树的修改，是逐文件归属索引，不替代任何原文件的许可或第三方归属。每次发布前根据最终源码差异重新核对；文件路径均为仓库相对路径。
 
-Current index: 972 modified, 505 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
+Current index: 971 modified, 505 added, 220 removed. Labels are from Git comparison against the fixed upstream snapshot.
 
-## Modified for Curia — M (972)
+## Modified for Curia — M (971)
 
 ```text
 M .github/ISSUE_TEMPLATE/bug_report.yml
@@ -845,7 +845,6 @@ M packages/desktop/src/shared/keyboard-shortcuts.ts
 M packages/desktop/src/shared/messages.ts
 M packages/desktop/src/shared/panel-window.ts
 M packages/desktop/tsconfig.web.json
-M packages/dsh-runtime/cordis.patch.yml
 M packages/dsh-runtime/src/filesystem.ts
 M packages/dsh-runtime/src/index.ts
 M packages/dsh-runtime/src/policy.test.ts

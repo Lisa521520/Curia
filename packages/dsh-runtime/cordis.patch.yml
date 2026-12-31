@@ -1,18 +1,5 @@
-# DSH titles its sessions with the exact model route the conversation runs on. Keep the first-prompt
-# provider enabled and give titles the room Curia's own titles had; the runtime forwards an accepted
-# generated title to Curia as an ACP session_info_update.
-- id: session-title
-  config:
-    fallbackMaxWords: 20
-    fallbackMaxBytes: 120
-    maxTitleBytes: 120
 - id: session-title-llm
-  config:
-    targetWords: 8
-    targetCjkCharacters: 18
-    maxInputBytes: 16000
-    maxOutputTokens: 4096
-    timeoutMs: 60000
+  disabled: true
 - id: hmr
   disabled: true
 - id: fs-sandbox

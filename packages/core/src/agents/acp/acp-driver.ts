@@ -424,10 +424,14 @@ export class AcpDriver implements ChatDriver {
     // goes as it is, the note waiting for the next message that is none.
     const start = !this.dialect.noteAtLaunch && !this.noted && !this.command(text, literal) ? [startNote({ instructions: this.options.instructions, knowledgeBase: this.options.knowledgeBase, todos: Boolean(this.options.mcp) && this.options.todos !== false }), this.dialect.startNote?.(this.options)].filter(Boolean).join('\n\n') : null
     const note = `${start ? `${start}\n\n` : ''}${this.planNote(text, literal)}`
+    // A new session's own title job gets the user's text alone; later prompts and resumed sessions
+    // keep their existing title.
+    const title = !this.options.resume && this.turns === 0 ? this.dialect.userPromptMeta?.(text) : undefined
+    const metadata = { ...(literal ? { [ACP_LITERAL_PROMPT]: true } : {}), ...(title ?? {}) }
     const wire = rpc(this.id(`prompt-${this.turns + 1}`), 'session/prompt', {
       ...base,
       prompt: [{ type: 'text', text: `${note}${text}` }, ...images.map((image) => ({ type: 'image', mimeType: image.mime, data: Buffer.from(image.read()).toString('base64') }))],
-      ...(literal ? { _meta: { [ACP_LITERAL_PROMPT]: true } } : {})
+      ...(Object.keys(metadata).length ? { _meta: metadata } : {})
     })
     this.assertWireSize(wire)
     return { wire, logged }

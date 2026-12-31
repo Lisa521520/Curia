@@ -51,7 +51,7 @@ async function check(label, args, route) {
   const deadline = setTimeout(() => child.kill(), 30_000)
   try {
     const init = await ask('initialize', { protocolVersion: 1, clientCapabilities: {} })
-    assert.equal(init._meta?.antumiDshRuntime, 2, label)
+    assert.equal(init._meta?.antumiDshRuntime, 3, label)
     const catalog = await ask('_antumi/models', {})
     const values = catalog.models.map((model) => model.value)
     assert(values.includes(route ? JSON.stringify(['antumi-fixture', routedModel]) : nativeValue), `${label}: expected model missing from the catalog`)

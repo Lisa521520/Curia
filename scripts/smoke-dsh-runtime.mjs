@@ -78,7 +78,7 @@ const server = createServer(async (req, res) => {
   bodies.push(body)
   // DSH's own first-prompt title provider asks the same model route for a title. Answer that
   // auxiliary request apart from the scripted main-turn actions and record which model it used.
-  const titleRequest = /Create a concise title for an AI coding-assistant session|Generate the session title from this JSON array/.test(body)
+  const titleRequest = /Create a concise title for an AI coding-assistant session|Generate the session title from this JSON array|请将以下第一轮对话概括成一个便于查找的会话标题/.test(body)
   if (titleRequest) titleBodies.push({ model: request.model, body })
   else chatModels.push(request.model)
   const action = titleRequest ? { text: 'Smoke Thread Title' } : actions.shift() ?? { text: 'done' }
@@ -155,7 +155,7 @@ function start(lock = false) {
 const absent = async (file) => assert.equal(await access(file).then(() => true, () => false), false)
 async function opened(client, resume) {
   const init = await client.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: {}, terminal: false } })
-  assert.equal(init._meta.antumiDshRuntime, 2)
+  assert.equal(init._meta.antumiDshRuntime, 3)
   assert.equal(init._meta.steering?.supported, true)
   const session = await client.request(resume ? 'session/resume' : 'session/new', { cwd: main, mcpServers: ['antumi', 'probe'].map((name) => ({ name, command: process.execPath, args: [mcp], env: [] })), ...(resume ? { sessionId: resume } : {}) })
   return session.sessionId ?? resume
@@ -172,7 +172,7 @@ async function titled(client) {
 async function prompt(client, sessionId, prescribed) {
   actions = [...prescribed, { text: 'done' }]
   client.updates.length = 0
-  const result = await client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: 'Run this isolated smoke test.' }] })
+  const result = await client.request('session/prompt', { sessionId, prompt: [{ type: 'text', text: 'Run this isolated smoke test.' }], _meta: { antumiUserPrompt: 'Run this isolated smoke test.' } })
   assert.equal(result.stopReason, 'end_turn')
   return result
 }

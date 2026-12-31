@@ -1,7 +1,7 @@
 {
   "name": "@antumi/desktop",
   "productName": "Curia",
-  "version": "0.22.3-lite.226",
+  "version": "0.22.3-lite.227",
   "private": true,
   "description": "Curia desktop client",
   "repository": {
