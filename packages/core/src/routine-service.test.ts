@@ -414,6 +414,55 @@ describe('RoutineService', () => {
     expect(() => routines.update(routine.id, { title: 'x' })).toThrow(Rejection)
   })
 
+  it('keeps an overdue next run when an update repeats enabled or edits only the title or prompt, and makes it up once', async () => {
+    const { routine, dueAt } = dailySoon()
+    expect(routines.update(routine.id, { enabled: true }).nextRunAt).toBe(dueAt)
+    clock = dueAt + 2 * HOUR
+    const echoed = routines.update(routine.id, { enabled: true })
+    expect(echoed).toMatchObject({ enabled: true, nextRunAt: dueAt, title: '日报' })
+    const renamed = routines.update(routine.id, { enabled: true, title: '改名的日报' })
+    expect(renamed).toMatchObject({ enabled: true, title: '改名的日报', nextRunAt: dueAt })
+    const prompted = routines.update(routine.id, { target: { ...routine.target, text: '写明天的日报' } })
+    expect(prompted).toMatchObject({ nextRunAt: dueAt, target: expect.objectContaining({ text: '写明天的日报' }) })
+    expect(runs(routine.id)).toEqual([])
+
+    await tick()
+    const [run] = runs(routine.id)
+    expect(run).toMatchObject({ status: 'started', dueAt })
+    expect(routines.get(routine.id)).toMatchObject({ nextRunAt: dueAt + DAY, lastRun: expect.objectContaining({ id: run!.id }) })
+    await tick()
+    expect(runs(routine.id)).toHaveLength(1)
+  })
+
+  it('keeps an overdue next run through an unchanged full update and reschedules only when the schedule changes', () => {
+    const { routine, dueAt } = dailySoon()
+    clock = dueAt + 2 * HOUR
+    const full = routines.update(routine.id, { enabled: routine.enabled, title: routine.title, schedule: routine.schedule, target: routine.target })
+    expect(full.nextRunAt).toBe(dueAt)
+
+    const changed = routines.update(routine.id, { enabled: true, schedule: { kind: 'hourly', every: 1 } })
+    expect(changed.nextRunAt).toBe(nextOccurrence({ kind: 'hourly', every: 1 }, clock))
+  })
+
+  it('starts a newly enabled routine from now, clears it when paused, and leaves a manual one without a next run', () => {
+    const { routine } = dailySoon()
+    clock += 2 * HOUR
+    const paused = routines.update(routine.id, { enabled: false })
+    expect(paused).toMatchObject({ enabled: false, nextRunAt: null })
+    const edited = routines.update(routine.id, { enabled: false, title: '暂停中' })
+    expect(edited).toMatchObject({ enabled: false, nextRunAt: null, title: '暂停中' })
+    clock += HOUR
+    const resumed = routines.update(routine.id, { enabled: true })
+    expect(resumed.enabled).toBe(true)
+    expect(resumed.nextRunAt).toBe(nextOccurrence(routine.schedule, clock))
+
+    const manual = routines.create({ title: '手工', schedule: { kind: 'manual' }, target: { kind: 'new', agent: 'claude', projectPaths: [], text: '手动跑' } })
+    clock += HOUR
+    expect(routines.update(manual.id, { enabled: true, title: '手工改' }).nextRunAt).toBeNull()
+    expect(routines.update(manual.id, { enabled: false }).nextRunAt).toBeNull()
+    expect(routines.update(manual.id, { enabled: true }).nextRunAt).toBeNull()
+  })
+
   it('starts a run by hand at once, and refuses a routine with nothing to say or no time', async () => {
     const { routine } = dailySoon()
     const run = await routines.runNow(routine.id)

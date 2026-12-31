@@ -1,6 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { isDeepStrictEqual } from 'node:util'
 import {
   AGENT_KINDS,
   agentDescriptor,
@@ -93,13 +94,17 @@ export class RoutineService {
     return this.found(id)
   }
 
-  // A changed schedule starts over from now; pausing drops the runs still waiting.
+  // A changed schedule starts over from now; pausing drops the runs still waiting. Echoing the
+  // enabled flag in a full update must leave an overdue next run for the pass to make up for.
   update(id: string, patch: Partial<RoutineFields>): Routine {
     const current = this.found(id)
     const { title, schedule, target } = this.check({ title: current.title, schedule: current.schedule, target: current.target, ...patch })
     const enabled = patch.enabled ?? current.enabled
     const values: Record<string, SQLInputValue> = { title, schedule: JSON.stringify(schedule), target: JSON.stringify(target), enabled: Number(enabled) }
-    if (patch.schedule !== undefined || patch.enabled !== undefined) values.next_run_at = enabled ? nextOccurrence(schedule, this.now()) : null
+    const enabledChanged = enabled !== current.enabled
+    const scheduleChanged = !isDeepStrictEqual(current.schedule, schedule)
+    const nextRunMissing = current.nextRunAt === null || !Number.isFinite(current.nextRunAt)
+    if (enabledChanged || scheduleChanged || (enabled && nextRunMissing)) values.next_run_at = enabled ? nextOccurrence(schedule, this.now()) : null
     this.write(id, values)
     if (current.enabled && !enabled) this.deps.schedules.cancelRoutineRuns(id, 'routine-paused')
     this.announce()
