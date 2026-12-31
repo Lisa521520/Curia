@@ -2,7 +2,7 @@
 import './files-panel.css'
 import { localized, t, tr } from '../i18n'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import type { FileRead, ResolvedFile } from '@antumi/protocol'
+import type { FileRead, ResolvedFile, RpcParams } from '@antumi/protocol'
 import { useCore } from '../core-store'
 import { canOpenWith } from '../desktop-bridge'
 import { isImagePath, isMarkdownPath, isDocumentPath, isTableTextPath, parentFolder } from '../file-links'
@@ -11,6 +11,7 @@ import { closedFile, dropFileDraft, EMPTY_FILE_TABS, expandedFolders, fileScopeK
 import { DEFAULT_FILE_TREE_WIDTH, MAX_FILE_TREE_WIDTH, MIN_FILE_TREE_WIDTH, setPreference, usePreferences } from '../preferences'
 import { isShortcut, useShortcutLabel } from '../keyboard-shortcuts'
 import { promoteOpenedFile, recordOpenedFile } from '../recent-files'
+import { humanizeRpcError } from '../labels'
 import { FileSource, type FileDisk, type FileSourceHandle } from './FileSource'
 import { FileImage } from './FileImage'
 import { FileTree } from './FileTree'
@@ -26,7 +27,9 @@ import { MarkdownThemePicker } from './MarkdownThemePicker'
 
 const DocumentPreview = lazy(() => import('./DocumentPreview').then(({ DocumentPreview }) => ({ default: DocumentPreview })))
 
-const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], string> = localized(() => ({
+type FileUnavailableReason = Extract<FileRead, { kind: 'unavailable' }>['reason']
+
+const REASON: Record<FileUnavailableReason, string> = localized(() => ({
   'not-found': t('FileEditor.fileDoesNotExistItMayHaveBeen'),
   'is-directory': t('FileEditor.thisIsADirectoryAndCannotBeOpened'),
   binary: t('FileEditor.thisFileIsNotUtf8TextAnd'),
@@ -34,29 +37,105 @@ const REASON: Record<Extract<FileRead, { kind: 'unavailable' }>['reason'], strin
   unreadable: t('FileEditor.cannotReadFileCheckAccessPermissions')
 }))
 
-function FileContent({ scope, tab, wrap, writable, source, refresh, preview }: {
-  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean
+// The latest read attempt; content that already arrived stays shown while a reload runs or fails.
+export type FileReadAttempt =
+  | { status: 'loading' }
+  | { status: 'done' }
+  | { status: 'failed'; message: string }
+
+type FileReadNotice = { kind: 'disconnected' } | { kind: 'failed'; message: string }
+
+export type FileReadView =
+  | { kind: 'loading' }
+  | { kind: 'disconnected' }
+  | { kind: 'failed'; message: string }
+  | { kind: 'source'; notice: FileReadNotice | null }
+  | { kind: 'image'; notice: FileReadNotice | null }
+  | { kind: 'unavailable'; reason: FileUnavailableReason; notice: FileReadNotice | null }
+
+export type FileReadOutcome = { kind: 'read'; read: FileRead } | { kind: 'failed'; message: string }
+
+// A rejected files.read carries the reason it failed; only a reply that actually says `unreadable`
+// is reported as a permission problem.
+export function fileReadFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.trim() ? humanizeRpcError(message) : ''
+}
+
+// Starts one read. Cancelling makes its answer inert: a retry or reconnect starts the next attempt
+// and cancels the previous one, so a late reply cannot overwrite what the newer attempt showed.
+export function requestFileRead(
+  rpc: { call(method: 'files.read', params: RpcParams<'files.read'>): Promise<FileRead> },
+  scope: FileScope,
+  path: string,
+  settle: (outcome: FileReadOutcome) => void
+): () => void {
+  let live = true
+  void rpc.call('files.read', { ...fileScopeParams(scope), path }).then(
+    (read) => { if (live) settle({ kind: 'read', read }) },
+    (error: unknown) => { if (live) settle({ kind: 'failed', message: fileReadFailureMessage(error) }) }
+  )
+  return () => { live = false }
+}
+
+// What the editor area shows: the latest attempt decides loading/failure, but loaded content is
+// never cleared by a disconnect or a failed reload — it stays with a notice and a retry instead.
+export function fileReadView({ connected, attempt, result, preview, path }: {
+  connected: boolean; attempt: FileReadAttempt; result: FileRead | null; preview: boolean; path: string
+}): FileReadView {
+  const notice: FileReadNotice | null = !connected
+    ? { kind: 'disconnected' }
+    : attempt.status === 'failed' ? { kind: 'failed', message: attempt.message } : null
+  if (result?.kind === 'text') return { kind: 'source', notice }
+  if (result?.kind === 'unavailable') return preview && /\.svg$/i.test(path)
+    ? { kind: 'image', notice }
+    : { kind: 'unavailable', reason: result.reason, notice }
+  if (!connected) return { kind: 'disconnected' }
+  if (attempt.status === 'failed') return { kind: 'failed', message: attempt.message }
+  return { kind: 'loading' }
+}
+
+// A rejected read's own reason, under a readable "cannot read" line; it never turns into the
+// permission wording reserved for core's `unreadable` reply.
+export function fileReadFailureText(message: string): string {
+  return `${t('FileTree.cannotRead')}${message ? ` (${message})` : ''}`
+}
+
+function FileContent({ scope, tab, wrap, writable, source, refresh, preview, onRetry }: {
+  scope: FileScope; tab: FileTab; wrap: boolean; writable: boolean; source: RefObject<FileSourceHandle | null>; refresh: string; preview: boolean; onRetry(): void
 }) {
   const rpc = useCore((state) => state.rpc)
   const [result, setResult] = useState<FileRead | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState<FileReadAttempt>({ status: 'loading' })
   const path = tab.file.path
   useEffect(() => {
+    setAttempt((current) => current.status === 'loading' ? current : { status: 'loading' })
     if (!rpc) return
-    let current = true
-    setLoading(true)
-    void rpc.call('files.read', { ...fileScopeParams(scope), path }).catch(() => ({ kind: 'unavailable', reason: 'unreadable' } as const)).then((read) => {
-      if (current) { setResult(read); setLoading(false) }
+    return requestFileRead(rpc, scope, path, (outcome) => {
+      if (outcome.kind === 'read') { setResult(outcome.read); setAttempt({ status: 'done' }) }
+      else setAttempt({ status: 'failed', message: outcome.message })
     })
-    return () => { current = false }
   }, [rpc, fileScopeKey(scope), path, refresh])
+  const view = fileReadView({ connected: rpc !== null, attempt, result, preview, path })
   const disk = useMemo<FileDisk | null>(() => result?.kind === 'text' ? { text: result.text, mtimeMs: result.mtimeMs ?? null } : null, [result])
-  return <div className="file-editor-content" data-file-path={path} aria-busy={loading}>
-    {disk
+  const retry = <button type="button" className="link-button" onClick={onRetry}>{t('Common.retry')}</button>
+  const notice = view.kind === 'source' || view.kind === 'image' || view.kind === 'unavailable' ? view.notice : null
+  return <div className="file-editor-content" data-file-path={path} aria-busy={view.kind === 'loading'}>
+    {notice && <div className="file-notice" role={notice.kind === 'failed' ? 'alert' : 'status'}>
+      <span>{notice.kind === 'disconnected' ? t('PortsPanel.notConnected') : fileReadFailureText(notice.message)}</span>
+      {retry}
+    </div>}
+    {view.kind === 'source' && disk
       ? <FileSource ref={source} scope={scope} tab={tab} disk={disk} wrap={wrap} writable={writable} preview={preview} />
-      : result?.kind === 'unavailable' && preview && /\.svg$/i.test(path)
+      : view.kind === 'image'
         ? <FileImage path={path} version={refresh} />
-        : <p className="inspector-empty muted" role="status">{result?.kind === 'unavailable' ? REASON[result.reason] : t('FileEditor.readingFile')}</p>}
+        : view.kind === 'unavailable'
+          ? <p className="inspector-empty muted" role="status">{REASON[view.reason]}</p>
+          : view.kind === 'failed'
+            ? <p className="inspector-empty muted" role="alert">{fileReadFailureText(view.message)} {retry}</p>
+            : view.kind === 'disconnected'
+              ? <p className="inspector-empty muted" role="status">{t('PortsPanel.notConnected')} {retry}</p>
+              : <p className="inspector-empty muted" role="status">{t('FileEditor.readingFile')}</p>}
   </div>
 }
 
@@ -271,7 +350,7 @@ export function FileEditor({ scope, updatedAt, editor }: { scope: FileScope; upd
           {image && !svg ? <FileImage key={active.file.path} path={active.file.path} version={refresh} />
             : document && (!tableText || (preview && !active.dirty))
               ? <Suspense fallback={<p className="inspector-empty muted" role="status">{t('DocumentPreview.loading')}</p>}><DocumentPreview key={active.file.path} path={active.file.path} refresh={refresh} /></Suspense>
-              : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} />}
+              : <FileContent key={active.file.path} scope={scope} tab={active} wrap={state.wrap} writable={writable} source={source} refresh={refresh} preview={preview} onRetry={() => setRefreshCount((count) => count + 1)} />}
         </> : <p className="inspector-empty muted">{tree ? t('FileEditor.selectAFileOnTheLeft') : t('FileEditor.openTheFileTreeToSelectAFile')}</p>}
       </div>
     </div>

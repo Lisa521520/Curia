@@ -19,6 +19,7 @@ vi.mock('zustand', async (original) => {
 const { gitPanelBody, gitPanelFailure, GitPanel } = await import('./GitPanel')
 const { useCore } = await import('../core-store')
 const { usePreferences } = await import('../preferences')
+const { t } = await import('../i18n')
 
 it('does not suggest filing a product issue for a non-Git directory', () => {
   expect(gitPanelFailure(new RpcError('这个目录不是 Git 工作区。', -32000, 'repo-not-git'))).toEqual({
@@ -34,6 +35,7 @@ const project: GitProject = {
 }
 
 type PanelState = {
+  connected: boolean
   supported: boolean
   selected: string
   project: GitProject | null
@@ -43,6 +45,7 @@ type PanelState = {
 }
 
 const opening: PanelState = {
+  connected: true,
   supported: true,
   selected: '',
   project: null,
@@ -75,11 +78,15 @@ describe('what the Git panel shows while it finds a project', () => {
     expect(body({ selected: '/repo', error: { message: 'not git', reportable: false } }))
       .toEqual({ kind: 'failed', failure: { message: 'not git', reportable: false } })
     expect(body({ supported: false })).toEqual({ kind: 'unsupported' })
+    // A lost core is reconnecting, not too old to support Git; only a connected core without the
+    // feature says the panel is unsupported.
+    expect(body({ connected: false, supported: false })).toEqual({ kind: 'connecting' })
+    expect(body({ connected: false, supported: true })).toEqual({ kind: 'connecting' })
   })
 })
 
 describe('the first render of the Git panel', () => {
-  const rpc = (): RpcConnection => ({ ...createRpcClient(() => {}), features: ['git-projects'], close() {}, closed: new Promise(() => {}) })
+  const rpc = (features: string[] = ['git-projects']): RpcConnection => ({ ...createRpcClient(() => {}), features, close() {}, closed: new Promise(() => {}) })
   const render = () => renderToStaticMarkup(createElement(GitPanel))
 
   it('shows the loading line, not the empty state, before any project is known', () => {
@@ -98,5 +105,24 @@ describe('the first render of the Git panel', () => {
     const html = render()
     expect(html).toContain('正在读取项目…')
     expect(html).not.toContain('管理项目的分支与历史')
+  })
+
+  it('says it is connecting while the core is away, never that Git is unsupported', () => {
+    useCore.setState(useCore.getInitialState(), true)
+    useCore.setState({ rpc: null, connection: 'connecting' })
+    usePreferences.setState({ gitLastProject: '/repo' })
+    const html = render()
+    expect(html).toContain(t('SettingsPage.connecting'))
+    expect(html).toContain('role="status"')
+    expect(html).not.toContain(t('GitPage.unsupported'))
+  })
+
+  it('still says unsupported once connected to a core without Git projects', () => {
+    useCore.setState(useCore.getInitialState(), true)
+    useCore.setState({ rpc: rpc([]), connection: 'connected' })
+    usePreferences.setState({ gitLastProject: '' })
+    const html = render()
+    expect(html).toContain(t('GitPage.unsupported'))
+    expect(html).not.toContain(t('SettingsPage.connecting'))
   })
 })

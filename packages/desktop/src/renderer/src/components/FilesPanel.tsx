@@ -3,7 +3,7 @@ import { t } from '../i18n'
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { RpcConnection } from '@antumi/protocol'
 import { openSearch, setFilesMaximized, showFilesPanel, toggleFilesPanel, useCore, useFilesContextScope, useFilesScope } from '../core-store'
-import { fileScopeKey, type FileScope } from '../file-tabs'
+import { fileScopeKey, useFileTabs, type FileScope } from '../file-tabs'
 import { humanizeRpcError } from '../labels'
 import { usePanelShortcut } from '../panel-shortcuts'
 import { useProjectHeads } from './BranchStatus'
@@ -51,8 +51,12 @@ export function filesPanelBody(state: {
   projectFiles: boolean
   recent: RecentProjects
   options: number
+  // The open tabs the editor can still show while core is away (loaded text and unsaved edits).
+  openFiles: number
 }): FilesPanelBody {
-  if (state.readable) return { kind: 'editor' }
+  // A disconnected panel keeps the editor only for files it is already showing; with nothing to
+  // keep it says it is reconnecting instead of rendering an empty editor.
+  if (state.connected ? state.readable : state.openFiles > 0) return { kind: 'editor' }
   if (!state.connected) return { kind: 'connecting' }
   if (state.hasScope) return { kind: 'unsupported' }
   if (!state.projectFiles) return { kind: 'empty' }
@@ -126,7 +130,9 @@ export function FilesPanel({ windowed = false }: { windowed?: boolean }) {
   const value = following && contextScope?.roots.length ? FOLLOW : scope?.roots.length === 1 && !scope.conversationId ? scope.roots[0] ?? null : null
   // A scope without a conversation reads through its folders, which an older core cannot.
   const readable = Boolean(editorScope && (editorScope.conversationId || projectFiles))
-  const body = filesPanelBody({ readable, hasScope: Boolean(scope), connected, projectFiles, recent, options: options.length })
+  const tabsKey = editorScope ? fileScopeKey(editorScope) : ''
+  const openFiles = useFileTabs((state) => (tabsKey ? state[tabsKey]?.tabs.length ?? 0 : 0))
+  const body = filesPanelBody({ readable, hasScope: Boolean(scope), connected, projectFiles, recent, options: options.length, openFiles })
 
   return (
     <aside className="side-panel files-panel" aria-label={t('FilesPanel.files')} data-maximized={maximized || undefined}>

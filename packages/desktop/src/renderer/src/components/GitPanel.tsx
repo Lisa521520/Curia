@@ -29,6 +29,7 @@ export function gitPanelFailure(failure: unknown): { message: string; reportable
 // or a project whose workspace is gone. A recent list that has not answered, or failed, is not an
 // account of no projects.
 export type GitPanelBody =
+  | { kind: 'connecting' }
   | { kind: 'unsupported' }
   | { kind: 'loading' }
   | { kind: 'empty' }
@@ -37,6 +38,7 @@ export type GitPanelBody =
   | { kind: 'workspace-gone' }
 
 export function gitPanelBody(state: {
+  connected: boolean
   supported: boolean
   selected: string
   project: GitProject | null
@@ -44,6 +46,9 @@ export function gitPanelBody(state: {
   error: { message: string; reportable: boolean } | null
   recent: { loaded: boolean; error: { message: string; reportable: boolean } | null }
 }): GitPanelBody {
+  // Losing the connection clears rpc, so its features are unknown, not missing: a reconnecting core
+  // is not an old one that cannot show Git.
+  if (!state.connected) return { kind: 'connecting' }
   if (!state.supported) return { kind: 'unsupported' }
   if (!state.selected) {
     if (state.recent.error) return { kind: 'failed', failure: state.recent.error }
@@ -60,6 +65,7 @@ const opened = new Map<string, GitProject>()
 
 export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const rpc = useCore((s) => s.rpc)
+  const connected = useCore((s) => s.connection === 'connected' && s.rpc !== null)
   const location = useCore((s) => s.gitLocation)
   const maximized = useCore((s) => s.gitMaximized)
   const revision = useCore((s) => s.gitRevision)
@@ -126,7 +132,7 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const active = current && !current.missing ? current.path : undefined
   const owner = current?.taskId ? tasks[current.taskId] : undefined
   const chat = current?.conversationIds.map((id) => conversations[id]).find(Boolean)
-  const body = gitPanelBody({ supported: rpc?.features.includes('git-projects') ?? false, selected, project, active, error, recent: { loaded: recentLoaded, error: recentError } })
+  const body = gitPanelBody({ connected, supported: rpc?.features.includes('git-projects') ?? false, selected, project, active, error, recent: { loaded: recentLoaded, error: recentError } })
   const failure = body.kind === 'failed' ? body.failure : null
   return <aside className="side-panel git-panel" aria-label="Git" data-maximized={maximized || undefined}>
     <header className="terminal-panel-header git-panel-header">
@@ -162,7 +168,8 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
     </div>
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}
     {failure && <p className="git-message" role="alert">{failure.message}{failure.reportable && <SupportActions error={failure.message} />} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
-    {body.kind === 'unsupported' ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
+    {body.kind === 'connecting' ? <p className="git-message muted" role="status">{t('SettingsPage.connecting')}</p>
+      : body.kind === 'unsupported' ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
       : body.kind === 'empty' ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
         : body.kind === 'loading' ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>
           : body.kind === 'repository' && <div className="git-manager"><GitRepository key={body.project} target={{ kind: 'project', project: body.project }} refresh={retry} /></div>}

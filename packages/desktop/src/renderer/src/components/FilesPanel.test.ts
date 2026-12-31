@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
 import { Conversation, createRpcClient, type RpcConnection } from '@antumi/protocol'
+import { EMPTY_FILE_TABS, fileScopeKey, openedFile, useFileTabs } from '../file-tabs'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -32,13 +33,15 @@ const home: FilesPanelState = {
   connected: true,
   projectFiles: true,
   recent: { status: 'loading' },
-  options: 0
+  options: 0,
+  openFiles: 0
 }
 const body = (patch: Partial<FilesPanelState> = {}) => filesPanelBody({ ...home, ...patch })
 
 beforeEach(() => {
   setLocale('zh-CN')
   useCore.setState(useCore.getInitialState(), true)
+  useFileTabs.setState({}, true)
 })
 
 describe('what the files panel shows while recent projects load', () => {
@@ -66,6 +69,15 @@ describe('what the files panel shows while recent projects load', () => {
     expect(body({ hasScope: true })).toEqual({ kind: 'unsupported' })
     expect(body({ hasScope: true, connected: false })).toEqual({ kind: 'connecting' })
     expect(body({ projectFiles: false })).toEqual({ kind: 'empty' })
+  })
+
+  it('keeps the editor for already open files while core is away, and reconnects otherwise', () => {
+    expect(body({ readable: true, connected: false })).toEqual({ kind: 'connecting' })
+    expect(body({ readable: true, connected: false, openFiles: 1 })).toEqual({ kind: 'editor' })
+    // A folder-picked scope is no longer readable without project-files, but its loaded file stays.
+    expect(body({ readable: false, hasScope: true, connected: false, openFiles: 1 })).toEqual({ kind: 'editor' })
+    // A connected core still shows the unsupported message instead of a stale editor.
+    expect(body({ readable: false, hasScope: true, connected: true, openFiles: 2 })).toEqual({ kind: 'unsupported' })
   })
 })
 
@@ -103,6 +115,20 @@ describe('files panel notices', () => {
 })
 
 describe('the first render of the files panel', () => {
+  const conversation = (id: string) => Conversation.parse({
+    id, title: 'Chat', titleLocked: false, agent: 'claude',
+    workspacePath: '/repo', projectPaths: ['/repo'], managedWorkspace: false, sessionId: null, createdAt: 0, updatedAt: 0
+  })
+  const openConversation = (id: string) => {
+    const chat = conversation(id)
+    useCore.setState({ conversations: { [id]: chat }, selectedConversationId: id, section: 'conversations' })
+    return chat
+  }
+  const openFile = (conversationId: string, path: string) => {
+    const scope = { conversationId, roots: ['/repo'] }
+    useFileTabs.setState({ [fileScopeKey(scope)]: openedFile(EMPTY_FILE_TABS, { path, root: '/repo', relative: path.slice('/repo/'.length), kind: 'file' }, null) })
+  }
+
   it('shows the loading line, not the empty invitation, before recent projects answer', () => {
     useCore.setState({ rpc: rpc(['project-files']), connection: 'connected' })
     const html = render()
@@ -141,6 +167,30 @@ describe('the first render of the files panel', () => {
     const html = render()
     expect(html).not.toContain(t('GitInspector.loadingProject'))
     expect(html).not.toContain(t('FilesPanel.openAConversationWithAProject'))
+    expect(html).not.toContain('aria-busy="true"')
+  })
+
+  it('says it is reconnecting instead of opening an empty editor while core is away', () => {
+    openConversation('22222222-2222-4222-8222-222222222222')
+    useCore.setState({ rpc: null, connection: 'connecting' })
+    const html = render()
+    expect(html).toContain(t('PortsPanel.notConnected'))
+    expect(html).not.toContain('class="file-editor"')
+    expect(html).not.toContain(t('FilesPanel.openAConversationWithAProject'))
+    expect(html).toContain('aria-busy="true"')
+  })
+
+  it('keeps an open file on screen while core is away, saying it is reconnecting rather than loading', () => {
+    const id = '33333333-3333-4333-8333-333333333333'
+    openConversation(id)
+    openFile(id, '/repo/notes.md')
+    useCore.setState({ rpc: null, connection: 'connecting' })
+    const html = render()
+    expect(html).toContain('class="file-editor"')
+    expect(html).toContain(t('PortsPanel.notConnected'))
+    expect(html).toContain(t('Common.retry'))
+    expect(html).not.toContain(t('FileEditor.readingFile'))
+    expect(html).not.toContain(t('FileEditor.cannotReadFileCheckAccessPermissions'))
     expect(html).not.toContain('aria-busy="true"')
   })
 })

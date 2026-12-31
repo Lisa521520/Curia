@@ -3,8 +3,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
+import { createRpcClient, type FileRead, type RpcConnection } from '@antumi/protocol'
 import { EMPTY_FILE_TABS, fileScopeKey, openedFile, useFileTabs } from '../file-tabs'
-import { FileEditor } from './FileEditor'
+import { useCore } from '../core-store'
+import { t } from '../i18n'
+import { FileEditor, fileReadFailureMessage, fileReadFailureText, fileReadView, requestFileRead, type FileReadOutcome, type FileReadView } from './FileEditor'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {} })
@@ -21,12 +24,21 @@ vi.mock('zustand', async (original) => {
 
 const SCOPE = { conversationId: 'chat', roots: ['/work/app'] }
 const KEY = fileScopeKey(SCOPE)
+const FILE = { path: '/work/app/notes.md', root: '/work/app', relative: 'notes.md', kind: 'file' as const }
+const rpc = (features: string[] = []): RpcConnection => ({ ...createRpcClient(() => {}), features, close() {}, closed: new Promise(() => {}) })
 const render = (tree: boolean) => {
   useFileTabs.setState({ [KEY]: { ...EMPTY_FILE_TABS, tree } })
   return renderToStaticMarkup(createElement(FileEditor, { scope: SCOPE, updatedAt: 0, editor: true }))
 }
+const renderOpenFile = () => {
+  useFileTabs.setState({ [KEY]: openedFile(EMPTY_FILE_TABS, FILE, null) })
+  return renderToStaticMarkup(createElement(FileEditor, { scope: SCOPE, updatedAt: 0, editor: true }))
+}
 
-beforeEach(() => useFileTabs.setState({}, true))
+beforeEach(() => {
+  useFileTabs.setState({}, true)
+  useCore.setState(useCore.getInitialState(), true)
+})
 
 describe('file editor', () => {
   it('previews image files directly without offering text search or Markdown modes', () => {
@@ -80,5 +92,109 @@ describe('file editor', () => {
     expect(html).toContain('src/index.ts')
     expect(html).toContain('test/index.ts')
     expect((html.match(/file-editor-tab-close/g) ?? []).length).toBe(2)
+  })
+
+  it('shows a retryable "not connected" state instead of an endless read while core is away', () => {
+    useCore.setState({ rpc: null, connection: 'connecting' })
+    const html = renderOpenFile()
+    expect(html).toContain(t('PortsPanel.notConnected'))
+    expect(html).toContain(t('Common.retry'))
+    expect(html).toContain('aria-busy="false"')
+    expect(html).not.toContain(t('FileEditor.readingFile'))
+    expect(html).not.toContain(t('FileEditor.cannotReadFileCheckAccessPermissions'))
+  })
+
+  it('keeps the reading state while a connected core answers a first read', () => {
+    useCore.setState({ rpc: rpc(['file-editor', 'project-files']), connection: 'connected' })
+    const html = renderOpenFile()
+    expect(html).toContain(t('FileEditor.readingFile'))
+    expect(html).toContain('aria-busy="true"')
+  })
+})
+
+describe('what a file read shows', () => {
+  const text: FileRead = { kind: 'text', text: 'saved text', mtimeMs: 10 }
+  const view = (patch: Partial<Parameters<typeof fileReadView>[0]> = {}): FileReadView => fileReadView({
+    connected: true, attempt: { status: 'loading' }, result: null, preview: false, path: FILE.path, ...patch
+  })
+
+  it('distinguishes a pending read, a disconnected core and a failed read', () => {
+    expect(view()).toEqual({ kind: 'loading' })
+    expect(view({ connected: false })).toEqual({ kind: 'disconnected' })
+    expect(view({ attempt: { status: 'failed', message: 'read timed out' } })).toEqual({ kind: 'failed', message: 'read timed out' })
+  })
+
+  it('never reports a rejected read as an unreadable permission problem', () => {
+    expect(view({ attempt: { status: 'failed', message: 'conversation not found' } })).toEqual({ kind: 'failed', message: 'conversation not found' })
+    expect(fileReadFailureMessage(new Error('conversation not found'))).toContain('conversation not found')
+    expect(fileReadFailureText(fileReadFailureMessage(new Error('conversation not found')))).toBe(`${t('FileTree.cannotRead')} (conversation not found)`)
+    expect(fileReadFailureText(fileReadFailureMessage(new Error('conversation not found')))).not.toContain(t('FileEditor.cannotReadFileCheckAccessPermissions'))
+    expect(fileReadFailureMessage(new Error('ECONNRESET'))).toBe(t('labels.networkFailure'))
+    // Only a reply that really says unreadable is shown as the permission message.
+    expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'unreadable' } })).toEqual({ kind: 'unavailable', reason: 'unreadable', notice: null })
+    expect(view({ attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'not-found' } })).toEqual({ kind: 'unavailable', reason: 'not-found', notice: null })
+  })
+
+  it('keeps loaded text and unsaved drafts visible through a disconnect or a failed reload', () => {
+    expect(view({ connected: false, attempt: { status: 'done' }, result: text })).toEqual({ kind: 'source', notice: { kind: 'disconnected' } })
+    expect(view({ attempt: { status: 'failed', message: 'connection closed' }, result: text })).toEqual({ kind: 'source', notice: { kind: 'failed', message: 'connection closed' } })
+    expect(view({ attempt: { status: 'loading' }, result: text })).toEqual({ kind: 'source', notice: null })
+    // The SVG fallback and an earlier answer also keep their content while the reload is out.
+    expect(view({ connected: false, attempt: { status: 'done' }, result: { kind: 'unavailable', reason: 'unreadable' }, preview: true, path: '/work/app/icon.svg' }))
+      .toEqual({ kind: 'image', notice: { kind: 'disconnected' } })
+  })
+})
+
+describe('a file read request', () => {
+  const pending = () => {
+    const calls: { resolve(read: FileRead): void; reject(error: unknown): void }[] = []
+    const connection = { call: (_method: 'files.read', _params: unknown) => new Promise<FileRead>((resolve, reject) => { calls.push({ resolve, reject }) }) }
+    return { connection, calls }
+  }
+  const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+  it('keeps a rejected read as a readable failure instead of an unavailable/unreadable reply', async () => {
+    const { connection, calls } = pending()
+    const outcomes: FileReadOutcome[] = []
+    requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    calls[0]!.reject(new Error('conversation not found'))
+    await flush()
+    expect(outcomes).toHaveLength(1)
+    expect(outcomes[0]!.kind).toBe('failed')
+    expect(outcomes[0]).toEqual({ kind: 'failed', message: expect.stringContaining('conversation not found') })
+  })
+
+  it('delivers an answered read as the file content', async () => {
+    const { connection, calls } = pending()
+    const outcomes: FileReadOutcome[] = []
+    requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    calls[0]!.resolve({ kind: 'text', text: 'hello', mtimeMs: 2 })
+    await flush()
+    expect(outcomes).toEqual([{ kind: 'read', read: { kind: 'text', text: 'hello', mtimeMs: 2 } }])
+  })
+
+  it('ignores the answer of a read that a retry or reconnect superseded', async () => {
+    const { connection, calls } = pending()
+    const outcomes: FileReadOutcome[] = []
+    const cancelOld = requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    cancelOld()
+    // The older request answers first, then the newer one; only the newer may land.
+    calls[0]!.resolve({ kind: 'text', text: 'stale', mtimeMs: 1 })
+    calls[1]!.resolve({ kind: 'text', text: 'fresh', mtimeMs: 2 })
+    await flush()
+    expect(outcomes).toEqual([{ kind: 'read', read: { kind: 'text', text: 'fresh', mtimeMs: 2 } }])
+  })
+
+  it('ignores a late failure of a read that a newer attempt already replaced', async () => {
+    const { connection, calls } = pending()
+    const outcomes: FileReadOutcome[] = []
+    const cancelOld = requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    requestFileRead(connection, SCOPE, FILE.path, (outcome) => outcomes.push(outcome))
+    cancelOld()
+    calls[1]!.resolve({ kind: 'text', text: 'fresh', mtimeMs: 2 })
+    calls[0]!.reject(new Error('connection closed'))
+    await flush()
+    expect(outcomes).toEqual([{ kind: 'read', read: { kind: 'text', text: 'fresh', mtimeMs: 2 } }])
   })
 })
