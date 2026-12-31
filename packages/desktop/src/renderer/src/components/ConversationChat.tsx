@@ -934,7 +934,8 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
 
   // Watching makes core send this conversation's item changes to this window until it lets go.
   // Held, not just watched: a panel answering this chat's requests may show it at the same time.
-  useEffect(() => (rpc ? holdChat(rpc, id) : undefined), [rpc, id])
+  // The hold follows core, so a reconnect keeps what is loaded until the new watch answers.
+  useEffect(() => holdChat(id), [id])
 
   // Adding a project also records where earlier stages ran.
   useEffect(() => {
