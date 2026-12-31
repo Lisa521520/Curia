@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { SupportActions } from './ContactAuthor'
 import { t, tr } from '../i18n'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { agentSupportsReadOnly, forChannels, AgentKind, SquadFields, resolveLinkedSquadMember, squadReadOnlyIssues, type Squad, type SquadMember } from '@antumi/protocol'
 import { perform, refreshEnvironment, selectSquad, setSettingsOpen, useCore, useSquadsSupported } from '../core-store'
 import { useAgentChoices } from '../installed-agents'
@@ -9,6 +9,7 @@ import { discussionModelId } from '../discussion-model-identity'
 import { providerFor } from '../model-provider-choice'
 import { agentLabel, reasonText } from '../labels'
 import { defaultAddedMember, defaultSquadMembers, nextSquadMemberName, resolveSquadMembers, resolveSquadRoster, saveSquad, squadProfileIssues, squadProfileIssueText, squadReadOnlyIssueText, squadRosterIssueText } from '../squads'
+import { adoptSquadFields, clearSquadDraft, emptySquadEditFields, finishSquadSave, readSquadDraft, recordSquadDraft, sameSquadEditFields, squadDraftSync, squadEditFields, type SquadEditFields } from '../squad-drafts'
 import { ArchiveIcon, CloseIcon, PencilIcon, PlusIcon, RevertIcon, SquadIcon } from './icons'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { TeamAvatarGlyph, TeamAvatar } from './AgentAvatar'
@@ -308,22 +309,6 @@ function MemberEditor({ member, leader, agents, agentsConfirmed, providersSuppor
   )
 }
 
-// Keep an unfinished edit when switching workspace pages. Save and Cancel clear it. The draft
-// remembers which server revision it started from: an external RPC/team edit bumps updatedAt and
-// must invalidate the old draft instead of silently reopening its stale members in the editor.
-type SquadEditDraft = Pick<Squad, 'name' | 'description' | 'instructions' | 'members' | 'leaderId' | 'avatarId'> & { baseUpdatedAt: number }
-const squadDrafts = new Map<string, SquadEditDraft>()
-
-function currentSquadDraft(squad: Squad): SquadEditDraft | undefined {
-  const draft = squadDrafts.get(squad.id)
-  if (!draft) return undefined
-  if (draft.baseUpdatedAt !== squad.updatedAt) {
-    squadDrafts.delete(squad.id)
-    return undefined
-  }
-  return draft
-}
-
 export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (saved: boolean) => void }) {
   const { agents: installed, scanning, failed, scansAgents } = useAgentChoices()
   const providersSupported = useCore((state) => state.rpc?.features.includes('provider-selection-v2') ?? false)
@@ -332,18 +317,21 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
   const squads = useCore((state) => state.squads)
   const key = squad?.id ?? 'new'
   const running = useCore((state) => Boolean(squad && Object.values(state.tasks).some((task) => task.squadId === squad.id && task.status === 'running')))
-  const [restored] = useState(() => {
-    if (squad) return currentSquadDraft(squad)
+  const [initial] = useState(() => {
     // A new team's draft lives under 'new' while this editor is unmounted by the roles tab.
-    const draft = squadDrafts.get('new')
-    return draft?.baseUpdatedAt === 0 ? draft : undefined
+    const draft = readSquadDraft(key, squad?.updatedAt ?? 0)
+    if (draft) return { fields: draft, base: draft.base, baseUpdatedAt: draft.baseUpdatedAt }
+    const fields = squad ? squadEditFields(squad) : emptySquadEditFields()
+    return { fields, base: fields, baseUpdatedAt: squad?.updatedAt ?? 0 }
   })
-  const [name, setName] = useState(restored?.name ?? squad?.name ?? '')
-  const [avatarId, setAvatarId] = useState(restored ? restored.avatarId : squad?.avatarId)
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState(initial.baseUpdatedAt)
+  const [baseFields, setBaseFields] = useState<SquadEditFields>(initial.base)
+  const [name, setName] = useState(initial.fields.name)
+  const [avatarId, setAvatarId] = useState(initial.fields.avatarId)
   const automaticAvatar = automaticTeamAvatarPreview(squads, squad?.id ?? 'draft:team')
   const avatarPreview = isAvatarId(avatarId) ? avatarId : automaticAvatar
-  const [description, setDescription] = useState(restored?.description ?? squad?.description ?? '')
-  const [instructions, setInstructions] = useState(restored?.instructions ?? squad?.instructions ?? '')
+  const [description, setDescription] = useState(initial.fields.description)
+  const [instructions, setInstructions] = useState(initial.fields.instructions)
   const memberLabels = {
     leader: t('SquadWorkPanel.leader'), leaderRole: t('Squads.breakDownWorkCoordinateDevelopmentAndReviewSummarize'),
     developer: t('Squads.development'), developerRole: t('Squads.implementFeaturesAndRunRelevantChecksAndTests'),
@@ -355,12 +343,33 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
   const membersReady = !scansAgents || (!scanning && !failed && installed.length > 0)
   const newTeamMembers = () => scansAgents ? scannedSquadMembers(installed, defaultProvider, memberLabels) : defaultSquadMembers(installed, defaultProvider, memberLabels)
   const [members, setMembers] = useState<SquadMember[]>(() => {
-    if (squad) return restored?.members ?? squad.members
-    if (restored?.members.length) return restored.members
+    if (squad) return initial.fields.members
+    if (initial.fields.members.length) return initial.fields.members
     return membersReady ? newTeamMembers() : []
   })
-  const [leaderId, setLeaderId] = useState(restored?.leaderId ?? squad?.leaderId ?? members[0]?.id ?? '')
-  const [seededMembers, setSeededMembers] = useState(() => Boolean(squad) || Boolean(restored?.members.length) || membersReady)
+  const [leaderId, setLeaderId] = useState(initial.fields.leaderId || members[0]?.id || '')
+  const [seededMembers, setSeededMembers] = useState(() => Boolean(squad) || Boolean(initial.fields.members.length) || membersReady)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const localFields: SquadEditFields = { name, description, instructions, members, leaderId, avatarId }
+  const dirty = !sameSquadEditFields(localFields, baseFields)
+  const finished = useRef(false)
+  // An external edit bumps updatedAt: clean local values adopt the server copy, while unsaved
+  // local values stay at their original base and block saving until explicitly reloaded.
+  const sync = squadDraftSync(squad, baseUpdatedAt, dirty)
+  const conflicted = sync === 'conflict' && !finished.current
+  const applyServer = (next: Squad) => {
+    const server = adoptSquadFields(key, next)
+    setBaseUpdatedAt(next.updatedAt)
+    setBaseFields(server)
+    setName(server.name)
+    setDescription(server.description)
+    setInstructions(server.instructions)
+    setMembers(server.members)
+    setLeaderId(server.leaderId)
+    setAvatarId(server.avatarId)
+    setError(null)
+  }
   // A new team opened while the scan was running gets its defaults once the scan confirms agents;
   // once seeded, removing every member stays the user's own doing rather than refilling the seats.
   useEffect(() => {
@@ -371,11 +380,16 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
     setMembers(defaults)
     setLeaderId(defaults[0]!.id)
   }, [seededMembers, membersReady, installed])
+  // Adopt a newer server revision only when there are no local edits to lose.
   useEffect(() => {
-    squadDrafts.set(key, { name, description, instructions, members, leaderId, avatarId, baseUpdatedAt: squad?.updatedAt ?? 0 })
-  }, [key, name, description, instructions, members, leaderId, avatarId, squad?.updatedAt])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+    if (sync === 'adopt-server' && squad) applyServer(squad)
+  }, [sync, squad, key])
+  // The autosave path keeps the base captured when the editor opened and never promotes the
+  // draft to a newer revision; a conflict leaves the stale draft at that old base.
+  useEffect(() => {
+    if (finished.current || sync !== 'current') return
+    recordSquadDraft(key, { ...localFields, base: baseFields, baseUpdatedAt }, squad?.updatedAt ?? 0)
+  }, [key, sync, name, description, instructions, members, leaderId, avatarId, baseFields, baseUpdatedAt, squad?.updatedAt])
   const effectiveMembers = resolveSquadMembers(members, profiles)
   // DSH runs on its own configuration; the column exists only when some member can pick a Curia provider.
   const showProviderColumn = providersSupported && effectiveMembers.some((member) => member.agent !== 'dsh')
@@ -403,7 +417,12 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
     const member = defaultAddedMember(installed, defaultProvider, nextSquadMemberName(effectiveMembers))
     setMembers([...members, member])
   }
+  const reloadLatest = () => {
+    if (!squad || busy) return
+    applyServer(squad)
+  }
   const save = async () => {
+    if (busy || sync !== 'current') return
     if (scanBlocksRoster || profileIssue || readOnlyIssue || rosterIssue) return
     const parsed = SquadFields.safeParse({ name, description, instructions, members: effectiveMembers, leaderId, ...(avatarId !== undefined ? { avatarId } : {}) })
     if (!parsed.success) {
@@ -416,11 +435,17 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
     const saved = await saveSquad(parsed.data, squad?.id)
     setBusy(false)
     if (saved) {
-      squadDrafts.delete(key)
+      finished.current = true
+      finishSquadSave(key, true)
+      setBaseUpdatedAt(saved.updatedAt)
+      setBaseFields(squadEditFields(saved))
       if (isAvatarId(avatarId) && saved.avatarId !== avatarId) useCore.setState({ error: t('AgentAvatar.unsupported') })
       onDone(true)
     }
-    else setError(useCore.getState().error)
+    else {
+      finishSquadSave(key, false)
+      setError(useCore.getState().error)
+    }
   }
   return (
     <form className="squad-page-body squad-editor-form" onSubmit={(event) => { event.preventDefault(); void save() }}>
@@ -449,18 +474,22 @@ export function SquadEditor({ squad, onDone }: { squad: Squad | null; onDone: (s
           <textarea className="input" value={instructions} maxLength={10000} rows={2} disabled={busy} placeholder={t('Squads.assignmentRulesCollaborationAndAcceptanceCriteriaReadBy')} onChange={(event) => setInstructions(event.target.value)} />
         </label>
       </section>
+      {conflicted && <p className="modal-error" role="alert">
+        {t('Squads.draftConflict')}{' '}
+        <button type="button" className="link-button" disabled={busy} onClick={reloadLatest}>{t('ConfirmDialog.discardAndReload')}</button>
+      </p>}
       {saveError && <p className="modal-error" role="alert">{saveError}{error && <SupportActions error={error} />}</p>}
       {running && <p className="muted squad-footnote">{t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere')}</p>}
       <footer className="squad-editor-footer">
-        <button type="button" className="button ghost" disabled={busy} onClick={() => { squadDrafts.delete(key); onDone(false) }}>{t('Common.cancel')}</button>
-        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || Boolean(readOnlyIssue || profileIssue || rosterIssue || scanBlocksRoster)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
+        <button type="button" className="button ghost" disabled={busy} onClick={() => { finished.current = true; clearSquadDraft(key); onDone(false) }}>{t('Common.cancel')}</button>
+        <button className="button primary" type="submit" data-tooltip={squad ? t('Squads.runningTasksKeepTheirStartupConfigurationChangesHere') : undefined} disabled={busy || sync !== 'current' || Boolean(readOnlyIssue || profileIssue || rosterIssue || scanBlocksRoster)}>{busy ? t('Common.saving') : squad ? t('FileEditor.save') : t('Squads.createSquad')}</button>
       </footer>
     </form>
   )
 }
 
 function SquadPage({ squad, initialEditing = false }: { squad: Squad; initialEditing?: boolean }) {
-  const [editing, setEditing] = useState(() => initialEditing || currentSquadDraft(squad) !== undefined)
+  const [editing, setEditing] = useState(() => initialEditing || readSquadDraft(squad.id, squad.updatedAt) !== undefined)
   return (
     <>
       <PageHeader title={editing ? t('Squads.edit_1926', { value1: squad.name }) : squad.name} description={editing ? null : squad.description || null} back identity={editing ? undefined : <span className="squad-identity-avatar"><TeamAvatar id={squad.id} /></span>}

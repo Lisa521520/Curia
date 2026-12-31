@@ -1,11 +1,12 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentProfile, ModelProvider, Squad, SquadRun, Task, createRpcClient, type Conversation, type RpcConnection } from '@antumi/protocol'
 import { actionableItems, attentionCount, noticesBetween } from './attention'
 import { openAttentionItem, openConversationTarget, selectSquad, useCore } from './core-store'
 import { defaultAddedMember, defaultSquadMembers, nextSquadMemberName, rememberSquadMode, resolveSquadMembers, saveSquad, squadProfileIssues, squadProfileIssueText, squadReadOnlyIssueText, squadRosterIssueText } from './squads'
+import { adoptSquadFields, clearSquadDraft, finishSquadSave, readSquadDraft, recordSquadDraft, sameSquadEditFields, squadDraftSync, squadEditFields, type SquadEditDraft, type SquadEditFields } from './squad-drafts'
 import { getLocale, setLocale } from './i18n'
 import { SquadLaunchDialog, launchSquadTask } from './components/SquadLaunchDialog'
 import { usePreferences } from './preferences'
@@ -411,5 +412,86 @@ describe('development squad user paths', () => {
     rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[1]?.id, error: { code: -32000, message: 'failed' } }))
     expect(await failed).toBe(false)
     expect(useCore.getState()).toMatchObject({ view: 'detail', inspectorOpen: false, startingTasks: [] })
+  })
+})
+
+describe('squad edit drafts', () => {
+  const squadFields = squadEditFields(squad)
+  const localFields = (): SquadEditFields => ({
+    ...squadFields,
+    name: 'Local delivery',
+    members: squad.members.map((member) => member.id === id(2) ? { ...member, name: 'Local build' } : member)
+  })
+  const draftAt = (updatedAt: number, values: SquadEditFields = localFields()): SquadEditDraft => ({ ...values, base: squadFields, baseUpdatedAt: updatedAt })
+  const cleanDraftAt = (updatedAt: number): SquadEditDraft => ({ ...squadFields, base: squadFields, baseUpdatedAt: updatedAt })
+  const serverSquad = (updatedAt: number) => ({ ...squad, name: 'Server delivery', updatedAt })
+
+  beforeEach(() => { clearSquadDraft(squad.id); clearSquadDraft('new') })
+  afterEach(() => { clearSquadDraft(squad.id); clearSquadDraft('new') })
+
+  it('never promotes a base-1 draft to a newer server revision through the autosave path', () => {
+    const draft = draftAt(1)
+    expect(recordSquadDraft(squad.id, draft, 1)).toBe(true)
+    const server = serverSquad(2)
+    const dirty = !sameSquadEditFields(localFields(), draft.base)
+    expect(dirty).toBe(true)
+    expect(squadDraftSync(server, draft.baseUpdatedAt, dirty)).toBe('conflict')
+    // Autosave still runs from the editor's original base: the old local values must not be
+    // recorded under revision 2.
+    expect(recordSquadDraft(squad.id, draft, 2)).toBe(false)
+    // Nor may a stale caller promote the base itself.
+    expect(recordSquadDraft(squad.id, { ...draft, baseUpdatedAt: 2 }, 2)).toBe(false)
+    expect(readSquadDraft(squad.id, 1)).toMatchObject({ baseUpdatedAt: 1, name: 'Local delivery' })
+    expect(readSquadDraft(squad.id, 2)).toBeUndefined()
+    expect(readSquadDraft(squad.id, 1)).toBeUndefined()
+  })
+
+  it('adopts the newer server values when the editor has no local edits', () => {
+    const clean = cleanDraftAt(1)
+    expect(recordSquadDraft(squad.id, clean, 1)).toBe(true)
+    expect(sameSquadEditFields(squadFields, clean.base)).toBe(true)
+    const server = serverSquad(2)
+    expect(squadDraftSync(server, 1, false)).toBe('adopt-server')
+    // Adopting clears the old draft and rebases only on the server snapshot.
+    expect(adoptSquadFields(squad.id, server)).toEqual({ ...squadFields, name: 'Server delivery' })
+    expect(readSquadDraft(squad.id, 2)).toBeUndefined()
+    const adopted = squadEditFields(server)
+    expect(recordSquadDraft(squad.id, { ...adopted, base: adopted, baseUpdatedAt: 2 }, 2)).toBe(true)
+    expect(readSquadDraft(squad.id, 2)).toMatchObject({ name: 'Server delivery', baseUpdatedAt: 2, base: adopted })
+    expect(readSquadDraft(squad.id, 1)).toBeUndefined()
+  })
+
+  it('keeps a failed save retryable and clears the draft only after a successful save', () => {
+    const draft = draftAt(0)
+    expect(recordSquadDraft(squad.id, draft, 0)).toBe(true)
+    finishSquadSave(squad.id, false)
+    expect(readSquadDraft(squad.id, 0)?.name).toBe('Local delivery')
+    expect(recordSquadDraft(squad.id, { ...draft, name: 'Retried delivery' }, 0)).toBe(true)
+    expect(readSquadDraft(squad.id, 0)?.name).toBe('Retried delivery')
+    finishSquadSave(squad.id, true)
+    expect(readSquadDraft(squad.id, 0)).toBeUndefined()
+  })
+
+  it('reopens the editor for a draft at the current revision but never for a stale draft under a newer one', () => {
+    const client = createRpcClient(() => {})
+    const rpc: RpcConnection = { ...client, features: ['squads'], close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, squads: { [squad.id]: squad } })
+    selectSquad(squad.id)
+    expect(recordSquadDraft(squad.id, draftAt(0), 0)).toBe(true)
+    const editing = renderToStaticMarkup(createElement(SquadsView))
+    expect(editing).toContain('class="squad-page-body squad-editor-form"')
+    expect(editing).toContain('value="Local delivery"')
+    expect(editing).toContain('value="Local build"')
+
+    // Returning after an external edit must not revive the old draft under revision 2.
+    clearSquadDraft(squad.id)
+    expect(recordSquadDraft(squad.id, draftAt(0), 0)).toBe(true)
+    const updated = serverSquad(2)
+    useCore.setState({ squads: { [updated.id]: updated } })
+    const overview = renderToStaticMarkup(createElement(SquadsView))
+    expect(overview).not.toContain('squad-editor-form')
+    expect(overview).not.toContain('Local delivery')
+    expect(overview).toContain('Server delivery')
+    expect(readSquadDraft(squad.id, 2)).toBeUndefined()
   })
 })

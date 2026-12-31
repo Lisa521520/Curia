@@ -10770,4 +10770,5 @@ export const MESSAGES = {
   "ConversationChat.chatHistoryRefreshFailed": {"zh": "未能刷新聊天记录，当前显示之前加载的内容。", "en": "Could not refresh chat history. Showing previously loaded content."},
   "MobileSettings.loadFailed": {"zh": "未能读取手机连接状态：{reason}", "en": "Could not read phone connection status: {reason}"},
   "ChatMentionMenu.loadFailed": {"zh": "未能加载，请重试。", "en": "Couldn’t load. Try again."},
+  "Squads.draftConflict": {"zh": "团队已在其他窗口或设备上更新。保存已暂停，重新加载会丢弃你未保存的修改。", "en": "This team was updated elsewhere. Saving is paused; reloading discards your unsaved changes."},
 } as const
