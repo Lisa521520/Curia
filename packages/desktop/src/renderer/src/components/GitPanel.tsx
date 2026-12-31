@@ -24,6 +24,36 @@ export function gitPanelFailure(failure: unknown): { message: string; reportable
   return { message: failure instanceof Error ? failure.message : String(failure), reportable: reason !== 'repo-not-git' && reason !== 'git-wsl-folder' }
 }
 
+// What the panel shows below the project bar: missing support, a project still being found or
+// read, the empty invitation once a successful read found no project, a failure, the repository,
+// or a project whose workspace is gone. A recent list that has not answered, or failed, is not an
+// account of no projects.
+export type GitPanelBody =
+  | { kind: 'unsupported' }
+  | { kind: 'loading' }
+  | { kind: 'empty' }
+  | { kind: 'failed'; failure: { message: string; reportable: boolean } }
+  | { kind: 'repository'; project: string }
+  | { kind: 'workspace-gone' }
+
+export function gitPanelBody(state: {
+  supported: boolean
+  selected: string
+  project: GitProject | null
+  active: string | undefined
+  error: { message: string; reportable: boolean } | null
+  recent: { loaded: boolean; error: { message: string; reportable: boolean } | null }
+}): GitPanelBody {
+  if (!state.supported) return { kind: 'unsupported' }
+  if (!state.selected) {
+    if (state.recent.error) return { kind: 'failed', failure: state.recent.error }
+    return state.recent.loaded ? { kind: 'empty' } : { kind: 'loading' }
+  }
+  if (state.error) return { kind: 'failed', failure: state.error }
+  if (!state.project) return { kind: 'loading' }
+  return state.active ? { kind: 'repository', project: state.active } : { kind: 'workspace-gone' }
+}
+
 // The last project each path read as, shown while it is read again: reopening the panel or switching
 // back to a project should not blank it.
 const opened = new Map<string, GitProject>()
@@ -38,6 +68,8 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const lastProject = usePreferences((s) => s.gitLastProject)
   const focus = useFocusCount()
   const [recent, setRecent] = useState<string[]>([])
+  const [recentLoaded, setRecentLoaded] = useState(false)
+  const [recentError, setRecentError] = useState<{ message: string; reportable: boolean } | null>(null)
   const [data, setData] = useState<{ path: string; project: GitProject } | null>(null)
   const [error, setError] = useState<{ message: string; reportable: boolean } | null>(null)
   const [retry, setRetry] = useState(0)
@@ -50,11 +82,22 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const workspace = location?.workspace || selected
   const project = data?.path === selected ? data.project : opened.get(selected) ?? null
   useEffect(() => {
+    if (!rpc?.features.includes('git-projects')) return
     let live = true
+    setRecentLoaded(false)
+    setRecentError(null)
     // A project-less chat's managed workspace is never a Git project to offer in the picker.
-    void rpc?.call('projects.recent', {}).then((paths) => { if (live) setRecent(paths.filter((path) => !internalWorkspace(path))) }, () => {})
+    void rpc.call('projects.recent', {}).then((paths) => {
+      if (!live) return
+      setRecent(paths.filter((path) => !internalWorkspace(path)))
+      setRecentLoaded(true)
+    }, (failure: unknown) => {
+      if (!live) return
+      // The list read is operational: a retry is useful, a product report is not.
+      setRecentError({ ...gitPanelFailure(failure), reportable: false })
+    })
     return () => { live = false }
-  }, [rpc, selected])
+  }, [rpc, selected, retry])
   useEffect(() => {
     const sequence = ++request.current
     setError(null)
@@ -83,6 +126,8 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
   const active = current && !current.missing ? current.path : undefined
   const owner = current?.taskId ? tasks[current.taskId] : undefined
   const chat = current?.conversationIds.map((id) => conversations[id]).find(Boolean)
+  const body = gitPanelBody({ supported: rpc?.features.includes('git-projects') ?? false, selected, project, active, error, recent: { loaded: recentLoaded, error: recentError } })
+  const failure = body.kind === 'failed' ? body.failure : null
   return <aside className="side-panel git-panel" aria-label="Git" data-maximized={maximized || undefined}>
     <header className="terminal-panel-header git-panel-header">
       <span className="git-panel-title"><GitIcon /> Git</span>
@@ -116,10 +161,10 @@ export function GitPanel({ windowed = false }: { windowed?: boolean }) {
       </span>
     </div>
     {project && !active && <p className="git-message" role="alert">{t('GitPage.workspaceGone')}</p>}
-    {error && <p className="git-message" role="alert">{error.message}{error.reportable && <SupportActions error={error.message} />} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
-    {!rpc?.features.includes('git-projects') ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
-      : !selected ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
-        : !project && !error ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>
-          : active && !error && <div className="git-manager"><GitRepository key={active} target={{ kind: 'project', project: active }} refresh={retry} /></div>}
+    {failure && <p className="git-message" role="alert">{failure.message}{failure.reportable && <SupportActions error={failure.message} />} <button className="button" onClick={() => setRetry((value) => value + 1)}>{t('ChatContextMenu.retry')}</button></p>}
+    {body.kind === 'unsupported' ? <p className="inspector-empty muted">{t('GitPage.unsupported')}</p>
+      : body.kind === 'empty' ? <div className="git-page-empty"><GitIcon /><strong>{t('GitPage.emptyTitle')}</strong><p>{t('GitPage.emptyDescription')}</p></div>
+        : body.kind === 'loading' ? <p className="git-message muted">{t('GitInspector.loadingProject')}</p>
+          : body.kind === 'repository' && <div className="git-manager"><GitRepository key={body.project} target={{ kind: 'project', project: body.project }} refresh={retry} /></div>}
   </aside>
 }

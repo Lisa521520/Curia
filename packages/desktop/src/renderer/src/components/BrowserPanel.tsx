@@ -2,7 +2,7 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
-import { ALL_TABS, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
+import { ALL_TABS, browserPanelPhase, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
 import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
 import { browserDestination } from '../browser-search'
@@ -369,7 +369,7 @@ export function BrowserPanel() {
   const status = useCore((s) => s.browser)
   const collaboration = useCore((state) => state.rpc?.features.includes('browser-collaboration') ?? false)
   const engine = usePreferences((state) => state.browserSearchEngine)
-  const { tabs, selectedId } = useWatchAllBrowser()
+  const { tabs, selectedId, loaded } = useWatchAllBrowser()
   const downloads = useBrowserDownloads()
   const tab = tabs.find((each) => each.id === selectedId) ?? null
   const startPage = tab ? isStartPageTab(tab) : false
@@ -439,12 +439,13 @@ export function BrowserPanel() {
     if (tab) void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: step } }))
   }
 
-  if (status && status.state !== 'ready' && tabs.length === 0) {
+  const phase = browserPanelPhase({ selected: Boolean(tab), status, loaded })
+  if (phase === 'status' || phase === 'loading') {
     return (
       <div className="browser-empty">
-        {status.state === 'app-closed' && <p>{status.message ?? t('BrowserPanel.theBrowserRunsInTheAntumiAppCore')}</p>}
-        {status.state === 'starting' && <p>{tr('BrowserPanel.isConnectingToTheBrowser', { value1: <Spinner label={t('BrowserPanel.connecting')} /> })}</p>}
-        {status.state === 'error' && <p className="browser-error">{tr('BrowserPanel.browserError', { value1: status.message ?? t('BrowserPanel.unknownError') })}</p>}
+        {phase === 'status' && status?.state === 'app-closed' && <p>{status.message ?? t('BrowserPanel.theBrowserRunsInTheAntumiAppCore')}</p>}
+        {(phase === 'loading' || status?.state === 'starting') && <p>{tr('BrowserPanel.isConnectingToTheBrowser', { value1: <Spinner label={t('BrowserPanel.connecting')} /> })}</p>}
+        {phase === 'status' && status?.state === 'error' && <p className="browser-error">{tr('BrowserPanel.browserError', { value1: status.message ?? t('BrowserPanel.unknownError') })}</p>}
       </div>
     )
   }

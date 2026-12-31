@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import type { BrowserTab } from '@antumi/protocol'
-import { ALL_TABS, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, USER_TABS } from './browser-state'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRpcClient, type BrowserStatus, type BrowserTab, type RpcConnection } from '@antumi/protocol'
+import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
 
 const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
+
+beforeEach(() => {
+  useBrowserTabs.setState({}, true)
+  useBrowserWatch.setState({ rpc: null, answered: false })
+})
 
 describe('selectAfter', () => {
   it('keeps the selection while its tab is open, else follows the agent, else the newest', () => {
@@ -104,5 +109,112 @@ describe('fileUrl', () => {
     expect(fileUrl('/tmp/demo/index.html')).toBe('file:///tmp/demo/index.html')
     expect(fileUrl('/Users/me/My Site/#1.html')).toBe('file:///Users/me/My%20Site/%231.html')
     expect(fileUrl('C:\\Users\\me\\My Site\\index.html')).toBe('file:///C:/Users/me/My%20Site/index.html')
+  })
+})
+
+describe('whether the browser panel knows its tabs', () => {
+  const rpc = (features: string[] = ['browser']): RpcConnection => ({ ...createRpcClient(() => {}), features, close() {}, closed: new Promise(() => {}) })
+  const status = (state: BrowserStatus['state'], message?: string): BrowserStatus => ({ state, running: state === 'ready', ...(message ? { message } : {}) })
+
+  it('is pending until this connection’s watch answers, unless tabs are already known', () => {
+    const connection = rpc()
+    const unanswered = { rpc: null, answered: false }
+    expect(browserTabsLoaded(unanswered, connection, [])).toBe(false)
+    // A watch answered on an older connection does not count for the new one.
+    expect(browserTabsLoaded({ rpc: rpc(), answered: true }, connection, [])).toBe(false)
+    expect(browserTabsLoaded({ rpc: connection, answered: true }, connection, [])).toBe(true)
+    // Tabs already known (a conversation's watch, or the last time the panel was open) count.
+    expect(browserTabsLoaded(unanswered, connection, [tab('a')])).toBe(true)
+    // No connection yet is still pending; a core without a browser is not.
+    expect(browserTabsLoaded(unanswered, null, [])).toBe(false)
+    expect(browserTabsLoaded(unanswered, rpc([]), [])).toBe(true)
+  })
+
+  it('shows loading for an unknown empty list, the browser status for an error, and only then the start page', () => {
+    expect(browserPanelPhase({ selected: false, status: null, loaded: false })).toBe('loading')
+    expect(browserPanelPhase({ selected: false, status: status('ready'), loaded: false })).toBe('loading')
+    expect(browserPanelPhase({ selected: false, status: status('starting'), loaded: false })).toBe('status')
+    expect(browserPanelPhase({ selected: false, status: status('error', 'host down'), loaded: false })).toBe('status')
+    // Only a settled empty browser gets the start page.
+    expect(browserPanelPhase({ selected: false, status: null, loaded: true })).toBe('start')
+    expect(browserPanelPhase({ selected: false, status: status('ready'), loaded: true })).toBe('start')
+    // A known tab wins over a pending watch or a stale error.
+    expect(browserPanelPhase({ selected: true, status: null, loaded: false })).toBe('tab')
+    expect(browserPanelPhase({ selected: true, status: status('error', 'down'), loaded: true })).toBe('tab')
+  })
+})
+
+describe('watching every tab for the browser panel', () => {
+  const connection = (sent: Array<{ id: number; method: string; params: unknown }>) => {
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: ['browser'], close() {}, closed: new Promise(() => {}) }
+    return { rpc, client }
+  }
+  const loaded = (rpc: RpcConnection) => browserTabsLoaded(useBrowserWatch.getState(), rpc, useBrowserTabs.getState()[ALL_TABS]?.tabs ?? [])
+
+  it('loads until the first watch answers, then treats an empty answer as a settled empty browser', async () => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const { rpc, client } = connection(sent)
+    const stop = beginWatchAllBrowser(rpc)
+    const watch = sent[0]
+    if (!watch) throw new Error('no watch request')
+    expect(watch.method).toBe('browser.watchAll')
+    expect(loaded(rpc)).toBe(false)
+    expect(browserPanelPhase({ selected: false, status: null, loaded: loaded(rpc) })).toBe('loading')
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, result: [] }))
+    await vi.waitFor(() => expect(loaded(rpc)).toBe(true))
+    expect(useBrowserTabs.getState()[ALL_TABS]?.tabs).toEqual([])
+    expect(browserPanelPhase({ selected: false, status: { state: 'ready', running: true }, loaded: loaded(rpc) })).toBe('start')
+    stop()
+    await vi.waitFor(() => expect(sent[1]?.method).toBe('browser.unwatchAll'))
+  })
+
+  it('shows an existing tab once it answers, and keeps it on screen through the next pending watch', async () => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const { rpc, client } = connection(sent)
+    const stop = beginWatchAllBrowser(rpc)
+    const watch = sent[0]
+    if (!watch) throw new Error('no watch request')
+    const pageId = '55555555-5555-4555-8555-555555555555'
+    const page = tab(pageId, true, { conversationId: null, newTab: false })
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, result: [page] }))
+    await vi.waitFor(() => expect(loaded(rpc)).toBe(true))
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe(pageId)
+    expect(browserPanelPhase({ selected: true, status: null, loaded: loaded(rpc) })).toBe('tab')
+    // Opening the panel again starts a pending watch; the known tab is not replaced by the start page.
+    stop()
+    const again = beginWatchAllBrowser(rpc)
+    expect(useBrowserWatch.getState()).toMatchObject({ rpc, answered: false })
+    expect(loaded(rpc)).toBe(true)
+    expect(browserPanelPhase({ selected: true, status: null, loaded: loaded(rpc) })).toBe('tab')
+    again()
+  })
+
+  it('keeps loading when the watch fails, while the browser’s own error still shows', async () => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const { rpc, client } = connection(sent)
+    const stop = beginWatchAllBrowser(rpc)
+    const watch = sent[0]
+    if (!watch) throw new Error('no watch request')
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, error: { code: -32000, message: 'host down' } }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(useBrowserWatch.getState().answered).toBe(false)
+    expect(loaded(rpc)).toBe(false)
+    expect(browserPanelPhase({ selected: false, status: { state: 'ready', running: true }, loaded: loaded(rpc) })).toBe('loading')
+    expect(browserPanelPhase({ selected: false, status: { state: 'error', running: false, message: 'host down' }, loaded: loaded(rpc) })).toBe('status')
+    stop()
+  })
+
+  it('ignores a watch answer that arrives after the panel stopped watching', async () => {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const { rpc, client } = connection(sent)
+    const stop = beginWatchAllBrowser(rpc)
+    const watch = sent[0]
+    if (!watch) throw new Error('no watch request')
+    stop()
+    client.receive(JSON.stringify({ jsonrpc: '2.0', id: watch.id, result: [tab('late')] }))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(useBrowserTabs.getState()[ALL_TABS]).toBeUndefined()
+    expect(useBrowserWatch.getState().answered).toBe(false)
   })
 })

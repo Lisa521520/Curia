@@ -1,6 +1,6 @@
 import { createContext, useEffect, useState } from 'react'
 import { create } from 'zustand'
-import { isBrowserTool, type AgentKind, type BrowserTab, type RpcConnection } from '@antumi/protocol'
+import { isBrowserTool, type AgentKind, type BrowserStatus, type BrowserTab, type RpcConnection } from '@antumi/protocol'
 import { perform, showBrowserPanel, showBrowserTab, useCore } from './core-store'
 import { focusPanelWindow, sendPanelCommand } from './desktop-bridge'
 import { urlPath } from './file-links'
@@ -16,6 +16,48 @@ export const USER_TABS = 'user'
 export const ALL_TABS = '*'
 export const useBrowserTabs = create<Record<string, BrowserTabs>>()(() => ({}))
 export const ChatBrowserTabs = createContext<readonly BrowserTab[] | undefined>(undefined)
+
+// Whether the watch of every tab has answered on the connection that asked it. Until it does, an
+// empty ALL_TABS is unknown rather than empty, so the panel waits instead of showing its start
+// page; tabs already known keep the panel on them meanwhile.
+type BrowserWatch = { rpc: RpcConnection | null; answered: boolean }
+export const useBrowserWatch = create<BrowserWatch>()(() => ({ rpc: null, answered: false }))
+
+export function browserTabsLoaded(watch: BrowserWatch, rpc: RpcConnection | null, tabs: readonly BrowserTab[]): boolean {
+  if (tabs.length > 0) return true
+  if (!rpc) return false
+  if (!rpc.features.includes('browser')) return true
+  return watch.rpc === rpc && watch.answered
+}
+
+// What the browser panel shows: a tab when one is selected, the browser's own status while it is
+// not ready (an error included), a loading state while the first watch of every tab has not
+// answered, and the start page only for a settled, empty browser.
+export type BrowserPanelPhase = 'tab' | 'status' | 'loading' | 'start'
+
+export function browserPanelPhase(state: { selected: boolean; status: BrowserStatus | null; loaded: boolean }): BrowserPanelPhase {
+  if (state.selected) return 'tab'
+  if (state.status && state.status.state !== 'ready') return 'status'
+  return state.loaded ? 'start' : 'loading'
+}
+
+// Watches every tab and records when this connection's watch answers. A failed watch has not
+// answered, so the panel keeps waiting instead of claiming the browser is empty; the browser's
+// own status reports a connection error. The returned stop makes a late answer ignored and
+// unwatches.
+export function beginWatchAllBrowser(rpc: RpcConnection): () => void {
+  useBrowserWatch.setState({ rpc, answered: false })
+  let live = true
+  void rpc.call('browser.watchAll', {}).then((tabs) => {
+    if (!live) return
+    receiveAllBrowserTabs(tabs)
+    useBrowserWatch.setState((watch) => watch.rpc === rpc ? { ...watch, answered: true } : watch)
+  }).catch(() => {})
+  return () => {
+    live = false
+    void rpc.call('browser.unwatchAll', {}).catch(() => {})
+  }
+}
 
 // One watch per chat, shared by every historical browser card without opening the browser panel.
 export function useWatchBrowserTabs(conversationId: string | null): readonly BrowserTab[] | undefined {
@@ -228,21 +270,17 @@ export async function openWebPage(url: string): Promise<void> {
   if (tab) showBrowserTab(tab.id)
 }
 
-// Follows every tab while the browser panel is up.
-export function useWatchAllBrowser(): BrowserTabs {
+// Follows every tab while the browser panel is up. `loaded` is false only while the tabs are
+// unknown: this connection's watch has not answered and none are known from before.
+export function useWatchAllBrowser(): BrowserTabs & { loaded: boolean } {
   const rpc = useCore((s) => s.rpc)
+  const state = useBrowserTabs((s) => s[ALL_TABS]) ?? NO_TABS
+  const watch = useBrowserWatch()
   useEffect(() => {
-    if (!rpc) return
-    let live = true
-    void rpc.call('browser.watchAll', {}).then((tabs) => {
-      if (live) receiveAllBrowserTabs(tabs)
-    }).catch(() => {})
-    return () => {
-      live = false
-      void rpc.call('browser.unwatchAll', {}).catch(() => {})
-    }
+    if (!rpc?.features.includes('browser')) return
+    return beginWatchAllBrowser(rpc)
   }, [rpc])
-  return useBrowserTabs((s) => s[ALL_TABS]) ?? NO_TABS
+  return { ...state, loaded: browserTabsLoaded(watch, rpc, state.tabs) }
 }
 
 // The key of the first browser call under way, or null: the panel opens on it, once.
