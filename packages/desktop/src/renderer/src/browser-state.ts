@@ -101,16 +101,19 @@ function scopeOf(conversationId: string | null): string {
 
 // Every tab, grouped by owner, with the scope of all kept in step. `all` is the host's order when a
 // watcher of every tab heard a change: the strip's order, which dragging reorders. A tab a page
-// opened in front of the user (a link click) takes the panel when it first appears, as a browser's
-// new tab does.
+// opened in front of the user (a link click) or that the user reopened takes the panel when it
+// first appears, as a browser's new tab does, and ends a wait for a conversation's tab.
 function mergeAll(state: Record<string, BrowserTabs>, all?: readonly BrowserTab[]): Record<string, BrowserTabs> {
   const tabs = all ?? Object.entries(state).filter(([key]) => key !== ALL_TABS).flatMap(([, each]) => each.tabs)
-  const awaited = wantedAmong(tabs)
-  if (awaited) wanted = null
   const previous = state[ALL_TABS]
+  // Bringing a tab forward for the user is their own doing: an older wait for a conversation's tab
+  // must not take the view from them instead or later.
   const opened = previous ? tabs.find((tab) => tab.userFocus && !previous.tabs.some((each) => each.id === tab.id)) : undefined
+  if (opened) forgetAwaitedBrowserTab()
+  const awaited = opened ? undefined : wantedAmong(tabs)
+  if (awaited) forgetAwaitedBrowserTab()
   const next = selectAfter(previous, tabs)
-  return { ...state, [ALL_TABS]: { ...next, selectedId: awaited?.id ?? opened?.id ?? next.selectedId } }
+  return { ...state, [ALL_TABS]: { ...next, selectedId: opened?.id ?? awaited?.id ?? next.selectedId } }
 }
 
 // The selection stays where it was while that tab is open; otherwise the one the agent last used,
@@ -190,11 +193,17 @@ const NO_TABS: BrowserTabs = { tabs: [], selectedId: null }
 // asked for before the list has arrived (the panel just opened, or the tab is being made).
 let wanted: { conversationId: string } | { tabId: string } | null = null
 
+// Choosing, closing or reopening a tab, or a link opening in front for the user, is the user taking
+// the wheel: a tab still awaited for a conversation must not take the view from them once it
+// appears. Internal focusing sets a new wait instead.
+export function forgetAwaitedBrowserTab(): void {
+  wanted = null
+}
+
 // scope: a conversation's id, or ALL_TABS for the browser panel.
 export function selectBrowserTab(scope: string, tabId: string | null): void {
-  // Choosing a tab is the user taking the wheel: a tab still awaited for a conversation must not
-  // take the view from them when it appears. Internal focusing clears `wanted` before calling.
-  wanted = null
+  // Internal focusing clears `wanted` before calling, then sets its own wait.
+  forgetAwaitedBrowserTab()
   useBrowserTabs.setState((s) => ({ [scope]: { tabs: s[scope]?.tabs ?? [], selectedId: tabId } }))
 }
 
@@ -233,6 +242,13 @@ export async function openUserBrowserTab(url?: string): Promise<void> {
   if (opened) focusBrowserTab(opened.id)
 }
 
+// Closing a tab the user chose, from its ×, a middle click, the menu or the keyboard, ends any wait
+// for another tab to come forward: after closing one, a conversation's tab must not take the view.
+export function closeBrowserTab(tabId: string): Promise<{ ok: true } | null> {
+  forgetAwaitedBrowserTab()
+  return perform((rpc) => rpc.call('browser.closeTab', { tabId }))
+}
+
 // A new tab of the user's own with nothing loaded yet shows the start page; a conversation's blank
 // tab stays a blank page for its agent.
 export function isStartPageTab(tab: Pick<BrowserTab, 'newTab' | 'conversationId'>): boolean {
@@ -249,17 +265,23 @@ export function runBrowserShortcut(command: BrowserShortcut): void {
     return
   }
   if (command === 'reopen-tab') {
-    // The reopened tab comes to the front (it is marked for the user), so nothing more to select.
+    // Reopening asks for a closed tab to come to the front for the user: an earlier wait must not
+    // take the view from them once it appears. The reopened tab is marked for the user, so
+    // nothing more to select.
+    forgetAwaitedBrowserTab()
     void perform((rpc) => rpc.call('browser.reopenTab', {}))
     return
   }
   const state = useBrowserTabs.getState()[ALL_TABS]
   const selected = state?.selectedId ?? null
   if (command === 'close-tab') {
-    if (selected) void perform((rpc) => rpc.call('browser.closeTab', { tabId: selected }))
+    // The strip's own close buttons go through this same action, which ends any wait.
+    if (selected) void closeBrowserTab(selected)
     return
   }
   if (command === 'reload') {
+    // Reloading the page is neither choosing nor closing a tab: a conversation's first tab, or a
+    // tab awaited by id, is still on its way and keeps the view when it arrives.
     const tab = state?.tabs.find((each) => each.id === selected)
     if (tab && !isStartPageTab(tab)) void perform((rpc) => rpc.call('browser.userNavigate', { tabId: tab.id, to: { history: 'reload' } }))
     return

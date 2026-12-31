@@ -2,7 +2,7 @@
 import { localized, t, tr } from '../i18n'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { BrowserTab, BrowserViewport } from '@antumi/protocol'
-import { ALL_TABS, browserPanelPhase, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
+import { ALL_TABS, browserPanelPhase, closeBrowserTab, focusBrowserTab, isStartPageTab, openUserBrowserTab, selectBrowserTab, useBrowserTabs, useConversationAgents, useConversationNames, useWatchAllBrowser } from '../browser-state'
 import { perform, useCore } from '../core-store'
 import { canShowNativeBrowser, reportBrowserBounds, showNativeBrowserTab } from '../desktop-bridge'
 import { browserDestination } from '../browser-search'
@@ -43,9 +43,11 @@ export function BrowserTabStrip() {
   const [dragging, setDragging] = useState<string | null>(null)
   const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
   const [menu, setMenu] = useState<{ at: MenuPoint; tab: BrowserTab } | null>(null)
+  // Every close from the strip (×, middle click, context menu) goes through the one action that
+  // also ends a wait for a conversation's tab to come forward.
   const close = (tabId: string) => {
-    void perform(async (rpc) => {
-      const closed = await rpc.call('browser.closeTab', { tabId })
+    void closeBrowserTab(tabId).then((closed) => {
+      if (!closed) return
       // Closing from the × removes the focused button; keep the keyboard in the strip instead of
       // dropping to the page body — the remaining active tab, or the new-tab button when none remain.
       requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -54,7 +56,6 @@ export function BrowserTabStrip() {
           ?? strip.current?.parentElement?.querySelector<HTMLElement>('.browser-tab-add')
         next?.focus()
       }))
-      return closed
     })
   }
   // The shown tab is scrolled into the strip when there are more than fit, and again when the
@@ -369,15 +370,20 @@ function NativeStage({ tab }: { tab: BrowserTab }) {
   )
 }
 
-// An address the user submitted from the bar, kept until the tab's own URL shows it.
-export type SubmittedAddress = { tabId: string; url: string }
+// An address the user submitted from the bar, with the address its tab showed before it: kept
+// until the tab reaches the submitted URL or moves on to another real one (a redirect).
+export type SubmittedAddress = { tabId: string; url: string; previous: string }
 export type AddressBarState = { address: string; pending: SubmittedAddress | null }
 
-// A submitted address still waits only while its own tab is shown and has not reached that URL;
-// another tab, the address arriving, or the user typing over it ends the wait.
+// A submitted address still waits only while its own tab is shown and has not moved on: another
+// tab, the submitted URL arriving, or a different real address (a redirect) ends the wait. The
+// address the tab started from and a blank page keep it, so a failed navigation keeps the input
+// and a new tab does not flash about:blank on its way.
 export function pendingAddressFor(shownAddress: string, tabId: string | null, pending: SubmittedAddress | null): SubmittedAddress | null {
-  if (!pending || pending.tabId !== tabId || pending.url === shownAddress) return null
-  return pending
+  if (!pending || pending.tabId !== tabId) return null
+  if (pending.url === shownAddress) return null
+  if (pending.previous === shownAddress || shownAddress === '' || shownAddress === 'about:blank') return pending
+  return null
 }
 
 // What the bar shows: what the user is typing, else the address they submitted while the tab is
@@ -397,6 +403,11 @@ export function settleAddressBar(state: AddressBarState, shownAddress: string, t
   return { address: shownAddressFor(shownAddress, editing, state.address, pending), pending }
 }
 
+// Esc puts the page's own address back and ends any submitted wait.
+export function addressBarAfterEscape(shownAddress: string): AddressBarState {
+  return { address: shownAddress, pending: null }
+}
+
 // Every tab there is, the agents' and the user's own: the one chosen shown with the address and
 // the usual buttons, and a word on who is driving. The strip of tabs is the panel's top bar.
 export function BrowserPanel() {
@@ -414,7 +425,8 @@ export function BrowserPanel() {
   const [editing, setEditing] = useState(false)
   useEffect(() => {
     // A submitted address survives the new tab's about:blank and a failed navigation, so the bar
-    // keeps showing it until the tab catches up or the user edits or chooses another tab.
+    // keeps showing it until the tab reaches it or moves on (a redirect), or the user edits,
+    // presses Esc, or chooses another tab.
     setBar((current) => {
       const next = settleAddressBar(current, shownAddress, tab?.id ?? null, editing)
       return next.address === current.address && next.pending === current.pending ? current : next
@@ -443,7 +455,7 @@ export function BrowserPanel() {
     if (!tab) return
     const tabId = tab.id
     setEditing(false)
-    setBar({ address: url, pending: url === shownAddress ? null : { tabId, url } })
+    setBar({ address: url, pending: url === shownAddress ? null : { tabId, url, previous: shownAddress } })
     void perform((rpc) => rpc.call('browser.userNavigate', { tabId, to: { url } }))
     // Enter in the address bar hands the keyboard back to the page, as a browser does; a new tab's
     // page is shown (and focused) by its stage once the start page steps aside.
@@ -461,7 +473,7 @@ export function BrowserPanel() {
       // Esc puts back the page's address and leaves the bar, as a browser's does.
       if (bar.address !== shownAddress) {
         event.preventDefault()
-        setBar({ address: shownAddress, pending: null })
+        setBar(addressBarAfterEscape(shownAddress))
         setEditing(false)
         setDismissed(true)
         event.currentTarget.blur()

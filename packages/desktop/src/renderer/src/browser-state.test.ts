@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type BrowserStatus, type BrowserTab, type RpcConnection } from '@antumi/protocol'
-import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, fileUrl, firstBrowserCall, focusBrowserConversation, focusBrowserTab, hostOrderForConversation, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, receiveWatchedBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
+import { ALL_TABS, beginWatchAllBrowser, browserPanelPhase, browserTabsLoaded, closeBrowserTab, fileUrl, firstBrowserCall, focusBrowserConversation, focusBrowserTab, hostOrderForConversation, isStartPageTab, receiveAllBrowserTabs, receiveBrowserTabs, receiveWatchedBrowserTabs, runBrowserShortcut, selectAfter, selectBrowserTab, useBrowserTabs, useBrowserWatch, USER_TABS } from './browser-state'
+import { useCore } from './core-store'
 
 const tab = (id: string, active = false, patch: Partial<BrowserTab> = {}): BrowserTab => ({ id, conversationId: 'c', url: 'http://localhost/', title: '', loading: false, active, userDriving: false, agentActing: false, viewport: null, createdAt: 1, ...patch })
 
+// A browser connection whose requests are only recorded, never answered.
+const connectBrowser = (): Array<{ id: number; method: string; params: unknown }> => {
+  const sent: Array<{ id: number; method: string; params: unknown }> = []
+  const rpc: RpcConnection = { ...createRpcClient((frame) => sent.push(JSON.parse(frame))), features: ['browser'], close() {}, closed: new Promise(() => {}) }
+  useCore.setState({ rpc, connection: 'connected' })
+  return sent
+}
+
 beforeEach(() => {
+  useCore.setState(useCore.getInitialState(), true)
   useBrowserTabs.setState({}, true)
   useBrowserWatch.setState({ rpc: null, answered: false })
 })
@@ -106,6 +116,122 @@ describe('a tab still awaited while the user looks at another', () => {
     selectBrowserTab(ALL_TABS, 'u1')
     receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('later', false, { conversationId: 'c' })])
     expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u1')
+  })
+
+  it('forgets a waiting conversation when the user closes the shown tab with the keyboard', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    runBrowserShortcut('close-tab')
+    expect(sent[0]).toMatchObject({ method: 'browser.closeTab', params: { tabId: 'u1' } })
+    // The host answers the close, leaving u2 shown. The conversation's tab then appears behind it.
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('forgets a tab awaited by id when the user closes the shown tab with the keyboard', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserTab('later')
+    runBrowserShortcut('close-tab')
+    expect(sent[0]).toMatchObject({ method: 'browser.closeTab', params: { tabId: 'u1' } })
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null })])
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null }), tab('later', false, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('forgets a waiting conversation when the strip closes the shown tab', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    // The strip's ×, middle click and close menu all run closeBrowserTab.
+    void closeBrowserTab('u1')
+    expect(sent[0]).toMatchObject({ method: 'browser.closeTab', params: { tabId: 'u1' } })
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null })])
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('forgets a tab awaited by id when the strip closes the shown tab', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserTab('later')
+    void closeBrowserTab('u1')
+    expect(sent[0]).toMatchObject({ method: 'browser.closeTab', params: { tabId: 'u1' } })
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null })])
+    receiveAllBrowserTabs([tab('u2', true, { conversationId: null }), tab('later', false, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u2')
+  })
+
+  it('forgets a waiting conversation when the user reopens a closed tab', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    runBrowserShortcut('reopen-tab')
+    expect(sent[0]).toMatchObject({ method: 'browser.reopenTab' })
+    // The reopened tab comes to the front marked for the user; the conversation's tab arrives later.
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('r', true, { conversationId: null, userFocus: true })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+  })
+
+  it('forgets a tab awaited by id when the user reopens a closed tab', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserTab('later')
+    runBrowserShortcut('reopen-tab')
+    expect(sent[0]).toMatchObject({ method: 'browser.reopenTab' })
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('r', true, { conversationId: null, userFocus: true })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('r', true, { conversationId: null, userFocus: true }), tab('later', false, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+  })
+
+  it('lets a link the user opens in front end a wait for a conversation\'s tab', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('r', true, { conversationId: null, userFocus: true })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+  })
+
+  it('prefers a tab the user opened in front over a conversation tab appearing in the same change', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null })])
+    focusBrowserConversation('conv')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('a', false, { conversationId: 'conv' }), tab('r', true, { conversationId: null, userFocus: true })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('r')
+  })
+
+  it('keeps waiting through a link opened in the background for the user', () => {
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('bg', false, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('u1')
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+  })
+
+  it('still awaits a conversation\'s first tab through a reload of the page the user is on', () => {
+    const sent = connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserConversation('conv')
+    runBrowserShortcut('reload')
+    expect(sent[0]).toMatchObject({ method: 'browser.userNavigate', params: { tabId: 'u1', to: { history: 'reload' } } })
+    receiveBrowserTabs('conv', [tab('a', false, { conversationId: 'conv' })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('a')
+  })
+
+  it('still awaits a tab by id through a reload of the page the user is on', () => {
+    connectBrowser()
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null })])
+    focusBrowserTab('later')
+    runBrowserShortcut('reload')
+    receiveAllBrowserTabs([tab('u1', true, { conversationId: null }), tab('u2', false, { conversationId: null }), tab('later', false, { conversationId: null })])
+    expect(useBrowserTabs.getState()[ALL_TABS]?.selectedId).toBe('later')
   })
 })
 

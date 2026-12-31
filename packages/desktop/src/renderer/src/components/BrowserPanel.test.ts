@@ -20,7 +20,7 @@ vi.mock('zustand', async (original) => {
   return { ...zustand, create: <T>(initializer?: StateCreator<T>) => (initializer ? make(initializer) : make) }
 })
 
-const { BrowserPanel, settleAddressBar, viewportKey } = await import('./BrowserPanel')
+const { BrowserPanel, addressBarAfterEscape, settleAddressBar, viewportKey } = await import('./BrowserPanel')
 const { useCore } = await import('../core-store')
 const { usePreferences } = await import('../preferences')
 const { receiveAllBrowserTabs, useBrowserTabs, useBrowserWatch } = await import('../browser-state')
@@ -127,8 +127,9 @@ describe('the first render of the browser panel', () => {
 describe('the address bar while a submitted address is on its way', () => {
   const oldUrl = 'https://example.com/old'
   const nextUrl = 'https://example.com/next'
+  const redirectedUrl = 'https://example.com/redirected'
   const tabId = 'tab-1'
-  const submitted = { tabId, url: nextUrl }
+  const submitted = { tabId, url: nextUrl, previous: oldUrl }
   const bar = { address: nextUrl, pending: submitted }
 
   it('shows the tab\'s URL until the user edits, and keeps what they type', () => {
@@ -149,6 +150,20 @@ describe('the address bar while a submitted address is on its way', () => {
     expect(settleAddressBar(bar, nextUrl, tabId, false)).toEqual({ address: nextUrl, pending: null })
   })
 
+  it('lets go when the tab redirects the submitted address to another one', () => {
+    expect(settleAddressBar(bar, redirectedUrl, tabId, false)).toEqual({ address: redirectedUrl, pending: null })
+    // A new tab's start page and about:blank keep the submitted address; the page it lands on ends the wait.
+    const fresh = { address: nextUrl, pending: { tabId, url: nextUrl, previous: '' } }
+    for (const shown of ['', 'about:blank']) expect(settleAddressBar(fresh, shown, tabId, false)).toEqual(fresh)
+    expect(settleAddressBar(fresh, nextUrl, tabId, false)).toEqual({ address: nextUrl, pending: null })
+    expect(settleAddressBar(fresh, redirectedUrl, tabId, false)).toEqual({ address: redirectedUrl, pending: null })
+  })
+
+  it('keeps the submitted address when a refused navigation leaves the tab where it started', () => {
+    // The tab falls back to the old URL without ever showing another real address: the input stays.
+    expect(settleAddressBar(bar, oldUrl, tabId, false)).toEqual(bar)
+  })
+
   it('drops the wait when another tab is shown, keeping what is typed there', () => {
     expect(settleAddressBar(bar, 'https://user.example/', 'user-tab', false)).toEqual({ address: 'https://user.example/', pending: null })
     expect(settleAddressBar({ address: 'https://typing.example/', pending: submitted }, 'https://user.example/', 'user-tab', true)).toEqual({ address: 'https://typing.example/', pending: null })
@@ -160,6 +175,34 @@ describe('the address bar while a submitted address is on its way', () => {
     // Focusing alone keeps the submitted address; typing a different one ends its wait.
     expect(settleAddressBar(failed, oldUrl, tabId, true)).toEqual(failed)
     expect(settleAddressBar({ ...failed, address: 'https://typed.example/' }, oldUrl, tabId, true)).toEqual({ address: 'https://typed.example/', pending: null })
+  })
+
+  it('lets the user end the wait with Esc, putting the page\'s own address back', () => {
+    const failed = settleAddressBar(bar, oldUrl, tabId, false)
+    expect(failed).toEqual(bar)
+    const escaped = addressBarAfterEscape(oldUrl)
+    expect(escaped).toEqual({ address: oldUrl, pending: null })
+    // With the wait over, the tab's next address is shown rather than the abandoned input.
+    expect(settleAddressBar(escaped, redirectedUrl, tabId, false)).toEqual({ address: redirectedUrl, pending: null })
+    expect(settleAddressBar(escaped, oldUrl, tabId, false)).toEqual({ address: oldUrl, pending: null })
+  })
+
+  it('wires the submitted address to the address it started from and Esc to the reset', () => {
+    const source = readFileSync(new URL('./BrowserPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('previous: shownAddress')
+    expect(source).toContain('setBar(addressBarAfterEscape(shownAddress))')
+  })
+})
+
+describe('closing a tab from the strip', () => {
+  it('goes through the shared close action that ends a wait for another tab', () => {
+    const source = readFileSync(new URL('./BrowserPanel.tsx', import.meta.url), 'utf8')
+    expect(source).toContain('closeBrowserTab(tabId).then')
+    expect(source).not.toContain("rpc.call('browser.closeTab'")
+    // ×, middle click and the close menu all call the strip's one close action.
+    expect(source).toContain('onClick={() => close(each.id)}')
+    expect(source).toContain('onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); close(each.id) } }}')
+    expect(source).toContain('close(menu.tab.id)')
   })
 })
 
