@@ -10,7 +10,7 @@ import { promisify } from 'node:util'
 import { createHash } from 'node:crypto'
 import { gte, valid } from 'semver'
 import { z } from 'zod'
-import { agentDescriptor, DSH_CONFIG_ENV, type AgentCliInstallation, type ChatCatalog } from '@antumi/protocol'
+import { agentDescriptor, DSH_CONFIG_ENV, DSH_PROVIDER_KEY_ENV, type AgentCliInstallation, type ChatCatalog } from '@antumi/protocol'
 import { launchFile, nodeLaunchHost, parseWindowsShim, resolveCommand, type Launch, type LaunchHost } from '@antumi/protocol/node'
 import { findOnPath } from '../../environment-check'
 import { Rejection } from '../../rejection'
@@ -18,7 +18,7 @@ import { AcpDriver } from '../acp/acp-driver'
 import { probeChatCatalog } from '../../chat-catalog'
 import type { AgentDetection, AgentLaunch, AgentStage } from '../agent-adapter'
 import { dshDialect } from './dsh-dialect'
-import { DSH_PROVIDER_ENV, dshCommand, personalDshProviders } from './dsh-command'
+import { DSH_PROVIDER_ENV, dshCommand, dshProviderName, personalDshProviders } from './dsh-command'
 import { configuredDshHome, rememberDshHome } from './dsh-home'
 
 const execute = promisify(execFile)
@@ -266,10 +266,20 @@ const DSH_SKILLS_OVERLAY = `- id: skill-filesystem
   config:
     customSkillDirs: !!js JSON.parse(process.env.${DSH_CONFIG_ENV} || '{}').skills || []
 `
-const DSH_PROVIDER_OVERLAY = `- id: llm-pi-ai
+// The user's own providers share this env var with Curia's, and their literal Authorization header
+// belongs to their gateway. Only the provider Curia injected, named by id and carrying Curia's key
+// env, may have its bearer placeholder expanded from the key env; everything else passes through.
+export function dshProviderOverlayScript(antumiProvider: string | null): string {
+  const placeholder = `Bearer \${${DSH_PROVIDER_KEY_ENV}}`
+  return `(() => { const providers = JSON.parse(process.env.${DSH_PROVIDER_ENV} || '{}'); if (!providers || typeof providers !== 'object' || Array.isArray(providers)) return providers; const id = ${JSON.stringify(antumiProvider)}; const key = 'Bearer ' + (process.env.${DSH_PROVIDER_KEY_ENV} || ''); const placeholder = ${JSON.stringify(placeholder)}; for (const [name, provider] of Object.entries(providers)) { if (name !== id || !provider || typeof provider !== 'object' || Array.isArray(provider)) continue; if (provider.apiKeyEnv !== ${JSON.stringify(DSH_PROVIDER_KEY_ENV)}) continue; const headers = provider.headers; if (!headers || typeof headers !== 'object' || Array.isArray(headers)) continue; for (const header of Object.keys(headers)) { if (header.toLowerCase() === 'authorization' && headers[header] === placeholder) headers[header] = key; } } return providers; })()`
+}
+
+function providerOverlay(antumiProvider: string | null): string {
+  return `- id: llm-pi-ai
   config:
-    providers: !!js "(() => { const providers = JSON.parse(process.env.${DSH_PROVIDER_ENV} || '{}'); for (const provider of Object.values(providers)) { if (provider.headers?.authorization) provider.headers.authorization = 'Bearer ' + (process.env.ANTUMI_MODEL_PROVIDER_KEY || ''); } return providers; })()"
+    providers: !!js ${JSON.stringify(dshProviderOverlayScript(antumiProvider))}
 `
+}
 
 // Curia's runtime drives permission modes through its own presets (antumi-auto …). A patch replaces
 // a row's whole config, so restate them after the user's own layer, which may prefer other presets.
@@ -290,9 +300,9 @@ const DSH_TERMINAL_PANEL_OVERLAY = `- id: optional-terminal-panel
   disabled: true
 `
 
-export function dshOverlay(useAntumiProvider: boolean, inheritedTerminal = false): string {
+export function dshOverlay(useAntumiProvider: boolean, inheritedTerminal = false, antumiProvider: string | null = null): string {
   // A DSH patch replaces the whole config, so native sessions must not patch llm-pi-ai.
-  return (inheritedTerminal ? DSH_TERMINAL_PANEL_OVERLAY : '') + DSH_PERMISSION_OVERLAY + (useAntumiProvider ? DSH_SKILLS_OVERLAY + DSH_PROVIDER_OVERLAY : DSH_SKILLS_OVERLAY)
+  return (inheritedTerminal ? DSH_TERMINAL_PANEL_OVERLAY : '') + DSH_PERMISSION_OVERLAY + (useAntumiProvider ? DSH_SKILLS_OVERLAY + providerOverlay(antumiProvider) : DSH_SKILLS_OVERLAY)
 }
 
 // The user's own DSH desktop profile config: default model, their providers (Kimi, Qwen …), web
@@ -352,7 +362,7 @@ export async function prepareDsh(stage: AgentStage, launch: AgentLaunch): Promis
   const directory = path.join(stage.sessionsRoot, stage.conversationId, 'dsh')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const overlay = path.join(directory, `overlay-${stage.stageId}.yml`)
-  await writeFile(overlay, dshOverlay(launch.provider !== undefined, inheritedTerminal), { mode: 0o600 })
+  await writeFile(overlay, dshOverlay(launch.provider !== undefined, inheritedTerminal, launch.provider ? dshProviderName(launch.provider.providerId) : null), { mode: 0o600 })
   // The user's DSH config comes first; Curia's overlay is applied after it and keeps what Curia needs.
   const personal = personalDshPatch(home)
   // command() ran before this asynchronous home probe. Rebuild its environment with the resolved

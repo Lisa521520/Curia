@@ -16,6 +16,7 @@ import {
 import { MobileLink, NoiseError, NoiseHandshake, mobileDeviceId, pairingConfirmationCode, type NoiseKeyPair } from '@antumi/protocol/mobile'
 import { BridgeLink, type BridgeLinkState } from './bridge-link'
 import { bridgePhoneUrl } from './bridge-protocol'
+import { parsePhoneFrame } from './phone-frame'
 
 // The phone link's listener (docs/MOBILE.md): it owns the port phones reach, runs the Noise
 // handshake and pairing, and carries each paired phone's JSON-RPC to core over a loopback
@@ -391,31 +392,41 @@ export class Gateway {
     core.on('close', () => session.close('shutdown'))
     core.on('error', () => core.terminate())
 
+    // Nothing a phone sends may throw out of the socket's message handler: an uncaught error here
+    // would take the gateway process down, and every phone's connection with it.
+    const refuse = () => {
+      try {
+        session.close('error')
+      } catch {
+        session.socket.terminate()
+      }
+    }
     const fromPhone = (data: Uint8Array) => {
       let text: string | null
       try {
         text = link.receive(data)
       } catch {
-        session.close('error')
+        refuse()
         return
       }
       if (text === null) return
-      let frame: { id?: unknown; method?: unknown }
       try {
-        frame = JSON.parse(text)
-      } catch {
-        session.close('error')
-        return
-      }
-      const id = frame.id
-      if (typeof id === 'number' || typeof id === 'string') {
-        if (session.pending.size >= MAX_PENDING_REQUESTS) {
-          link.send(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32000, message: 'too many requests at once', data: { reason: 'mobile-busy' } } }))
+        const frame = parsePhoneFrame(text)
+        if (!frame) {
+          refuse()
           return
         }
-        session.pending.add(id)
+        if (frame.id !== null) {
+          if (session.pending.size >= MAX_PENDING_REQUESTS) {
+            link.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, error: { code: -32000, message: 'too many requests at once', data: { reason: 'mobile-busy' } } }))
+            return
+          }
+          session.pending.add(frame.id)
+        }
+        core.send(text)
+      } catch {
+        refuse()
       }
-      core.send(text)
     }
     session.socket.on('message', (data, isBinary) => {
       if (isBinary) fromPhone(toBytes(data))

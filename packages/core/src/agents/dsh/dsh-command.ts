@@ -10,7 +10,9 @@ import { anthropicBaseUrl } from '../../provider-request'
 import { configuredDshHome } from './dsh-home'
 
 export const DSH_PROVIDER_ENV = 'ANTUMI_DSH_PROVIDER'
-const providerName = (provider: Pick<ProviderLaunch, 'providerId'>) => `antumi-${provider.providerId}`
+// The id Curia's own provider is injected under; the overlay may only touch this one.
+export const dshProviderName = (providerId: string) => `antumi-${providerId}`
+const providerName = (provider: Pick<ProviderLaunch, 'providerId'>) => dshProviderName(provider.providerId)
 const LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
 export const dshProviderModels = (provider: Pick<ProviderLaunch, 'providerId' | 'models' | 'defaultModel'>) => providerChatModels(provider, (model) => JSON.stringify([providerName(provider), model.id])).map((model) => ({ ...model, efforts: model.efforts.filter((level) => LEVELS.has(level)) }))
 
