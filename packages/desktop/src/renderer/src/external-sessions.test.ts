@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRpcClient, type ExternalSession, type RpcConnection } from '@antumi/protocol'
 import { externalSessionsKey, setCacheScope } from './backend-cache'
 import { useCore } from './core-store'
-import { loadExternalSessions, useExternalSessions } from './external-sessions'
+import { externalSessionsScanDue, loadExternalSessions, RESCAN_INTERVAL_MS, useExternalSessions } from './external-sessions'
 
 const session: ExternalSession = {
   agent: 'dsh', sessionId: 'session-1', cwd: '/work', title: 'Curia notes', firstPrompt: 'notes',
@@ -103,5 +103,39 @@ describe('external session scans', () => {
 
     await loadExternalSessions()
     expect(sent).toHaveLength(1)
+  })
+
+  it('reuses a finished scan only until its reuse window passes', async () => {
+    const { rpc, sent } = connection()
+    useCore.setState({ ...useCore.getInitialState(), rpc })
+    useExternalSessions.setState({ sessions: [], loading: false, failed: false, owner: rpc, loadedAt: Date.now() - RESCAN_INTERVAL_MS - 1 })
+    const refresh = loadExternalSessions()
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(useExternalSessions.getState()).toMatchObject({ owner: rpc, loading: true })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]!.id, result: { sessions: [] } }))
+    await refresh
+    expect(useExternalSessions.getState()).toMatchObject({ sessions: [], loading: false, failed: false })
+    expect(useExternalSessions.getState().loadedAt).toEqual(expect.any(Number))
+
+    await loadExternalSessions()
+    expect(sent).toHaveLength(1)
+  })
+})
+
+describe('external session scan state', () => {
+  it('tells a due scan apart from a reused, running, failed or other-connection read', () => {
+    const { rpc } = connection()
+    const other = connection().rpc
+    const now = 1_000_000
+    const done = { owner: rpc, loading: false, failed: false, loadedAt: now }
+    expect(externalSessionsScanDue(done, rpc, now)).toBe(false)
+    expect(externalSessionsScanDue(done, rpc, now + RESCAN_INTERVAL_MS - 1)).toBe(false)
+    expect(externalSessionsScanDue(done, rpc, now + RESCAN_INTERVAL_MS)).toBe(true)
+    expect(externalSessionsScanDue({ ...done, loadedAt: undefined }, rpc, now)).toBe(false)
+    expect(externalSessionsScanDue({ ...done, failed: true }, rpc, now)).toBe(true)
+    expect(externalSessionsScanDue({ ...done, loading: true }, rpc, now)).toBe(false)
+    expect(externalSessionsScanDue({ ...done, owner: other }, rpc, now)).toBe(true)
+    expect(externalSessionsScanDue({ ...done, owner: other, loading: true }, rpc, now)).toBe(true)
+    expect(externalSessionsScanDue(done, null, now)).toBe(false)
   })
 })

@@ -2,10 +2,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RpcConnection } from '@antumi/protocol'
+import type { ExternalSession, RpcConnection } from '@antumi/protocol'
 import type { StateCreator } from 'zustand'
 import { useCore } from '../core-store'
-import { useExternalSessions } from '../external-sessions'
+import { RESCAN_INTERVAL_MS, useExternalSessions } from '../external-sessions'
 import { setLocale, t } from '../i18n'
 import { DEFAULT_PREFERENCES, usePreferences } from '../preferences'
 import { DraftHistorySessions, HistorySessionsSettings } from './ResumableSessions'
@@ -46,6 +46,18 @@ beforeEach(() => {
   useExternalSessions.setState({ sessions: [], loading: false, failed: true }, true)
 })
 
+const rpc: RpcConnection = { features: ['session-import'], call: async () => ({ sessions: [] }), close() {}, closed: new Promise(() => {}) } as unknown as RpcConnection
+const otherRpc = { features: ['session-import'], call: async () => ({ sessions: [] }), close() {}, closed: new Promise(() => {}) } as unknown as RpcConnection
+const session: ExternalSession = {
+  agent: 'codex', sessionId: 'session-1', cwd: '/work', title: 'Curia notes', firstPrompt: 'notes',
+  startedAt: 1, updatedAt: 2, status: 'new', conversationId: null, problem: null, continuation: 'native'
+}
+const stale = () => Date.now() - RESCAN_INTERVAL_MS - 1
+const settledEmpty = (loadedAt = Date.now()) => {
+  useCore.setState({ rpc })
+  useExternalSessions.setState({ sessions: [], loading: false, failed: false, owner: rpc, loadedAt }, true)
+}
+
 describe('history scan failure', () => {
   it('says the scan failed and offers a retry in settings instead of an empty history', () => {
     const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
@@ -78,7 +90,6 @@ describe('history scan failure', () => {
   })
 
   it('holds an empty history until this connection has finished its scan', () => {
-    const rpc = { features: ['session-import'], call: async () => ({ sessions: [] }), close() {}, closed: new Promise(() => {}) } as unknown as RpcConnection
     useCore.setState({ rpc })
     useExternalSessions.setState({ sessions: [], loading: false, failed: false }, true)
     const pending = renderToStaticMarkup(createElement(DraftHistorySessions))
@@ -88,5 +99,78 @@ describe('history scan failure', () => {
     useExternalSessions.setState({ owner: rpc })
     const settled = renderToStaticMarkup(createElement(DraftHistorySessions))
     expect(settled).toContain(t('ResumableSessions.empty'))
+  })
+})
+
+describe('history scan freshness', () => {
+  it('keeps a cached empty history pending until the overdue refresh has answered', () => {
+    settledEmpty(stale())
+    const overdue = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(overdue).toContain('chat-draft-history-skeleton')
+    expect(overdue).not.toContain(t('ResumableSessions.empty'))
+
+    useExternalSessions.setState({ loading: true })
+    const refreshing = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(refreshing).toContain('chat-draft-history-skeleton')
+    expect(refreshing).not.toContain(t('ResumableSessions.empty'))
+
+    useExternalSessions.setState({ loading: false, loadedAt: Date.now() })
+    const answered = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(answered).not.toContain('chat-draft-history-skeleton')
+    expect(answered).toContain(t('ResumableSessions.empty'))
+  })
+
+  it('shows an empty history directly when this connection has a fresh scan', () => {
+    settledEmpty()
+    const page = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(page).toContain(t('ResumableSessions.empty'))
+    expect(page).not.toContain('chat-draft-history-skeleton')
+  })
+
+  it('waits for an overdue refresh in settings instead of calling the cached empty list empty', () => {
+    settledEmpty(stale())
+    useCore.setState({ settingsOpen: true })
+    const overdue = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(overdue).toContain(t('SetupGuide.findingSessions'))
+    expect(overdue).not.toContain(t('ResumableSessions.empty'))
+
+    useExternalSessions.setState({ loadedAt: Date.now() })
+    const answered = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(answered).toContain(t('ResumableSessions.empty'))
+    expect(answered).not.toContain(t('SetupGuide.findingSessions'))
+  })
+
+  it('keeps cached rows visible during a refresh and reports a failed refresh beside them', () => {
+    useCore.setState({ rpc })
+    useExternalSessions.setState({ sessions: [session], loading: true, failed: false, owner: rpc, loadedAt: undefined }, true)
+    const refreshing = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(refreshing).toContain(session.title)
+    expect(refreshing).not.toContain('chat-draft-history-skeleton')
+    expect(refreshing).not.toContain(t('ResumableSessions.loadFailed'))
+
+    useExternalSessions.setState({ loading: false, failed: true, loadedAt: Date.now() })
+    const failed = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(failed).toContain(session.title)
+    expect(failed).toContain(t('ResumableSessions.loadFailed'))
+    expect(failed).toContain(t('Common.retry'))
+    expect(failed).not.toContain(t('ResumableSessions.empty'))
+  })
+
+  it('reports a failed refresh beside cached rows in settings', () => {
+    useCore.setState({ rpc, settingsOpen: true })
+    useExternalSessions.setState({ sessions: [session], loading: false, failed: true, owner: rpc, loadedAt: Date.now() }, true)
+    const page = renderToStaticMarkup(createElement(HistorySessionsSettings))
+    expect(page).toContain(session.title)
+    expect(page).toContain(t('ResumableSessions.loadFailed'))
+    expect(page).toContain(t('Common.retry'))
+    expect(page).not.toContain(t('ResumableSessions.empty'))
+  })
+
+  it('waits for the new connection instead of reporting the previous connection’s failure', () => {
+    useCore.setState({ rpc })
+    useExternalSessions.setState({ sessions: [], loading: false, failed: true, owner: otherRpc, loadedAt: Date.now() }, true)
+    const page = renderToStaticMarkup(createElement(DraftHistorySessions))
+    expect(page).toContain('chat-draft-history-skeleton')
+    expect(page).not.toContain(t('ResumableSessions.loadFailed'))
   })
 })
