@@ -19,6 +19,42 @@ describe('what is posted for an agent', () => {
     expect(withoutMachinePaths('/Users/me/code/app/src/a.ts and /Users/me/.ssh', '/Users/me', roots)).toBe('app/src/a.ts and ~/.ssh')
   })
 
+  it('keeps POSIX paths case- and slash-sensitive', () => {
+    const roots = [{ name: 'app', root: '/Users/me/code/app' }]
+    expect(withoutMachinePaths('/Users/me/code/App/src/a.ts', '/Users/me', roots)).toBe('~/code/App/src/a.ts')
+    expect(withoutMachinePaths('/Users/me\\code\\app\\src\\a.ts', '/Users/me', roots)).toBe('~\\code\\app\\src\\a.ts')
+  })
+
+  it('says a Windows project by its name and the home folder as ~, whatever the case or slash', () => {
+    const roots = [{ name: 'app', root: 'C:\\Users\\Me\\code\\app' }]
+    const home = 'C:\\Users\\Me'
+    expect(withoutMachinePaths('C:\\Users\\Me\\code\\app\\src\\a.ts and C:\\Users\\Me\\.ssh\\id', home, roots)).toBe('app\\src\\a.ts and ~\\.ssh\\id')
+    expect(withoutMachinePaths('C:/Users/Me/code/app/src/a.ts and C:/Users/Me/.ssh', home, roots)).toBe('app/src/a.ts and ~/.ssh')
+    expect(withoutMachinePaths('c:\\users\\me\\code\\app\\src\\a.ts and c:/users/me/.ssh', home, roots)).toBe('app\\src\\a.ts and ~/.ssh')
+    expect(withoutMachinePaths('C:\\Users\\Me\\code\\app\\src\\a.ts', 'C:\\Users\\Me\\', [{ name: 'app', root: 'C:/Users/Me/code/app/' }])).toBe('app\\src\\a.ts')
+    expect(withoutMachinePaths('D:\\work\\App\\src\\a.ts', home, [{ name: 'app', root: 'd:/work/app' }])).toBe('app\\src\\a.ts')
+    // JSON doubles every backslash; a path in a tool result still names no machine.
+    expect(withoutMachinePaths('C:\\\\Users\\\\Me\\\\code\\\\app\\\\src\\\\a.ts and C:\\\\Users\\\\Me\\\\.ssh\\\\id', home, roots)).toBe('app\\\\src\\\\a.ts and ~\\\\.ssh\\\\id')
+    // A different folder that merely starts with the same name is left alone; home is still hidden.
+    expect(withoutMachinePaths('C:\\Users\\Me\\code\\app2\\src\\a.ts', home, roots)).toBe('~\\code\\app2\\src\\a.ts')
+    expect(withoutMachinePaths('C:\\Users\\Me\\code\\app.bak\\src\\a.ts', home, roots)).toBe('~\\code\\app.bak\\src\\a.ts')
+    expect(withoutMachinePaths('C:\\Users\\Me2\\secret.txt', home, roots)).toBe('C:\\Users\\Me2\\secret.txt')
+    // Quotes, brackets, a line suffix and the end of the text are path boundaries too.
+    expect(withoutMachinePaths('(C:\\Users\\Me\\code\\app), "C:/Users/Me/code/app" and C:\\Users\\Me\\code\\app:12.', home, roots)).toBe('(app), "app" and app:12.')
+    expect(withoutMachinePaths('C:\\Users\\Me\\code\\app，C:\\Users\\Me\\code\\app。', home, roots)).toBe('app，app。')
+    expect(withoutMachinePaths('path C:\\Users\\Me\\code\\app, home C:\\Users\\Me', home, roots)).toBe('path app, home ~')
+  })
+
+  it('says a UNC project by its name and the share as ~, in either slash style', () => {
+    const roots = [{ name: 'app', root: '\\\\server\\share\\code\\app' }]
+    const home = '\\\\server\\share'
+    expect(withoutMachinePaths('\\\\SERVER\\Share\\code\\app\\src\\a.ts', home, roots)).toBe('app\\src\\a.ts')
+    expect(withoutMachinePaths('//server/share/code/app/src/a.ts', home, roots)).toBe('app/src/a.ts')
+    expect(withoutMachinePaths('\\\\\\\\server\\\\share\\\\code\\\\app\\\\src\\\\a.ts', home, roots)).toBe('app\\\\src\\\\a.ts')
+    expect(withoutMachinePaths('\\\\server\\share\\code\\app2\\src\\a.ts', home, roots)).toBe('~\\code\\app2\\src\\a.ts')
+    expect(withoutMachinePaths('\\\\server\\share\\.ssh\\id', home, roots)).toBe('~\\.ssh\\id')
+  })
+
   it('leaves nothing Slack would read as a mention or a link of its own', () => {
     expect(toSlack('<!channel> ping <@U123> & <https://evil.example|click>')).toBe('&lt;!channel&gt; ping &lt;@U123&gt; &amp; &lt;https://evil.example|click&gt;')
     expect(toSlack('```\n<!here>\n```')).toBe('```\n&lt;!here&gt;\n```')
@@ -78,5 +114,16 @@ describe('what is posted for an agent', () => {
 
   it('reports that it hid something', () => {
     expect(channelMessages('slack', 'key ghp_abcdefghijklmnopqrstuvwxyz0123', { home: '/h', roots: [], hide: [] })).toEqual({ messages: ['key [已隐藏]'], redacted: true })
+  })
+
+  it('posts a Windows answer without its drive, account folder or project path', () => {
+    const answer = 'Open C:\\Users\\Me\\code\\app\\src\\a.ts, or c:/users/me/.ssh/id_rsa; e.g. C:\\Users\\Me\\code\\app.'
+    const { messages, redacted } = channelMessages('slack', answer, { home: 'C:\\Users\\Me', roots: [{ name: 'app', root: 'C:\\Users\\Me\\code\\app' }], hide: [] })
+    expect(messages.join('\n')).toBe('Open app\\src\\a.ts, or ~/.ssh/id_rsa; e.g. app.')
+    expect(messages.join('\n')).not.toMatch(/C:|Users|Me/)
+    expect(redacted).toBe(false)
+    const json = channelMessages('wecom', 'log: "C:\\\\Users\\\\Me\\\\code\\\\app\\\\dist\\\\b.js"', { home: 'C:\\Users\\Me', roots: [{ name: 'app', root: 'C:\\Users\\Me\\code\\app' }], hide: [] })
+    expect(json.messages.join('\n')).toBe('log: "app\\\\dist\\\\b.js"')
+    expect(json.messages.join('\n')).not.toMatch(/C:|Users|Me/)
   })
 })

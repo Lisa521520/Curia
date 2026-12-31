@@ -28,12 +28,34 @@ export function redact(text: string, also: readonly string[] = []): { text: stri
   return { text: out, redacted: out !== text }
 }
 
+const PATH_NAME_CHAR = '\\p{L}\\p{N}_$~@+%-'
+
+// Windows paths reach chat in either slash, in any case, and doubled inside JSON. Match them as
+// whole names, so a sibling folder like `app2` or `app.bak` is not taken for `app`.
+function windowsPathPattern(path: string): RegExp | null {
+  const drive = /^[A-Za-z]:[\\/]/.test(path)
+  const unc = /^[\\/]{2}/.test(path)
+  if (!drive && !unc) return null
+  const clean = path.replace(/[\\/]+$/, '')
+  if (drive && /^[A-Za-z]:$/.test(clean)) return new RegExp(`${literal(clean)}(?=[\\\\/])`, 'gi')
+  const body = unc ? clean.replace(/^[\\/]+/, '') : clean
+  const parts = body.split(/[\\/]+/)
+  if (parts.every((part) => part === '')) return null
+  const root = parts.map(literal).join('[\\\\/]+')
+  return new RegExp(`${unc ? '[\\\\/]{2,}' : ''}${root}(?![${PATH_NAME_CHAR}]|\\.(?=[${PATH_NAME_CHAR}]))`, 'giu')
+}
+
 // A project's folder becomes its name and the home folder ~, so an answer does not say where
 // things are on the machine. roots: each project's path and the name the agent knows it by.
 export function withoutMachinePaths(text: string, home: string, roots: readonly { name: string; root: string }[]): string {
   let out = text
-  for (const { name, root } of [...roots].sort((a, b) => b.root.length - a.root.length)) out = out.replaceAll(root, name)
-  return home.length > 1 ? out.replaceAll(home, '~') : out
+  for (const { name, root } of [...roots].sort((a, b) => b.root.length - a.root.length)) {
+    const windows = windowsPathPattern(root)
+    out = windows ? out.replace(windows, () => name) : out.replaceAll(root, name)
+  }
+  if (home.length <= 1) return out
+  const windowsHome = windowsPathPattern(home)
+  return windowsHome ? out.replace(windowsHome, '~') : out.replaceAll(home, '~')
 }
 
 const escapeSlack = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
