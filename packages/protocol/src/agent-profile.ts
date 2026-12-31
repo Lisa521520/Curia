@@ -33,6 +33,19 @@ export const AgentProfileFields = z.object({
 })
 export type AgentProfileFields = z.input<typeof AgentProfileFields>
 
+// What a client sends when saving a profile. The fields added after the first clients are optional:
+// an older client leaves them out, and an existing profile keeps what it had; an explicit null,
+// empty list or 'user' still clears or replaces. A new profile takes AgentProfileFields' defaults.
+export const AgentProfileSaveFields = AgentProfileFields.extend({
+  delegationMode: DelegationMode.nullable().optional(),
+  skills: z.array(SkillRef).max(100).nullable().optional(),
+  mcpServers: z.array(z.string().min(1).max(200)).max(100).nullable().optional(),
+  callableProfiles: z.array(z.string().uuid()).max(100).optional(),
+  callableSquads: z.array(z.string().uuid()).max(100).optional(),
+  audience: z.enum(['user', 'channels', 'both']).optional()
+})
+export type AgentProfileSaveFields = z.input<typeof AgentProfileSaveFields>
+
 // Whether an agent is set to answer from chat platforms alone.
 export function forChannels(profile: { audience?: 'user' | 'channels' | 'both' }): boolean {
   return profile.audience === 'channels'

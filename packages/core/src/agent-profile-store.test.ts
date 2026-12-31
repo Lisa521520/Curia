@@ -61,4 +61,37 @@ describe('saved agent avatars', () => {
     store = new AgentProfileStore(file)
     expect(store.get(old.id).avatarId).toBeNull()
   })
+
+  it('keeps the fields later clients added when an older client leaves them out, while explicit values still win', () => {
+    const reviewer = store.save({ name: 'Reviewer', agent: 'claude' })
+    const squad = '123e4567-e89b-42d3-a456-426614174000'
+    const full = store.save({
+      name: 'Developer', agent: 'claude', capability: 'develop', audience: 'both', delegationMode: 'acceptEdits',
+      skills: [{ repo: 'r', skill: 's' }], mcpServers: ['mine'], callableProfiles: [reviewer.id], callableSquads: [squad]
+    })
+    // What a desktop client from before those fields sends: only the fields it knows about.
+    const { id, ...legacy } = rpcSchemas['agentProfiles.save'].params.parse({
+      name: 'Developer', agent: 'claude', capability: 'develop', description: 'Updated', id: full.id
+    })
+    for (const omitted of ['delegationMode', 'skills', 'mcpServers', 'callableProfiles', 'callableSquads', 'audience']) {
+      expect(legacy).not.toHaveProperty(omitted)
+    }
+    expect(store.save(legacy, id)).toMatchObject({
+      description: 'Updated', delegationMode: 'acceptEdits', skills: [{ repo: 'r', skill: 's' }],
+      mcpServers: ['mine'], callableProfiles: [reviewer.id], callableSquads: [squad], audience: 'both'
+    })
+    // Changing one of them leaves the rest as they were.
+    expect(store.save({ ...legacy, audience: 'channels' }, id)).toMatchObject({
+      audience: 'channels', delegationMode: 'acceptEdits', skills: [{ repo: 'r', skill: 's' }],
+      mcpServers: ['mine'], callableProfiles: [reviewer.id], callableSquads: [squad]
+    })
+    // An explicit null, empty list or 'user' still clears or restores it.
+    expect(store.save({ ...legacy, delegationMode: null, skills: null, mcpServers: null, callableProfiles: [], callableSquads: [], audience: 'user' }, id)).toMatchObject({
+      delegationMode: null, skills: null, mcpServers: null, callableProfiles: [], callableSquads: [], audience: 'user'
+    })
+    // A new profile saved without them still gets the defaults.
+    expect(store.save(rpcSchemas['agentProfiles.save'].params.parse({ name: 'Fresh', agent: 'claude' }))).toMatchObject({
+      delegationMode: null, skills: null, mcpServers: null, callableProfiles: [], callableSquads: [], audience: 'user'
+    })
+  })
 })

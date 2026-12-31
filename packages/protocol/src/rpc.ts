@@ -10,7 +10,7 @@ import { SourceWritebackConfig, WritebackLane, WritebackOptions, WritebackPerson
 import { BrowserDownload, BrowserDownloadAction, BrowserUploadOptions } from './browser'
 import { HistoryAccessRequest, HistoryQuery } from './history-access'
 import { ChatReference } from './chat-reference'
-import { AgentProfile, AgentProfileFields, AgentCall, AgentCallResumeCheck, AgentCallScope, AgentCallWorkspace, DelegationTarget, DirectAgentCall, TeamMemberRef } from './agent-profile'
+import { AgentProfile, AgentProfileSaveFields, AgentCall, AgentCallResumeCheck, AgentCallScope, AgentCallWorkspace, DelegationTarget, DirectAgentCall, TeamMemberRef } from './agent-profile'
 import { AgentMemory, ConversationMemory, MemoryId, MemoryInput, MemoryScope, MemoryWrite } from './agent-memory'
 import { gitParams, GitProject, GitTarget, GitBranch, GitStatus, GitHistory, GitDetail, GitComparison, GitAction, GitResult, GitOutgoing } from './git'
 import { AgentKind, MAX_DETAILS_LENGTH, MAX_TASK_REPOS, RepoStartOptions, Task, TaskStatus } from './task'
@@ -268,7 +268,7 @@ export const rpcMethods = {
   'plugins.pageFiles': { params: z.object({ id: PluginId, page: PluginPageId }), result: PluginPageFiles },
   'plugins.pageCall': { params: z.object({ id: PluginId, page: PluginPageId, method: PluginPageMethod, params: z.unknown() }), result: z.object({ result: z.unknown() }) },
   'agentProfiles.list': { params: z.object({}), result: z.array(AgentProfile) },
-  'agentProfiles.save': { params: AgentProfileFields.extend({ id: z.string().uuid().optional() }), result: AgentProfile },
+  'agentProfiles.save': { params: AgentProfileSaveFields.extend({ id: z.string().uuid().optional() }), result: AgentProfile },
   'agentProfiles.archive': { params: z.object({ id: z.string().uuid(), archived: z.boolean() }), result: AgentProfile },
   'agentProfiles.available': { params: ConversationRef, result: z.array(AgentProfile) },
   // A saved agent's memory (see agent-memory.ts), as the user reads and edits it. enabled: whether

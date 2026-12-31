@@ -7,7 +7,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CredentialStore } from './credential-store'
 import { ModelProviderStore } from './model-providers'
-import { delegationWritingMessage, ModelProvider, Squad, withoutDelegationWritingNote, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
+import { delegationWritingMessage, ModelProvider, rpcSchemas, Squad, withoutDelegationWritingNote, type AgentKind, type AgentProfile, type AgentUsage } from '@antumi/protocol'
 import { AgentProfileService, delegatedMode, readyAgents, type ReadyAgent } from './agent-profile-service'
 import { AgentProfileStore } from './agent-profile-store'
 import { ChatTurnStore } from './chat-turn-store'
@@ -178,6 +178,24 @@ describe('reusable agent roles and delegated work', () => {
     expect(profiles.save({ ...helper, instructions: 'Answer in one line.' }, helper.id).instructions).toBe('Answer in one line.')
     profiles.setChannelGuard(() => false)
     expect(profiles.save({ ...helper, audience: 'user' }, helper.id).audience).toBe('user')
+  })
+
+  it('keeps a developer role\'s newer settings when an older client edits it', () => {
+    const squadId = '123e4567-e89b-42d3-a456-426614174000'
+    const developer = profiles.save({ name: 'Developer', agent: 'claude', capability: 'develop', delegationMode: 'acceptEdits',
+      skills: [{ repo: 'r', skill: 's' }], mcpServers: ['mine'], callableProfiles: [reviewer.id], callableSquads: [squadId], audience: 'both' })
+    // A desktop client from before those fields sends only the fields it knows about.
+    const { id, ...legacy } = rpcSchemas['agentProfiles.save'].params.parse({
+      name: 'Developer', agent: 'claude', capability: 'develop', description: 'Updated', id: developer.id
+    })
+    expect(profiles.save(legacy, id)).toMatchObject({
+      description: 'Updated', delegationMode: 'acceptEdits', skills: [{ repo: 'r', skill: 's' }], mcpServers: ['mine'],
+      callableProfiles: [reviewer.id], callableSquads: [squadId], audience: 'both'
+    })
+    // An explicit null, empty list or 'user' still clears or changes it.
+    expect(profiles.save({ ...legacy, delegationMode: null, skills: null, mcpServers: null, callableProfiles: [], callableSquads: [], audience: 'user' }, id)).toMatchObject({
+      delegationMode: null, skills: null, mcpServers: null, callableProfiles: [], callableSquads: [], audience: 'user'
+    })
   })
 
   it('freezes role configuration, isolates history, hides the child and returns the result once', async () => {
