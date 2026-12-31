@@ -4,7 +4,7 @@ import { AgentProfile, Discussion, Task, createRpcClient, type Conversation, typ
 import { actionableItems } from './attention'
 import {
   conversationDraftKey, reusableAgentAccount, reusableAgentProfile, openAttentionItem, openConversationDraft, selectConversation, selectTask, openOverview, openGit, setGitLocation, setGitMaximized, toggleGitPanel, toggleFilesPanel, setFilesMaximized, toggleBrowserPanel, setBrowserMaximized, hideUtilityPanel, restoreUtilityPanels, showFilesPanel, showTerminal, filesContext,
-  openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore,
+  openPluginPage, leavePluginPage, receivePlugins, refreshAttentionSummaries, setTaskStarting, openChatWhileStarting, setSettingsOpen, setWorktreesOpen, useCore, loadConversation,
   clearInspectorFile, closeConversationDraft, installAgentCli, openConversationTarget, openDiscussionDraft, switchDraftMode, showConversationChanges, showInspectorFile, showTaskChanges, selectSquad, selectDiscussion, setConversationInspectorTab, setTaskInspectorTab
 } from './core-store'
 import { conversationSurface } from './components/chat-surface'
@@ -716,5 +716,43 @@ describe('settings RPC saves', () => {
     rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, error: { code: -32000, message: 'rename failed' } }))
     expect(await result).toBe(false)
     expect(useCore.getState().error).toBe('rename failed')
+  })
+})
+
+describe('conversation loading', () => {
+  function connect() {
+    const sent: Array<{ id: number; method: string; params: unknown }> = []
+    const client = createRpcClient((frame) => sent.push(JSON.parse(frame)))
+    const rpc: RpcConnection = { ...client, features: [], close: () => {}, closed: new Promise(() => {}) }
+    useCore.setState({ rpc, connection: 'connected' })
+    return { rpc, sent }
+  }
+
+  it('reports a read that put the conversation in the store', async () => {
+    const { rpc, sent } = connect()
+    const id = '00000001-0000-4000-8000-000000000001'
+    const loading = loadConversation(id)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ method: 'conversations.get', params: { id } })
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, result: { ...chat, id } }))
+    await expect(loading).resolves.toBe(true)
+    expect(useCore.getState().conversations[id]).toEqual({ ...chat, id })
+    expect(useCore.getState().error).toBeNull()
+  })
+
+  it('reports a failed read and keeps the shared error for other callers', async () => {
+    const { rpc, sent } = connect()
+    const id = '00000002-0000-4000-8000-000000000002'
+    const loading = loadConversation(id)
+    await vi.waitFor(() => expect(sent).toHaveLength(1))
+    rpc.receive(JSON.stringify({ jsonrpc: '2.0', id: sent[0]?.id, error: { code: -32000, message: 'read failed' } }))
+    await expect(loading).resolves.toBe(false)
+    expect(useCore.getState().conversations[id]).toBeUndefined()
+    expect(useCore.getState().error).toBe('read failed')
+  })
+
+  it('reports a read attempted without a connection as not loaded', async () => {
+    await expect(loadConversation(chat.id)).resolves.toBe(false)
+    expect(useCore.getState().error).toBeTruthy()
   })
 })

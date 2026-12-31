@@ -548,10 +548,13 @@ export function showTaskPlan(key: string | null): void {
   useCore.setState({ inspectorOpen: true, taskInspectorTab: 'plan', taskInspectorPlan: key })
 }
 
-// Older cores list only free conversations, so a task's view may still need its summary.
-export async function loadConversation(id: string): Promise<void> {
+// Older cores list only free conversations, so a task's view may still need its summary. Reports
+// whether the conversation is now in the store, so a panel showing it can offer a retry.
+export async function loadConversation(id: string): Promise<boolean> {
   const conversation = await perform((rpc) => rpc.call('conversations.get', { id }))
-  if (conversation) useCore.setState((s) => ({ conversations: { ...s.conversations, [conversation.id]: conversation } }))
+  if (conversation === null) return false
+  useCore.setState((s) => ({ conversations: { ...s.conversations, [conversation.id]: conversation } }))
+  return true
 }
 
 export function setInspectorOpen(open: boolean): void {

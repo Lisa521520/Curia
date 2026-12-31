@@ -118,7 +118,7 @@ export function chatLoads(state: ChatLoads, action: ChatLoadAction): ChatLoads {
 
 // loadConversation reports failures through the shared toast and resolves either way; only a
 // conversation now in the store makes the attempt a success.
-export async function loadChatConversation(id: string, load: (id: string) => Promise<void> = loadConversation): Promise<boolean> {
+export async function loadChatConversation(id: string, load: (id: string) => Promise<unknown> = loadConversation): Promise<boolean> {
   try {
     await load(id)
   } catch {
