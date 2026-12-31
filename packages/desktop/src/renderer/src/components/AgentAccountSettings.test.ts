@@ -2,8 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StateCreator } from 'zustand'
-import type { AgentAccount, AgentKind, Environment, EnvironmentCheck } from '@antumi/protocol'
+import { createRpcClient, type AgentAccount, type AgentKind, type Environment, type EnvironmentCheck, type RpcConnection } from '@antumi/protocol'
 import { useCore } from '../core-store'
+import { t } from '../i18n'
 import { AgentAccountSettings } from './AgentAccountSettings'
 
 vi.mock('zustand', async (original) => {
@@ -18,6 +19,7 @@ const account = (agent: AgentKind): AgentAccount => ({ id: 'default', agent, lab
 const check = (tool: AgentKind, status: EnvironmentCheck['status']): EnvironmentCheck => ({ tool, status, path: status === 'missing' ? null : `/bin/${tool}`, version: null, signedIn: null })
 const environment: Environment = { checks: [check('claude', 'ok'), check('codex', 'ok'), check('codebuddy', 'missing')], searchPath: [], checkedAt: 0 }
 const render = () => renderToStaticMarkup(createElement(AgentAccountSettings))
+const connection = (features: readonly string[]): RpcConnection => ({ ...createRpcClient(() => {}), features, close() {}, closed: Promise.resolve() })
 
 beforeEach(() => {
   useCore.setState(useCore.getInitialState(), true)
@@ -61,5 +63,59 @@ describe('account settings availability', () => {
     expect(html).toContain('查看外部智能体')
     expect(html).not.toContain('account-agent-group')
     expect(html).not.toContain('添加 CodeBuddy 账号')
+  })
+})
+
+describe('account settings environment scan failure', () => {
+  it('reports a failed scan with a retry instead of loading accounts forever', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: 'scan failed', rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('InstalledAgentsSettings.scanFailed', { reason: 'scan failed' }))
+    expect(html).toContain(`>${t('InstalledAgentsSettings.scanAgain')}</button>`)
+    expect(html).not.toContain(t('SettingsPage.accountsLoading'))
+    expect(html).not.toContain(t('SettingsPage.accountsLoadingHint'))
+    expect(html).not.toContain('account-agent-group')
+  })
+
+  it('reports a failure when the scan settled without an environment or a reason', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: null })
+    const html = render()
+    expect(html).toContain('role="alert"')
+    expect(html).toContain(t('ConversationDraft.agentsScanFailed'))
+    expect(html).toContain(t('InstalledAgentsSettings.scanAgain'))
+    expect(html).not.toContain(t('SettingsPage.accountsLoading'))
+  })
+
+  it('keeps the original loading state while the scan is still pending', () => {
+    useCore.setState({ environment: null, environmentSettled: false, environmentError: null, rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain(t('SettingsPage.accountsLoading'))
+    expect(html).toContain(t('SettingsPage.accountsLoadingHint'))
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.scanAgain'))
+  })
+
+  it('keeps the existing loading state when the account list has not arrived', () => {
+    useCore.setState({ accounts: null, environment: null, environmentSettled: true, environmentError: 'scan failed' })
+    const html = render()
+    expect(html).toContain(t('SettingsPage.accountsLoading'))
+    expect(html).not.toContain('role="alert"')
+  })
+
+  it('keeps cached accounts visible when a refresh failed', () => {
+    useCore.setState({ environmentSettled: true, environmentError: 'scan failed', rpc: connection(['environment']) })
+    const html = render()
+    expect(html).toContain('添加 Claude Code 账号')
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.scanAgain'))
+  })
+
+  it('keeps the old waiting behavior on a core that cannot scan the environment', () => {
+    useCore.setState({ environment: null, environmentSettled: true, environmentError: null, rpc: connection([]) })
+    const html = render()
+    expect(html).toContain(t('SettingsPage.accountsLoading'))
+    expect(html).not.toContain('role="alert"')
+    expect(html).not.toContain(t('InstalledAgentsSettings.scanAgain'))
   })
 })

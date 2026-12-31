@@ -5,10 +5,10 @@ import { SlidingSegments } from './SlidingSegments'
 import { WechatRemoteSettings } from './WechatRemoteSettings'
 import {
   MOBILE_BRIDGE_DEFAULT_PORT, MOBILE_DEFAULT_PORT, MOBILE_EXTRA_HOSTS_MAX, MOBILE_RELAY_DEFAULT_PORT, MobileBridgeAddress, MobileExtraHost, PROJECT_GITHUB_URL,
-  type MobileAccess, type MobileBridge, type MobileDevice, type MobilePairing, type MobileRelay, type MobileRelaySetup, type MobileStatus
+  type MobileAccess, type MobileBridge, type MobileDevice, type MobilePairing, type MobileRelay, type MobileRelaySetup, type MobileStatus, type RpcConnection
 } from '@antumi/protocol'
 import { askConfirm } from '../confirm-dialog'
-import { perform, useCore } from '../core-store'
+import { perform, rpcErrorMessage, useCore } from '../core-store'
 import { t } from '../i18n'
 import { agoText } from '../labels'
 import { CopyButton } from './CopyButton'
@@ -20,20 +20,56 @@ export function useMobileSupported(): boolean {
   return useCore((s) => s.rpc?.features.some((feature) => feature === 'mobile' || feature === 'wechat-remote') ?? false)
 }
 
-function useMobileStatus(supported: boolean): [MobileStatus | null, (status: MobileStatus) => void] {
+export type MobileStatusState =
+  | { phase: 'loading' }
+  | { phase: 'failed'; error: string }
+  | { phase: 'ready'; status: MobileStatus }
+
+const MOBILE_STATUS_LOADING: MobileStatusState = { phase: 'loading' }
+
+// A failed read is an answer of its own: the phone page says what failed and offers a retry instead
+// of keeping the loading line for as long as the page stays mounted.
+export async function readMobileStatus(rpc: RpcConnection): Promise<MobileStatusState> {
+  try {
+    return { phase: 'ready', status: await rpc.call('mobile.status', {}) }
+  } catch (error) {
+    return { phase: 'failed', error: rpcErrorMessage(error) }
+  }
+}
+
+// One attempt at reading the status: the answer settles it unless a change was announced first,
+// which is authoritative whether the read had failed or was still on its way.
+export function followMobileStatus(rpc: RpcConnection, onChange: (state: MobileStatusState) => void): () => void {
+  let live = true
+  let changed = false
+  const off = rpc.on('mobile.changed', ({ status }) => {
+    if (!live) return
+    changed = true
+    onChange({ phase: 'ready', status })
+  })
+  void readMobileStatus(rpc).then((next) => { if (live && !changed) onChange(next) })
+  return () => {
+    live = false
+    off()
+  }
+}
+
+function useMobileStatus(supported: boolean) {
   const rpc = useCore((s) => s.rpc)
-  const [status, setStatus] = useState<MobileStatus | null>(null)
+  const [state, setState] = useState<MobileStatusState>(MOBILE_STATUS_LOADING)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!rpc || !supported) return
-    let live = true
-    const off = rpc.on('mobile.changed', ({ status: next }) => { if (live) setStatus(next) })
-    void perform((rpc) => rpc.call('mobile.status', {})).then((next) => { if (live && next) setStatus(next) })
-    return () => {
-      live = false
-      off()
-    }
-  }, [rpc, supported])
-  return [status, setStatus]
+    // A new connection or a retry starts from loading again; an old answer must not land on it.
+    setState(MOBILE_STATUS_LOADING)
+    return followMobileStatus(rpc, setState)
+  }, [rpc, supported, attempt])
+  const retry = () => {
+    setState(MOBILE_STATUS_LOADING)
+    setAttempt((count) => count + 1)
+  }
+  const update = (status: MobileStatus | null) => { if (status) setState({ phase: 'ready', status }) }
+  return { state, retry, update }
 }
 
 function stateText(status: MobileStatus): string {
@@ -49,22 +85,39 @@ type ConnectionTab = {
   panel: ReactNode
 }
 
-export function MobileSettings() {
-  const phones = useCore((s) => s.rpc?.features.includes('mobile') ?? false)
-  const wechat = useCore((s) => s.rpc?.features.includes('wechat-remote') ?? false)
-  const [status, setStatus] = useMobileStatus(phones)
+function MobileStatusFailure({ reason, onRetry }: { reason: string; onRetry: () => void }) {
+  return (
+    <div className="mobile-relay-step mobile-empty" role="alert">
+      <p className="settings-row-description mobile-field-error">{t('MobileSettings.loadFailed', { reason })}</p>
+      <div className="mobile-pairing-actions">
+        <button type="button" className="button" onClick={onRetry}>{t('Common.retry')}</button>
+      </div>
+    </div>
+  )
+}
+
+// The status is passed in, so the loading, failed and ready panels render the same on the server.
+export function MobileSettingsView({ phones, wechat, state, onRetry, onStatus }: {
+  phones: boolean
+  wechat: boolean
+  state: MobileStatusState
+  onRetry: () => void
+  onStatus: (status: MobileStatus | null) => void
+}) {
   const [selected, setSelected] = useState<ConnectionTab['id']>('wifi')
   const id = useId()
-  const apply = (next: MobileStatus | null) => next && setStatus(next)
+  const status = state.phase === 'ready' ? state.status : null
+  const waiting = state.phase === 'failed'
+    ? <MobileStatusFailure reason={state.error} onRetry={onRetry} />
+    : state.phase === 'loading' ? <p className="muted mobile-empty">{t('MobileSettings.loading')}</p> : null
   const tabs: ConnectionTab[] = []
   if (phones) {
-    const loading = <p className="muted mobile-empty">{t('MobileSettings.loading')}</p>
     tabs.push(
-      { id: 'wifi', label: t('MobileSettings.wifiTab'), panel: status ? <WifiRow status={status} /> : loading },
-      { id: 'tailscale', label: t('MobileSettings.tailscale'), panel: status ? <TailscaleRow status={status} /> : loading }
+      { id: 'wifi', label: t('MobileSettings.wifiTab'), panel: status ? <WifiRow status={status} /> : waiting },
+      { id: 'tailscale', label: t('MobileSettings.tailscale'), panel: status ? <TailscaleRow status={status} /> : waiting }
     )
-    if (status?.relay !== undefined) tabs.push({ id: 'wireguard', label: 'WireGuard', panel: <RelayRow relay={status.relay} onStatus={apply} /> })
-    if (status?.bridge !== undefined) tabs.push({ id: 'bridge', label: t('MobileSettings.bridgeTab'), panel: <BridgeRow bridge={status.bridge} onStatus={apply} /> })
+    if (status?.relay !== undefined) tabs.push({ id: 'wireguard', label: 'WireGuard', panel: <RelayRow relay={status.relay} onStatus={onStatus} /> })
+    if (status?.bridge !== undefined) tabs.push({ id: 'bridge', label: t('MobileSettings.bridgeTab'), panel: <BridgeRow bridge={status.bridge} onStatus={onStatus} /> })
   }
   if (wechat) tabs.push({ id: 'wechat', label: t('WechatRemote.title'), panel: <WechatRemoteSettings /> })
   const active = tabs.find((tab) => tab.id === selected) ?? tabs[0]
@@ -106,11 +159,18 @@ export function MobileSettings() {
       </SettingsGroup>
       {phones && status && (
         <div className="mobile-app-settings" hidden={active.id === 'wechat'}>
-          <AntumiMobileSettings status={status} onStatus={apply} />
+          <AntumiMobileSettings status={status} onStatus={onStatus} />
         </div>
       )}
     </>
   )
+}
+
+export function MobileSettings() {
+  const phones = useCore((s) => s.rpc?.features.includes('mobile') ?? false)
+  const wechat = useCore((s) => s.rpc?.features.includes('wechat-remote') ?? false)
+  const { state, retry, update } = useMobileStatus(phones)
+  return <MobileSettingsView phones={phones} wechat={wechat} state={state} onRetry={retry} onStatus={update} />
 }
 
 function AntumiMobileSettings({ status, onStatus }: { status: MobileStatus; onStatus: (status: MobileStatus | null) => void }) {

@@ -2,10 +2,10 @@
 import { getLocale, t } from '../i18n'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { AGENT_KINDS, DEFAULT_ACCOUNT, accountUsage, accountsSupported, activeAccount, agentDescriptor, type AccountKey, type AgentAccount, type AgentKind } from '@antumi/protocol'
-import { activateAccount, addAccount, showError, signInLink, useSignInLinkSupported, removeAccount, renameAccount, setAccountAutoSwitch, setAccountKey, setSettingsOpen, signInAccount, useAccountKeysSupported, useCore } from '../core-store'
+import { activateAccount, addAccount, showError, signInLink, useSignInLinkSupported, removeAccount, renameAccount, setAccountAutoSwitch, setAccountKey, setSettingsOpen, signInAccount, useAccountKeysSupported, useCore, refreshEnvironment } from '../core-store'
 import { accountName, accountsOf } from '../agent-accounts'
 import { filesHere } from '../desktop-bridge'
-import { agentLabel } from '../labels'
+import { agentLabel, humanizeRpcError } from '../labels'
 import { SettingsQuotaReadout } from './SettingsQuotaReadout'
 import { accountDetail } from './AccountPicker'
 import { SettingsEmptyState } from './SettingsEmptyState'
@@ -256,7 +256,33 @@ export function AgentAccountSettings() {
   const connected = useCore((s) => s.connection === 'connected')
   const accounts = useCore((s) => s.accounts)
   const environment = useCore((s) => s.environment)
-  if (!connected || !accounts || !environment) return <SettingsEmptyState icon={<PersonIcon />} title={connected ? t('SettingsPage.accountsLoading') : t('SettingsPage.accountsDisconnected')}>{connected ? t('SettingsPage.accountsLoadingHint') : t('Common.connectToCoreToView')}</SettingsEmptyState>
+  const environmentSettled = useCore((s) => s.environmentSettled)
+  const environmentError = useCore((s) => s.environmentError)
+  const rpc = useCore((s) => s.rpc)
+  const [checking, setChecking] = useState(false)
+  // A scan that failed, or settled without an environment, is an answer of its own. A core that
+  // cannot scan keeps the old waiting behavior, and a cached environment stays usable.
+  const scansEnvironment = rpc ? rpc.features.includes('environment') : true
+  const environmentFailed = environment === null && scansEnvironment && (environmentSettled || environmentError !== null)
+  const recheck = async () => {
+    if (checking) return
+    setChecking(true)
+    try { await refreshEnvironment() } finally { setChecking(false) }
+  }
+  if (!connected || !accounts) return <SettingsEmptyState icon={<PersonIcon />} title={connected ? t('SettingsPage.accountsLoading') : t('SettingsPage.accountsDisconnected')}>{connected ? t('SettingsPage.accountsLoadingHint') : t('Common.connectToCoreToView')}</SettingsEmptyState>
+  if (environmentFailed) {
+    return (
+      <div className="account-settings">
+        <div className="agent-list-note" role="alert">
+          <p className="settings-row-description">{environmentError ? t('InstalledAgentsSettings.scanFailed', { reason: humanizeRpcError(environmentError) }) : t('ConversationDraft.agentsScanFailed')}</p>
+          <div className="agent-install-actions">
+            <button type="button" className="button" disabled={checking} onClick={() => void recheck()}>{t(checking ? 'InstalledAgentsSettings.scanning' : 'InstalledAgentsSettings.scanAgain')}</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (!environment) return <SettingsEmptyState icon={<PersonIcon />} title={t('SettingsPage.accountsLoading')}>{t('SettingsPage.accountsLoadingHint')}</SettingsEmptyState>
   // Core supplies a default account even without a CLI; its account list also bounds older cores' support.
   const agents = AGENT_KINDS.filter((agent) => accountsSupported(agent)
     && environment.checks.some((check) => check.tool === agent && check.status !== 'missing')

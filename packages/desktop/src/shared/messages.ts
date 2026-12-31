@@ -10768,4 +10768,5 @@ export const MESSAGES = {
   "TodoPanel.loadFailed": {"zh": "未能读取待办。", "en": "Could not load the to-dos."},
   "ConversationChat.chatHistoryLoadFailed": {"zh": "未能读取聊天记录。", "en": "Could not load chat history."},
   "ConversationChat.chatHistoryRefreshFailed": {"zh": "未能刷新聊天记录，当前显示之前加载的内容。", "en": "Could not refresh chat history. Showing previously loaded content."},
+  "MobileSettings.loadFailed": {"zh": "未能读取手机连接状态：{reason}", "en": "Could not read phone connection status: {reason}"},
 } as const
