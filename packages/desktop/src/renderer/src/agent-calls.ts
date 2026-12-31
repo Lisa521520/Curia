@@ -1,7 +1,7 @@
 // Modified for Curia; see MODIFICATIONS.md.
 import { conversationRecordFeed } from './conversation-record-feed'
-import { useMemo, useSyncExternalStore } from 'react'
-import type { AgentCall, ChatItem, Conversation, RpcConnection } from '@antumi/protocol'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import type { AgentCall, ChatItem, Conversation } from '@antumi/protocol'
 import { perform, selectConversation, useCore } from './core-store'
 import { agentResultCallIds } from './delegation-delivery'
 
@@ -15,24 +15,20 @@ export async function openAgentCall(call: AgentCall): Promise<void> {
 type CallsSnapshot = { calls: readonly AgentCall[] | null; error: string | null }
 const EMPTY: CallsSnapshot = { calls: null, error: null }
 const EMPTY_FEED = { getSnapshot: () => EMPTY, subscribe: (_listener: () => void) => () => {} }
-const feeds = new WeakMap<RpcConnection, Map<string, ReturnType<typeof createCallsFeed>>>()
+const feeds = conversationRecordFeed<AgentCall>({
+  feature: 'agent-profiles',
+  list: (rpc, id) => rpc.call('agentCalls.list', { id }),
+  watch: (rpc, id, receive) => rpc.on('agentCalls.changed', ({ call }) => { if (call.parentId === id) receive(call) })
+})
 
-function createCallsFeed(rpc: RpcConnection, id: string) {
-  return conversationRecordFeed(() => rpc.call('agentCalls.list', { id }), (receive) => rpc.on('agentCalls.changed', ({ call }) => { if (call.parentId === id) receive(call) }))
-}
-
-// Chat cards and the inspector share one subscription; late list replies cannot undo live updates.
-export function agentCallsFeed(rpc: RpcConnection, id: string) {
-  let pool = feeds.get(rpc)
-  if (!pool) { pool = new Map(); feeds.set(rpc, pool) }
-  let feed = pool.get(id)
-  if (!feed) { feed = createCallsFeed(rpc, id); pool.set(id, feed) }
-  return feed
+// Chat cards and the inspector share one subscription per conversation; it follows core, so a
+// reconnect keeps loaded records until the new connection's list answers.
+export function agentCallsFeed(id: string) {
+  return feeds(id)
 }
 
 export function useAgentCalls(id: string | null): CallsSnapshot {
-  const rpc = useCore((state) => state.rpc)
-  const feed = useMemo(() => rpc && id && rpc.features.includes('agent-profiles') ? agentCallsFeed(rpc, id) : EMPTY_FEED, [rpc, id])
+  const feed = useMemo(() => id ? agentCallsFeed(id) : EMPTY_FEED, [id])
   return useSyncExternalStore(feed.subscribe, feed.getSnapshot, EMPTY_FEED.getSnapshot)
 }
 
@@ -70,6 +66,13 @@ export function revealAgentCall(request: { id: string }, record: HTMLElement): v
 }
 
 export function useAgentCallsSupported(conversation: Conversation | undefined): boolean {
-  const supported = useCore((state) => state.rpc?.features.includes('agent-profiles') ?? false)
+  const rpc = useCore((state) => state.rpc)
+  // The feature belongs to core, not to this socket: remember the last answer so a brief
+  // disconnect neither drops loaded cards nor passes a null id to useAgentCalls.
+  const profiles = useRef(rpc ? rpc.features.includes('agent-profiles') : false)
+  useEffect(() => {
+    if (rpc) profiles.current = rpc.features.includes('agent-profiles')
+  }, [rpc])
+  const supported = rpc ? rpc.features.includes('agent-profiles') : profiles.current
   return supported && Boolean(conversation && !conversation.parentConversationId && !conversation.discussionId && !conversation.squadRunId && !conversation.routineId && !conversation.helperOf)
 }
