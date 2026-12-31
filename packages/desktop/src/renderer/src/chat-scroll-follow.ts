@@ -8,6 +8,22 @@ export function bottomGap(element: Metrics): number {
   return Math.max(0, element.scrollHeight - element.clientHeight - element.scrollTop)
 }
 
+// The same threshold observe() uses: a list this close to its end counts as there.
+export function atBottom(element: Metrics): boolean {
+  return bottomGap(element) <= BOTTOM_SLACK
+}
+
+// What closing chat find should do to following. Find pauses the list while it is open; a reader
+// who was following before it opened resumes only if the list is still at its end. One who was
+// following but now reads an older match keeps their place: releasing the hold (without
+// following) lets a later scroll to the end resume. One who had already left the end stays paused.
+export type FindCloseRestore = 'resume' | 'release' | 'stay'
+
+export function restoreAfterFind(wasFollowing: boolean, atEnd: boolean): FindCloseRestore {
+  if (!wasFollowing) return 'stay'
+  return atEnd ? 'resume' : 'release'
+}
+
 // Explicit history navigation or disclosure pauses following even if layout/scroll anchoring
 // happens to put the list at the bottom. The user can still resume by scrolling down to the
 // end, sending, or selecting "Jump to latest".
@@ -45,7 +61,7 @@ export class ChatScrollFollow {
     // geometry is also a deliberate scroll, unlike the adjustment after expanding a record.
     const movedDown = previous && scrollHeight === previous.scrollHeight && clientHeight === previous.clientHeight && scrollTop > previous.scrollTop + 0.5
     if (blocked) this.pause()
-    else if (gap > BOTTOM_SLACK) this.pause()
+    else if (!atBottom(element)) this.pause()
     else if (!this.held || movedDown) this.resume()
     return gap
   }

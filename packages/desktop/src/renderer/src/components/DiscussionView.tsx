@@ -4,7 +4,7 @@ import './conversation-workspace.css'
 import './discussion-copy.css'
 import { CredentialText } from './CredentialText'
 import { credentialParts, maskedCredentialTitle } from '../credential-display'
-import { ChatScrollFollow, opensHistoryDisclosure, scrollKeyIntent } from '../chat-scroll-follow'
+import { atBottom, ChatScrollFollow, opensHistoryDisclosure, restoreAfterFind, scrollKeyIntent } from '../chat-scroll-follow'
 import { ModelBrandIcon } from './ModelBrandIcon'
 import { discussionModelId } from '../discussion-model-identity'
 import { taskFromReply, taskFromSummary } from '../discussion-task-handoff'
@@ -558,7 +558,24 @@ export function DiscussionView({ id }: { id: string }) {
   const view = useRef<HTMLDivElement>(null)
   const follow = useRef(new ChatScrollFollow())
   const find = useChatFindState(id)
-  const findOpened = useCallback(() => { follow.current.pause() }, [])
+  // Whether the list was following before find opened, kept until find closes. find pauses the
+  // list while it is open; only the state from before the first open decides how to come back.
+  const findBefore = useRef<boolean | null>(null)
+  const findOpened = useCallback(() => {
+    if (findBefore.current !== null) return
+    findBefore.current = follow.current.following
+    follow.current.pause()
+  }, [])
+  const findClosed = useCallback(() => {
+    const wasFollowing = findBefore.current
+    findBefore.current = null
+    if (wasFollowing === null) return
+    const restore = restoreAfterFind(wasFollowing, list.current !== null && atBottom(list.current))
+    // A reader who searched their way to an older post keeps their place instead of being pulled
+    // to the end. Releasing the hold without following lets a later scroll to the end resume.
+    if (restore === 'resume') follow.current.resume()
+    else if (restore === 'release') follow.current.scrollIntent()
+  }, [])
 
   // A failed read waits for the retry button or a push instead of asking again on every render.
   useEffect(() => { if (posts === undefined && postLoad === undefined) void loadDiscussionPosts(id) }, [id, posts, postLoad])
@@ -664,7 +681,7 @@ export function DiscussionView({ id }: { id: string }) {
       </header>
       <div className="terminal-body">
         <div ref={view} className="chat-view discussion-body" data-width={width} {...typeface}>
-          <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} />
+          <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} onClose={findClosed} />
           {review && posts && <ReviewProgress discussion={discussion} posts={posts} />}
           {research && posts && <ResearchProgress discussion={discussion} posts={posts} />}
           <div

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -234,5 +235,29 @@ describe('group chat post loading state', () => {
     await first
     expect(useDiscussionPosts.getState()[group.id]?.map((each) => each.text)).toEqual(['发言2', '发言3'])
     expect(useDiscussionPostLoads.getState()[group.id]?.status).toBe('loaded')
+  })
+})
+
+// No jsdom here: ChatFind's close paths only run in Electron. This reads the view to keep the
+// find close callback wired to the restore rule the scroll helper tests cover.
+describe('discussion find follow wiring', () => {
+  const viewSource = readFileSync(new URL('./DiscussionView.tsx', import.meta.url), 'utf8')
+
+  it('records follow state once when find opens and restores it from the end when find closes', () => {
+    expect(viewSource).toContain('restoreAfterFind')
+    expect(viewSource).toContain('atBottom')
+    expect(viewSource).toContain('const findBefore = useRef<boolean | null>(null)')
+    const find = viewSource.slice(viewSource.indexOf('const findBefore = useRef'), viewSource.indexOf('// A failed read waits'))
+    expect(find).toContain('if (findBefore.current !== null) return')
+    expect(find).toContain('findBefore.current = follow.current.following')
+    expect(find).toContain('follow.current.pause()')
+    expect(find).toContain('const wasFollowing = findBefore.current')
+    expect(find).toContain('findBefore.current = null')
+    expect(find).toContain('restoreAfterFind(wasFollowing, list.current !== null && atBottom(list.current))')
+    expect(find).toContain("if (restore === 'resume') follow.current.resume()")
+    expect(find).toContain("else if (restore === 'release') follow.current.scrollIntent()")
+    // The view hands both callbacks to find; a close without the callback would leave it paused.
+    expect(viewSource.match(/<ChatFind /g)).toHaveLength(1)
+    expect(viewSource).toContain('onOpen={findOpened} onClose={findClosed}')
   })
 })

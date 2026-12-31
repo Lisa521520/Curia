@@ -72,7 +72,7 @@ import { StopBackground } from '../background-work'
 import { activityOf } from '../chat-activity'
 import { ChatActivityStep } from './ChatActivityStep'
 import { TurnDeliverables } from './TurnDeliverables'
-import { bottomGap, ChatScrollFollow, opensHistoryDisclosure, scrollKeyIntent } from '../chat-scroll-follow'
+import { atBottom, bottomGap, ChatScrollFollow, opensHistoryDisclosure, restoreAfterFind, scrollKeyIntent } from '../chat-scroll-follow'
 
 type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 const NO_ITEMS: ChatItem[] = []
@@ -945,7 +945,24 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   useEffect(() => () => window.clearTimeout(immediateLayoutTimer.current), [])
   const follow = useRef(new ChatScrollFollow())
   const find = useChatFindState(id)
-  const findOpened = useCallback(() => { follow.current.pause() }, [])
+  // Whether the list was following before find opened, kept until find closes. find pauses the
+  // list while it is open; only the state from before the first open decides how to come back.
+  const findBefore = useRef<boolean | null>(null)
+  const findOpened = useCallback(() => {
+    if (findBefore.current !== null) return
+    findBefore.current = follow.current.following
+    follow.current.pause()
+  }, [])
+  const findClosed = useCallback(() => {
+    const wasFollowing = findBefore.current
+    findBefore.current = null
+    if (wasFollowing === null) return
+    const restore = restoreAfterFind(wasFollowing, list.current !== null && atBottom(list.current))
+    // A reader who searched their way to an older match keeps their place instead of being pulled
+    // to the end. Releasing the hold without following lets a later scroll to the end resume.
+    if (restore === 'resume') follow.current.resume()
+    else if (restore === 'release') follow.current.scrollIntent()
+  }, [])
   const olderRequest = useRef<{ id: string; promise: Promise<ChatHistoryResult> } | null>(null)
   // The list's older-history button reports its own reads; find and jumps read pages without it.
   const [olderLoad, setOlderLoad] = useState<OlderLoadState>('idle')
@@ -1437,7 +1454,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     <TodoHistory.Provider value={todoHistory}>
     <JumpToEntry.Provider value={jumpTo}>
     <div className="chat-view" data-variant={variant} data-conversation-id={id} ref={view} data-searching={find.searching || undefined} data-width={width} {...typeface}>
-      {variant !== 'compact' && <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} hasOlder={Boolean(page?.before)} loadOlder={loadOlder} />}
+      {variant !== 'compact' && <ChatFind key={id} state={find} scope={view} container={list} onOpen={findOpened} onClose={findClosed} hasOlder={Boolean(page?.before)} loadOlder={loadOlder} />}
       <div
         className="chat-list"
         ref={list}

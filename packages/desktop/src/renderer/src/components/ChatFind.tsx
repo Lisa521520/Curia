@@ -29,11 +29,12 @@ function shortcutLayers(): FindShortcutLayers {
   return findShortcutLayers(hasKeyboardOverlay(), document.querySelectorAll(KEY_LAYERS), document.querySelectorAll(COMPOSER_MENUS))
 }
 
-export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder = false }: {
+export function ChatFind({ state, scope, container, onOpen, onClose, loadOlder, hasOlder = false }: {
   state: ReturnType<typeof useChatFindState>
   scope: RefObject<HTMLElement | null>
   container: RefObject<HTMLElement | null>
   onOpen: () => void
+  onClose?: () => void
   loadOlder?: () => Promise<ChatHistoryResult>
   hasOlder?: boolean
 }) {
@@ -84,8 +85,9 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
   }, [mark, scroll])
   const close = useCallback(() => {
     setOpen(false)
+    onClose?.()
     if (previousFocus.current?.isConnected) previousFocus.current.focus({ preventScroll: true })
-  }, [setOpen])
+  }, [setOpen, onClose])
 
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
@@ -101,8 +103,10 @@ export function ChatFind({ state, scope, container, onOpen, loadOlder, hasOlder 
             const text = selected.toString()
             if (text.trim() && text.length <= 256) setQuery(text)
           }
+          // Opening again while already open (Ctrl+F twice) must not report a second open: the
+          // chat records the follow state from before the first one.
+          onOpen()
         }
-        onOpen()
         setOpen(true)
         requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
       } else if (open && event.key === 'Escape') {

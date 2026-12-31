@@ -1,4 +1,5 @@
 // Modified for Curia; see MODIFICATIONS.md.
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -445,5 +446,49 @@ describe('older history loading', () => {
     await read()
     await read()
     expect(states).toEqual(['loading', 'failed', 'loading', 'idle'])
+  })
+})
+
+// No jsdom here: ChatFind's close paths only run in Electron. These read the components to keep
+// the find close callback wired to the follow restore rule the scroll helper tests cover.
+describe('chat find follow wiring', () => {
+  const findSource = readFileSync(new URL('./ChatFind.tsx', import.meta.url), 'utf8')
+  const chatSource = readFileSync(new URL('./ConversationChat.tsx', import.meta.url), 'utf8')
+
+  it('reports every close of find, whether by Esc or by the close button', () => {
+    expect(findSource).toContain('onClose?: () => void')
+    const close = findSource.slice(findSource.indexOf('const close = useCallback'), findSource.indexOf('useEffect(() => {', findSource.indexOf('const close = useCallback')))
+    expect(close).toContain('setOpen(false)')
+    expect(close).toContain('onClose?.()')
+    // close() is the only path that hides find; Esc and the close button both go through it.
+    expect(findSource.match(/setOpen\(false\)/g)).toHaveLength(1)
+    expect(findSource).toContain('onClick={close}')
+    const keys = findSource.slice(findSource.indexOf('const keys = (event: KeyboardEvent)'), findSource.indexOf('window.addEventListener'))
+    expect(keys).toContain("else if (open && event.key === 'Escape')")
+    expect(keys).toContain('close()')
+  })
+
+  it('reports an open once, even when Ctrl+F is pressed while find is already open', () => {
+    const keys = findSource.slice(findSource.indexOf('const keys = (event: KeyboardEvent)'), findSource.indexOf('window.addEventListener'))
+    expect(keys.match(/onOpen\(\)/g)).toHaveLength(1)
+    expect(keys.slice(keys.indexOf('if (!open) {'), keys.indexOf('setOpen(true)'))).toContain('onOpen()')
+  })
+
+  it('records follow state once when find opens and restores it from the end when find closes', () => {
+    expect(chatSource).toContain('restoreAfterFind')
+    expect(chatSource).toContain('atBottom')
+    expect(chatSource).toContain('const findBefore = useRef<boolean | null>(null)')
+    const find = chatSource.slice(chatSource.indexOf('const findBefore = useRef'), chatSource.indexOf('const olderRequest = useRef'))
+    expect(find).toContain('if (findBefore.current !== null) return')
+    expect(find).toContain('findBefore.current = follow.current.following')
+    expect(find).toContain('follow.current.pause()')
+    expect(find).toContain('const wasFollowing = findBefore.current')
+    expect(find).toContain('findBefore.current = null')
+    expect(find).toContain('restoreAfterFind(wasFollowing, list.current !== null && atBottom(list.current))')
+    expect(find).toContain("if (restore === 'resume') follow.current.resume()")
+    expect(find).toContain("else if (restore === 'release') follow.current.scrollIntent()")
+    // The chat hands both callbacks to find; a close without the callback would leave it paused.
+    expect(chatSource.match(/<ChatFind /g)).toHaveLength(1)
+    expect(chatSource).toContain('onOpen={findOpened} onClose={findClosed}')
   })
 })
