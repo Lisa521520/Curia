@@ -32,7 +32,7 @@ pnpm dist:win
 
 Windows 验证作业从 npm 安装与 `packages/core/src/agents/dsh/dsh-adapter.ts` 中 `maintenance.checkedVersion` 相同版本的真实 DSH CLI（当前 `0.2.2-rc.5`）；升级已验证的 DSH 版本时两处需同步更新。完整的 Windows 测试套件比 Ubuntu 验证耗时更长，工作流为其设置了 40 分钟上限；如果后续明显拖慢发布，应先保留 `test:release-gates`、DSH smoke 与 Windows 专属用例，再考虑缩减跨平台重复部分。本机复现可在 Windows 工作区运行 `pnpm test:release-gates`、`pnpm test --maxWorkers=4`，并按 [DeepSeek Harness](DEEPSEEK.md) 的说明用真实 CLI 运行 `scripts/smoke-dsh-runtime.mjs`。
 
-`scripts/check-modifications.mjs` 会把 `MODIFICATIONS.md` 与固定上游 `v0.22.3`（`0e8f673`）的完整差异逐路径对比（自动浅克隆上游，或用 `--upstream <检出目录>` 复用本地快照）；不一致时非零退出，加 `--write` 可原地刷新索引。发布 tag 或手动发布运行时，CI 会在验证作业中执行该检查；日常 main 推送不强制，因此发版前应先运行 `node scripts/check-modifications.mjs --write`。
+`scripts/check-modifications.mjs` 会把 `MODIFICATIONS.md` 与固定上游 `v0.22.3`（`0e8f673`）的完整差异逐路径对比（依次使用 `--upstream <检出目录>`、`CURIA_UPSTREAM_DIR`、仓库旁的 `../upstream-v0.22.3`，都没有时才浅克隆上游）；不一致时非零退出，加 `--write` 可原地刷新索引。发布 tag 或手动发布运行时，CI 会在验证作业中执行该检查；日常 main 推送不强制，因此发版前应先运行 `node scripts/check-modifications.mjs --write`。
 
 发布前，清查源码、暂存区、Git 历史和实际安装包：**不包含个人会话、凭据、项目文件、机器绝对路径、运行日志、测试用户记录和个人截图。** 隐私检查脚本只是一个门槛，不替代对所有拟提交文件和发布资产的人工检查。如使用全新用户体验验收，不把验收后生成的数据再打进安装包。
 

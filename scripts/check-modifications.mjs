@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Keep MODIFICATIONS.md in step with the real diff against the fixed upstream snapshot.
 // The index is computed from the whole tree, never incrementally from the previous tag, so
 // files added or first modified before an earlier release cannot stay missing.

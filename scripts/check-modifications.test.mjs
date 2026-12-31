@@ -123,6 +123,10 @@ afterAll(() => {
 })
 
 describe('check-modifications arguments and upstream discovery', () => {
+  it('starts without a shebang so a CRLF checkout still imports under Vitest', () => {
+    expect(readFileSync(script, 'utf8')).not.toMatch(/^#!/)
+  })
+
   it('parses --write, --upstream and --help exactly as before', () => {
     expect(parseArgs([])).toEqual({ help: false, write: false, upstream: null })
     expect(parseArgs(['--write', '--upstream', 'snapshot'])).toEqual({ help: false, write: true, upstream: path.resolve('snapshot') })
