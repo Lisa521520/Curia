@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import os from 'node:os'
 import readline from 'node:readline'
 import type { McpProbe } from '@antumi/protocol'
@@ -18,9 +18,10 @@ type Exchange = (message: Message) => Promise<Message | null>
 // Connects to a server as an agent would, lists its tools and leaves: what the user sees before
 // handing it to agents. Never throws: what went wrong is the result.
 export async function probeMcpServer(server: ResolvedMcpServer, now: () => number = Date.now, timeoutMs = TIMEOUT_MS): Promise<McpProbe> {
+  const cancel = new AbortController()
   let connection: Connection
   try {
-    connection = server.transport.type === 'stdio' ? openCommand(server.transport) : openHttp(server.transport)
+    connection = server.transport.type === 'stdio' ? openCommand(server.transport) : openHttp(server.transport, cancel.signal)
   } catch (error) {
     return { ok: false, tools: [], error: error instanceof Error ? error.message : String(error), stderr: null, at: now() }
   }
@@ -31,6 +32,8 @@ export async function probeMcpServer(server: ResolvedMcpServer, now: () => numbe
   } catch (error) {
     return { ok: false, tools: [], error: error instanceof Error ? error.message : String(error), stderr: connection.stderr(), at: now() }
   } finally {
+    // A request still waiting for an answer must not keep its stream or socket open after the probe.
+    cancel.abort()
     await connection.close()
   }
 }
@@ -80,6 +83,8 @@ function openCommand(transport: Extract<ResolvedMcpServer['transport'], { type: 
     throw new Error(`启动不了 ${transport.command}：${error instanceof Error ? error.message : String(error)}`)
   }
   const child = spawn(launch.file, launch.args, { cwd, env: launch.env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true })
+  // Writes racing a server that has already exited must not crash the probe.
+  child.stdin.on('error', () => {})
   let stderr = ''
   child.stderr.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-STDERR_LIMIT) })
   const waiting = new Map<unknown, (message: Message | null) => void>()
@@ -102,6 +107,7 @@ function openCommand(transport: Extract<ResolvedMcpServer['transport'], { type: 
     if (!child.stdin.writable) return resolve()
     child.stdin.write(`${JSON.stringify(message)}\n`, () => resolve())
   })
+  let closing: Promise<void> | null = null
   return {
     exchange: async (message) => {
       if (ended) throw ended
@@ -113,29 +119,58 @@ function openCommand(transport: Extract<ResolvedMcpServer['transport'], { type: 
     },
     notify: write,
     stderr: () => stderr.trim() || null,
-    close: async () => {
-      if (child.exitCode !== null || child.signalCode !== null) return
-      try {
-        if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM')
-        else child.kill()
-      } catch {
-        child.kill()
-      }
+    close: () => {
+      closing ??= (async () => {
+        if (child.exitCode !== null || child.signalCode !== null) return
+        try { child.stdin.end() } catch { /* Already closed. */ }
+        await killTree(child)
+      })()
+      return closing
     }
   }
 }
 
-function openHttp(transport: Extract<ResolvedMcpServer['transport'], { type: 'http' }>): Connection {
+// Ends a started server the way npx or uvx started it: the whole process tree. On Windows there is
+// no process group to signal, so taskkill walks the tree; elsewhere the group gets SIGTERM.
+function killTree(child: ChildProcess): Promise<void> {
+  return new Promise((resolve) => {
+    const pid = child.pid
+    if (!pid) {
+      child.kill()
+      resolve()
+      return
+    }
+    if (process.platform !== 'win32') {
+      try { process.kill(-pid, 'SIGTERM') } catch { child.kill() }
+      resolve()
+      return
+    }
+    const fallback = () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+    }
+    const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+    killer.on('error', () => {
+      fallback()
+      resolve()
+    })
+    killer.on('close', (code) => {
+      if (code !== 0) fallback()
+      resolve()
+    })
+  })
+}
+
+function openHttp(transport: Extract<ResolvedMcpServer['transport'], { type: 'http' }>, signal: AbortSignal): Connection {
   const session = new McpHttpSession(transport.url, transport.headers)
   return {
     exchange: async (message) => {
       let reply: Message | null = null
       // A refused request is answered with an error as well as thrown: the answer says which step.
-      const sent = session.send(message, (received) => { if (received.id === message.id) reply = received })
+      const sent = session.send(message, (received) => { if (received.id === message.id) reply = received }, signal)
       await sent.catch((error: unknown) => { if (!reply) throw error })
       return reply
     },
-    notify: (message) => session.send(message, () => {}),
+    notify: (message) => session.send(message, () => {}, signal),
     stderr: () => null,
     close: () => session.close()
   }

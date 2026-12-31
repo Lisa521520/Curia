@@ -24,6 +24,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllEnvs()
+  http?.closeAllConnections()
   http?.close()
   http = null
   rmSync(home, { recursive: true, force: true })
@@ -59,6 +60,32 @@ async function exchange(name: string, lines: readonly unknown[], expected: numbe
     })
   })
   for (const line of stepwise ? lines.slice(0, 1) : lines) child.stdin.write(`${JSON.stringify(line)}\n`)
+  return done
+}
+
+// Writes these lines to the launcher and waits for it to exit, ending its input after the expected
+// replies or right after writing. A launcher left waiting on a stream fails here instead of hanging.
+async function runToExit(name: string, lines: readonly unknown[], { endAfter, expectedReplies }: { endAfter: 'write' | 'reply'; expectedReplies: number }): Promise<unknown[]> {
+  const { command, args } = mcpCommand('--home', home, '--run', name)
+  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+  let stderr = ''
+  child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
+  const replies: unknown[] = []
+  const done = new Promise<unknown[]>((resolve, reject) => {
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`launcher did not exit: ${stderr}`)) }, 5000)
+    child.on('error', (error) => { clearTimeout(timer); reject(error) })
+    child.on('exit', (code) => {
+      clearTimeout(timer)
+      if (code === 0) resolve(replies)
+      else reject(new Error(`launcher exited with ${code}: ${stderr}`))
+    })
+    readline.createInterface({ input: child.stdout }).on('line', (line) => {
+      replies.push(JSON.parse(line))
+      if (endAfter === 'reply' && replies.length === expectedReplies) child.stdin.end()
+    })
+  })
+  for (const line of lines) child.stdin.write(`${JSON.stringify(line)}\n`)
+  if (endAfter === 'write') child.stdin.end()
   return done
 }
 
@@ -125,6 +152,33 @@ describe('the launcher of a user\'s MCP server', () => {
     await save({ name: 'broken', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [] } })
     const replies = await exchange('broken', [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }], 1)
     expect(replies).toEqual([{ jsonrpc: '2.0', id: 1, error: { code: -32603, message: expect.stringContaining('不是合法 JSON') } }])
+  })
+
+  it('exits after answering even when the server keeps its event stream open', async () => {
+    http = createServer((request, response) => {
+      if (request.method === 'DELETE') return response.writeHead(405).end()
+      let body = ''
+      request.on('data', (chunk: Buffer) => { body += chunk.toString() })
+      request.on('end', () => {
+        const message = JSON.parse(body)
+        if (message.id === undefined) return response.writeHead(202).end()
+        response.writeHead(200, { 'content-type': 'text/event-stream' })
+        response.write(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'search' }] } })}\n\n`)
+        // Keep the stream open after answering, as MCP allows.
+      })
+    })
+    const port = await listenWebLoopback(http)
+    await save({ name: 'held', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [] } })
+    const replies = await runToExit('held', [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }], { endAfter: 'reply', expectedReplies: 1 })
+    expect(replies).toEqual([{ jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'search' }] } }])
+  })
+
+  it('stops a request still waiting for an answer when its input closes', async () => {
+    http = createServer((request) => { request.resume() }) // Never answers.
+    const port = await listenWebLoopback(http)
+    await save({ name: 'hung', previousName: null, enabled: true, agents: ['claude'], transport: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: [] } })
+    const replies = await runToExit('hung', [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }], { endAfter: 'write', expectedReplies: 0 })
+    expect(replies).toEqual([])
   })
 })
 

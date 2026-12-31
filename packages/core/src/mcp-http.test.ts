@@ -61,11 +61,12 @@ describe('an MCP session over HTTP', () => {
     await expect(broken.send(request(1), (message) => before.push(message))).rejects.toThrow('connection reset')
     expect(before).toEqual([{ jsonrpc: '2.0', method: 'notifications/progress' }, failure(1, expect.stringContaining('读取服务器的事件流失败'))])
 
-    // The stream breaks after the reply was handed over: no second answer for the same request.
+    // The stream breaks after the reply was handed over: the exchange ended with the reply, so
+    // there is no second answer for the same request.
     const reply = { jsonrpc: '2.0', id: 1, result: { tools: [] } }
     const after = new McpHttpSession('https://mcp.example.com/mcp', {}, failing([`data: ${JSON.stringify(reply)}\n\n`]))
     const delivered: unknown[] = []
-    await expect(after.send(request(1), (message) => delivered.push(message))).rejects.toThrow('connection reset')
+    await after.send(request(1), (message) => delivered.push(message))
     expect(delivered).toEqual([reply])
 
     // A JSON body that breaks while being read is answered the same way.
@@ -75,6 +76,43 @@ describe('an MCP session over HTTP', () => {
     const unread: unknown[] = []
     await expect(body.send(request(1), (message) => unread.push(message))).rejects.toThrow('body broke')
     expect(unread).toEqual([failure(1, expect.stringContaining('读取服务器的回答失败'))])
+  })
+
+  it('ends a request when its answer arrives on a stream the server keeps open', async () => {
+    const encoder = new TextEncoder()
+    const progress = { jsonrpc: '2.0', method: 'notifications/progress' }
+    const reply = { jsonrpc: '2.0', id: 1, result: { tools: [] } }
+    let cancelled = false
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(progress)}\n\n`))
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(reply)}\n\n`))
+      },
+      cancel() { cancelled = true }
+    })
+    const fetchImpl: typeof fetch = async () => new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    const session = new McpHttpSession('https://mcp.example.com/mcp', {}, fetchImpl)
+    const received: unknown[] = []
+    const outcome = await Promise.race([
+      session.send(request(1), (message) => received.push(message)).then(() => 'resolved'),
+      new Promise((resolve) => setTimeout(() => resolve('timeout'), 500))
+    ])
+    expect(outcome).toBe('resolved')
+    expect(received).toEqual([progress, reply])
+    expect(cancelled).toBe(true)
+  })
+
+  it('cancels a request through its signal without inventing an error', async () => {
+    const fetchImpl: typeof fetch = (_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new DOMException('Aborted', 'AbortError')))
+    })
+    const session = new McpHttpSession('https://mcp.example.com/mcp', {}, fetchImpl)
+    const abort = new AbortController()
+    const received: unknown[] = []
+    const sending = session.send(request(1), (message) => received.push(message), abort.signal)
+    abort.abort()
+    await expect(sending).rejects.toThrow()
+    expect(received).toEqual([])
   })
 
   it('forwards valid replies, including a server error, without adding another error', async () => {

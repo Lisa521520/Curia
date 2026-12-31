@@ -115,6 +115,7 @@ async function bridge(transport: Extract<ResolvedMcpServer['transport'], { type:
   const session = new McpHttpSession(transport.url, transport.headers)
   const write = (message: Record<string, unknown>) => writeLine(filter ? filter.fromServer(message) : message)
   const inFlight = new Set<Promise<void>>()
+  const controller = new AbortController()
   for await (const line of readline.createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     if (!line.trim()) continue
     const message = agentMessage(line)
@@ -125,12 +126,15 @@ async function bridge(transport: Extract<ResolvedMcpServer['transport'], { type:
       writeLine(passed.reply)
       continue
     }
-    const sent = session.send(passed.forward, write).catch((error: unknown) => {
-      console.error(`antumi mcp: ${error instanceof Error ? error.message : String(error)}`)
+    const sent = session.send(passed.forward, write, controller.signal).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.error(`antumi mcp: ${error instanceof Error ? error.message : String(error)}`)
     })
     inFlight.add(sent)
     void sent.finally(() => inFlight.delete(sent))
   }
+  // The agent closed its side, so no answer still on its way can be delivered. Stop the requests
+  // and the streams the server may be holding open instead of waiting for them.
+  controller.abort()
   await Promise.all(inFlight)
   await session.close()
 }
