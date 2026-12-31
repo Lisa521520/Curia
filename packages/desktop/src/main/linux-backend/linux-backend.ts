@@ -28,7 +28,7 @@ const MIN_NODE = [24, 0] as const
 const START_WAIT_MS = 180_000
 // From launch until its process shows: wsl.exe or ssh still starting the shell that execs it.
 const EXIT_GRACE_MS = 5_000
-const INSTALL_TIMEOUT_MS = 120_000
+export const INSTALL_TIMEOUT_MS = 120_000
 const CONTROL_TIMEOUT_MS = 30_000
 // Each poll is a new WSL command, and on Windows a new SSH connection: look often at first, then
 // less, so a slow start does not keep opening connections.
@@ -48,17 +48,28 @@ export function nodeIsNewEnough(version: string): boolean {
 
 export const said = (result: LinuxResult) => (result.stderr.trim() || result.stdout.trim() || `exit ${String(result.code)}`).slice(-600)
 
+// Another app may be installing the same build on a shared machine right now. Its temporary files
+// are fresh, so only what an install cut short left behind well past INSTALL_TIMEOUT_MS is swept.
+export const STALE_INSTALL_MINUTES = 30
+
 // Writes the archive from stdin, checks it against the manifest, and only then lets the folder be
 // found under its name: a folder with .ready in it is whole. $1 is the folder's name, $2 the hash.
-const INSTALL_SCRIPT = [
+export const INSTALL_SCRIPT = [
   'set -e',
   'umask 077',
   'root=$3/backend',
-  'dir="$root/$1"',
-  'tmp="$root/.$1.$$"',
+  'name=$1',
+  'dir="$root/$name"',
+  'tmp="$root/.$name.$$"',
   'mkdir -p "$root"',
-  // What an install that was cut short left behind.
-  'rm -rf "$root/.$1".*',
+  // Its own files go however this shell ends, including inside the folder a concurrent install of
+  // the same build may have finished first; a shell killed outright leaves them to the stale sweep.
+  'cleanup() { rm -rf "$tmp" "$tmp.tar.gz" "$dir/.$name.$$"; }',
+  'trap cleanup EXIT',
+  'trap \'exit 1\' HUP INT TERM',
+  // What an install that was cut short left behind, never a fresh temporary folder or archive.
+  // Sweeping debris is best effort: an entry another install just removed must not stop this one.
+  `find "$root" -maxdepth 1 -name ".$name.*" -mmin +${STALE_INSTALL_MINUTES} -exec rm -rf {} + || :`,
   'cat > "$tmp.tar.gz"',
   'echo "$2  $tmp.tar.gz" | sha256sum -c - > /dev/null',
   'mkdir "$tmp"',
@@ -67,6 +78,9 @@ const INSTALL_SCRIPT = [
   'tar -xzf "$tmp.tar.gz" -C "$tmp" --no-same-owner',
   'rm -f "$tmp.tar.gz"',
   ': > "$tmp/.ready"',
+  // Another app may have finished this same build while this one was unpacking: keep its folder,
+  // which may already be in use, and let the trap remove this one's temporary files.
+  'if [ -f "$dir/.ready" ]; then exit 0; fi',
   'rm -rf "$dir"',
   'mv "$tmp" "$dir"'
 ].join('\n')
