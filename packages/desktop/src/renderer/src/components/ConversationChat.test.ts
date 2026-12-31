@@ -9,7 +9,8 @@ import { chatBlocks, useChat } from '../chat-state'
 import { useInitialMessages } from '../initial-messages'
 import { keepChatDelivery, useChatDeliveries } from '../chat-deliveries'
 import { editMessage, endMessageEdit } from '../message-edits'
-import { ConversationChat, blockHoldingKey, blockHoldingTool, railTurnsOf } from './ConversationChat'
+import type { ChatHistoryResult } from './ChatFind'
+import { ConversationChat, OlderHistoryControl, blockHoldingEdit, blockHoldingKey, blockHoldingTool, olderLoadRunner, railTurnsOf, type OlderLoadState } from './ConversationChat'
 
 vi.hoisted(() => {
   vi.stubGlobal('window', { antumi: undefined, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) })
@@ -252,5 +253,122 @@ describe('long-chat jump targets', () => {
     expect(blockHoldingKey(blocks, 'item:first/jump-progress')).toBe(1)
     expect(blockHoldingTool(blocks, 'first/jump-read')).toBe(1)
     expect(blockHoldingKey(blocks, 'item:first/jump-reply')).toBe(2)
+  })
+})
+
+describe('long-chat edit reveals', () => {
+  const base = { stageId: 'first', revision: 1, at: 10 }
+  const user: ChatItem = { ...base, id: 'reveal-user', kind: 'user', text: '改一下', images: [] }
+  const edit: ChatItem = { ...base, id: 'reveal-edit', at: 11, kind: 'tool', name: 'Edit', title: 'src/a.ts', input: null, status: 'done', output: null, diffs: [{ path: 'src/a.ts', change: 'update', patch: '+x' }] }
+  const reply: ChatItem = { ...base, id: 'reveal-reply', at: 12, kind: 'assistant', text: 'Done', streaming: false }
+  const turn: ChatItem = { ...base, id: 'reveal-turn', at: 13, kind: 'turn', state: 'completed', error: null, durationMs: 1000 }
+  const blocksOf = (foldTurns: boolean, ...items: ChatItem[]) => chatBlocks(items.map((item) => ({ kind: 'item' as const, item })), { foldTurns })
+
+  it('finds the fold of the turn the inspector named, not an earlier edit of the same file', () => {
+    const laterUser: ChatItem = { ...user, id: 'later-user', at: 20 }
+    const laterEdit: ChatItem = { ...edit, id: 'later-edit', at: 21 }
+    const laterReply: ChatItem = { ...reply, id: 'later-reply', at: 22 }
+    const laterTurn: ChatItem = { ...turn, id: 'later-turn', at: 23 }
+    const blocks = blocksOf(true, user, edit, reply, turn, laterUser, laterEdit, laterReply, laterTurn)
+    const first = blocks.findIndex((block) => block.kind === 'fold' && block.turn.id === 'reveal-turn')
+    const second = blocks.findIndex((block) => block.kind === 'fold' && block.turn.id === 'later-turn')
+    expect(first).toBeGreaterThanOrEqual(0)
+    expect(second).toBeGreaterThan(first)
+    expect(blockHoldingEdit(blocks, blocks[first]?.key ?? null, 'src/a.ts')).toBe(first)
+    expect(blockHoldingEdit(blocks, blocks[second]?.key ?? null, 'src/a.ts')).toBe(second)
+  })
+
+  it('finds the card of an unfolded turn by the file it changed', () => {
+    const blocks = blocksOf(false, user, edit, reply, turn)
+    expect(blocks.some((block) => block.kind === 'fold')).toBe(false)
+    const at = blockHoldingEdit(blocks, null, 'src/a.ts')
+    expect(blocks[at]).toMatchObject({ kind: 'entry', entry: { kind: 'item', item: { kind: 'tool', id: 'reveal-edit' } } })
+    expect(blockHoldingEdit(blocks, null, 'src/b.ts')).toBe(-1)
+  })
+
+  it('finds a run of edits to one file through its grouped card', () => {
+    const again: ChatItem = { ...edit, id: 'reveal-edit-2', at: 11.5 }
+    const blocks = blocksOf(false, user, edit, again, reply, turn)
+    const at = blockHoldingEdit(blocks, null, 'src/a.ts')
+    expect(blocks[at]?.kind).toBe('edits')
+  })
+})
+
+describe('older history loading', () => {
+  const control = (state: OlderLoadState) => renderToStaticMarkup(createElement(OlderHistoryControl, { state, onLoad: () => {} }))
+
+  it('shows the load button at the top while more history exists', () => {
+    useChat.setState({ [conversation.id]: { items: [first, next], before: 'older' } }, true)
+    const html = render()
+    expect(html).toContain('加载更早的聊天记录')
+    expect(html).not.toContain('正在加载更早的消息')
+    expect(html).not.toContain('未能加载更早的消息')
+  })
+
+  it('leaves the button ready when idle', () => {
+    const html = control('idle')
+    expect(html).toContain('加载更早的聊天记录')
+    expect(html).not.toContain('disabled')
+    expect(html).not.toContain('aria-busy')
+  })
+
+  it('disables the button and marks it busy while the older page is read', () => {
+    const html = control('loading')
+    expect(html).toContain('正在加载更早的消息…')
+    expect(html).toContain('disabled=""')
+    expect(html).toContain('aria-busy="true"')
+    expect(html).not.toContain('加载更早的聊天记录')
+    expect(html).not.toContain('未能加载更早的消息')
+  })
+
+  it('shows a readable failure next to the load button, with a retry', () => {
+    const html = control('failed')
+    expect(html).toContain('role="status"')
+    expect(html).toContain('未能加载更早的消息。')
+    expect(html).toContain('重试')
+    expect(html).toContain('加载更早的聊天记录')
+    expect(html).not.toContain('disabled')
+    expect(html).not.toContain('aria-busy')
+  })
+
+  it('runs one older page at a time and returns to idle once it arrives', async () => {
+    const pending = Promise.withResolvers<ChatHistoryResult>()
+    const load = vi.fn(() => pending.promise)
+    const states: OlderLoadState[] = []
+    const read = olderLoadRunner(load, (state) => states.push(state))
+    const first = read()
+    expect(states).toEqual(['loading'])
+    await read()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(states).toEqual(['loading'])
+    pending.resolve('loaded')
+    await first
+    expect(states).toEqual(['loading', 'idle'])
+  })
+
+  it('returns to idle when there is no more history', async () => {
+    const states: OlderLoadState[] = []
+    await olderLoadRunner(async (): Promise<ChatHistoryResult> => 'done', (state) => states.push(state))()
+    expect(states).toEqual(['loading', 'idle'])
+  })
+
+  it('reports a failed read and lets the retry ask again', async () => {
+    const load = vi.fn<() => Promise<ChatHistoryResult>>().mockResolvedValueOnce('failed').mockResolvedValueOnce('loaded')
+    const states: OlderLoadState[] = []
+    const read = olderLoadRunner(load, (state) => states.push(state))
+    await read()
+    expect(states).toEqual(['loading', 'failed'])
+    await read()
+    expect(states).toEqual(['loading', 'failed', 'loading', 'idle'])
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports a rejected read as failed and retries', async () => {
+    const load = vi.fn<() => Promise<ChatHistoryResult>>().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('done')
+    const states: OlderLoadState[] = []
+    const read = olderLoadRunner(load, (state) => states.push(state))
+    await read()
+    await read()
+    expect(states).toEqual(['loading', 'failed', 'loading', 'idle'])
   })
 })

@@ -661,6 +661,12 @@ export function blockHoldingTool(blocks: readonly ChatBlock[], key: string): num
   return blocks.findIndex((block) => toolsInBlock(block).some((tool) => itemKey(tool) === key))
 }
 
+// The top-level block a turn's edit is shown in: the fold it names, or the card that changed the file.
+export function blockHoldingEdit(blocks: readonly ChatBlock[], fold: string | null, path: string): number {
+  if (fold) return blockHoldingKey(blocks, fold)
+  return blocks.findIndex((block) => toolsInBlock(block).some((tool) => tool.diffs.some((diff) => diff.path === path)))
+}
+
 function foldHolding(blocks: readonly ChatBlock[], key: string): string | null {
   for (const block of blocks) {
     if (block.kind === 'fold' && holdsKey(block.blocks, key)) return block.key
@@ -837,6 +843,45 @@ function Block({ conversationId, block, task, replies, fresh }: { conversationId
   )
 }
 
+// One page read at a time from the older-history button: busy while it runs, failed when it could
+// not be read, and idle again once the list has more or none.
+export type OlderLoadState = 'idle' | 'loading' | 'failed'
+
+export function olderLoadRunner(load: () => Promise<ChatHistoryResult>, report: (state: OlderLoadState) => void): () => Promise<void> {
+  let running = false
+  return async () => {
+    if (running) return
+    running = true
+    report('loading')
+    let state: OlderLoadState = 'failed'
+    try {
+      const result = await load()
+      state = result === 'failed' ? 'failed' : 'idle'
+    } catch {
+      state = 'failed'
+    } finally {
+      running = false
+    }
+    report(state)
+  }
+}
+
+// The control at the top of the list for reading the next older page, with its progress or failure.
+export function OlderHistoryControl({ state, onLoad }: { state: OlderLoadState; onLoad: () => void }) {
+  return (
+    <>
+      <button type="button" className="link-button chat-older" disabled={state === 'loading'} aria-busy={state === 'loading' || undefined} onClick={onLoad}>
+        {state === 'loading' ? t('ConversationChat.loadingEarlierMessages') : t('ConversationChat.loadEarlierMessages')}
+      </button>
+      {state === 'failed' && (
+        <div className="chat-older muted" role="status">
+          {tr('ConversationChat.failedToLoadEarlierMessages', { value1: <button type="button" className="link-button" onClick={onLoad}>{t('ChatContextMenu.retry')}</button> })}
+        </div>
+      )}
+    </>
+  )
+}
+
 // A conversation whose latest stage runs in chat mode: every stage in order, then the composer.
 // What it does beyond itself comes from the surface it is shown on: a free conversation's own
 // unless another is given, as a task's chat does.
@@ -880,8 +925,12 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
   const find = useChatFindState(id)
   const findOpened = useCallback(() => { follow.current.pause() }, [])
   const olderRequest = useRef<{ id: string; promise: Promise<ChatHistoryResult> } | null>(null)
+  // The list's older-history button reports its own reads; find and jumps read pages without it.
+  const [olderLoad, setOlderLoad] = useState<OlderLoadState>('idle')
   const [away, setAway] = useState(false)
   const olderLoaded = useRef(false)
+  // A page replaced by a reload, find or jump starts the button over, not stuck on its last failure.
+  useEffect(() => { setOlderLoad('idle') }, [page?.before])
 
   // Watching makes core send this conversation's item changes to this window until it lets go.
   // Held, not just watched: a panel answering this chat's requests may show it at the same time.
@@ -955,9 +1004,9 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     return page && teamCalls?.length ? withTeamDelegations(agents, teamCalls, Boolean(page.before)) : agents
   }, [entries, foldTurns, variant, calls, teamCalls, page?.before, Boolean(page), getLocale()])
   const entered = useFreshEntries(id, blocks.map((block) => block.key), Boolean(page), olderLoaded.current)
-  // Very long chats draw only the blocks near the viewport. A jump first expands the list for one
-  // beat so the target is measured, then scrolls to its real offset; find searches the DOM and so
-  // switches the window off while it is open.
+  // Very long chats draw only the blocks near the viewport. A jump or a reveal first expands the
+  // list for one beat so the target is measured, then scrolls to its real offset; find searches the
+  // DOM and so switches the window off while it is open.
   const [forceBlock, setForceBlock] = useState<number | null>(null)
   const blockWindow = useChatBlockWindow({ scrollerRef: list, count: blocks.length, enabled: blocks.length >= 40 && !find.searching && forceBlock === null })
   useEffect(() => {
@@ -998,16 +1047,29 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       if (key) setOpened(id, key, true)
       follow.current.pause()
       const scope = () => key ? list.current?.querySelector(`[data-fold="${CSS.escape(key)}"]`) : list.current
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      // A block outside the drawn window is not in the DOM to open, so force it in for one beat,
+      // as a jump does, and only then open its cards and measure the diff.
+      const at = blockWindow.enabled ? blockHoldingEdit(blocks, key, path) : -1
+      const revealIn = () => {
         const found = scope()
-        if (!found) return
+        if (!found) {
+          if (at >= 0) setForceBlock(null)
+          return
+        }
         for (const disclosure of editDisclosures(found, path)) setOpened(id, disclosure, true)
         requestAnimationFrame(() => requestAnimationFrame(() => {
-    scope()?.querySelector(`[data-diff-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start', behavior: motionScrollBehavior() })
+          scope()?.querySelector(`[data-diff-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start', behavior: motionScrollBehavior() })
+          if (at >= 0) setForceBlock(null)
         }))
-      }))
+      }
+      if (at < 0) {
+        requestAnimationFrame(() => requestAnimationFrame(revealIn))
+        return
+      }
+      setForceBlock(at)
+      setTimeout(revealIn, 220)
     }
-  }), [id, skipRevealMotion, getLocale()])
+  }), [id, skipRevealMotion, getLocale(), blocks, blockWindow.enabled])
   // The inspector sends the user back here when git has nothing left of a file this chat edited.
   const reveal = useCore((s) => s.chatReveal?.conversationId === id ? s.chatReveal : null)
   useEffect(() => {
@@ -1176,7 +1238,11 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
       if (!before) return 'done'
       const older = await readHistoryPage(before)
       if (!useChat.getState()[id]) return 'done'
-      if (!older || older.before === before) return 'failed'
+      if (!older || older.before === before) {
+        // A page that did not move the cursor is no use to a retry either; read it again.
+        historyCache.consumed(before)
+        return 'failed'
+      }
       follow.current.pause()
       olderLoaded.current = true
       prependChatPage(id, older)
@@ -1187,6 +1253,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
     olderRequest.current = { id, promise }
     return promise
   }, [id, readHistoryPage, historyCache])
+  const loadEarlier = useMemo(() => olderLoadRunner(loadOlder, setOlderLoad), [loadOlder])
 
   const pendingHistoryJump = useRef<string | null>(null)
   const historyJumpRunning = useRef(false)
@@ -1345,7 +1412,7 @@ function ConversationChatContent({ conversation, surface, onHandoff, variant = '
         }}
         onScroll={(event) => setAway(follow.current.observe(event.currentTarget, find.open) > AWAY_SLACK)}
       >
-        {page?.before && <button type="button" className="link-button chat-older" onClick={() => void loadOlder()}>{t('ConversationChat.loadEarlierMessages')}</button>}
+        {page?.before && <OlderHistoryControl state={olderLoad} onLoad={() => void loadEarlier()} />}
         {!page && !initialMessage && deliveries.length === 0 && !conversation.preparing && <ChatSkeleton />}
         {blockWindow.enabled || forceBlock !== null ? (
           <div className="chat-blocks">
